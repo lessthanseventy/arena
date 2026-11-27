@@ -30,7 +30,7 @@ fn onWinch(_: posix.SIG) callconv(.c) void {
     winch.store(true, .release);
 }
 
-const tty_restore = "\x1b[>4;0m\x1b[>0s\x1b[?2004l\x1b[?1006l\x1b[?1003l\x1b]22;default\x1b\\\x1b[0m\x1b[?25h\x1b[?1049l";
+const tty_restore = "\x1b[>4;0m\x1b[>0s\x1b[?2004l\x1b[?1004l\x1b[?1006l\x1b[?1003l\x1b]22;default\x1b\\\x1b[0m\x1b[?25h\x1b[?1049l";
 
 /// The terminal as it was, set once arena has taken it over: what a panic gives back, as a clean
 /// quit does, so a crash leaves no mouse reports typed into the shell.
@@ -709,7 +709,7 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     // 1003: presses, releases and every move of the pointer, for its shape over what it can
     // take hold of; 1006: the SGR report format, which has no column limit; >1s: shift clicks
     // come here, not to the terminal's own selection
-    try tty.writeStreamingAll(io, "\x1b[?1049h\x1b[?1003h\x1b[?1006h\x1b[>1s");
+    try tty.writeStreamingAll(io, "\x1b[?1049h\x1b[?1003h\x1b[?1006h\x1b[?1004h\x1b[>1s");
     defer tty.writeStreamingAll(io, tty_restore) catch {};
     if (init.environ_map.get("ARENA_TEST_PANIC") != null) @panic("ARENA_TEST_PANIC");
 
@@ -804,6 +804,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             defer gpa.free(t);
             app.loadFolds(t);
         }
+        app.loadSeen(io);
     }
     winch.store(true, .release);
     try tty.writeStreamingAll(io, color.Palette.query);
@@ -832,6 +833,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         const now = std.Io.Timestamp.now(io, .awake).toMilliseconds();
         app.now = now;
         app.epoch = std.Io.Timestamp.now(io, .real).toSeconds();
+        app.watchLanded();
         if (now - listed_at >= list_ms) {
             listed_at = now;
             app.want_list = true;

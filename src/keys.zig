@@ -48,6 +48,8 @@ pub const Event = union(enum) {
     osc: []const u8,
     /// The terminal's reply to a kitty graphics command, whole from `ESC _` to `ESC \`.
     graphics: []const u8,
+    /// The terminal window gained (true) or lost focus, as it reports once asked with `?1004h`.
+    focus: bool,
 };
 
 pub const Part = struct {
@@ -83,6 +85,9 @@ fn nextEscape(bytes: []const u8) Part {
         }
         if (mouse(after)) |found| {
             return .{ .text = bytes[0..esc], .event = .{ .mouse = found.mouse }, .rest = after[found.len..] };
+        }
+        if (std.mem.startsWith(u8, after, "[I") or std.mem.startsWith(u8, after, "[O")) {
+            return .{ .text = bytes[0..esc], .event = .{ .focus = after[1] == 'I' }, .rest = after[2..] };
         }
         if (std.mem.startsWith(u8, after, "]") and after.len > 1) {
             if (std.mem.indexOfAny(u8, after, "\x07\x1b")) |end| {
@@ -150,6 +155,13 @@ test "the chords Claude Code binds too are not arena's, so they reach it" {
         try std.testing.expectEqualStrings(&bytes, part.text);
         try std.testing.expectEqual(@as(?Event, null), part.event);
     }
+}
+
+test "the terminal's focus reports are events" {
+    const part = next("a\x1b[Ib\x1b[O");
+    try std.testing.expectEqualStrings("a", part.text);
+    try std.testing.expect(part.event.?.focus);
+    try std.testing.expect(!next(part.rest[1..]).event.?.focus);
 }
 
 test "Alt+Enter is a chord" {

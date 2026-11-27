@@ -390,6 +390,8 @@ pub const See = struct {
     goals_shut: []const u32 = &.{},
     /// The stacks whose steps Doing folds under their row.
     stacks_shut: []const u32 = &.{},
+    /// Landed tickets seen long enough to have left the board's top.
+    landed_gone: []const u32 = &.{},
 };
 
 pub const max_chips = 16;
@@ -713,7 +715,7 @@ pub const Sheet = struct {
         }
         s.end("nothing · pick a goal on planning");
         s.begin(.board);
-        s.boardRows(given, width, epoch);
+        s.boardRows(given, width, epoch, see);
         s.stackRows(given, b, see);
     }
 
@@ -767,11 +769,12 @@ pub const Sheet = struct {
 
     /// The board, top to bottom: landed today with the latest last, the `now` line, the pipeline,
     /// what is being built, then next.
-    fn boardRows(s: *Sheet, given: *const tickets.Plan, width: usize, epoch: i64) void {
+    fn boardRows(s: *Sheet, given: *const tickets.Plan, width: usize, epoch: i64, see: See) void {
         const newest = given.landed_today.newest;
         var at = newest.len;
         while (at > 0) {
             at -= 1;
+            if (std.mem.indexOfScalar(u32, see.landed_gone, newest[at]) != null) continue;
             s.add(.{ .kind = .landed, .pick = 0, .ticket = newest[at], .item = at });
         }
         s.add(.{ .kind = .now_line, .style = .dim });

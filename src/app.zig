@@ -494,6 +494,12 @@ const max_ask_options = 9;
 /// The Claudes a card can be given to, each picked by its number.
 pub const give_rows = 9;
 pub const max_repos = 32;
+const max_landed = 128;
+const max_seen = 256;
+/// How long a landed row is on screen, in milliseconds, before it counts as seen, and how long
+/// after that it leaves the board's top, in seconds.
+const seen_ms = 5000;
+const seen_stay_s = 60;
 /// The orchestrator's column's width beside the board, kept to 2/5 of the width.
 pub const side_w = 60;
 
@@ -745,6 +751,18 @@ pub const App = struct {
     /// The ticket of the step line of an open stack card the pointer is over, to light its row.
     card_hover: ?u32 = null,
     folds_path: ?[]const u8 = null,
+    /// Whether the terminal window has focus; true until it says otherwise.
+    term_focused: bool = true,
+    /// The landed rows drawn on the last frame, those of them on screen for `seen_ms` (the
+    /// watch), the ones seen with the epoch second they were, and the ones that left the board.
+    landed_shown: [max_landed]u32 = undefined,
+    landed_shown_n: usize = 0,
+    landed_watch: [max_landed]struct { id: u32, since: i64 } = undefined,
+    landed_watch_n: usize = 0,
+    landed_seen: [max_seen]struct { id: u32, at: i64 } = undefined,
+    landed_seen_n: usize = 0,
+    landed_gone: [max_seen]u32 = undefined,
+    landed_gone_n: usize = 0,
     /// Bytes for the terminal arena runs in, written inside the next frame.
     out: std.ArrayList(u8) = .empty,
     /// A piece of a pane's output without what it passes to the terminal, between `Pass` and the pane.
@@ -3962,6 +3980,108 @@ pub const App = struct {
         try app.saveFolds();
     }
 
+    /// Where the seen landed rows are kept, beside the folds.
+    fn seenPath(app: *const App, buf: []u8) ?[]const u8 {
+        const dir = std.fs.path.dirname(app.folds_path orelse return null) orelse return null;
+        return std.fmt.bufPrint(buf, "{s}/landed-seen", .{dir}) catch null;
+    }
+
+    /// The seen set read from its file, one `<ticket> <epoch second>` a line.
+    pub fn loadSeen(app: *App, io: std.Io) void {
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = app.seenPath(&buf) orelse return;
+        const text = std.Io.Dir.cwd().readFileAlloc(io, path, app.gpa, .limited(1 << 16)) catch return;
+        defer app.gpa.free(text);
+        app.takeSeen(text);
+    }
+
+    pub fn takeSeen(app: *App, text: []const u8) void {
+        var lines = std.mem.splitScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            var it = std.mem.tokenizeScalar(u8, line, ' ');
+            const id = std.fmt.parseInt(u32, it.next() orelse continue, 10) catch continue;
+            const at = std.fmt.parseInt(i64, it.next() orelse continue, 10) catch continue;
+            app.markSeen(id, at);
+        }
+    }
+
+    fn markSeen(app: *App, id: u32, at: i64) void {
+        if (app.isSeen(id) or app.landed_seen_n == max_seen) return;
+        app.landed_seen[app.landed_seen_n] = .{ .id = id, .at = at };
+        app.landed_seen_n += 1;
+    }
+
+    pub fn isSeen(app: *const App, id: u32) bool {
+        for (app.landed_seen[0..app.landed_seen_n]) |s| if (s.id == id) return true;
+        return false;
+    }
+
+    fn saveSeen(app: *App) void {
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = app.seenPath(&buf) orelse return;
+        var data: Writer.Allocating = .init(app.gpa);
+        defer data.deinit();
+        for (app.landed_seen[0..app.landed_seen_n]) |s| data.writer.print("{d} {d}\n", .{ s.id, s.at }) catch return;
+        if (std.fs.path.dirname(path)) |dir| std.Io.Dir.cwd().createDirPath(app.io, dir) catch return;
+        std.Io.Dir.cwd().writeFile(app.io, .{ .sub_path = path, .data = data.written() }) catch {};
+    }
+
+    /// Notes landed row `id` as drawn on this frame.
+    pub fn landedShown(app: *App, id: u32) void {
+        if (app.landed_shown_n < max_landed) {
+            app.landed_shown[app.landed_shown_n] = id;
+            app.landed_shown_n += 1;
+        }
+    }
+
+    /// Whether the human has no check left on ticket `id`'s landing: only then may it leave.
+    fn checksSettled(app: *const App, id: u32) bool {
+        const card = app.ticketCard(id) orelse return true;
+        for (card.checks) |check| if (check.result == null) return false;
+        return true;
+    }
+
+    /// Counts a landed row seen once Doing has shown it for `seen_ms` with the terminal focused,
+    /// and works out which seen rows have been seen for `seen_stay_s` and leave the board.
+    pub fn watchLanded(app: *App) void {
+        const view = app.home orelse return;
+        var seen_now = false;
+        if (view.screen == .doing and app.term_focused) {
+            var still: usize = 0;
+            for (app.landed_watch[0..app.landed_watch_n]) |w| {
+                if (std.mem.indexOfScalar(u32, app.landed_shown[0..app.landed_shown_n], w.id) == null) continue;
+                app.landed_watch[still] = w;
+                still += 1;
+            }
+            app.landed_watch_n = still;
+            for (app.landed_shown[0..app.landed_shown_n]) |id| {
+                if (app.isSeen(id)) continue;
+                const at = for (app.landed_watch[0..app.landed_watch_n]) |w| {
+                    if (w.id == id) break w.since;
+                } else blk: {
+                    if (app.landed_watch_n < max_landed) {
+                        app.landed_watch[app.landed_watch_n] = .{ .id = id, .since = app.now };
+                        app.landed_watch_n += 1;
+                    }
+                    break :blk app.now;
+                };
+                if (app.now - at >= seen_ms) {
+                    app.markSeen(id, app.epoch);
+                    seen_now = true;
+                }
+            }
+        } else app.landed_watch_n = 0;
+        if (seen_now) app.saveSeen();
+        var gone: usize = 0;
+        for (app.landed_seen[0..app.landed_seen_n]) |s| {
+            if (app.epoch - s.at < seen_stay_s or !app.checksSettled(s.id)) continue;
+            app.landed_gone[gone] = s.id;
+            gone += 1;
+        }
+        if (gone != app.landed_gone_n or seen_now) app.dirty = true;
+        app.landed_gone_n = gone;
+    }
+
     /// Whether the board is drawn in Workbench's look, which has geometry of its own.
     pub fn workbench(app: *const App) bool {
         return app.roles != null;
@@ -4229,7 +4349,7 @@ pub const App = struct {
     pub fn planSee(app: *const App, out: *[max_repos][]const u8) sheets.See {
         for (0..app.fold_n) |i| out[i] = app.folds[i][0..app.fold_lens[i]];
         const screen: sheets.Screen = if (app.home) |view| view.screen else .doing;
-        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n] };
+        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n] };
     }
 
     /// No goal's chips where they are drawn and clicked, on the screen.
@@ -6642,6 +6762,10 @@ pub const App = struct {
             }
             return true;
         }
+        if (win_board.countHit(app, m.x, m.y)) {
+            try win_repos.openCommits(app);
+            return true;
+        }
         try app.planClick(m);
         return true;
     }
@@ -8036,6 +8160,7 @@ pub const App = struct {
                     }
                 },
                 .graphics => |reply| if (app.paneById(app.asker)) |pane| try app.sendKeys(pane, reply),
+                .focus => |on| app.term_focused = on,
             }
         }
         return 0;
@@ -13228,4 +13353,133 @@ test "a wrapped untried check's pick, y and n buttons sit on its first row and n
         else => {},
     };
     try std.testing.expectEqual(@as(usize, 3), seen);
+}
+
+const landed_board =
+    \\{"tickets":[{"id":1,"repo":"arena","title":"One","status":"done","stage":"landed","checks":[]},
+    \\{"id":2,"repo":"arena","title":"Two","status":"done","stage":"landed","checks":[]},
+    \\{"id":3,"repo":"arena","title":"Three","status":"done","stage":"landed","checks":[{"n":1,"text":"look","result":null}]},
+    \\{"id":4,"repo":"arena","title":"Four","status":"done","stage":"landed","checks":[],"landing":{"sha":"abc","fixes":[],"follow_ups":[],"install":"install failed"}}],
+    \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":4,"newest":[1,2,3,4]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+fn landedIds(app: *const App, out: []u32) !usize {
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(app.planSheet(&sheet));
+    var n: usize = 0;
+    for (sheet.rows[0..sheet.n]) |row| if (row.kind == .landed) {
+        out[n] = row.ticket.?;
+        n += 1;
+    };
+    return n;
+}
+
+test "a landed row on screen for five seconds is seen, and leaves a minute later; an unseen one stays" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.roles = @import("parts.zig").roles();
+    app.now = 1000;
+    app.landedShown(1);
+    app.watchLanded();
+    try std.testing.expect(!app.isSeen(1));
+    app.now = 1000 + seen_ms;
+    app.watchLanded();
+    try std.testing.expect(app.isSeen(1));
+    var ids: [4]u32 = undefined;
+    try std.testing.expectEqual(@as(usize, 4), try landedIds(&app, &ids));
+    app.epoch += seen_stay_s;
+    app.watchLanded();
+    try std.testing.expectEqual(@as(usize, 3), try landedIds(&app, &ids));
+    try std.testing.expect(std.mem.indexOfScalar(u32, ids[0..3], 1) == null);
+    try std.testing.expect(std.mem.indexOfScalar(u32, ids[0..3], 2) != null);
+}
+
+test "a landed row off screen or while the terminal is unfocused is not counted seen" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.term_focused = false;
+    app.now = 1000;
+    app.landedShown(1);
+    app.watchLanded();
+    app.now += 2 * seen_ms;
+    app.watchLanded();
+    try std.testing.expect(!app.isSeen(1));
+}
+
+test "a seen landed row whose check is still open stays after its grace" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.roles = @import("parts.zig").roles();
+    app.markSeen(1, app.epoch - 2 * seen_stay_s);
+    app.markSeen(3, app.epoch - 2 * seen_stay_s);
+    app.watchLanded();
+    var ids: [4]u32 = undefined;
+    const n = try landedIds(&app, &ids);
+    try std.testing.expectEqual(@as(usize, 3), n);
+    try std.testing.expect(std.mem.indexOfScalar(u32, ids[0..n], 3) != null);
+    try std.testing.expect(std.mem.indexOfScalar(u32, ids[0..n], 1) == null);
+}
+
+test "the seen set reads back as it was written" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.takeSeen("7 100\nbad\n9 200\n7 300\n");
+    try std.testing.expectEqual(@as(usize, 2), app.landed_seen_n);
+    try std.testing.expect(app.isSeen(7) and app.isSeen(9) and !app.isSeen(8));
+    try std.testing.expectEqual(@as(i64, 100), app.landed_seen[0].at);
+}
+
+test "a landed row whose install failed wears the mark, and a clean one does not" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    try std.testing.expect(win_board.installFailed(app.ticketCard(4).?));
+    try std.testing.expect(!win_board.installFailed(app.ticketCard(1).?));
+}
+
+test "a click on the board's count opens the repos view on Commits" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.home.?.focus = .plan;
+    const rect = app.planRect(.board);
+
+    var x: u16 = rect.x;
+    while (x < rect.x + rect.w and !win_board.countHit(&app, x, rect.y)) x += 1;
+    try std.testing.expect(x < rect.x + rect.w);
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = rect.y, .release = false }));
+    try std.testing.expect(app.home.?.repos_in);
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.repos_section);
 }

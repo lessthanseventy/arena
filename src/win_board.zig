@@ -51,6 +51,13 @@ const Facts = struct {
     age: []const u8 = "",
 };
 
+/// Whether babylon says the install of a landed ticket failed.
+pub fn installFailed(card: *const tickets.Card) bool {
+    const l = card.landing orelse return false;
+    const words = l.install orelse return false;
+    return std.mem.indexOf(u8, words, "fail") != null;
+}
+
 /// Whether ticket `id` is a step of the goal being driven.
 fn inDrivenGoal(given: *const tickets.Plan, id: u32) bool {
     const epic = given.driving orelse return false;
@@ -85,13 +92,15 @@ fn facts(app: *const App, r: theme.Roles, row: sheets.Row, s: *Scratch) ?Facts {
         .landed => {
             const id = row.ticket.?;
             const card = app.cardById(id);
+            const failed = if (card) |c| installFailed(c) else false;
             return .{
                 .id = id,
                 .state = "✓ landed",
                 .lead = r.landed,
                 .repo = if (card) |c| c.repo else null,
                 .name = if (card) |c| c.name() else "",
-                .wait_lead = r.dim,
+                .wait = if (failed) "✗ install" else "",
+                .wait_lead = if (failed) r.failed else r.dim,
                 .age = sheets.ago(&s.age, if (card) |c| c.closed_at else null, app.epoch),
             };
         },
@@ -247,14 +256,21 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     if (f.wait.len > 0 and wait_x + cellCount(f.wait) < (if (f.age.len > 0) age_x else end)) try bench.say(w, wait_x, y, f.wait, f.wait_lead, bg, false);
 }
 
-/// The window's title bar's tally, as `3 landed today · 5 moving · 3 next`, drawn after its name.
-pub fn tally(app: *const App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, x: u16, y: u16, ww: usize) !void {
+const Tally = struct { text: []const u8, count_x: usize, count_w: usize };
+
+/// The window's title bar's tally, as `58 today · 2 new · 5 moving · 3 next`, and where its
+/// first part, the count a click opens the git view on, is: null where it does not fit.
+fn tallyOf(app: *const App, sheet: *const sheets.Sheet, buf: []u8, x: u16, ww: usize) ?Tally {
     const mine = sheet.span(.board);
     var landed: usize = 0;
+    var fresh: usize = 0;
     var moving: usize = 0;
     var next: usize = 0;
     for (sheet.rows[mine.start..][0..mine.len]) |row| switch (row.kind) {
-        .landed => landed += 1,
+        .landed => {
+            landed += 1;
+            fresh += @intFromBool(!app.isSeen(row.ticket orelse 0));
+        },
         .now => moving += 1,
         .next => next += 1,
         .stack => if (row.part == 1) {
@@ -267,11 +283,29 @@ pub fn tally(app: *const App, w: *Writer, r: theme.Roles, sheet: *const sheets.S
     };
     const whole = app.planScope().len == 0 and app.findText().len == 0;
     if (whole) landed = app.board.?.plan().?.landed_today.count;
-    var buf: [96]u8 = undefined;
-    const text = std.fmt.bufPrint(&buf, " │ {d} landed today · {d} moving · {d} next ", .{ landed, moving, next }) catch return;
+    const text = std.fmt.bufPrint(buf, " │ {d} today · {d} new · {d} moving · {d} next ", .{ landed, fresh, moving, next }) catch return null;
     const from = x + 3 + 2 + cellCount("board");
-    if (from + cellCount(text) + 1 > x + ww) return;
-    try bench.say(w, from, y, text, r.dim, r.panel, false);
+    if (from + cellCount(text) + 1 > x + ww) return null;
+    var head_buf: [32]u8 = undefined;
+    const head = std.fmt.bufPrint(&head_buf, "{d} today · {d} new", .{ landed, fresh }) catch return null;
+    return .{ .text = text, .count_x = from + 3, .count_w = cellCount(head) };
+}
+
+pub fn tally(app: *const App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, x: u16, y: u16, ww: usize) !void {
+    var buf: [96]u8 = undefined;
+    const t = tallyOf(app, sheet, &buf, x, ww) orelse return;
+    try bench.say(w, t.count_x - 3, y, t.text, r.dim, r.panel, false);
+}
+
+/// Whether a click at (`mx`, `my`) is on the board's count of today's landings.
+pub fn countHit(app: *const App, mx: u16, my: u16) bool {
+    var sheet: sheets.Sheet = undefined;
+    if (!app.planSheet(&sheet)) return false;
+    const rect = app.planRect(.board);
+    if (rect.h == 0 or my != rect.y or rect.w < 16) return false;
+    var buf: [96]u8 = undefined;
+    const t = tallyOf(app, &sheet, &buf, rect.x, rect.w - 1) orelse return false;
+    return mx >= t.count_x and mx < t.count_x + t.count_w;
 }
 
 fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []const u8 {
@@ -314,7 +348,8 @@ pub fn detail(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines)
             const card = app.cardById(id);
             var age: [16]u8 = undefined;
             const closed = sheets.ago(&age, if (card) |c| c.closed_at else null, app.epoch);
-            const stage = lines.print("landed{s}{s}", .{ if (closed.len > 0) " · " else "", closed });
+            const failed = if (card) |c| installFailed(c) else false;
+            const stage = lines.print("landed{s}{s}{s}{s}", .{ if (failed) " · ✗ install" else "", if (closed.len > 0) " · " else "", closed, "" });
             win_detail.fill(app, lines, .{ .ticket = id, .title = if (card) |c| c.name() else "", .stage = stage }, ww, indent);
         },
         else => {},

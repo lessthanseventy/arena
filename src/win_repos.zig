@@ -229,6 +229,14 @@ pub fn open(app: *App) !void {
     try askAll(app, false);
 }
 
+/// The view opened with the keys on the picked repo's Commits, where today's landings are.
+pub fn openCommits(app: *App) !void {
+    try open(app);
+    const view = &app.home.?;
+    view.repos_in = true;
+    view.repos_section = 2;
+}
+
 const File = struct { staged: bool, code: [2]u8, path: []const u8 };
 
 fn skipFields(line: []const u8, n: usize) []const u8 {

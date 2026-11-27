@@ -153,6 +153,7 @@ pub fn benchWindow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.S
     const ww: usize = rect.w - 1;
     const body: usize = rect.h - sheets.window_chrome;
     const mine = sheet.span(win);
+    if (win == .board) app.landed_shown_n = 0;
     const picked_at = if (lit) sheet.rowOf(view.plan_pick) else null;
     const focused = !app.columnFocused() and (if (picked_at) |at| sheet.rows[at].win == win else false);
     try bench.window(w, r, rect.x, rect.y, ww, rect.h, if (win == .driving) "projects" else win.title(), windowCount(&app.board.?, given, win), focused);
@@ -172,6 +173,7 @@ pub fn benchWindow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.S
     for (0..body) |line| {
         const at = if (lit) planRowOnLine(app, sheet, win, body, line) else line;
         if (at >= mine.len) break;
+        if (lit and sheet.rows[mine.start + at].kind == .landed) if (sheet.rows[mine.start + at].ticket) |id| app.landedShown(id);
         try benchPlanRow(app, w, r, sheet, mine.start + at, rect.y + 1 + @as(u16, @intCast(line)), rect.x + 1, ww - 2, lit);
     }
 }
