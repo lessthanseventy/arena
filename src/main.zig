@@ -5,6 +5,7 @@ const color = @import("color.zig");
 const draw = @import("draw.zig");
 const keys = @import("keys.zig");
 const control = @import("control.zig");
+const tmux_sync = @import("tmux_sync.zig");
 const update = @import("update.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
@@ -859,7 +860,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         const in_air = app.flights_n > 0;
         app.landFlights();
         if (in_air) try checkRefusals(&app);
-        if (app.want_list and !app.listing) try app.requestList();
+        if (app.want_list and !app.listing) try tmux_sync.requestList(&app);
         if (app.listed and open_wanted != .as_is) {
             switch (open_wanted) {
                 .as_is => {},
@@ -945,7 +946,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
                     try app.typedAlone(typed.items);
                     typed.items.len = 0;
                 }
-                try app.onLine(line.items);
+                try tmux_sync.onLine(&app, line.items);
                 line.clearRetainingCapacity();
                 rest = rest[nl + 1 ..];
             }

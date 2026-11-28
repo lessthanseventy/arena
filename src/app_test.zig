@@ -21,6 +21,7 @@ const seen_keep_s = app_mod.seen_keep_s;
 const seen_stay_s = app_mod.seen_stay_s;
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
+const tmux_sync = @import("tmux_sync.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
 const Session = model.Session;
@@ -123,15 +124,15 @@ test "the session to go back to is forgotten once it, or the orchestrator's, is 
     const eq = std.testing.expectEqual;
 
     app.home = .{ .back = 1, .focus = .orchestrator };
-    try app.onSessions("$1 0 0 work\n$2 1 0 orchestrator\n");
+    try tmux_sync.onSessions(&app, "$1 0 0 work\n$2 1 0 orchestrator\n");
     try eq(@as(?u32, 1), app.home.?.back);
     try eq(.orchestrator, app.home.?.focus);
 
-    try app.onSessions("$2 1 0 orchestrator\n");
+    try tmux_sync.onSessions(&app, "$2 1 0 orchestrator\n");
     try eq(@as(?u32, null), app.home.?.back);
 
     app.home.?.back = 1;
-    try app.onSessions("$1 0 0 work\n");
+    try tmux_sync.onSessions(&app, "$1 0 0 work\n");
     try eq(@as(?u32, null), app.home.?.back);
     try eq(.orchestrator, app.home.?.focus);
 }
@@ -140,20 +141,20 @@ test "the session made for the column stays out of the switcher's list, wanted o
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.deinit();
     const eq = std.testing.expectEqual;
-    try app.onSessions("$1 0 0 work\n");
+    try tmux_sync.onSessions(&app, "$1 0 0 work\n");
     app.columnStarted(true, "%7 $5\n");
-    try app.onSessions("$1 0 0 work\n$5 1 0 3\n");
+    try tmux_sync.onSessions(&app, "$1 0 0 work\n$5 1 0 3\n");
     try eq(@as(usize, 1), app.listedSessions());
     try eq(@as(usize, 2), app.sessions.items.len);
     app.column_want = null;
-    try app.onSessions("$1 0 0 work\n$5 1 0 3\n");
+    try tmux_sync.onSessions(&app, "$1 0 0 work\n$5 1 0 3\n");
     try eq(@as(usize, 1), app.listedSessions());
 }
 
 test "a session marked @arena_column that this arena did not make, as after a restart, stays out of the list" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.deinit();
-    try app.onSessions("$1 0 0 work\n$5 1 1 3 with spaces\n");
+    try tmux_sync.onSessions(&app, "$1 0 0 work\n$5 1 1 3 with spaces\n");
     try std.testing.expectEqual(@as(usize, 1), app.listedSessions());
     try std.testing.expectEqual(@as(usize, 2), app.sessions.items.len);
     try std.testing.expectEqualStrings("3 with spaces", app.sessions.items[1].name);
@@ -260,9 +261,9 @@ test "a window babylon starts leaves home open on Plan and the strip where it wa
     app.home.?.focus = .plan;
     app.current = 1;
     var line = "%window-add @9".*;
-    try app.onLine(&line);
+    try tmux_sync.onLine(&app, &line);
     var selected = "%session-window-changed $1 @9".*;
-    try app.onLine(&selected);
+    try tmux_sync.onLine(&app, &selected);
     try std.testing.expect(app.home != null);
     try std.testing.expect(app.home.?.focus == .plan);
     try std.testing.expect(!app.follow_active);
@@ -588,7 +589,7 @@ test "a capture tmux refuses, its pane gone, takes the cursor asked with it off 
     var buf: [32]u8 = undefined;
     for (lines) |line| {
         @memcpy(buf[0..line.len], line);
-        try app.onLine(buf[0..line.len]);
+        try tmux_sync.onLine(&app, buf[0..line.len]);
     }
     try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
     try std.testing.expect(app.pending.items[0] == .sessions);
@@ -618,7 +619,7 @@ test "a list tmux refuses leaves every session, window and pane as it was, and t
     var buf: [32]u8 = undefined;
     for (lines) |line| {
         @memcpy(buf[0..line.len], line);
-        try app.onLine(buf[0..line.len]);
+        try tmux_sync.onLine(&app, buf[0..line.len]);
     }
     try std.testing.expectEqual(@as(usize, 1), app.sessions.items.len);
     try std.testing.expectEqual(@as(usize, 1), s.wins.items.len);
@@ -635,10 +636,29 @@ test "the modes tmux refuses, its pane gone, take the capture and cursor asked w
     var buf: [32]u8 = undefined;
     for (lines) |line| {
         @memcpy(buf[0..line.len], line);
-        try app.onLine(buf[0..line.len]);
+        try tmux_sync.onLine(&app, buf[0..line.len]);
     }
     try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
     try std.testing.expectEqual(@as(u32, 10), app.pending.items[0].modes);
+}
+
+test "a reply of another client's takes nothing off what is awaited, and each of arena's takes the oldest" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    app.switches = 1;
+    try app.pending.appendSlice(app.gpa, &.{ .switched, .ignore, .sessions });
+    const lines = [_][]const u8{
+        "%begin 1 1 0", "other", "%end 1 1 0",
+        "%begin 1 2 1", "",      "%end 1 2 1",
+    };
+    var buf: [32]u8 = undefined;
+    for (lines) |line| {
+        @memcpy(buf[0..line.len], line);
+        try tmux_sync.onLine(&app, buf[0..line.len]);
+    }
+    try std.testing.expectEqual(@as(usize, 2), app.pending.items.len);
+    try std.testing.expect(app.pending.items[0] == .ignore);
+    try std.testing.expectEqual(@as(u32, 0), app.switches);
 }
 
 test "the session arena is headed for is kept only while tmux has a switch to it unanswered" {
@@ -648,24 +668,24 @@ test "the session arena is headed for is kept only while tmux has a switch to it
     // two switches asked: the report of the first is on the way to the second
     app.heading = 2;
     app.switches = 2;
-    app.onSwitched(false);
-    app.onSessionChanged(3);
+    tmux_sync.onSwitched(&app, false);
+    tmux_sync.onSessionChanged(&app, 3);
     try eq(@as(?u32, 2), app.heading);
-    app.onSwitched(false);
-    app.onSessionChanged(2);
+    tmux_sync.onSwitched(&app, false);
+    tmux_sync.onSessionChanged(&app, 2);
     try eq(@as(?u32, null), app.heading);
 
     // refused: no report will come
     app.heading = 4;
     app.switches = 1;
-    app.onSwitched(true);
+    tmux_sync.onSwitched(&app, true);
     try eq(@as(?u32, null), app.heading);
 
     // answered, then the client moved elsewhere before the report of it came
     app.heading = 5;
     app.switches = 1;
-    app.onSwitched(false);
-    app.onSessionChanged(6);
+    tmux_sync.onSwitched(&app, false);
+    tmux_sync.onSessionChanged(&app, 6);
     try eq(@as(?u32, null), app.heading);
     try eq(@as(?u32, 6), app.current);
 }
@@ -3294,12 +3314,12 @@ test "tab switches between Doing and Planning, each keeping its pick, and the he
 }
 
 test "only a Claude come to wait is a notice" {
-    try std.testing.expect(!App.notifies(.working, .done));
-    try std.testing.expect(!App.notifies(.done, .working));
-    try std.testing.expect(!App.notifies(.working, .background));
-    try std.testing.expect(App.notifies(.working, .waiting));
-    try std.testing.expect(!App.notifies(.done, .stalled));
-    try std.testing.expect(!App.notifies(.waiting, .waiting));
+    try std.testing.expect(!tmux_sync.notifies(.working, .done));
+    try std.testing.expect(!tmux_sync.notifies(.done, .working));
+    try std.testing.expect(!tmux_sync.notifies(.working, .background));
+    try std.testing.expect(tmux_sync.notifies(.working, .waiting));
+    try std.testing.expect(!tmux_sync.notifies(.done, .stalled));
+    try std.testing.expect(!tmux_sync.notifies(.waiting, .waiting));
 }
 
 test "⏎ on a subagent row in a card's modal shows that subagent, as a click on its row did" {
@@ -3444,6 +3464,8 @@ test "a Claude opened in the column has its window sized to the column, and the 
     defer sent.close(std.testing.io);
     var app = try tryApp(sent, "{\"tickets\":[]," ++ plan_tail);
     defer app.pending.deinit(std.testing.allocator);
+    defer app.block.deinit(std.testing.allocator);
+    defer app.guard.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     const pane = try Pane.create(app.gpa, app.io, 7, 200, 24);
     defer pane.destroy(std.testing.allocator);
@@ -3457,7 +3479,7 @@ test "a Claude opened in the column has its window sized to the column, and the 
     app.sessions = .fromOwnedSlice(&sessions);
     app.current = 1;
     try app.openClaude(7);
-    try app.settle();
+    try tmux_sync.settle(&app);
     var got: [512]u8 = undefined;
     const inner = detailWidth(app.columnRoom()).inner;
     var want: [64]u8 = undefined;
@@ -3480,10 +3502,30 @@ test "a Claude opened in the column has its window sized to the column, and the 
     try std.testing.expect(App.following(pane));
 
     app.closeClaude();
-    try app.settle();
+    pane.seed = .done;
+    app.pending.clearRetainingCapacity();
+    try tmux_sync.settle(&app);
+    // the resize and the set-option each get a reply: one entry for each
+    try std.testing.expectEqual(@as(usize, 2), app.pending.items.len);
     try std.testing.expect(app.column_sized == null);
     try std.testing.expectEqual(@as(u16, 0), win.asked_w);
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "resize-window -t @9 -x 200 -y 24 ; set-option -wu -t @9 window-size") != null);
+    const sent_text = try sentText(sent, &got);
+    try std.testing.expect(std.mem.indexOf(u8, sent_text, "resize-window -t @9 -x 200 -y 24\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, sent_text, "set-option -wu -t @9 window-size\n") != null);
+
+    // the window gone, tmux refuses the resize and still answers the set-option: the next awaited stays
+    try app.pending.append(app.gpa, .sessions);
+    const lines = [_][]const u8{
+        "%begin 1 1 1", "can't find window: @9", "%error 1 1 1",
+        "%begin 1 2 1", "",                      "%end 1 2 1",
+    };
+    var buf: [32]u8 = undefined;
+    for (lines) |reply| {
+        @memcpy(buf[0..reply.len], reply);
+        try tmux_sync.onLine(&app, buf[0..reply.len]);
+    }
+    try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
+    try std.testing.expect(app.pending.items[0] == .sessions);
 }
 
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {

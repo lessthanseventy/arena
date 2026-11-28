@@ -48,12 +48,12 @@ const build_options = @import("build_options");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 
-const history_lines = 5000;
+pub const history_lines = 5000;
 /// How long the pointer or the pick rests on a ticket or a Claude before a peek opens, and how often an open one is drawn again.
 const look_ms = 400;
 const look_live_ms = 500;
 const claude_live_ms = 1000;
-const stir_s = 60;
+pub const stir_s = 60;
 /// A tmux `run-shell -b` of `cmd` whose output tmux never shows: it would open view mode on a pane,
 /// which swallows every key typed to it. What it prints, a refusal, goes to a notification.
 pub fn captured(comptime cmd: []const u8) []const u8 {
@@ -79,33 +79,13 @@ const swipe_events = 3;
 /// Two clicks on a name this close together ask to rename it.
 const double_click_ms = 400;
 
-/// tmux has no order of sessions to change, so arena keeps each one's place in an option on it.
-const session_format = "#{{session_id}} #{{?@arena_order,#{{@arena_order}},-}} #{{?@arena_column,1,0}} #{{session_name}}";
-/// A pane's @arena_claude, set by Claude Code's hooks, comes as its `Mark`'s number.
-const claude_state = "#{{?#{{==:#{{@arena_claude}},background}},1,#{{?#{{==:#{{@arena_claude}},working}},2," ++
-    "#{{?#{{==:#{{@arena_claude}},done}},3,#{{?#{{==:#{{@arena_claude}},waiting}},4," ++
-    "#{{?#{{==:#{{@arena_claude}},stalled}},5,0}}}}}}}}}}";
-/// A pane's @arena_review, set from its branch's code review, comes as its `Review`'s number.
-const review_state = "#{{?#{{==:#{{@arena_review}},landed}},1,#{{?#{{==:#{{@arena_review}},reviewed}},2," ++
-    "#{{?#{{==:#{{@arena_review}},queued}},3,#{{?#{{==:#{{@arena_review}},changes}},4,0}}}}}}}}";
-const pane_format = "#{{session_id}} #{{window_id}} #{{pane_id}} #{{window_width}} #{{window_height}} " ++
-    "#{{pane_left}} #{{pane_top}} #{{pane_width}} #{{pane_height}} #{{pane_active}} #{{window_active}} " ++
-    claude_state ++ " #{{window_cell_width}} #{{window_cell_height}} #{{?@arena_width,#{{@arena_width}},0}} " ++
-    review_state ++ " #{{?@arena_claude_since,#{{@arena_claude_since}},0}} " ++
-    "#{{?@arena_claude_tokens,#{{@arena_claude_tokens}},0}} #{{?@arena_claude_at,#{{@arena_claude_at}},0}} " ++
-    "#{{?@arena_claude_took,#{{@arena_claude_took}},0}} #{{?@arena_claude_ctx,#{{@arena_claude_ctx}},0}} " ++
-    "#{{?@arena_claude_stirred,#{{@arena_claude_stirred}},0}} #{{?window_bell_flag,2,#{{?window_activity_flag,1,0}}}} " ++
-    "#{{window_index}} " ++
-    "#{{@arena_claude_doing}}\t#{{@arena_claude_prompt}}\t#{{@arena_claude_title}}\t#{{@arena_claude_said}}\t" ++
-    "#{{@arena_claude_branch}}\t#{{@arena_claude_background}}\t#{{@arena_claude_agents}}\t#{{pane_current_path}}\t#{{window_name}}";
-
 /// The least and the most of the view a window's column is given, in hundredths, and how much
 /// one press of narrower or wider changes it.
 const min_share = 20;
-const max_share = 100;
+pub const max_share = 100;
 const share_step = 10;
 
-const Pending = union(enum) {
+pub const Pending = union(enum) {
     ignore,
     switched,
     sessions,
@@ -457,7 +437,7 @@ pub const App = struct {
         if (app.board) |*b| b.deinit();
     }
 
-    fn destroySession(app: *App, s: *Session) void {
+    pub fn destroySession(app: *App, s: *Session) void {
         for (s.wins.items) |win| {
             for (win.panes.items) |pane| pane.destroy(app.gpa);
             win.destroy(app.gpa);
@@ -1366,7 +1346,7 @@ pub const App = struct {
 
     /// A Claude done in the session's focused window has been looked at: its pane's state is
     /// cleared in tmux, unless a hook has moved it on since.
-    fn see(app: *App, s: *Session) !void {
+    pub fn see(app: *App, s: *Session) !void {
         const win = s.focused() orelse return;
         if (win.claude != .done) return;
         win.claude = .none;
@@ -2429,341 +2409,6 @@ pub const App = struct {
         app.want_list = true;
     }
 
-    pub fn requestList(app: *App) !void {
-        app.want_list = false;
-        app.listing = true;
-        try app.send(.sessions, "list-sessions -F '" ++ session_format ++ "'", .{});
-        try app.send(.panes, "list-panes -a -F '" ++ pane_format ++ "'", .{});
-    }
-
-    pub fn onLine(app: *App, line: []u8) !void {
-        const event = control.parse(line, if (app.in_block) app.guard.items else null);
-        switch (event) {
-            .begin => |open| {
-                app.in_block = true;
-                app.block_mine = open.mine;
-                app.guard.clearRetainingCapacity();
-                try app.guard.appendSlice(app.gpa, open.guard);
-                app.block.clearRetainingCapacity();
-            },
-            .body => |body| if (app.block.items.len < max_reply) {
-                try app.block.appendSlice(app.gpa, body);
-                try app.block.append(app.gpa, '\n');
-            },
-            .end, .failed => {
-                app.in_block = false;
-                if (!app.block_mine) return;
-                const kind: Pending = if (app.pending.items.len > 0) app.pending.orderedRemove(0) else .ignore;
-                // tmux runs no more of a list once a command of it fails, as one on a pane
-                // just gone does: what was asked of that pane after it gets no reply
-                if (event == .failed) switch (kind) {
-                    .modes, .capture => |id| while (app.pending.items.len > 0) {
-                        const rest = switch (app.pending.items[0]) {
-                            .capture, .cursor => |next| next == id,
-                            else => false,
-                        };
-                        if (!rest) break;
-                        _ = app.pending.orderedRemove(0);
-                    },
-                    else => {},
-                };
-                if (kind == .switched) return app.onSwitched(event == .failed);
-                // what a failed command answers is tmux's error, not what was asked for
-                if (event == .failed) {
-                    if (kind == .panes) app.listing = false;
-                    return;
-                }
-                try app.onReply(kind, app.block.items);
-            },
-            .output => |out| {
-                const pane = app.paneById(out.pane) orelse return;
-                app.plain.clearRetainingCapacity();
-                const before = app.out.items.len;
-                try pane.pass.feed(app.gpa, control.unescape(@constCast(out.data)), &app.out, &app.plain);
-                if (app.out.items.len > max_reply) app.out.clearRetainingCapacity();
-                if (app.out.items.len > before) app.asker = pane.id;
-                if (pane.seed != .done) return;
-                pane.feed(app.plain.items);
-                app.dirty = true;
-            },
-            .changed => app.want_list = true,
-            .window_selected => app.want_list = true,
-            .session_changed => |id| app.onSessionChanged(id),
-            .card => |id| try app.showPlan(id),
-            .planning => |id| try app.showPlanning(id),
-            .pane => |id| try app.openClaude(id),
-            .holder => |id| try app.showHolder(id),
-            .inbox => try app.showInbox(),
-            .claudes => try win_now.open(app),
-            .project => |name| try app.showProject(name),
-            .exit => {
-                app.ended = true;
-                app.quit = true;
-            },
-            .other => {},
-        }
-    }
-
-    /// The strip of the session left slides out as the new one slides in. The new session's
-    /// panes are captured afresh: tmux sent arena none of their output while it was elsewhere.
-    pub fn onSessionChanged(app: *App, id: u32) void {
-        const from = app.current;
-        app.current = id;
-        // a report with switches still unanswered may be one on the way to the last asked for
-        if (app.heading == id or app.switches == 0) app.heading = null;
-        if (from != null and from != id and app.motion) {
-            const way: i32 = if (app.slide != 0) app.slide else blk: {
-                const a = app.sessionIndex(from) orelse 0;
-                const b = app.sessionIndex(id) orelse 0;
-                break :blk if (b >= a) 1 else -1;
-            };
-            app.prev = from;
-            app.yoff = way * @as(i32, app.view_h);
-        }
-        app.slide = 0;
-        if (app.sessionById(id)) |s| for (s.wins.items) |win| for (win.panes.items) |pane| {
-            pane.seed = .wanted;
-        };
-        app.want_list = true;
-        app.dirty = true;
-    }
-
-    fn onReply(app: *App, kind: Pending, body: []const u8) !void {
-        switch (kind) {
-            .ignore, .switched => {},
-            .column_kill => app.columnStarted(false, body),
-            .column_keep => app.columnStarted(true, body),
-            .sessions => try app.onSessions(body),
-            .panes => try app.onPanes(body),
-            // What the program set before arena was watching, which no capture shows: without
-            // these a running editor would get no mouse and draw outside the alternate screen.
-            .modes => |id| {
-                const pane = app.paneById(id) orelse return;
-                var flags = std.mem.tokenizeAny(u8, body, " \n");
-                for (&pane.modes) |*set| set.* = std.mem.eql(u8, flags.next() orelse "0", "1");
-            },
-            .capture => |id| {
-                const pane = app.paneById(id) orelse return;
-                pane.stream.nextSlice("\x1bc");
-                for (pane.modes, mode_sets) |set, sequence| if (set) pane.stream.nextSlice(sequence);
-                // Every row is kept, blank ones too: the last screenful has to land as the screen.
-                var lines = std.mem.splitScalar(u8, body[0..body.len -| 1], '\n');
-                var first = true;
-                while (lines.next()) |line| {
-                    if (!first) pane.stream.nextSlice("\r\n");
-                    first = false;
-                    pane.stream.nextSlice(line);
-                }
-                pane.stream.nextSlice("\x1b[0m");
-                pane.seed = .done;
-                app.dirty = true;
-            },
-            .cursor => |id| {
-                const pane = app.paneById(id) orelse return;
-                var it = std.mem.tokenizeAny(u8, body, " \n");
-                const x = std.fmt.parseInt(u16, it.next() orelse return, 10) catch return;
-                const y = std.fmt.parseInt(u16, it.next() orelse return, 10) catch return;
-                var buf: [32]u8 = undefined;
-                pane.stream.nextSlice(try std.fmt.bufPrint(&buf, "\x1b[{d};{d}H", .{ y + 1, x + 1 }));
-                app.dirty = true;
-            },
-        }
-    }
-
-    pub fn onSessions(app: *App, body: []const u8) !void {
-        var old = app.sessions;
-        defer old.deinit(app.gpa);
-        app.sessions = .empty;
-        var lines = std.mem.tokenizeScalar(u8, body, '\n');
-        while (lines.next()) |line| {
-            const space = std.mem.indexOfScalar(u8, line, ' ') orelse continue;
-            const id = std.fmt.parseInt(u32, line[1..space], 10) catch continue;
-            const rest = line[space + 1 ..];
-            const order_end = std.mem.indexOfScalar(u8, rest, ' ') orelse continue;
-            const after = rest[order_end + 1 ..];
-            const flag_end = std.mem.indexOfScalar(u8, after, ' ') orelse continue;
-            const name = order_end + 1 + flag_end + 1;
-            // A place is read once: after that arena's own is the newer, and a list asked for
-            // before a move would put the old one back.
-            const s = for (old.items, 0..) |known, i| {
-                if (known.id == id) break old.swapRemove(i);
-            } else blk: {
-                const made = try app.gpa.create(Session);
-                made.* = .{ .id = id, .order = std.fmt.parseInt(u32, rest[0..order_end], 10) catch std.math.maxInt(u32) };
-                break :blk made;
-            };
-            app.gpa.free(s.name);
-            s.name = try app.gpa.dupe(u8, rest[name..]);
-            if (std.mem.eql(u8, after[0..flag_end], "1")) s.column = true;
-            if (app.column_want) |want| if (want.session == id) {
-                s.column = true;
-            };
-            try app.sessions.append(app.gpa, s);
-        }
-        for (old.items) |s| app.destroySession(s);
-        std.sort.insertion(*Session, app.sessions.items, {}, struct {
-            fn before(_: void, a: *Session, b: *Session) bool {
-                if (a.unlisted() != b.unlisted()) return b.unlisted();
-                // tmux lists sessions by name: with no place of their own, the oldest first
-                return a.order < b.order or (a.order == b.order and a.id < b.id);
-            }
-        }.before);
-        if (app.home) |*view| {
-            const alone = app.orchestratorSession() == null;
-            if (alone or app.sessionIndex(view.back) == null) view.back = null;
-        }
-        try app.toSide();
-        if (app.orchestrating) if (app.orchestratorSession()) |at| {
-            app.orchestrating = false;
-            try app.sessionTo(at);
-        };
-    }
-
-    /// Rebuilds every session's windows and panes from tmux's list, keeping the terminals of the
-    /// panes that are still there.
-    fn onPanes(app: *App, body: []const u8) !void {
-        app.listing = false;
-        var old_wins: std.ArrayList(*Window) = .empty;
-        defer old_wins.deinit(app.gpa);
-        var old_panes: std.ArrayList(*Pane) = .empty;
-        defer old_panes.deinit(app.gpa);
-        var focus_ids: std.ArrayList(?u32) = .empty;
-        defer focus_ids.deinit(app.gpa);
-        for (app.sessions.items) |s| {
-            try focus_ids.append(app.gpa, if (s.focused()) |win| win.id else null);
-            for (s.wins.items) |win| {
-                try old_wins.append(app.gpa, win);
-                try old_panes.appendSlice(app.gpa, win.panes.items);
-                win.panes.clearRetainingCapacity();
-            }
-            s.wins.clearRetainingCapacity();
-            s.focus = 0;
-        }
-
-        var lines = std.mem.tokenizeScalar(u8, body, '\n');
-        while (lines.next()) |line| {
-            var it = std.mem.tokenizeScalar(u8, line, ' ');
-            var n: [24]u32 = undefined;
-            for (&n, 0..) |*field, i| {
-                const token = it.next() orelse break;
-                field.* = std.fmt.parseInt(u32, token[@intFromBool(i < 3)..], 10) catch break;
-            } else {
-                const rest = it.rest();
-                var tabs: usize = 0;
-                const cut = for (rest, 0..) |c, i| {
-                    tabs += @intFromBool(c == '\t');
-                    if (tabs == std.enums.values(Window.Info).len) break i;
-                } else rest.len;
-                const info = rest[0..cut];
-                const name = if (cut < rest.len) rest[cut + 1 ..] else "";
-                const s = app.sessionById(n[0]) orelse continue;
-                const last = s.wins.getLastOrNull();
-                const win = if (last != null and last.?.id == n[1]) last.? else blk: {
-                    const win = for (old_wins.items, 0..) |known, i| {
-                        if (known.id == n[1]) {
-                            known.was = known.claude;
-                            break old_wins.swapRemove(i);
-                        }
-                    } else made: {
-                        const made = try app.gpa.create(Window);
-                        made.* = .{ .id = n[1] };
-                        break :made made;
-                    };
-                    app.gpa.free(win.name);
-                    win.name = try app.gpa.dupe(u8, name);
-                    win.w = @intCast(n[3]);
-                    win.h = @intCast(n[4]);
-                    win.cell_w = @intCast(n[12]);
-                    win.cell_h = @intCast(n[13]);
-                    win.index = n[23];
-                    win.claude = .none;
-                    win.review = .none;
-                    win.stirring = false;
-                    win.alert = @fromBackingInt(@intCast(@min(n[22], @backingInt(Alert.bell))));
-                    try win.know(app.gpa, 0, 0, 0, 0, 0, "");
-                    // Read once: after that arena's own is the newer, and a list asked for
-                    // before a change would put the old one back.
-                    if (!win.listed) win.share = @intCast(@min(n[14], max_share));
-                    win.listed = true;
-                    if (n[10] == 1) s.focus = s.wins.items.len;
-                    try s.wins.append(app.gpa, win);
-                    break :blk win;
-                };
-                const pane = for (old_panes.items, 0..) |known, i| {
-                    if (known.id == n[2]) break old_panes.swapRemove(i);
-                } else try Pane.create(app.gpa, app.io, n[2], @intCast(n[7]), @intCast(n[8]));
-                pane.x = @intCast(n[5]);
-                pane.y = @intCast(n[6]);
-                const said: Mark = @fromBackingInt(@intCast(@min(n[11], @backingInt(Mark.stalled))));
-                // between turns with a subagent of its at work is working: only a shell left running is not
-                const stirring = n[21] != 0 and app.epoch - n[21] < stir_s;
-                if (stirring) win.stirring = true;
-                const claude: Mark = if (said == .background and stirring) .working else said;
-                const agent = n[16] != 0 or claude != .none;
-                if (agent and (!win.agent() or @backingInt(claude) > @backingInt(win.claude))) {
-                    try win.know(app.gpa, n[16], n[17], n[18], n[19], n[20], info);
-                    win.agent_pane = n[2];
-                }
-                if (@backingInt(claude) > @backingInt(win.claude)) win.claude = claude;
-                const review = Review.of(n[15]);
-                if (@backingInt(review) > @backingInt(win.review)) win.review = review;
-                // tmux wraps a pane's history again at its new width; the copy here, fed in as
-                // rows, cannot, so it is taken afresh.
-                if (pane.term.cols != n[7] or pane.term.rows != n[8]) {
-                    try pane.term.resize(app.gpa, .{ .cols = @intCast(@max(1, n[7])), .rows = @intCast(@max(1, n[8])) });
-                    pane.seed = .wanted;
-                }
-                if (n[9] == 1) win.active = win.panes.items.len;
-                try win.panes.append(app.gpa, pane);
-            }
-        }
-        for (old_panes.items) |pane| pane.destroy(app.gpa);
-        try app.tellColors();
-        try app.frameSync();
-        for (old_wins.items) |win| win.destroy(app.gpa);
-
-        for (app.sessions.items, 0..) |s, i| {
-            const follow = app.follow_active and s.id == app.current;
-            if (!follow and i < focus_ids.items.len) if (focus_ids.items[i]) |id| for (s.wins.items, 0..) |win, at| {
-                if (win.id == id) s.focus = at;
-            };
-            if (!s.placed) s.scroll = app.target(s);
-            s.placed = true;
-        }
-        try app.syncWaiting();
-        try app.notify();
-        app.follow_active = false;
-        if (app.cur()) |s| try app.see(s);
-        try app.settle();
-        try app.takeColumn();
-        if (app.cur()) |s| app.listed = app.listed or s.wins.items.len > 0;
-        app.dirty = true;
-    }
-
-    /// Whether a Claude's change of state is a notice: it came to wait on the human's answer. A
-    /// finished turn is not, nor is a worker on its own background shell, nor a stalled one, which
-    /// babylon settles.
-    pub fn notifies(was: Mark, now: Mark) bool {
-        return now != was and now == .waiting;
-    }
-
-    /// A desktop notification for each Claude come to wait on an answer since the list
-    /// before, other than the one in view: notify-send, where there is one, run by tmux, which
-    /// quotes the hook's text for the shell itself. One notice a pane: a later one replaces it.
-    fn notify(app: *App) !void {
-        for (app.sessions.items) |s| for (s.wins.items) |win| {
-            const was = win.was orelse continue;
-            if (!notifies(was, win.claude)) continue;
-            if (s.id == app.current and s.focused() == win) continue;
-            try app.send(.ignore, "run-shell -b -t %{d} \"command -v notify-send >/dev/null && notify-send -a arena " ++
-                "--hint=string:x-canonical-private-synchronous:arena-%{d} -- " ++
-                "#{{?@arena_claude_title,#{{q:@arena_claude_title}},#{{q:window_name}}}} #{{q:@arena_claude_doing}}\"", .{
-                win.agent_pane,
-                win.agent_pane,
-            });
-        };
-    }
-
     /// The cells of each window's tab on the row under the strip: its number, a space, its name
     /// cut to `tab_name`, a space and a cell for its mark. Empty past `max_tabs` windows.
     pub fn tabWidths(s: *const Session, out: *[max_tabs]usize) []const usize {
@@ -2775,58 +2420,6 @@ pub const App = struct {
         return out[0..s.wins.items.len];
     }
 
-    /// Asks tmux to size the current session's windows to their columns, and for the screen of
-    /// every pane not yet captured. A window just asked to change size is captured after tmux
-    /// reports the new layout, at the size it will be drawn.
-    pub fn settle(app: *App) !void {
-        const column = app.claudeColumn();
-        if (app.column_sized) |was| if (column == null or column.?.win.id != was.id) {
-            app.column_sized = null;
-            for (app.sessions.items) |s| for (s.wins.items) |win| if (win.id == was.id) {
-                win.asked_w = 0;
-                win.asked_h = 0;
-            };
-            // with no client to size it, -A would give default-size: the old size is put back
-            try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d} ; set-option -wu -t @{d} window-size", .{ was.id, was.w, was.h, was.id });
-        };
-        for (app.sessions.items) |s| {
-            for (s.wins.items, 0..) |win, i| {
-                const shown = if (column) |a| a.win == win else false;
-                var rows = @max(1, app.view_h -| 1 -| app.winTop(s, i) -| app.winFoot(s, i));
-                var cols = @max(1, app.colW(s, win) -| 2);
-                if (shown) if (app.columnRect()) |rect| {
-                    rows = @max(1, rect.h -| 2);
-                    cols = @max(1, detailWidth(app.columnRoom()).inner);
-                };
-                const fits = win.w == cols and win.h == rows;
-                const asked = win.asked_w == cols and win.asked_h == rows;
-                if ((s.id == app.current or shown) and !fits and !asked) {
-                    win.asked_w = cols;
-                    win.asked_h = rows;
-                    // arena's client sizes only windows of the session it is attached to
-                    if (s.id == app.current) {
-                        try app.send(.ignore, "refresh-client -C @{d}:{d}x{d}", .{ win.id, cols, rows });
-                    } else {
-                        if (app.column_sized == null) app.column_sized = .{ .id = win.id, .w = win.w, .h = win.h };
-                        try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d}", .{ win.id, cols, rows });
-                    }
-                    continue;
-                }
-                for (win.panes.items) |pane| {
-                    if (pane.seed != .wanted) continue;
-                    pane.seed = .asked;
-                    // One list, which tmux runs without reading the pane between: output it read
-                    // between the capture and the cursor would be drawn here at the wrong place.
-                    try app.send(.{ .modes = pane.id }, "display-message -p -t %{d} '" ++ mode_flags ++ "' ; " ++
-                        "capture-pane -p -e -S -{d} -t %{d} ; " ++
-                        "display-message -p -t %{d} '#{{cursor_x}} #{{cursor_y}}'", .{ pane.id, history_lines, pane.id, pane.id });
-                    try app.pending.append(app.gpa, .{ .capture = pane.id });
-                    try app.pending.append(app.gpa, .{ .cursor = pane.id });
-                }
-            }
-        }
-    }
-
     fn sessionBy(app: *App, delta: i32) !void {
         const at = app.sessionIndex(app.current) orelse return;
         const next = @as(i32, @intCast(at)) + delta;
@@ -2834,7 +2427,7 @@ pub const App = struct {
         try app.sessionTo(@intCast(next));
     }
 
-    fn sessionTo(app: *App, index: usize) !void {
+    pub fn sessionTo(app: *App, index: usize) !void {
         app.orchestrating = false;
         const to = app.sessions.items[index];
         if (to.id == app.bound()) return;
@@ -2847,13 +2440,6 @@ pub const App = struct {
         app.heading = id;
         app.switches += 1;
         try app.send(.switched, "switch-client -t '${d}'", .{id});
-    }
-
-    /// tmux answered a switch. Answered in order, the last answers the session last asked for:
-    /// refused, arena is going nowhere.
-    pub fn onSwitched(app: *App, refused: bool) void {
-        app.switches -|= 1;
-        if (refused and app.switches == 0) app.heading = null;
     }
 
     /// The session arena is in once tmux has done what it was asked: the one it last asked for
@@ -3392,7 +2978,7 @@ pub const App = struct {
 
     /// With the board open, the orchestrator running and the side not folded, arena goes to the
     /// orchestrator's session, to have its window live beside the board.
-    fn toSide(app: *App) !void {
+    pub fn toSide(app: *App) !void {
         app.reflow();
         if (!app.sided()) return;
         const view = &app.home.?;
@@ -7920,7 +7506,7 @@ pub const App = struct {
 
     /// The border of each pane holding a claimed ticket in the ticket's repo colour, and tmux's
     /// own again where the claim has ended.
-    fn frameSync(app: *App) !void {
+    pub fn frameSync(app: *App) !void {
         for (app.sessions.items) |s| for (s.wins.items) |win| for (win.panes.items) |pane| {
             const want = app.frameOf(pane.id);
             if (std.meta.eql(want, pane.frame)) continue;
@@ -7937,7 +7523,7 @@ pub const App = struct {
 
     /// tmux answers a program's question for its foreground and background with what the client
     /// reported for the pane, and a control client that reported nothing gets black for both.
-    fn tellColors(app: *App) !void {
+    pub fn tellColors(app: *App) !void {
         if (app.colors_known == 0) return;
         const fg = app.palette.fg;
         const bg = app.palette.bg;
