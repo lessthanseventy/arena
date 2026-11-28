@@ -4385,7 +4385,7 @@ const band_board =
     \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 ;
 
-test "heading for is a band: a line to each driven goal in order, then the stacks moving, and the board under it" {
+test "heading for is a band: a line to each driven goal in order, and the stacks moving that do not fit as a count" {
     const eq = std.testing.expectEqual;
     var board = try tickets.Board.parse(std.testing.allocator, band_board);
     defer board.deinit();
@@ -4393,31 +4393,44 @@ test "heading for is a band: a line to each driven goal in order, then the stack
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
     const driving = shot.app.planSlot(.driving);
-    try eq(@as(u16, 3), driving.h);
-    try eq(driving.y + 3 + sheets.gap, shot.app.planSlot(.board).y);
+    try eq(@as(u16, 2), driving.h);
+    try eq(driving.y + 2 + sheets.gap, shot.app.planSlot(.board).y);
     const to = driving.x + driving.w;
     const first = g.find(driving.y, driving.x, to, "heading for  #410 menard goal").?;
-    try std.testing.expect(g.find(driving.y, first, to, "#701 building · next #703") != null);
+    try std.testing.expect(g.find(driving.y, first, to, "#701 building · next #703 · +1 moving") != null);
     try std.testing.expect(g.find(driving.y, driving.x, to, "5/12") != null);
     try std.testing.expect(g.find(driving.y + 1, driving.x, to, "heading for") == null);
     try std.testing.expect(g.find(driving.y + 1, driving.x, to, "#9 second driven goal") != null);
     try std.testing.expect(g.find(driving.y + 1, driving.x, to, "next #801") != null);
     try eq(@as(u21, '◆'), g.cps[driving.y + 1][driving.x + 1]);
-    try std.testing.expect(g.find(driving.y + 2, driving.x, to, "#7 ▣ a stack moving") != null);
-    try eq(@as(u21, '◇'), g.cps[driving.y + 2][driving.x + 1]);
-    try std.testing.expect(g.find(driving.y + 2, driving.x, to, "#8") == null);
 }
 
-test "the band's height does not change when a stack stops building" {
+test "with nothing driven the band shows the stack moving, marked ◇ ▣" {
     const eq = std.testing.expectEqual;
-    var moving = try tickets.Board.parse(std.testing.allocator, band_board);
-    defer moving.deinit();
+    const text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, "\"driving\":410,\"driven\":[410,9],", "");
+    defer std.testing.allocator.free(text);
+    var board = try tickets.Board.parse(std.testing.allocator, text);
+    defer board.deinit();
+    var shot = try planGrid(&board, 120);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const driving = shot.app.planSlot(.driving);
+    try eq(@as(u16, 1), driving.h);
+    try std.testing.expect(shot.grid.find(driving.y, driving.x, driving.x + driving.w, "heading for  #7 ▣ a stack moving") != null);
+    try eq(@as(u21, '◇'), shot.grid.cps[driving.y][driving.x + 1]);
+}
+
+test "the band's height changes only with the driven goals: not when a stack starts, stops or closes" {
+    const eq = std.testing.expectEqual;
+    const stack = "{\"epic\":7,\"title\":\"a stack moving\",\"total\":2,\"landed\":0,\"stack\":\"one_session\",\"steps\":[{\"ticket\":702,\"state\":\"building\"}]},";
     const idle_text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, "{\"ticket\":702,\"repo\":\"arena\",\"title\":\"stack step\",\"state\":\"building\",\"since\":\"2026-11-23T07:04:00Z\"}", "{\"ticket\":703,\"repo\":\"menard\",\"title\":\"C\",\"state\":\"landing\"}");
     defer std.testing.allocator.free(idle_text);
-    var idle = try tickets.Board.parse(std.testing.allocator, idle_text);
-    defer idle.deinit();
-    try eq(sheets.bandHeight(moving.plan().?, &moving), sheets.bandHeight(idle.plan().?, &idle));
-    try eq(@as(usize, 3), sheets.bandHeight(idle.plan().?, &idle));
+    const closed_text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, stack, "");
+    defer std.testing.allocator.free(closed_text);
+    for ([_][]const u8{ band_board, idle_text, closed_text }) |text| {
+        var board = try tickets.Board.parse(std.testing.allocator, text);
+        defer board.deinit();
+        try eq(@as(usize, 2), sheets.bandHeight(board.plan().?, &board));
+    }
 }
 
 const landed_title = "Landed ticket title of forty cells wide.";

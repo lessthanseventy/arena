@@ -66,7 +66,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             try bench.say(w, x0 + 3, y, towards, r.dim, face, false);
             const title_x = x0 + 3 + cellCount(towards);
             var flight_buf: [64]u8 = undefined;
-            const flight = if (many) flightWords(&flight_buf, given, goal) else "";
+            var more_buf: [96]u8 = undefined;
+            const moving = if (many) flightWords(&flight_buf, given, goal) else "";
+            const flight = if (row.count > 0) std.fmt.bufPrint(&more_buf, "{s}{s}+{d} moving", .{ moving, if (moving.len > 0) " · " else "", row.count }) catch moving else moving;
             const edge = bar_x -| shares -| 1;
             const flight_w = if (cellCount(flight) + min_title < edge -| title_x) cellCount(flight) else 0;
             const flight_x = edge -| flight_w;
@@ -80,7 +82,10 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
         },
         .drove => {
             try bench.say(w, x0 + 1, y, "◆", if (picked) r.accent else r.dim, face, false);
-            try draw.sayCut(w, x0 + 3, y, row.text, ww -| 4, r.text, face, true);
+            var more_buf: [24]u8 = undefined;
+            const more = if (row.count > 0) std.fmt.bufPrint(&more_buf, "+{d} moving", .{row.count}) catch "" else "";
+            try draw.sayCut(w, x0 + 3, y, row.text, ww -| (5 + cellCount(more)), r.text, face, true);
+            try bench.say(w, x0 + ww -| (cellCount(more) + 1), y, more, r.dim, face, false);
         },
         else => {
             try bench.say(w, x0 + 1, y, "◆", if (picked) r.accent else r.dim, face, false);

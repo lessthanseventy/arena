@@ -173,40 +173,42 @@ fn drivingHeight(rows: Rows) u16 {
 /// The most goals Heading for's band shows.
 pub const max_band = 6;
 
-/// The goals Heading for's band shows, as their places in the plan's goals: those driven, in
-/// driving order, then each open stack that is not driven, so its height changes only with the
-/// goals and not with what is being built; with none of either, the focal goal alone when
-/// `fallback`.
-pub fn bandGoals(given: *const tickets.Plan, out: *[max_band]usize, fallback: bool) []usize {
-    var n: usize = 0;
+/// The goals Heading for's band can show, as their places in the plan's goals: those driven, in
+/// driving order (`driven` of them), then each stack not driven with a step being built; with
+/// none of either, the focal goal alone when `fallback`.
+const Band = struct { at: [max_band]usize = undefined, n: usize = 0, driven: usize = 0 };
+
+fn bandOf(given: *const tickets.Plan, fallback: bool) Band {
+    var band: Band = .{};
     const single = [_]u32{given.driving orelse 0};
     const ids: []const u32 = if (given.driven.len > 0) given.driven else if (given.driving != null) &single else &.{};
     for (ids) |epic| for (given.goals, 0..) |goal, i| {
-        if (goal.epic == epic and n < max_band) {
-            out[n] = i;
-            n += 1;
+        if (goal.epic == epic and band.n < max_band) {
+            band.at[band.n] = i;
+            band.n += 1;
         }
     };
+    band.driven = band.n;
     for (given.goals, 0..) |goal, i| {
-        if (goal.stack == null or n == max_band) continue;
-        if (std.mem.indexOfScalar(usize, out[0..n], i) == null) {
-            out[n] = i;
-            n += 1;
+        if (goal.stack == null or band.n == max_band or tickets.stackCount(given, goal).building == 0) continue;
+        if (std.mem.indexOfScalar(usize, band.at[0..band.n], i) == null) {
+            band.at[band.n] = i;
+            band.n += 1;
         }
     }
-    if (n == 0 and fallback) if (focalGoal(given)) |at| {
-        out[0] = at;
-        n = 1;
+    if (band.n == 0 and fallback) if (focalGoal(given)) |at| {
+        band.at[0] = at;
+        band.n = 1;
     };
-    return out[0..n];
+    return band;
 }
 
-/// The lines of Heading for's band: the landed-goal line when the goal driven has landed, then
-/// `bandGoals`; at least one.
+/// The lines of Heading for's band: the landed-goal line when the goal driven has landed, then a
+/// line to each goal driven; at least one. It changes only when the driven goals do, and the
+/// stacks moving fill what is spare.
 pub fn bandHeight(given: *const tickets.Plan, b: *const tickets.Board) usize {
-    var out: [max_band]usize = undefined;
     const landed = driveLanded(given, b) != null;
-    return @max(1, @intFromBool(landed) + bandGoals(given, &out, !landed).len);
+    return @max(1, @intFromBool(landed) + bandOf(given, !landed).driven);
 }
 
 /// The most body rows a window of the one column takes of its own rows.
@@ -768,8 +770,11 @@ pub const Sheet = struct {
                 const title = drivenTitle(b, need, given.driving.?);
                 s.add(.{ .kind = .drove, .pick = 0, .ticket = given.driving, .text = s.print("✓ #{d} {s} landed · pick the next goal on planning", .{ given.driving.?, title }) });
             }
-            var band: [max_band]usize = undefined;
-            for (bandGoals(given, &band, landed == null)) |at| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic });
+            const band = bandOf(given, landed == null);
+            const room = bandHeight(given, b) - @intFromBool(landed != null);
+            const shown = @min(band.n, room);
+            for (band.at[0..shown], 0..) |at, i| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic, .count = if (i == 0 and landed == null) band.n - shown else 0 });
+            if (landed != null and shown < band.n) s.rows[s.span(.driving).start].count = band.n - shown;
         }
         s.end("nothing · pick a goal on planning");
         s.begin(.board);
