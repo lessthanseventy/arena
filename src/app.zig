@@ -2347,11 +2347,26 @@ pub const App = struct {
                 const key = key_buf[0..flight.key_len];
                 @memcpy(key, flight.key());
                 app.refuse(key, "no answer from babylon") catch {};
+                if (flight.ticket) |ticket| if (app.ticketCard(ticket)) |card| {
+                    if (app.refusals.items.len > 0) app.refusals.items[app.refusals.items.len - 1].state = cardState(card);
+                };
             }
             app.flights_n -= 1;
             app.flights[i] = app.flights[app.flights_n];
             app.dirty = true;
         }
+    }
+
+    /// What a card's status and holder are, as one number: it differs when either changes.
+    fn cardState(card: *const tickets.Card) u32 {
+        return @as(u32, @backingInt(card.status)) * 2 + @intFromBool(card.holder() != null) + 1;
+    }
+
+    /// Whether the note of `card:N` still holds: its card is as it was when the note was said.
+    fn cardNoteHolds(app: *const App, r: feed.Refusal) bool {
+        const ticket = std.fmt.parseInt(u32, r.id["card:".len..], 10) catch return false;
+        const card = app.ticketCard(ticket) orelse return false;
+        return cardState(card) == r.state;
     }
 
     /// A frame was written: logs how long after its press each new unanswered action was drawn.
@@ -3436,7 +3451,7 @@ pub const App = struct {
         while (i < app.refusals.items.len) {
             const r = app.refusals.items[i];
             const needs = if (app.board) |*b| b.needsYou() else &.{};
-            const present = std.mem.startsWith(u8, r.id, "card:") or for (needs) |need| {
+            const present = if (std.mem.startsWith(u8, r.id, "card:")) app.cardNoteHolds(r) else for (needs) |need| {
                 if (std.mem.eql(u8, need.id, r.id)) break true;
             } else false;
             if (present) {
@@ -10381,6 +10396,23 @@ test "a card's start that babylon never answers says so on the card, past a boar
     );
     app.modalHead(app.modalCard().?, 60, false, &head);
     try std.testing.expectEqualStrings("✗ no answer from babylon", head.lines[head.n - 1]);
+
+    // babylon answers late: a Claude holds the card and lets go of it, and the note does not come back
+    try app.setBoard(
+        \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"doing","claimed_by":"%3"}],"needs_you":[]}
+    );
+    try app.setBoard(
+        \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"review"}],"needs_you":[]}
+    );
+    try std.testing.expect(app.refusalOf("card:12") == null);
+
+    try app.setBoard(
+        \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"todo"}],"needs_you":[]}
+    );
+    try app.goCard(app.modalCard().?);
+    app.now += App.flight_ms * 2;
+    app.landFlights();
+    try std.testing.expect(app.refusalOf("card:12") != null);
 
     try app.goCard(app.modalCard().?);
     try std.testing.expect(app.refusalOf("card:12") == null);

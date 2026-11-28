@@ -17,7 +17,12 @@ const min_pane = 6;
 /// babylon's refusal of what was asked of a Your move item, by the item's id: said in place of
 /// its buttons.
 /// What babylon refused, or arena says of a check it runs: a row a line, at most `note_rows`.
-pub const Refusal = struct { id: []const u8, text: []const u8 };
+pub const Refusal = struct {
+    id: []const u8,
+    text: []const u8,
+    /// For a `card:N` note, the card's state when it was said: the note ends when that changes.
+    state: u32 = 0,
+};
 
 /// An action of a Your move item or of its ticket's card that babylon has not answered yet: its
 /// place says `said` and takes no press until it has, or until `until`.
