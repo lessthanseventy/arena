@@ -2288,6 +2288,10 @@ pub const App = struct {
         return true;
     }
 
+    /// The most of one tmux reply, or of a pane's answers to it queued for the terminal, kept: past
+    /// it the rest is dropped.
+    pub const max_reply = 4 << 20;
+
     /// How long an action babylon has not answered holds its place.
     pub const flight_ms = 10_000;
 
@@ -2336,7 +2340,13 @@ pub const App = struct {
                 break :answered true;
             } else false;
             if (!answered and app.now < flight.until) continue;
-            if (!answered) app.logLine("{s} on {s}: no answer in {d} ms", .{ flight.label(), flight.key(), flight_ms });
+            if (!answered) {
+                app.logLine("{s} on {s}: no answer in {d} ms", .{ flight.label(), flight.key(), flight_ms });
+                var key_buf: [96]u8 = undefined;
+                const key = key_buf[0..flight.key_len];
+                @memcpy(key, flight.key());
+                app.refuse(key, "no answer from babylon") catch {};
+            }
             app.flights_n -= 1;
             app.flights[i] = app.flights[app.flights_n];
             app.dirty = true;
@@ -2749,7 +2759,7 @@ pub const App = struct {
                 try app.guard.appendSlice(app.gpa, open.guard);
                 app.block.clearRetainingCapacity();
             },
-            .body => |body| {
+            .body => |body| if (app.block.items.len < max_reply) {
                 try app.block.appendSlice(app.gpa, body);
                 try app.block.append(app.gpa, '\n');
             },
@@ -2783,6 +2793,7 @@ pub const App = struct {
                 app.plain.clearRetainingCapacity();
                 const before = app.out.items.len;
                 try pane.pass.feed(app.gpa, control.unescape(@constCast(out.data)), &app.out, &app.plain);
+                if (app.out.items.len > max_reply) app.out.clearRetainingCapacity();
                 if (app.out.items.len > before) app.asker = pane.id;
                 if (pane.seed != .done) return;
                 pane.feed(app.plain.items);
@@ -10302,6 +10313,8 @@ test "an action pressed twice runs once: its place says it until babylon answers
     var app = try sendbackApp(sent, false);
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
+    defer app.refusals.deinit(app.gpa);
+    defer app.dropRefusal("sendback:12");
     app.board_dir = dir;
     const start = "'babylon' 'start' '12'";
     var got: [4096]u8 = undefined;
@@ -10328,8 +10341,10 @@ test "an action pressed twice runs once: its place says it until babylon answers
     try std.testing.expect(try win_feed.press(&app, "\r"));
     app.now += App.flight_ms;
     app.landFlights();
+    try std.testing.expectEqualStrings("no answer from babylon", app.refusalOf("sendback:12").?);
     try std.testing.expect(try win_feed.press(&app, "\r"));
     try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
+    try std.testing.expect(app.refusalOf("sendback:12") == null);
 }
 
 test "a held card's land pressed twice runs babylon land once, and its Your move row is in flight with it" {
@@ -10422,6 +10437,7 @@ test "an item of any kind runs its action's argv: ⏎ on a digest with no ticket
         \\{"id":"digest:1795536000","kind":"digest","ticket":null,"repo":"","text":"digest","doc":"/home/a/.cache/babylon/digests/2026-11-24.md","actions":[{"label":"seen","key":"⏎","argv":["babylon","digest","ok"]}]}]}
     );
     defer app.board.?.deinit();
+    defer app.refusals.deinit(app.gpa);
     app.home = .{ .focus = .orchestrator };
     try std.testing.expect(try win_feed.press(&app, "\r"));
     var got: [512]u8 = undefined;
@@ -10431,6 +10447,7 @@ test "an item of any kind runs its action's argv: ⏎ on a digest with no ticket
     // a click on its seen button runs it too, once the key's has been answered
     app.now += App.flight_ms;
     app.landFlights();
+    app.dropRefusal("digest:1795536000");
     const before = len;
     var f: feed.Feed = undefined;
     try std.testing.expect(app.feedOf(&f));

@@ -936,7 +936,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             }
             var rest: []const u8 = buf[0..n];
             while (std.mem.indexOfScalar(u8, rest, '\n')) |nl| {
-                try line.appendSlice(gpa, rest[0..nl]);
+                if (line.items.len < App.max_reply) try line.appendSlice(gpa, rest[0..nl]);
                 // an Escape held to tell it from Alt was typed before what the command line says after it
                 if (keys.lone(typed.items) and control.told(line.items)) {
                     try app.typedAlone(typed.items);
@@ -946,7 +946,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
                 line.clearRetainingCapacity();
                 rest = rest[nl + 1 ..];
             }
-            try line.appendSlice(gpa, rest);
+            if (line.items.len < App.max_reply) try line.appendSlice(gpa, rest);
         }
     }
 
