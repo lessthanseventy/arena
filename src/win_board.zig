@@ -173,11 +173,11 @@ pub fn fold(app: *App, epic: u32) void {
 
 /// Whether the pointer's row lights `row`: itself, a stack's steps when it is the stack's row, and
 /// the stack's row when it is one of its steps.
-fn hoverLit(app: *const App, sheet: *const sheets.Sheet, row: sheets.Row) bool {
+pub fn hoverLit(app: *const App, sheet: *const sheets.Sheet, row: sheets.Row) bool {
     const over = sheet.picked(app.plan_hover orelse return false) orelse return false;
     if (row.pick != null and row.pick == over.pick) return true;
-    if (over.kind == .stack) return row.under != null and row.under == over.ticket;
-    return row.kind == .stack and over.under != null and over.under == row.ticket;
+    if (over.kind == .stack or over.kind == .goal) return row.under != null and row.under == over.ticket;
+    return (row.kind == .stack or row.kind == .goal) and over.under != null and over.under == row.ticket;
 }
 
 /// A stack's row: its fold glyph, `building k/n`, the stack mark and `#E` with its name, its repo

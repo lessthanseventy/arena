@@ -5,6 +5,7 @@ const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
+const win_board = @import("win_board.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const sayCut = draw.sayCut;
@@ -23,7 +24,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const row = sheet.rows[at];
     const picked = lit and app.planRowLit(row);
     const mark = if (app.columnFocused()) r.dim else r.accent;
-    const bg = if (picked) r.raised else r.panel;
+    const bg = if (picked) r.raised else if (lit and win_board.hoverLit(app, sheet, row)) r.panel.mix(r.raised, 0.6) else r.panel;
     try bench.fill(w, x0, y, ww, bg);
     if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
     switch (row.kind) {
@@ -37,10 +38,18 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
                 try bench.say(w, x, y, "◆", hue, bg, true);
                 x += 2;
             }
+            if (goal.stack != null) {
+                try bench.say(w, x, y, win_board.stack_mark, r.accent, bg, false);
+                x += 2;
+            }
             var idb: [16]u8 = undefined;
             const id = std.fmt.bufPrint(&idb, "#{d}", .{goal.epic}) catch "";
             try bench.say(w, x, y, id, hue, bg, true);
             x += cellCount(id) + 1;
+            if (builderChip(goal)) |chip| {
+                try bench.say(w, x, y, chip, r.dim, bg, false);
+                x += cellCount(chip) + 1;
+            }
             const bar = barCells(ww);
             const word = "◆ driving";
             const word_w = if (driving) cellCount(word) + 2 else 0;
@@ -59,14 +68,44 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             try bench.say(w, x0 + 5, y, repo.glyph, repo.hue, bg, false);
             try bench.say(w, x0 + 8, y, id, repo.hue, bg, true);
             var lbuf: [64]u8 = undefined;
-            const state = stateWords(&lbuf, step);
+            const goal = given.goals[row.item];
+            var state = stateWords(&lbuf, step);
+            var title_x = x0 + 9 + cellCount(id);
+            if (row.under != null) {
+                const lit_up = lit and win_board.hoverLit(app, sheet, row);
+                const last = at + 1 >= sheet.n or sheet.rows[at + 1].kind != .goal_ticket or sheet.rows[at + 1].item != row.item;
+                try bench.say(w, x0 + 2, y, if (last) "└" else "│", if (lit_up or picked) r.accent else r.dim, bg, false);
+                var nb: [16]u8 = undefined;
+                const num = std.fmt.bufPrint(&nb, "{d}/{d}", .{ row.count + 1, goal.steps.len }) catch "";
+                try bench.say(w, title_x + 1, y, num, r.dim, bg, false);
+                title_x += cellCount(num) + 2;
+                if (tickets.isFixStep(card)) {
+                    try bench.say(w, title_x, y, fix_chip, r.queued, bg, false);
+                    title_x += fix_chip.len + 1;
+                }
+                var wb: [32]u8 = undefined;
+                if (std.mem.eql(u8, step.state, "landing")) {
+                    const count = tickets.stackCount(given, goal);
+                    if (count.building == 0 and count.submitted > 0) {
+                        state.text = std.fmt.bufPrint(&lbuf, "{s} {s}", .{ sheets.Sheet.stepMark(step.state), tickets.stackWord(&wb, count) }) catch state.text;
+                    }
+                }
+            }
             const label_x = x0 + ww -| (cellCount(state.text) + 1);
             try bench.say(w, label_x, y, state.text, if (state.attention) r.you else r.dim, bg, false);
-            const title_x = x0 + 9 + cellCount(id);
+
             try sayCut(w, title_x, y, card.name(), label_x -| title_x -| 1, if (row.dim) r.dim else r.text, bg, false);
         },
         else => {},
     }
+}
+
+const fix_chip = "fix";
+
+/// What a stack goal's builder chip says: `one session` or `per step`; null for a goal that is not a stack.
+pub fn builderChip(goal: tickets.Goal) ?[]const u8 {
+    const kind = goal.stack orelse return null;
+    return if (std.mem.eql(u8, kind, "one_session")) "one session" else "per step";
 }
 
 /// What a goal's ticket says of itself on the right: where it is in the pipeline, `← #N` while it
@@ -151,6 +190,12 @@ pub fn fold(app: *App, epic: u32) void {
         app.goals_shut_n += 1;
     }
     app.dirty = true;
+}
+
+test "a stack's builder chip says one session or per step, and a plain goal has none" {
+    try std.testing.expectEqualStrings("one session", builderChip(.{ .epic = 1, .stack = "one_session" }).?);
+    try std.testing.expectEqualStrings("per step", builderChip(.{ .epic = 1, .stack = "per_step" }).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), builderChip(.{ .epic = 1 }));
 }
 
 test "a closed step reads – closed, dim, and is not a todo" {

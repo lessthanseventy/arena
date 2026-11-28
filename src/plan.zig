@@ -958,10 +958,12 @@ pub const Sheet = struct {
             const shut = std.mem.indexOfScalar(u32, see.goals_shut, goal.epic) != null;
             s.add(.{ .kind = .goal, .pick = 0, .ticket = goal.epic, .item = i, .part = @intFromBool(shut) });
             if (shut) continue;
+            const stack: ?u32 = if (goal.stack != null) goal.epic else null;
             for ([_]bool{ false, true }) |closed| for (goal.steps, 0..) |step, at| {
                 if (std.mem.eql(u8, step.state, "landed")) continue;
-                if (std.mem.eql(u8, step.state, "closed") != closed) continue;
-                s.add(.{ .kind = .goal_ticket, .pick = 0, .ticket = step.ticket, .item = i, .count = at });
+                if (stack == null and std.mem.eql(u8, step.state, "closed") != closed) continue;
+                if (stack != null and closed) continue;
+                s.add(.{ .kind = .goal_ticket, .pick = 0, .ticket = step.ticket, .item = i, .count = at, .under = stack });
             };
         };
     }
@@ -1514,6 +1516,25 @@ test "Planning lists each open goal's tickets under it, the one driven first, an
     s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .screen = .planning, .goals_shut = &shut });
     try std.testing.expectEqual(@as(usize, 3), s.span(.goals).len);
     try std.testing.expectEqual(@as(u8, 1), s.rows[s.span(.goals).start].part);
+}
+
+test "Planning lists a stack's steps in the goal's order, each under the stack, a fix step last" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":13,"title":"fix","status":"todo","epic_id":10,"labels":["stack-fix"]}],"plan":{"driving":0,"next":[],
+        \\"goals":[{"epic":10,"title":"s","total":3,"landed":0,"stack":"per_step","steps":[{"ticket":12,"state":"closed"},{"ticket":11,"state":"building"},{"ticket":13,"state":"todo"}]}]}}
+    );
+    defer b.deinit();
+    var s: Sheet = undefined;
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .screen = .planning });
+    const win = s.span(.goals);
+    const want = [_]u32{ 10, 12, 11, 13 };
+    try std.testing.expectEqual(want.len, win.len);
+    for (want, s.rows[win.start..][0..want.len]) |id, row| try std.testing.expectEqual(@as(?u32, id), row.ticket);
+    try std.testing.expectEqual(@as(?u32, null), s.rows[win.start].under);
+    for (s.rows[win.start + 1 ..][0..3], 0..) |row, i| {
+        try std.testing.expectEqual(@as(?u32, 10), row.under);
+        try std.testing.expectEqual(i, row.count);
+    }
 }
 
 test "a goal's closed step is listed after its open ones" {

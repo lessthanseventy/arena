@@ -1240,6 +1240,10 @@ key z
 check "z on the stack row folds its steps away" gone '#51'
 key z
 check "and z again lists them" see '#51'
+key Tab
+check "Planning shows the stack as one block: its mark, id and builder" see '▣ #50 +one session'
+check "its steps numbered, a fix step marked" see '3/3 fix'
+key Tab
 print -r -- '{"tickets":[{"id":13,"repo":"babylon","title":"Gatekeeping","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"babylon":1}}}}' >$tmp/run/babylon/board.json
 key Tab
 see 'Gatekeeping'
