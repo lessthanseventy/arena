@@ -58,16 +58,21 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             try bench.say(w, at_x, y, flight.said(), r.checking, bg, true);
             end = at_x;
         }
-    } else if (need.actions.len > 0 and !opened) {
+    } else if (firstOffered(app, need)) |first| if (!opened) {
         var hint_buf: [96]u8 = undefined;
-        const hint = if (isDrive(need)) "⏎ planning" else std.fmt.bufPrint(&hint_buf, "{s} {s}", .{ need.actions[0].key, need.actions[0].label }) catch "";
+        const hint = if (isDrive(need)) "⏎ planning" else std.fmt.bufPrint(&hint_buf, "{s} {s}", .{ first.key, first.label }) catch "";
         const at_x = right -| (cellCount(hint) + 2);
         if (at_x > x + 8) {
             try bench.say(w, at_x, y, hint, if (picked) r.text else r.dim, bg, false);
             end = at_x;
         }
-    }
+    };
     try draw.sayCut(w, x, y, need.text, end -| x -| 1, if (failed) r.failed else r.text, bg, false);
+}
+
+fn firstOffered(app: *const App, need: tickets.Need) ?tickets.Action {
+    for (need.actions) |action| if (app.offered(action)) return action;
+    return null;
 }
 
 /// Whether `need` is the landed goal's item, asking for the next goal to drive.

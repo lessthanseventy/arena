@@ -49,6 +49,7 @@ pub fn planButtons(app: *const App, sheet: *const sheets.Sheet, at: usize, out: 
     var n: usize = 0;
     for (order) |action| {
         if (action != .open and std.mem.indexOfScalar(CardAction, actions, action) == null) continue;
+        if (action == .give and app.takers() == 0) continue;
         const key = action.key();
         const word = App.cardWord(card, action);
         const w: u16 = @intCast(cellCount(key) + cellCount(word) + 3);

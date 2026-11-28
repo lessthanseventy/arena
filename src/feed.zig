@@ -218,12 +218,12 @@ pub const Feed = struct {
 /// move keeps its head and first item and takes what a pane of `min_pane` rows leaves; the rest of
 /// it is cut to whole items. An item babylon refused says why in place of its buttons.
 pub fn build(f: *Feed, board: *const tickets.Board, refused: []const Refusal, width: usize, rows: usize, epoch: i64) void {
-    buildPicked(f, board, refused, &.{}, &.{}, width, rows, epoch, std.math.maxInt(usize));
+    buildPicked(f, board, refused, &.{}, &.{}, true, width, rows, epoch, std.math.maxInt(usize));
 }
 
 /// `build` with the pick known: the item `pick` of Your move, which a to-try tile shows its
 /// buttons under.
-pub fn buildPicked(f: *Feed, board: *const tickets.Board, refused: []const Refusal, flying: []const Flight, boxes: []const Box, width: usize, rows: usize, epoch: i64, pick: usize) void {
+pub fn buildPicked(f: *Feed, board: *const tickets.Board, refused: []const Refusal, flying: []const Flight, boxes: []const Box, takers: bool, width: usize, rows: usize, epoch: i64, pick: usize) void {
     f.* = .{};
     const needs = board.needsYou();
     if (needs.len == 0) f.move.add(.quiet, false, "nothing needs you", .{});
@@ -283,6 +283,7 @@ pub fn buildPicked(f: *Feed, board: *const tickets.Board, refused: []const Refus
         }
         for (need.actions) |action| {
             if (n == chips.len) break;
+            if (!takers and std.mem.eql(u8, action.needs orelse "", "pick")) continue;
             chips[n] = std.fmt.bufPrint(&bufs[n], "{s} {s}", .{ action.key, action.label }) catch continue;
             n += 1;
         }
@@ -754,7 +755,7 @@ test "only the picked check shows its buttons, and no tile has a close untried b
     build(&f, &b, &.{}, 56, 80, now);
     try std.testing.expectEqual(@as(usize, 0), kindsOf(&f, .try_buttons));
 
-    buildPicked(&f, &b, &.{}, &.{}, &.{}, 56, 80, now, 2);
+    buildPicked(&f, &b, &.{}, &.{}, &.{}, true, 56, 80, now, 2);
     try std.testing.expectEqual(@as(usize, 1), kindsOf(&f, .try_buttons));
     var row: usize = 0;
     while (f.line(row).kind != .try_buttons) row += 1;
@@ -770,12 +771,12 @@ test "a stopped session whose pane shows Claude Code's question box lists its op
     );
     defer b.deinit();
     var f: Feed = undefined;
-    buildPicked(&f, &b, &.{}, &.{}, &.{.{ .ticket = 915, .options = &.{ "Narrow", "Wide" } }}, 56, 80, now, 0);
+    buildPicked(&f, &b, &.{}, &.{}, &.{.{ .ticket = 915, .options = &.{ "Narrow", "Wide" } }}, true, 56, 80, now, 0);
     try std.testing.expectEqualStrings("stopped #915 29m", f.line(1).text);
     try std.testing.expectEqualStrings("1 Narrow   2 Wide", f.line(2).text);
     try std.testing.expectEqualStrings("1", chipKeyAt(f.line(2).text, 4, true).?);
     try std.testing.expectEqualStrings("2", chipKeyAt(f.line(2).text, 20, true).?);
-    buildPicked(&f, &b, &.{}, &.{}, &.{}, 56, 80, now, 0);
+    buildPicked(&f, &b, &.{}, &.{}, &.{}, true, 56, 80, now, 0);
     try std.testing.expectEqual(@as(usize, 0), kindsOf(&f, .buttons));
 }
 

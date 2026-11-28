@@ -933,6 +933,43 @@ pub const App = struct {
         return n;
     }
 
+    /// How many running Claudes a ticket can be given to now: those not mid-turn, waiting on the
+    /// human or stalled, which babylon's give refuses.
+    pub fn takers(app: *const App) usize {
+        var n: usize = 0;
+        for (app.sessions.items) |s| {
+            if (s.unlisted()) continue;
+            for (s.wins.items) |win| switch (win.claude) {
+                .working, .waiting, .stalled => {},
+                .none, .background, .done => n += @intFromBool(win.agent()),
+            };
+        }
+        return n;
+    }
+
+    /// Whether `action` of a Your move item is shown now: give is not while no Claude can take it.
+    pub fn offered(app: *const App, action: tickets.Action) bool {
+        const needs = action.needs orelse return true;
+        return !std.mem.eql(u8, needs, "pick") or app.takers() > 0;
+    }
+
+    /// The Claudes `ticket` can be given to, opened over the board; with none to take it, the
+    /// foot says so and what starts one.
+    pub fn openGive(app: *App, ticket: u32) !void {
+        if (app.takers() == 0) {
+            var said: [64]u8 = undefined;
+            const line = try std.fmt.bufPrint(&said, "no idle Claude to give #{d} to: ⏎ starts one", .{ticket});
+            app.clearReportSaid();
+            app.report_said = try app.gpa.dupe(u8, line);
+            app.report_failed = true;
+            app.dirty = true;
+            return;
+        }
+        app.home.?.giving = 0;
+        app.home.?.giving_ticket = ticket;
+        app.dirty = true;
+    }
+
     pub const max_others = 16;
 
     /// The Claudes whose branch names no ticket, as many as `out` holds, the most pressing first.
@@ -1744,7 +1781,7 @@ pub const App = struct {
         var asks: [box_max]Asked = undefined;
         var boxes: [box_max]feed.Box = undefined;
         const n = app.questionBoxes(&asks, &boxes);
-        feed.buildPicked(f, b, app.refusals.items, app.flights[0..app.flights_n], boxes[0..n], app.view_w -| 4, app.view_h -| 2, app.epoch, pick);
+        feed.buildPicked(f, b, app.refusals.items, app.flights[0..app.flights_n], boxes[0..n], app.takers() > 0, app.view_w -| 4, app.view_h -| 2, app.epoch, pick);
         return true;
     }
 
@@ -3670,6 +3707,7 @@ pub const App = struct {
         var x = rect.x + 2;
         const need = app.board.?.needsYou()[at];
         for (need.actions, 0..) |action, i| {
+            if (!app.offered(action)) continue;
             const button: ModalButton = .{ .action = .{ .need = @intCast(i) }, .key = action.key, .label = app.buttonLabel(need.id, need.ticket, action.label), .x = x, .y = foot };
             if (x + button.width() > right or n == out.len) break;
             out[n] = button;
@@ -5390,10 +5428,7 @@ pub const App = struct {
         switch (action) {
             .go => if (card.proposal) |proposal| try app.settleProposal("go", proposal.id, card.id) else try app.goCard(card),
             .no => if (card.proposal) |proposal| try app.settleProposal("no", proposal.id, card.id),
-            .give => {
-                view.giving = 0;
-                view.giving_ticket = card.id;
-            },
+            .give => try app.openGive(card.id),
             .edit => try app.ticketWindow("babylon edit {d}", .{card.id}),
             .priority => {
                 const eql = std.mem.eql;
@@ -5949,7 +5984,7 @@ pub const App = struct {
             }
             var have: [12]CardAction = undefined;
             for (cardActions(card, &have)) |action| {
-                if ((action == .go and shown > 0) or action == .reopen) continue;
+                if ((action == .go and shown > 0) or action == .reopen or (action == .give and app.takers() == 0)) continue;
                 const key: []const u8 = switch (action) {
                     .go => "⏎",
                     .no => "x",
@@ -5994,7 +6029,7 @@ pub const App = struct {
                 const taken = for (out[0..n]) |had| {
                     if (std.mem.eql(u8, had.key, action.key)) break true;
                 } else false;
-                if (taken) continue;
+                if (taken or !app.offered(action)) continue;
                 const button: ModalButton = .{ .action = .{ .need = @intCast(i) }, .key = action.key, .label = app.buttonLabel(app.board.?.needsYou()[at].id, card.id, action.label), .x = x, .y = foot };
                 if (x + button.width() > right or n == out.len) break;
                 out[n] = button;
@@ -9998,6 +10033,17 @@ fn sendbackApp(sent: std.Io.File, plan: bool) !App {
     return app;
 }
 
+var idle_win: Window = .{ .id = 1, .name = @constCast("idle"), .claude = .done };
+var idle_wins = [_]*Window{&idle_win};
+var idle_session: Session = .{ .id = 1, .name = @constCast("s") };
+var idle_sessions = [_]*Session{&idle_session};
+
+/// Gives `app` one running Claude that is idle, so a ticket has someone to be given to.
+fn oneIdleClaude(app: *App) void {
+    idle_session.wins = .fromOwnedSlice(&idle_wins);
+    app.sessions = .fromOwnedSlice(&idle_sessions);
+}
+
 test "a sent-back item's ⏎ start runs babylon start, from the feed and from its Your move row" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -10018,6 +10064,39 @@ test "a sent-back item's ⏎ start runs babylon start, from the feed and from it
     try planned.planKey("\r");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[before..len], "'babylon' 'start' '12'") != null);
+}
+
+test "give with no idle Claude says so and is left off the item; with one it opens the list" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try sendbackApp(sent, false);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.clearReportSaid();
+    var busy: Window = .{ .id = 1, .name = @constCast("busy"), .claude = .working };
+    var wins = [_]*Window{&busy};
+    var s: Session = .{ .id = 1, .name = @constCast("s") };
+    s.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&sessions);
+    defer app.sessions = .empty;
+
+    var f: feed.Feed = undefined;
+    try std.testing.expect(app.feedOf(&f));
+    try std.testing.expectEqualStrings("⏎ start", f.line(2).text);
+    try std.testing.expect(try win_feed.press(&app, "G"));
+    try std.testing.expectEqual(@as(?usize, null), app.home.?.giving);
+    try std.testing.expectEqualStrings("no idle Claude to give #12 to: ⏎ starts one", app.report_said.?);
+    try std.testing.expect(app.report_failed);
+
+    busy.claude = .done;
+    try std.testing.expect(app.feedOf(&f));
+    try std.testing.expectEqualStrings("G give   ⏎ start", f.line(2).text);
+    try std.testing.expect(try win_feed.press(&app, "G"));
+    try std.testing.expectEqual(@as(?usize, 0), app.home.?.giving);
+    try std.testing.expectEqual(@as(u32, 12), app.home.?.giving_ticket);
 }
 
 test "an action pressed twice runs once: its place says it until babylon answers or ten seconds pass" {
@@ -10091,6 +10170,7 @@ test "a sent-back item's G give opens the picker of running Claudes, from the fe
     var app = try sendbackApp(sent, false);
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
+    oneIdleClaude(&app);
     try std.testing.expect(try win_feed.press(&app, "G"));
     try std.testing.expectEqual(@as(?usize, 0), app.home.?.giving);
     try std.testing.expectEqual(@as(u32, 12), app.home.?.giving_ticket);
@@ -10098,6 +10178,7 @@ test "a sent-back item's G give opens the picker of running Claudes, from the fe
     var planned = try sendbackApp(sent, true);
     defer planned.pending.deinit(std.testing.allocator);
     defer planned.board.?.deinit();
+    oneIdleClaude(&planned);
     try planned.planKey("G");
     try std.testing.expectEqual(@as(?usize, 0), planned.home.?.giving);
     try std.testing.expectEqual(@as(u32, 12), planned.home.?.giving_ticket);
@@ -10118,6 +10199,17 @@ test "the card a sent-back item opens starts its ticket on ⏎ and gives it on G
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'start' '12'") != null);
 
     app.home.?.detail = 12;
+    try app.homeKey("G");
+    try std.testing.expectEqual(@as(?usize, null), app.home.?.giving);
+    try std.testing.expectEqualStrings("no idle Claude to give #12 to: ⏎ starts one", app.report_said.?);
+    app.clearReportSaid();
+    var buttons: [16]App.ModalButton = undefined;
+    for (app.modalButtons(&buttons)) |button| try std.testing.expect(!std.mem.eql(u8, button.key, "G"));
+
+    oneIdleClaude(&app);
+    var given = false;
+    for (app.modalButtons(&buttons)) |button| given = given or std.mem.eql(u8, button.key, "G");
+    try std.testing.expect(given);
     try app.homeKey("G");
     try std.testing.expectEqual(@as(?usize, 0), app.home.?.giving);
     try std.testing.expectEqual(@as(u32, 12), app.home.?.giving_ticket);

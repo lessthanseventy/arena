@@ -1707,7 +1707,14 @@ check "and a click on its seen does the same" await last 'digest ok'
 # a sent-back item's start and give carry no argv: arena builds them
 print -r -- '{"tickets":[{"id":12,"repo":"arena","title":"Free after a send-back","kind":"ticket","status":"todo","stage":"failed","priority":"med","blocked_by":[]}],"needs_you":[{"id":"sendback:12","kind":"sendback","ticket":12,"repo":"arena","text":"✗ #12 arena  sent back, free: red","actions":[{"key":"G","label":"give","argv":null,"needs":"pick"},{"key":"⏎","label":"start","argv":null,"needs":"surface"}]}]}' | addplan
 key ']'
-see 'G give   ⏎ start'
+check "with no idle Claude a sent-back item offers start alone" see '▌ +⏎ start +│'
+key G
+check "and G says nobody can take it, and what starts one" see 'no idle Claude to give #12 to: ⏎ starts one'
+gone '╭─ give #12 to'
+key k
+gone 'no idle Claude'
+inner set -p -t alpha:one @arena_claude_since $(date +%s)
+check "with a Claude idle it offers give too" see 'G give   ⏎ start'
 : >$tmp/babylon
 key Enter
 check "⏎ on a sent-back item runs babylon start on its ticket" await last 'start 12'
@@ -1715,6 +1722,7 @@ key G
 check "and G opens the give box for its ticket" see 'give #12 to'
 key Escape
 gone 'give #12 to'
+inner set -pu -t alpha:one @arena_claude_since
 # a ticket to try is a tile with a row for each check, and y on each check settles it: the tile leaves
 trying() {
   local one=${1:-null} two=${2:-null}
