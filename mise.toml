@@ -15,7 +15,6 @@ timeout = "20m"
 run = "zig build"
 
 [tasks.test]
-depends = ["build"]
 timeout = "20m"
 run = "zig build test --summary all"
 
