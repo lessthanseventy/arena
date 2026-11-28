@@ -23,6 +23,7 @@ const win_driving = @import("win_driving.zig");
 const win_goals = @import("win_goals.zig");
 const win_into = @import("win_into.zig");
 const win_board = @import("win_board.zig");
+const win_detail = @import("win_detail.zig");
 const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
 const win_plan = @import("win_plan.zig");
@@ -731,6 +732,10 @@ pub const App = struct {
     stacks_shut_n: usize = 0,
     /// The pick of the plan row the pointer is over, to light it and what answers it.
     plan_hover: ?usize = null,
+    /// The ticket of the row at `plan_hover`, to light its step line on an open stack card.
+    plan_hover_ticket: ?u32 = null,
+    /// The ticket of the step line of an open stack card the pointer is over, to light its row.
+    card_hover: ?u32 = null,
     folds_path: ?[]const u8 = null,
     /// Bytes for the terminal arena runs in, written inside the next frame.
     out: std.ArrayList(u8) = .empty,
@@ -1507,6 +1512,7 @@ pub const App = struct {
             }
         };
         app.hoverPlan(m.x, m.y);
+        app.hoverCard(m.x, m.y);
         const over = app.lookUnder(m.x, m.y);
         if (std.meta.eql(over, app.look_rest)) return;
         app.look_rest = over;
@@ -1520,14 +1526,32 @@ pub const App = struct {
     /// The pick of the plan row under (`x`, `y`) is what hover lights; a redraw when it changes.
     fn hoverPlan(app: *App, x: u16, y: u16) void {
         var over: ?usize = null;
-        if (app.planShown() and app.menu == null and app.prompt == null and app.overview == null and !app.home.?.boxed()) {
+        var ticket: ?u32 = null;
+        const beside = app.planShown() and app.home.?.detail != null and !app.home.?.gate and !app.columnTakesPlan();
+        if (app.planShown() and app.menu == null and app.prompt == null and app.overview == null and (beside or !app.home.?.boxed())) {
             var sheet: sheets.Sheet = undefined;
             if (app.planSheet(&sheet)) if (app.planRowAt(&sheet, x, y)) |at| {
                 over = sheet.rows[at].pick;
+                ticket = sheet.rows[at].ticket;
             };
         }
-        if (over == app.plan_hover) return;
+        if (over == app.plan_hover and ticket == app.plan_hover_ticket) return;
         app.plan_hover = over;
+        app.plan_hover_ticket = ticket;
+        app.dirty = true;
+    }
+
+    /// The step line of an open stack card under (`x`, `y`) is what hover lights on the plan behind it.
+    fn hoverCard(app: *App, x: u16, y: u16) void {
+        var over: ?u32 = null;
+        if (app.home) |view| if (view.detail != null and !view.gate) if (app.modalCard()) |card| {
+            var buttons: [48]ModalButton = undefined;
+            for (app.modalButtons(&buttons)) |button| if (button.action == .step and button.hit(x, y)) {
+                over = win_detail.stepTicket(app, card, button.action.step);
+            };
+        };
+        if (over == app.card_hover) return;
+        app.card_hover = over;
         app.dirty = true;
     }
 
@@ -5508,7 +5532,7 @@ pub const App = struct {
     }
 
     /// What a modal button does when pressed.
-    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, words, claude, whole_log, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
+    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, words, claude, whole_log, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
 
     const blank: [200]u8 = @splat(' ');
 
@@ -5579,7 +5603,7 @@ pub const App = struct {
 
     /// What a card's modal says of it above its body, a line each.
     pub const CardHead = struct {
-        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, heading, mark };
+        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, heading, mark, step };
         buf: [4096]u8 = undefined,
         used: usize = 0,
         lines: [96][]const u8 = undefined,
@@ -5670,7 +5694,7 @@ pub const App = struct {
             }
         }
 
-        fn add(head: *CardHead, kind: Kind, comptime fmt: []const u8, args: anytype) void {
+        pub fn add(head: *CardHead, kind: Kind, comptime fmt: []const u8, args: anytype) void {
             if (head.n == head.lines.len) return;
             const text = std.fmt.bufPrint(head.buf[head.used..], fmt, args) catch return;
             head.used += text.len;
@@ -5857,6 +5881,7 @@ pub const App = struct {
             squeeze = .{ .rows = rect.h -| 4 -| claude -| note_rows -| after -| 1, .pick = pick, .rect_w = rect.w };
         }
         cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, head);
+        win_detail.stackHead(app, card, head);
         var close_id: [24]u8 = undefined;
         if (app.refusalOf(std.fmt.bufPrint(&close_id, "close:{d}", .{card.id}) catch "")) |said| {
             if (!std.mem.eql(u8, said, "ok")) head.add(.warn, "✗ not closed: {s}", .{said}) else if (card.status == .done) head.add(.plain, "✓ closed", .{});
@@ -6106,6 +6131,17 @@ pub const App = struct {
                 n += 3;
             }
         };
+        if (app.modalCard()) |card| if (app.board != null and app.board.?.plan() != null and win_detail.stackGoal(app.board.?.plan().?, card) != null) {
+            var shape: CardHead = undefined;
+            app.modalHead(card, detailWidth(app.columnRoom()).inner, false, &shape);
+            for (shape.kinds[0..shape.n], 0..) |kind, line| {
+                if (kind != .step) continue;
+                const y = rect.y + 1 + @as(u16, @intCast(line));
+                if (y >= foot or n == out.len) break;
+                out[n] = .{ .action = .{ .step = shape.of[line] }, .key = "", .label = blank[0..detailWidth(app.columnRoom()).inner], .x = rect.x + 2, .y = y };
+                n += 1;
+            }
+        };
         if (subs) |s| for (0..s.n) |i| {
             const y = rect.y + 1 + @as(u16, @intCast(s.line + i));
             if (y >= foot or n == out.len) break;
@@ -6277,6 +6313,7 @@ pub const App = struct {
             } else {
                 view.withdrawing = true;
             },
+            .step => |of| _ = try app.openDetail(win_detail.stepTicket(app, app.modalCard() orelse return, of) orelse return),
             .sub => |i| {
                 const win = app.claudeOf(app.modalCard() orelse return) orelse return;
                 const a = app.agentById(win.id) orelse return;

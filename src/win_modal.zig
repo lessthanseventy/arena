@@ -6,6 +6,7 @@ const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
+const win_detail = @import("win_detail.zig");
 const modelName = draw.modelName;
 const ago = draw.ago;
 const feed = @import("feed.zig");
@@ -168,6 +169,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
             .dim, .check, .shell => dim,
             .warn => ink(app, "amber", 4),
             .sub => if (at - head.subs.? + 1 == app.home.?.sub_pick) ink(app, "amber", 4) else .{},
+            .step => if (win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]))) ink(app, "amber", 4) else .{},
         };
         try boxLine(w, &pen, edge, style, x, y, line, inner);
         if (kind != .options and kind != .fold) try app.grab.row(app.gpa, x + 2, y - 1, cut(line, inner), head.joins[at]);
@@ -481,6 +483,12 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
                 try bench.say(w, x0, y, cut(line, inner), r.dim, bg, false);
             },
+            .step => {
+                try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
+                const lit = win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]));
+                if (lit) try bench.fill(w, rect.x + 1, y, rect.w - 3, r.raised);
+                try bench.say(w, x0, y, cut(line, inner), if (lit) r.accent else r.text, if (lit) r.raised else bg, lit);
+            },
             .sheet => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), head.joins[at]);
                 try bench.say(w, x0, y, cut(line, inner), r.text, bg, false);
@@ -553,7 +561,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     var primary = true;
     for (modal) |button| {
         if ((button.action == .option or button.action == .words or button.action == .sub or button.action == .details) and button.y != foot) continue;
-        if (button.action == .pick or button.action == .row_ok or button.action == .row_no) continue;
+        if (button.action == .step or button.action == .pick or button.action == .row_ok or button.action == .row_no) continue;
         _ = try bench.button(w, r, button.x, button.y, button.key, button.label, primary and button.action != .close, r.ground);
         if (button.action != .close) primary = false;
         end = button.x + button.width() + 1;

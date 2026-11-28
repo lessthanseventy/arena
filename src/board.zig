@@ -114,6 +114,8 @@ pub const Card = struct {
     overlaps: []Overlap = &.{},
     /// For a todo card whose body names a path an open ticket edits: `waiting for #N: src/a.zig`.
     clash: ?[]const u8 = null,
+    /// The ticket's body, when babylon sends it: a fix step's says what the last ride found wrong.
+    body: []const u8 = "",
 
     /// Whether it is an epic: a goal over other tickets, which no session ever holds.
     pub fn isEpic(card: *const Card) bool {

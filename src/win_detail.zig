@@ -4,6 +4,7 @@ const std = @import("std");
 const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
+const win_board = @import("win_board.zig");
 const App = app_mod.App;
 
 /// What a window knows of its row that the card does not: next's why and what it waits on, the
@@ -39,4 +40,126 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
 pub fn waitWords(lines: *sheets.Lines, on: []const tickets.Wait) []const u8 {
     const first = tickets.Wait.first(on) orelse return "";
     return if (first.ticket) |t| lines.print("waits #{d}", .{t}) else lines.print("after #{d}", .{first.until.?});
+}
+
+/// The stack goal `card` is the epic of.
+pub fn stackGoal(given: *const tickets.Plan, card: *const tickets.Card) ?tickets.Goal {
+    for (given.goals) |goal| if (goal.epic == card.id and goal.stack != null) return goal;
+    return null;
+}
+
+/// The first line of a ticket's body, trimmed.
+fn firstLine(body: []const u8) []const u8 {
+    return std.mem.trim(u8, body[0 .. std.mem.indexOfScalar(u8, body, '\n') orelse body.len], " \t\r");
+}
+
+/// What a step of a stack says of its state: its own word, `landing k/n` once none is still being built.
+fn stateWord(buf: []u8, given: *const tickets.Plan, goal: tickets.Goal, step: tickets.Step) []const u8 {
+    if (std.mem.eql(u8, step.state, "landing")) {
+        const count = tickets.stackCount(given, goal);
+        if (count.building == 0 and count.submitted > 0) return tickets.stackWord(buf, count);
+    }
+    if (std.mem.eql(u8, step.state, "to_try")) return "to try";
+    if (std.mem.eql(u8, step.state, "sent_back") or std.mem.eql(u8, step.state, "failed")) return "sent back";
+    return step.state;
+}
+
+/// The ticket of line `of` (from 1) among a stack card's step lines.
+pub fn stepTicket(app: *const App, card: *const tickets.Card, of: usize) ?u32 {
+    const goal = stackGoal((app.board orelse return null).plan() orelse return null, card) orelse return null;
+    return if (of >= 1 and of <= goal.steps.len) goal.steps[of - 1].ticket else null;
+}
+
+/// A stack goal's lines on its card: the builder in words, its steps in order numbered `k/n`, each
+/// with its state, `#id` and name, then under `fixes` its fix steps, the newest first, with the
+/// first line of each one's body. Each step line is a `.step` whose `of` is its place (from 1) in
+/// the goal's steps.
+pub fn stackHead(app: *const App, card: *const tickets.Card, head: *App.CardHead) void {
+    const given = (app.board orelse return).plan() orelse return;
+    const goal = stackGoal(given, card) orelse return;
+    const one = std.mem.eql(u8, goal.stack.?, "one_session");
+    head.add(.shell, "{s} {s}", .{ win_board.stack_mark, if (one) "built in one session" else "a session per step" });
+    var total: usize = 0;
+    var fixes: usize = 0;
+    for (goal.steps) |step| {
+        if (app.cardById(step.ticket)) |c| {
+            if (tickets.isFixStep(c)) fixes += 1 else total += 1;
+        } else total += 1;
+    }
+    var k: usize = 0;
+    var wb: [32]u8 = undefined;
+    for (goal.steps, 0..) |step, at| {
+        const c = app.cardById(step.ticket);
+        if (c) |it| if (tickets.isFixStep(it)) continue;
+        k += 1;
+        const line = head.n;
+        head.add(.step, "{d}/{d} {s} #{d} {s}", .{ k, total, stateWord(&wb, given, goal, step), step.ticket, if (c) |it| it.name() else "" });
+        if (head.n > line and at < 255) head.of[line] = @intCast(at + 1);
+    }
+    if (fixes == 0) return;
+    head.add(.heading, "fixes", .{});
+    var at = goal.steps.len;
+    while (at > 0) {
+        at -= 1;
+        const step = goal.steps[at];
+        const c = app.cardById(step.ticket) orelse continue;
+        if (!tickets.isFixStep(c)) continue;
+        const line = head.n;
+        const why = firstLine(c.body);
+        head.add(.step, "{s} #{d} {s}{s}{s}", .{ stateWord(&wb, given, goal, step), step.ticket, c.name(), if (why.len > 0) " · " else "", why });
+        if (head.n > line and at < 255) head.of[line] = @intCast(at + 1);
+    }
+}
+
+/// Whether the step line of `ticket` on a stack's card is lit: the pointer is on that step's row
+/// on the board or Planning.
+pub fn stepLit(app: *const App, ticket: ?u32) bool {
+    return ticket != null and app.plan_hover_ticket == ticket;
+}
+
+test "a stack card's lines: the builder in words, its steps numbered in order, fixes apart newest first" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":10,"title":"the stack","status":"doing","kind":"epic"},
+        \\{"id":11,"title":"one","short":"first","status":"doing","epic_id":10},
+        \\{"id":12,"title":"two","status":"todo","epic_id":10},
+        \\{"id":13,"title":"fix a","status":"todo","epic_id":10,"labels":["stack-fix"],"body":"red gate\nmore"},
+        \\{"id":14,"title":"fix b","status":"todo","epic_id":10,"labels":["stack-fix"]}],
+        \\"plan":{"now":[{"ticket":11,"title":"one","state":"building"}],"next":[],
+        \\"goals":[{"epic":10,"title":"s","total":4,"landed":0,"stack":"per_step","steps":[{"ticket":11,"state":"building"},{"ticket":12,"state":"waiting"},{"ticket":13,"state":"waiting"},{"ticket":14,"state":"waiting"}]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    var head: App.CardHead = .{};
+    stackHead(&app, &board.cards()[0], &head);
+    const want = [_][]const u8{ "▣ a session per step", "1/2 building #11 first", "2/2 waiting #12 two", "fixes", "waiting #14 fix b", "waiting #13 fix a · red gate" };
+    try std.testing.expectEqual(want.len, head.n);
+    for (want, head.lines[0..want.len]) |line, got| try std.testing.expectEqualStrings(line, got);
+    try std.testing.expectEqual(@as(u8, 1), head.of[1]);
+    try std.testing.expectEqual(@as(u8, 2), head.of[2]);
+    try std.testing.expectEqual(@as(u8, 4), head.of[4]);
+    try std.testing.expectEqual(@as(u8, 3), head.of[5]);
+    try std.testing.expectEqual(@as(?u32, 13), stepTicket(&app, &board.cards()[0], 3));
+}
+
+test "a stack with no fix steps shows no fixes heading, a one-session stack says so, a plain goal has no lines" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":10,"title":"s","status":"doing","kind":"epic"},{"id":11,"title":"a","status":"doing","epic_id":10},{"id":20,"title":"g","status":"doing","kind":"epic"}],
+        \\"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":10,"title":"s","total":1,"landed":0,"stack":"one_session","steps":[{"ticket":11,"state":"landed"}]},{"epic":20,"title":"g","total":0,"landed":0,"steps":[]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    var head: App.CardHead = .{};
+    stackHead(&app, &board.cards()[0], &head);
+    try std.testing.expectEqual(@as(usize, 2), head.n);
+    try std.testing.expectEqualStrings("▣ built in one session", head.lines[0]);
+    try std.testing.expectEqualStrings("1/1 landed #11 a", head.lines[1]);
+    var plain: App.CardHead = .{};
+    stackHead(&app, &board.cards()[2], &plain);
+    try std.testing.expectEqual(@as(usize, 0), plain.n);
 }
