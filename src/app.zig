@@ -13438,7 +13438,7 @@ test "a landed row on screen for five seconds is seen, and leaves a minute later
     try std.testing.expect(std.mem.indexOfScalar(u32, ids[0..3], 2) != null);
 }
 
-test "a landed row off screen or while the terminal is unfocused is not counted seen" {
+test "a landed row shown while the terminal is unfocused is not counted seen" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
