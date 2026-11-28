@@ -26,8 +26,10 @@ chmod +x $tmp/bin/notify-send
 # quiet machine and in the column on a busy one
 print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/babylon\n[ "$1" = answer ] && [ -e '$tmp$'/refuse ] && { echo "babylon: no session to answer" >&2; exit 1; }\n[ "$1" = give ] && [ -e '$tmp$'/refuse ] && { echo "babylon: the Claude in $3 is mid-turn" >&2; exit 1; }\n[ "$1" = start ] && [ -e '$tmp$'/refuse-start ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = next ] && [ -e '$tmp$'/refuse-next ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = land ] && [ -e '$tmp$'/slow ] && sleep 2\n[ "$1" = detail ] && printf \'#%s Lights\\n\\nthe whole of it\\n\' "$2"\n[ "$1" = gate ] && printf \'run submitted 2026-11-24T05:00:00Z\\n  rebase: ok (2026-11-24T05:00:01Z to 2026-11-24T05:00:05Z)\\n  gate: failed (2026-11-24T05:00:05Z to 2026-11-24T05:02:03Z)\\n    expected 1, found 0\\n\'\n[ "$1" = auto ] && [ -e '$tmp$'/chatty ] && { echo "babylon: auto chatter"; echo "babylon: auto chatter on stderr" >&2; }\n{ [ "$1" = new ] || [ "$1" = edit ]; } && { echo "editing: $*"; read _; }\nexit 0' >$tmp/bin/babylon
 chmod +x $tmp/bin/babylon
-# stands in for meatcheck: it records what it was asked and prints the comments it was given
-print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/meatcheck\n[ -e '$tmp$'/comments ] && cat '$tmp$'/comments\nexit 0' >$tmp/bin/meatcheck
+# stands in for meatcheck: it records what it was asked, stays up until the test lets it go, as the
+# human's review does, and prints the comments it was given. One that ended at once would race
+# arena's opening of its column pane against the next keys.
+print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/meatcheck\necho meatcheck-stub open >&2\nwhile [ -d '$tmp$' ] && [ ! -e '$tmp$'/meatcheck-go ]; do sleep 0.05; done\nrm -f '$tmp$'/meatcheck-go\n[ -e '$tmp$'/comments ] && cat '$tmp$'/comments\nexit 0' >$tmp/bin/meatcheck
 chmod +x $tmp/bin/meatcheck
 print -r -- $'#!/bin/sh\n[ "$1" = diff ] || exec '${commands[git]}$' "$@"\necho "$@" >>'$tmp$'/git' >$tmp/bin/git
 chmod +x $tmp/bin/git
@@ -187,7 +189,7 @@ fresh() {
   inner kill-server 2>/dev/null
   [[ -n $sizer ]] && exec {sizer}>&-
   rm -rf $tmp/run $tmp/raw $tmp/err $tmp/babylon $tmp/notified $tmp/refuse $tmp/refuse-start \
-    $tmp/refuse-next $tmp/slow $tmp/chatty $tmp/comments $tmp/meatcheck $tmp/git $tmp/asked $tmp/asked-pane $tmp/sizer $tmp/.config
+    $tmp/refuse-next $tmp/slow $tmp/chatty $tmp/comments $tmp/meatcheck $tmp/meatcheck-go $tmp/git $tmp/asked $tmp/asked-pane $tmp/sizer $tmp/.config
   start_world
 }
 section() {
@@ -1796,8 +1798,11 @@ see 'o open'
 key ']'
 : >$tmp/babylon
 key o
+see 'meatcheck-stub open'
 check "o on a look check runs meatcheck on the landed range, with the check's words" await eval '[[ -f $tmp/meatcheck ]] && grep -q -- "--prompt look at the change: is the retry bounded" $tmp/meatcheck && grep -q -- "diff abc123^..abc123" $tmp/git'
+touch $tmp/meatcheck-go
 check "and no comments is a ✓, through babylon" await last 'tried 932 1 ok'
+gone 'meatcheck-stub open'
 
 print -r -- $'comments[2]{end_line,id,path,"side,omitempty",start_line,text}:\n  12,1,src/a.zig,"",12,loop never ends\n  5,2,src/b.zig,"",3,"why, \\"here\\"\\nsecond"' >$tmp/comments
 : >$tmp/babylon
@@ -1806,7 +1811,10 @@ key b
 see 'o open'
 key ']'
 key o
+see 'meatcheck-stub open'
+touch $tmp/meatcheck-go
 check "and its comments are the ✗'s words, an anchored line each" await eval '[[ $(<$tmp/babylon) == *"tried 932 1 no src/a.zig:12: loop never ends"* && $(<$tmp/babylon) == *"src/b.zig:3-5: why, \"here\" second"* ]]'
+gone 'meatcheck-stub open'
 rm -f $tmp/comments
 # a check that holds a command gets r: it shows the command and runs nothing until ⏎, the command
 # runs in a window of its own, and the tile says its exit and last lines
