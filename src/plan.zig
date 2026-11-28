@@ -777,7 +777,7 @@ pub const Sheet = struct {
             if (std.mem.indexOfScalar(u32, see.landed_gone, newest[at]) != null) continue;
             s.add(.{ .kind = .landed, .pick = 0, .ticket = newest[at], .item = at });
         }
-        s.add(.{ .kind = .now_line, .style = .dim });
+        s.add(.{ .kind = .now_line, .pick = 0, .style = .dim });
         s.pipelineRows(given, width, epoch);
         s.buildingRows(given, width, epoch);
         s.nextRows(given, width);
@@ -1578,7 +1578,7 @@ test "Doing folds a stack's open steps into one row with its steps under it, and
         try std.testing.expectEqual(expect[2], row.under);
     }
     const picks = s.pickRange(.board).?;
-    try std.testing.expectEqual(@as(usize, 5), picks.n);
+    try std.testing.expectEqual(@as(usize, 6), picks.n);
     for (0..picks.n) |i| try std.testing.expect(s.picked(picks.first + i) != null);
 
     const shut = [_]u32{10};

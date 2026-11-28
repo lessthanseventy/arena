@@ -3256,6 +3256,7 @@ test "a picked next row opens to its title whole, a blank row, its why, what it 
     defer app.grab.deinit(std.testing.allocator);
     app.view_w = 70;
     app.term_w = 70;
+    app.home.?.plan_pick = 1;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(app.planSheet(&sheet));
     var lines: [sheets.max_detail][]const u8 = undefined;
@@ -3337,6 +3338,7 @@ test "next is one line a row, and only the picked row opens, with its why" {
     app.roles = bench.roles();
     app.home = .{ .alone = false, .focus = .plan };
     app.side_folded = true;
+    app.home.?.plan_pick = 1;
     var sheet: sheets.Sheet = undefined;
     var lines: [sheets.max_detail][]const u8 = undefined;
     for ([_]u32{ 1, 3 }) |ticket| {
@@ -3832,6 +3834,7 @@ test "a building row has no second line for its Claude, and opened it says on a 
     app.roles = bench.roles();
     app.home = .{ .alone = false, .focus = .plan };
     app.side_folded = true;
+    app.home.?.plan_pick = 1;
     var buf: [262144]u8 = undefined;
     var out: Writer = .fixed(&buf);
     try planView(&app, &out, app.home.?);

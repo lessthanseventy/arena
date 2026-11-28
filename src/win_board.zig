@@ -228,6 +228,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const ww = ww_cell - under;
     if (row.kind == .now_line) {
         try draw.repeat(w, x0 + 1, y, "─", ww -| 2, r.dim, bg);
+        if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
         try bench.say(w, x0 + ww / 2 -| 2, y, " now ", r.dim, bg, false);
         return;
     }

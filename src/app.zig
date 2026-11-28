@@ -574,6 +574,8 @@ pub const App = struct {
     look_at: i64 = 0,
     /// How long a rest takes to open a peek; the e2e lengthens it past what its captures take.
     look_after: i64 = look_ms,
+    /// How long a landed row stays on screen before it counts as seen.
+    seen_after: i64 = seen_ms,
     look_off: ?Look = null,
     look_here: ?struct { x: u16, y: u16 } = null,
     look_drawn: i64 = 0,
@@ -4065,7 +4067,7 @@ pub const App = struct {
                     }
                     break :blk app.now;
                 };
-                if (app.now - at >= seen_ms) {
+                if (app.now - at >= app.seen_after) {
                     app.markSeen(id, app.epoch);
                     seen_now = true;
                 }
@@ -4746,6 +4748,7 @@ pub const App = struct {
             },
             .now, .landed => try win_board.act(app, row),
             .stack => _ = try app.openDetail(row.ticket orelse return),
+            .now_line => try win_repos.openCommits(app),
             .next => try win_next.act(app, row),
             .chips, .todo, .unplanned => try win_unplanned.act(app, row),
             .goals_more => app.openWhole(.goals),
@@ -11468,10 +11471,10 @@ test "the orchestrator is the picked card's project's own when it runs, else the
     var both = [_]*Session{ &orch, &tlon };
     app.sessions = .fromOwnedSlice(&both);
     const eq = std.testing.expectEqual;
-    app.home.?.plan_pick = 2;
+    app.home.?.plan_pick = 3;
     try eq(@as(u32, 1), app.pickedCard().?.id);
     try eq(@as(?usize, 1), app.orchestratorSession());
-    app.home.?.plan_pick = 3;
+    app.home.?.plan_pick = 4;
     try eq(@as(u32, 2), app.pickedCard().?.id);
     try eq(@as(?usize, 0), app.orchestratorSession());
 }
@@ -11493,7 +11496,7 @@ test "the picked Plan ticket row opens in place with the card's own actions as i
         \\"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
     defer app.board.?.deinit();
-    app.home = .{ .focus = .plan };
+    app.home = .{ .focus = .plan, .plan_pick = 1 };
     const eq = std.testing.expectEqual;
     var sheet: sheets.Sheet = undefined;
 
@@ -11789,7 +11792,7 @@ test "tab switches between Doing and Planning, each keeping its pick, and the he
     try std.testing.expect(app.planSheet(&sheet));
     for (sheet.rows[0..sheet.n]) |row| try std.testing.expect(row.win != .goals and row.win != .no_goal and row.win != .backlog);
     try app.planKey("j");
-    try eq(@as(usize, 1), view.plan_pick);
+    try eq(@as(usize, 2), view.plan_pick);
 
     try app.planKey("\t");
     try eq(sheets.Screen.planning, view.screen);
@@ -11805,7 +11808,7 @@ test "tab switches between Doing and Planning, each keeping its pick, and the he
 
     try app.planKey("\x1b[Z");
     try eq(sheets.Screen.doing, view.screen);
-    try eq(@as(usize, 1), view.plan_pick);
+    try eq(@as(usize, 2), view.plan_pick);
     try app.planKey("\t");
     try eq(@as(usize, 1), view.plan_pick);
 
@@ -13480,6 +13483,28 @@ test "a click on the board's count opens the repos view on Commits" {
     while (x < rect.x + rect.w and !win_board.countHit(&app, x, rect.y)) x += 1;
     try std.testing.expect(x < rect.x + rect.w);
     try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = rect.y, .release = false }));
+    try std.testing.expect(app.home.?.repos_in);
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.repos_section);
+}
+
+test "enter on the now line opens the repos view on Commits" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.home.?.focus = .plan;
+    app.view_w = 200;
+    app.roles = @import("parts.zig").roles();
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(app.planSheet(&sheet));
+    for (sheet.rows[0..sheet.n]) |row| {
+        if (row.kind == .now_line) app.home.?.plan_pick = row.pick.?;
+    }
+    try app.planKey("\r");
     try std.testing.expect(app.home.?.repos_in);
     try std.testing.expectEqual(@as(usize, 2), app.home.?.repos_section);
 }

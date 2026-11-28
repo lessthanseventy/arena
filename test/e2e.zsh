@@ -1412,7 +1412,7 @@ check "with no arena running, arena show exits 3" none show %0
 check "and arena inbox does too" none inbox
 check "arena --help lists the doors" test -n "$($bin --help | grep -F 'arena [-L socket] show')"
 outer new-window -t o \
-  "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in; echo EXIT \$?; cat"
+  "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 ARENA_SEEN_MS=3600000 $bin -L $in; echo EXIT \$?; cat"
 check "arena with no session named opens home: the plan alone, its head saying the orchestrator's state" see '◆ +doing'
 check "and no column beside it" gone '╭─ ○ orchestrator'
 check "the orchestrator in the plan's head" see '◆ orch idle'
@@ -1477,7 +1477,7 @@ cp $tmp/run/babylon/board.json $tmp/board.slots
 mkdir -p $tmp/.config/ficciones/theme
 for name in AMBER VIOLET AMBERDIM EMBERDIM INK DIM GREY SURFACE0 SURFACE2 SURFACE3 SURFACE4 BG CYAN MOSS PINK RED; do print -r -- "PALETTE_$name=#808080"; done >$tmp/.config/ficciones/theme/palette.sh
 print -r -- '{"tickets":[{"id":703,"repo":"arena","title":"Landed one","kind":"ticket","status":"done","stage":"landed","closed_at":"2026-11-24T10:00:00Z","priority":"med","blocked_by":[]},{"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[]}],"plan":{"now":[{"ticket":701,"repo":"arena","title":"First building","state":"building","since":"2026-11-24T10:00:00Z"},{"ticket":702,"repo":"arena","title":"Second landing","state":"landing","stage":"verifying","since":"2026-11-24T10:00:00Z"}],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"","set_by":"orchestrator","waits_on":[]}],"goals":[],"landed_today":{"count":1,"newest":[703]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' >$tmp/run/babylon/board.json
-check "in Workbench's look Doing's board has its title bar, with its tally" await shows '◆ board +│ 1 today · [01] new · 2 moving · 1 next'
+check "in Workbench's look Doing's board has its title bar, with its tally" await shows '◆ board +│ 1 today · 1 new · 2 moving · 1 next'
 check "the board holds the ticket being built" see 'First buil'
 check "and the pipeline's, with its stage" see 'Second lan'
 check "and today's landing, a row to a ticket, above the now line" see '✓ landed +#703'
