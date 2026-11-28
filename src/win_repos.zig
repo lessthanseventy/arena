@@ -878,7 +878,7 @@ fn paintTree(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, t
         const tag = std.fmt.bufPrint(&nb, "#{d}", .{id}) catch "#";
         try bench.say(w, at, y, tag, r.accent, bg, true);
         at += cells(tag) + 1;
-        const name = if (card) |c| (c.short orelse c.title) else "";
+        const name = if (card) |c| (c.short orelse c.title) else t.co.branch;
         try bench.say(w, at, y, cut(name, name_room -| (at - x)), if (stale) r.dim else r.text, bg, false);
     } else {
         try bench.say(w, at, y, cut(if (detached(t)) folder else t.co.branch, name_room), if (detached(t)) r.dim else r.text, bg, false);
@@ -1454,7 +1454,19 @@ test "a worktree on t42-x draws #42 in the accent with its ticket's short name, 
     try bench.expectCell(f, 42, 2, '↑', r.building, r.panel);
     try std.testing.expectEqual(@as(usize, 1), treeLen(t));
     const none = try paintOf(&buf, paintTree, .{ r, 4, 2, 40, r.panel, t, @as(?*const tickets.Card, null), @as(usize, 0) });
-    try std.testing.expect((try bench.probe(none, 8, 2)).cp != 't');
+    try bench.expectCell(none, 8, 2, 't', r.text, r.panel);
+    try bench.expectCell(none, 9, 2, '4', r.text, r.panel);
+}
+
+test "a worktree on a ticket with no short name draws its title, cut at a word when it is long" {
+    const r = bench.roles();
+    var buf: [4096]u8 = undefined;
+    const card: tickets.Card = .{ .id = 42, .title = "Tidy up the worktree rows", .status = .todo };
+    const t = treeAt(fixture, 0).?;
+    const f = try paintOf(&buf, paintTree, .{ r, 4, 2, 20, r.panel, t, @as(?*const tickets.Card, &card), @as(usize, 0) });
+    try bench.expectCell(f, 8, 2, 'T', r.text, r.panel);
+    try bench.expectCell(f, 18, 2, 'e', r.text, r.panel);
+    try bench.expectCell(f, 19, 2, '…', r.text, r.panel);
 }
 
 test "a worktree on a branch that is no ticket's keeps its branch row and its folder under it" {
