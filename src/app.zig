@@ -5096,7 +5096,8 @@ pub const App = struct {
         if (close or !rect.contains(m.x, m.y)) return app.closeDraft();
         const view = &app.home.?;
         const epic = view.draft.?;
-        if (m.y == rect.y + rect.h - 2 and m.x >= rect.x + 2) {
+        // the foot's words are drawn in rect.w - 5 cells from rect.x + 2: a click on the frame past them is no key
+        if (m.y == rect.y + rect.h - 2 and m.x >= rect.x + 2 and m.x < rect.x + rect.w - 3) {
             const key = feed.chipKeyAt(draft_foot, m.x - (rect.x + 2) + 6, false) orelse return;
             return app.draftKey(if (std.mem.eql(u8, key, "space")) " " else key);
         }
@@ -10263,11 +10264,19 @@ test "a click on a draft's modal: a step picks it, y go runs adopt once, off it 
     try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + 1, .release = false }));
     try eq(@as(?u32, 830), view.draft);
 
+    // a click on the frame past the foot's words presses nothing
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + rect.h - 2, .release = false }));
+    try eq(@as(?u32, 830), view.draft);
+
+    // babylon's refusal is written where the draft's Needs you item reads it
+    app.board_dir = "/tmp/arena-board";
+    defer app.board_dir = null;
     try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 3, .y = rect.y + rect.h - 2, .release = false }));
     try eq(@as(?u32, null), view.draft);
-    var got: [1024]u8 = undefined;
+    var got: [2048]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try eq(@as(usize, 1), std.mem.count(u8, got[0..len], "'babylon' 'adopt' '830'"));
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "/refused-ask:61") != null);
 
     app.openDraft(830);
     try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + rect.h + 2, .release = false }));
