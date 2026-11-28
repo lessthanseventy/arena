@@ -20,14 +20,15 @@ const seen_ms = app_mod.seen_ms;
 const seen_keep_s = app_mod.seen_keep_s;
 const seen_stay_s = app_mod.seen_stay_s;
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
-const Session = app_mod.Session;
-const Window = app_mod.Window;
-const Pane = app_mod.Pane;
-const Mark = app_mod.Mark;
-const Review = app_mod.Review;
-const HomeView = app_mod.HomeView;
+const Session = model.Session;
+const Window = model.Window;
+const Pane = model.Pane;
+const Mark = model.Mark;
+const Review = model.Review;
+const HomeView = model.HomeView;
 const CommitFiles = app_mod.CommitFiles;
 const DetailLines = app_mod.DetailLines;
 const max_repos = app_mod.max_repos;
@@ -479,7 +480,7 @@ test "a suggestion of any length is typed whole, on one line of tmux's" {
     app.board = try tickets.Board.parse(gpa, json.items);
     defer app.board.?.deinit();
     var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
-    const pane = try Pane.create(&app, 5, 10, 5);
+    const pane = try Pane.create(app.gpa, app.io, 5, 10, 5);
     defer pane.destroy(gpa);
     try win.panes.append(gpa, pane);
     defer win.panes.deinit(gpa);
@@ -505,7 +506,7 @@ test "a double Escape that closes the board forwards nothing to the pane under i
     app.term_w = 80;
     app.view_w = 80;
     app.view_h = 24;
-    const pane = try Pane.create(&app, 12, 80, 24);
+    const pane = try Pane.create(app.gpa, app.io, 12, 80, 24);
     defer pane.destroy(std.testing.allocator);
     var win: Window = .{ .id = 7, .name = @constCast("w") };
     defer win.panes.deinit(std.testing.allocator);
@@ -597,7 +598,7 @@ test "a list tmux refuses leaves every session, window and pane as it was, and t
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.pending.deinit(app.gpa);
     var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
-    const pane = try Pane.create(&app, 5, 10, 5);
+    const pane = try Pane.create(app.gpa, app.io, 5, 10, 5);
     defer pane.destroy(app.gpa);
     try win.panes.append(app.gpa, pane);
     defer win.panes.deinit(app.gpa);
@@ -3316,7 +3317,7 @@ test "⏎ on a subagent row in a card's modal shows that subagent, as a click on
         \\{"tickets":[{"id":4,"repo":"tlon","title":"d","status":"doing","claimed_by":"%12"}]}
     );
     defer app.board.?.deinit();
-    const pane = try Pane.create(&app, 12, 80, 24);
+    const pane = try Pane.create(app.gpa, app.io, 12, 80, 24);
     defer pane.destroy(std.testing.allocator);
     var win: Window = .{ .id = 7, .name = @constCast("w"), .claude = .working, .agent_pane = 12, .info = @constCast("\t\t\t\t\t\tlint run\x1fcheck deps") };
     defer win.panes.deinit(std.testing.allocator);
@@ -3372,7 +3373,7 @@ test "a try card's foot has no its Claude, though its Claude is still there, and
         \\{"id":5,"repo":"tlon","title":"e","status":"doing","claimed_by":"%12"}]}
     );
     defer app.board.?.deinit();
-    const pane = try Pane.create(&app, 12, 80, 24);
+    const pane = try Pane.create(app.gpa, app.io, 12, 80, 24);
     defer pane.destroy(std.testing.allocator);
     var win: Window = .{ .id = 7, .name = @constCast("w"), .claude = .working, .agent_pane = 12 };
     defer win.panes.deinit(std.testing.allocator);
@@ -3408,7 +3409,7 @@ test "a command started for the column is opened in it once listed, and its sess
     const eq = std.testing.expectEqual;
     var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
     defer app.pending.deinit(std.testing.allocator);
-    const pane = try Pane.create(&app, 7, 80, 24);
+    const pane = try Pane.create(app.gpa, app.io, 7, 80, 24);
     defer pane.destroy(std.testing.allocator);
     var win: Window = .{ .id = 7, .name = @constCast("w") };
     defer win.panes.deinit(std.testing.allocator);
@@ -3444,7 +3445,7 @@ test "a Claude opened in the column has its window sized to the column, and the 
     var app = try tryApp(sent, "{\"tickets\":[]," ++ plan_tail);
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
-    const pane = try Pane.create(&app, 7, 200, 24);
+    const pane = try Pane.create(app.gpa, app.io, 7, 200, 24);
     defer pane.destroy(std.testing.allocator);
     var win: Window = .{ .id = 9, .name = @constCast("w"), .w = 200, .h = 24 };
     defer win.panes.deinit(std.testing.allocator);
@@ -3796,7 +3797,7 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     defer devnull.close(std.testing.io);
     var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = devnull, .board = board, .current = 3 };
     defer app.pending.deinit(app.gpa);
-    const pane = try Pane.create(&app, 7, 20, 5);
+    const pane = try Pane.create(app.gpa, app.io, 7, 20, 5);
     defer pane.destroy(app.gpa);
     var panes = [_]*Pane{pane};
     asks.panes = .fromOwnedSlice(&panes);
@@ -3880,7 +3881,7 @@ test "a Claude whose pane holds an in-flight ticket is not listed under other Cl
     defer devnull.close(std.testing.io);
     var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = devnull, .board = board, .current = 3 };
     defer app.pending.deinit(app.gpa);
-    const pane = try Pane.create(&app, 7, 20, 5);
+    const pane = try Pane.create(app.gpa, app.io, 7, 20, 5);
     defer pane.destroy(app.gpa);
     var panes = [_]*Pane{pane};
     held.panes = .fromOwnedSlice(&panes);
@@ -3907,7 +3908,7 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     var info = "wants to run: ls\t\t\t\tt7-x".*;
     var win: Window = .{ .id = 3, .name = @constCast("w"), .claude = .waiting, .agent_pane = 5, .info = &info };
     var bare: Window = .{ .id = 4, .name = @constCast("v"), .index = 2, .claude = .waiting, .info = @constCast("") };
-    const pane = try Pane.create(&app, 5, 10, 5);
+    const pane = try Pane.create(app.gpa, app.io, 5, 10, 5);
     defer pane.destroy(gpa);
     try win.panes.append(gpa, pane);
     defer win.panes.deinit(gpa);
@@ -3999,7 +4000,7 @@ test "a sent-back ticket with an idle Claude is in Needs you, unless it waits on
     const gpa = std.testing.allocator;
     var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
     defer app.pending.deinit(gpa);
-    const pane = try Pane.create(&app, 12, 80, 24);
+    const pane = try Pane.create(app.gpa, app.io, 12, 80, 24);
     defer pane.destroy(gpa);
     var win: Window = .{ .id = 2, .name = @constCast("i"), .claude = .none };
     defer win.panes.deinit(gpa);
@@ -4282,7 +4283,7 @@ test "picking suggestions of the drawer's foot types each into the orchestrator'
     try std.testing.expect(!app.drawerOpen());
 
     var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
-    const pane = try Pane.create(&app, 5, 10, 5);
+    const pane = try Pane.create(app.gpa, app.io, 5, 10, 5);
     defer pane.destroy(gpa);
     try win.panes.append(gpa, pane);
     defer win.panes.deinit(gpa);
@@ -4815,7 +4816,7 @@ test "on a full to-try card the squeezed checks leave its Claude's long line its
         \\{"n":5,"text":"On Telegram ask what is my money situation like this check then how much did I spend on food and on rent and on the car last month, then what the rent will be next year, whether the gas bill went up since spring, how much is left for the holidays and what to cut first","result":null}]}]}
     );
     defer app.board.?.deinit();
-    const pane = try Pane.create(&app, 12, 80, 24);
+    const pane = try Pane.create(app.gpa, app.io, 12, 80, 24);
     defer pane.destroy(std.testing.allocator);
     var win: Window = .{ .id = 7, .name = @constCast("w"), .claude = .done, .agent_pane = 12, .info = @constCast("\t\t\t1340 is installed. Restart Asterion and then ask it what the money situation is like this check, and how much was spent on food in the last month, and so on and on and on\t\t\tlint run\x1fcheck deps") };
     defer win.panes.deinit(std.testing.allocator);

@@ -5,6 +5,7 @@ const std = @import("std");
 const keys = @import("keys.zig");
 const tickets = @import("board.zig");
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const draw = @import("draw.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -64,7 +65,7 @@ pub fn taken(app: *const App, id: []const u8) bool {
 
 /// The human's keys reached the orchestrator's pane: an Enter among them sent the prompt, so no
 /// line of the foot is in it any more.
-pub fn typed(app: *App, win: *const app_mod.Window, bytes: []const u8) void {
+pub fn typed(app: *App, win: *const model.Window, bytes: []const u8) void {
     if (win != app.orchestratorWindow()) return;
     if (std.mem.indexOfScalar(u8, bytes, '\r') != null) app.foot_taken = @splat(0);
 }

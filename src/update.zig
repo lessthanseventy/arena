@@ -2,7 +2,8 @@
 //! carrying the view across in a small text file named for its pid, which an exec keeps.
 const std = @import("std");
 const app_mod = @import("app.zig");
-const HomeView = app_mod.HomeView;
+const model = @import("model.zig");
+const HomeView = model.HomeView;
 const Writer = std.Io.Writer;
 const posix = std.posix;
 

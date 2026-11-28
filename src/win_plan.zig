@@ -1,5 +1,6 @@
 const std = @import("std");
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const sheets = @import("plan.zig");
 const keys = @import("keys.zig");
 const draw = @import("draw.zig");
@@ -136,7 +137,7 @@ pub fn windowCount(b: *const tickets.Board, given: *const tickets.Plan, win: she
 }
 
 /// `win` in its slot (or the modal, when it is the one shown whole): its frame and the rows from the one that keeps the pick in view. `lit` is whether the pick is drawn.
-pub fn benchWindow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: app_mod.HomeView, win: sheets.Window, lit: bool) !void {
+pub fn benchWindow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView, win: sheets.Window, lit: bool) !void {
     const rect = app.planRect(win);
     const whole = lit and view.whole == win;
     if (win == .driving and !sheet.hasProjects()) {

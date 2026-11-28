@@ -7,6 +7,7 @@ const color = @import("color.zig");
 const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
@@ -75,7 +76,7 @@ pub fn sentBack(app: *const App, item: tickets.NowItem) ?Back {
     if (!std.mem.eql(u8, item.stage orelse "", "failed")) return null;
     const card = app.cardById(item.ticket);
     const win = if (item.holder()) |held| app.paneWindow(held) else null;
-    const mark: app_mod.Mark = if (win) |at| at.session.wins.items[at.index].claude else .waiting;
+    const mark: model.Mark = if (win) |at| at.session.wins.items[at.index].claude else .waiting;
     return .{
         .fixing = mark == .working or mark == .background,
         .idle = win != null and mark != .waiting and mark != .working and mark != .background,
@@ -435,20 +436,20 @@ test "a sent-back ticket reads ↺ fixing while its Claude works, and ↺ sent b
     defer board.deinit();
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.board = board;
-    const busy = try app_mod.Pane.create(&app, 11, 80, 24);
+    const busy = try model.Pane.create(app.gpa, app.io, 11, 80, 24);
     defer busy.destroy(std.testing.allocator);
-    const quiet = try app_mod.Pane.create(&app, 12, 80, 24);
+    const quiet = try model.Pane.create(app.gpa, app.io, 12, 80, 24);
     defer quiet.destroy(std.testing.allocator);
-    var working: app_mod.Window = .{ .id = 1, .name = @constCast("w"), .claude = .working };
+    var working: model.Window = .{ .id = 1, .name = @constCast("w"), .claude = .working };
     defer working.panes.deinit(std.testing.allocator);
     try working.panes.append(std.testing.allocator, busy);
-    var idle: app_mod.Window = .{ .id = 2, .name = @constCast("i"), .claude = .none };
+    var idle: model.Window = .{ .id = 2, .name = @constCast("i"), .claude = .none };
     defer idle.panes.deinit(std.testing.allocator);
     try idle.panes.append(std.testing.allocator, quiet);
-    var s: app_mod.Session = .{ .id = 1, .name = @constCast("s") };
-    var wins = [_]*app_mod.Window{ &working, &idle };
+    var s: model.Session = .{ .id = 1, .name = @constCast("s") };
+    var wins = [_]*model.Window{ &working, &idle };
     s.wins = .fromOwnedSlice(&wins);
-    var sessions = [_]*app_mod.Session{&s};
+    var sessions = [_]*model.Session{&s};
     app.sessions = .fromOwnedSlice(&sessions);
     const r = bench.roles();
     var sc: Scratch = .{};

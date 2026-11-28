@@ -6,6 +6,7 @@ const color = @import("color.zig");
 const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
 
@@ -15,8 +16,8 @@ const draw_prompt = @import("draw_prompt.zig");
 const draw_popup = @import("draw_popup.zig");
 const draw_plan = @import("draw_plan.zig");
 const App = app_mod.App;
-const Session = app_mod.Session;
-const Window = app_mod.Window;
+const Session = model.Session;
+const Window = model.Window;
 const Writer = std.Io.Writer;
 
 pub const Cursor = struct { x: i32, y: i32 };
@@ -186,7 +187,7 @@ pub fn fitted(w: *Writer, text: []const u8, width: usize) !void {
 const spinner = [_]u21{ '◐', '◓', '◑', '◒' };
 const spinner_step_ms = 200;
 
-pub fn glyph(app: *const App, mark: app_mod.Mark) u21 {
+pub fn glyph(app: *const App, mark: model.Mark) u21 {
     return switch (mark) {
         .none => ' ',
         .background => '◔',
@@ -198,13 +199,13 @@ pub fn glyph(app: *const App, mark: app_mod.Mark) u21 {
 }
 
 /// A session's mark: its Claudes' most pressing, else what tmux saw in its windows.
-pub fn sessionGlyph(app: *const App, s: *const app_mod.Session) u21 {
+pub fn sessionGlyph(app: *const App, s: *const model.Session) u21 {
     const mark = App.sessionMark(s);
     return if (mark != .none) glyph(app, mark) else alertGlyph(App.sessionAlert(s));
 }
 
 /// tmux's own marks for them in a window list.
-pub fn alertGlyph(alert: app_mod.Alert) u21 {
+pub fn alertGlyph(alert: model.Alert) u21 {
     return switch (alert) {
         .none => ' ',
         .activity => '#',
@@ -212,7 +213,7 @@ pub fn alertGlyph(alert: app_mod.Alert) u21 {
     };
 }
 
-fn reviewGlyph(review: app_mod.Review) u21 {
+fn reviewGlyph(review: model.Review) u21 {
     return switch (review) {
         .none => ' ',
         .landed => '◆',
@@ -222,7 +223,7 @@ fn reviewGlyph(review: app_mod.Review) u21 {
     };
 }
 
-fn reviewWord(review: app_mod.Review) []const u8 {
+fn reviewWord(review: model.Review) []const u8 {
     return switch (review) {
         .none => "",
         .landed => "landed",
@@ -232,7 +233,7 @@ fn reviewWord(review: app_mod.Review) []const u8 {
     };
 }
 
-fn reviewInk(app: *const App, review: app_mod.Review) vt.Style {
+fn reviewInk(app: *const App, review: model.Review) vt.Style {
     return switch (review) {
         .none, .landed => ink(app, "dim", 8),
         .reviewed => ink(app, "amber", 4),
@@ -576,8 +577,8 @@ fn queuePlace(app: *const App, card: *const tickets.Card) usize {
 }
 
 /// A model id as a card says it: `claude-opus-5-5` is `opus`.
-pub fn modelName(model: []const u8) []const u8 {
-    const rest = if (std.mem.startsWith(u8, model, "claude-")) model["claude-".len..] else return model;
+pub fn modelName(id: []const u8) []const u8 {
+    const rest = if (std.mem.startsWith(u8, id, "claude-")) id["claude-".len..] else return id;
     return rest[0 .. std.mem.indexOfScalar(u8, rest, '-') orelse rest.len];
 }
 

@@ -8,9 +8,10 @@ const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const goal_mod = @import("goal.zig");
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const draw = @import("draw.zig");
 const App = app_mod.App;
-const Window = app_mod.Window;
+const Window = model.Window;
 const Writer = std.Io.Writer;
 const Pen = draw.Pen;
 const Cursor = draw.Cursor;
@@ -268,7 +269,7 @@ fn planWhy(app: *App, w: *Writer) !void {
 
 /// Home's plan in the board's place: its head, a rule, then its rows from the one the pick keeps
 /// in view, the pick a bar at the left edge. What lies over the board lies over it.
-pub fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
+pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
     var sheet: sheets.Sheet = undefined;
     app.landed_shown_n = 0;
     if (!app.planSheet(&sheet)) {
@@ -363,14 +364,14 @@ pub fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
 }
 
 /// Whether a box is open that is drawn in the middle column.
-fn columnOpen(app: *const App, view: app_mod.HomeView) bool {
+fn columnOpen(app: *const App, view: model.HomeView) bool {
     const words = if (app.prompt) |prompt| prompt.multiline() else false;
     return words or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
         app.autoRect() != null or app.draftRect() != null;
 }
 
 /// The boxes opened from Plan, over it or, where it has no room beside them, in its place.
-fn planBoxes(app: *App, w: *Writer, view: app_mod.HomeView) !void {
+fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
     if (view.giving) |picked| {
         app.grab.cover();
         try win_modal.giveBox(app, w, view.giving_ticket, picked);
@@ -404,7 +405,7 @@ pub var column_cursor: ?Cursor = null;
 
 /// A Claude's pane live in the middle column, sized to it, alone: its screen from its bottom, or
 /// its ticket's changes as text, and the mode and keys in the foot.
-fn claudeBox(app: *App, w: *Writer, view: app_mod.HomeView) !void {
+fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     column_cursor = null;
     const r = app.roles orelse bench.roles();
     const rect = app.columnRect() orelse return;
@@ -564,7 +565,7 @@ var goal_buf: [64]u8 = undefined;
 /// The plan's rows in Workbench's look, from `rows_end` up: seven windows, each in the slot
 /// the screen's size gives it, a goal a card with its bar. A window shown whole is a modal over
 /// them, and what is behind it is drawn as it was.
-fn benchPlan(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: app_mod.HomeView, rows_end: u16) !void {
+fn benchPlan(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView, rows_end: u16) !void {
     var y: u16 = 2;
     while (y < rows_end) : (y += 1) try bench.fill(w, 0, y, app.boardW(), r.ground);
     if (view.whole == null) {
