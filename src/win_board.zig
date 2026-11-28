@@ -229,7 +229,8 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     if (row.kind == .now_line) {
         try draw.repeat(w, x0 + 1, y, "─", ww -| 2, r.dim, bg);
         if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
-        try bench.say(w, x0 + ww / 2 -| 2, y, " now ", r.dim, bg, false);
+        const label = if (picked) " now · ⏎ today's commits " else " now ";
+        try bench.say(w, x0 + ww / 2 -| (cellCount(label) / 2), y, label, r.dim, bg, false);
         return;
     }
     var scratch: Scratch = .{};
@@ -350,7 +351,7 @@ pub fn detail(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines)
             var age: [16]u8 = undefined;
             const closed = sheets.ago(&age, if (card) |c| c.closed_at else null, app.epoch);
             const failed = if (card) |c| installFailed(c) else false;
-            const stage = lines.print("landed{s}{s}{s}{s}", .{ if (failed) " · ✗ install" else "", if (closed.len > 0) " · " else "", closed, "" });
+            const stage = lines.print("landed{s}{s}{s}", .{ if (failed) " · ✗ install" else "", if (closed.len > 0) " · " else "", closed });
             win_detail.fill(app, lines, .{ .ticket = id, .title = if (card) |c| c.name() else "", .stage = stage }, ww, indent);
         },
         else => {},

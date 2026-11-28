@@ -1516,6 +1516,9 @@ fn planFoot(app: *App, w: *Writer, sheet: *const sheets.Sheet, pick: usize) !voi
         const narrowed = app.home.?.plan_repo == r.item + 1;
         text = std.fmt.bufPrint(&buf, " {s}  ⏎ {s}   space its goal", .{ app.board.?.projects()[r.item].name, if (narrowed) "back to all" else "narrow to it" }) catch "";
     };
+    if (row) |r| if (r.kind == .now_line) {
+        text = " ⏎ today's commits";
+    };
     if (row) |r| if (r.ticket) |id| if (r.kind != .project) {
         for (given.now) |item| if (item.ticket == id) {
             text = std.fmt.bufPrint(&buf, " #{d} {s}  {s}", .{ id, item.repo orelse "", item.title }) catch "";
@@ -1735,6 +1738,7 @@ fn planWhy(app: *App, w: *Writer) !void {
 /// in view, the pick a bar at the left edge. What lies over the board lies over it.
 fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
     var sheet: sheets.Sheet = undefined;
+    app.landed_shown_n = 0;
     if (!app.planSheet(&sheet)) {
         try planWhy(app, w);
         if (view.claude != null) try claudeBox(app, w, view);
@@ -1860,6 +1864,7 @@ fn planBoxes(app: *App, w: *Writer, view: app_mod.HomeView) !void {
         app.grab.cover();
         try helpBox(app, w);
     }
+    if (columnOpen(app, view) or view.help) app.landed_shown_n = 0;
 }
 
 /// Where the typed-into Claude's cursor is in the middle column, set by `claudeBox` each frame.

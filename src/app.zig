@@ -500,6 +500,7 @@ const max_seen = 256;
 /// after that it leaves the board's top, in seconds.
 const seen_ms = 5000;
 const seen_stay_s = 60;
+const seen_keep_s = 24 * 60 * 60;
 /// The orchestrator's column's width beside the board, kept to 2/5 of the width.
 pub const side_w = 60;
 
@@ -4046,7 +4047,10 @@ pub const App = struct {
     /// Counts a landed row seen once Doing has shown it for `seen_ms` with the terminal focused,
     /// and works out which seen rows have been seen for `seen_stay_s` and leave the board.
     pub fn watchLanded(app: *App) void {
-        const view = app.home orelse return;
+        const view = if (app.home) |*v| v else {
+            app.landed_watch_n = 0;
+            return;
+        };
         var seen_now = false;
         if (view.screen == .doing and app.term_focused) {
             var still: usize = 0;
@@ -4073,15 +4077,46 @@ pub const App = struct {
                 }
             }
         } else app.landed_watch_n = 0;
-        if (seen_now) app.saveSeen();
+        var left: usize = 0;
+        for (app.landed_seen[0..app.landed_seen_n]) |s| {
+            if (app.epoch - s.at >= seen_keep_s) continue;
+            app.landed_seen[left] = s;
+            left += 1;
+        }
+        const pruned = left != app.landed_seen_n;
+        app.landed_seen_n = left;
+        if (seen_now or pruned) app.saveSeen();
+        var before: sheets.Sheet = undefined;
+        const held: ?struct { kind: sheets.Kind, ticket: ?u32, item: usize } = if (app.planSheet(&before)) if (before.picked(view.plan_pick)) |row| .{ .kind = row.kind, .ticket = row.ticket, .item = row.item } else null else null;
         var gone: usize = 0;
+        var same = true;
         for (app.landed_seen[0..app.landed_seen_n]) |s| {
             if (app.epoch - s.at < seen_stay_s or !app.checksSettled(s.id)) continue;
+            same = same and gone < app.landed_gone_n and app.landed_gone[gone] == s.id;
             app.landed_gone[gone] = s.id;
             gone += 1;
         }
-        if (gone != app.landed_gone_n or seen_now) app.dirty = true;
+        const moved = !same or gone != app.landed_gone_n;
+        if (moved or seen_now) app.dirty = true;
         app.landed_gone_n = gone;
+        if (moved) if (held) |h| app.pickFollows(h.kind, h.ticket, h.item);
+    }
+
+    /// Puts the plan's pick back on the row it was on, after rows left the board above it: that
+    /// row by kind, ticket and item, else the `now` line.
+    fn pickFollows(app: *App, kind: sheets.Kind, ticket: ?u32, item: usize) void {
+        var sheet: sheets.Sheet = undefined;
+        if (!app.planSheet(&sheet)) return;
+        var line: ?usize = null;
+        for (sheet.rows[0..sheet.n]) |row| {
+            const p = row.pick orelse continue;
+            if (row.kind == kind and row.ticket == ticket and row.item == item) {
+                app.home.?.plan_pick = p;
+                return;
+            }
+            if (row.kind == .now_line) line = p;
+        }
+        if (line) |p| app.home.?.plan_pick = p;
     }
 
     /// Whether the board is drawn in Workbench's look, which has geometry of its own.
@@ -13507,4 +13542,75 @@ test "enter on the now line opens the repos view on Commits" {
     try app.planKey("\r");
     try std.testing.expect(app.home.?.repos_in);
     try std.testing.expectEqual(@as(usize, 2), app.home.?.repos_section);
+}
+
+test "a row whose frames stopped drawing the board, or that was watched before a visit away, is not counted seen" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.now = 1000;
+    app.landedShown(1);
+    app.watchLanded();
+    app.landed_shown_n = 0;
+    app.now += 2 * seen_ms;
+    app.watchLanded();
+    try std.testing.expect(!app.isSeen(1));
+
+    app.landedShown(1);
+    app.watchLanded();
+    const home = app.home;
+    app.home = null;
+    app.watchLanded();
+    app.home = home;
+    app.now += 2 * seen_ms;
+    app.watchLanded();
+    try std.testing.expect(!app.isSeen(1));
+}
+
+test "seen entries older than a day are dropped, so the set never fills" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    for (0..max_seen) |i| app.markSeen(@intCast(1000 + i), app.epoch - seen_keep_s - 1);
+    try std.testing.expectEqual(@as(usize, max_seen), app.landed_seen_n);
+    app.watchLanded();
+    try std.testing.expectEqual(@as(usize, 0), app.landed_seen_n);
+    app.markSeen(1, app.epoch);
+    try std.testing.expect(app.isSeen(1));
+}
+
+test "when a seen row leaves the board the pick stays on the ticket it was on" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, landed_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.screen = .doing;
+    app.home.?.focus = .plan;
+    app.view_w = 200;
+    app.roles = @import("parts.zig").roles();
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(app.planSheet(&sheet));
+    for (sheet.rows[0..sheet.n]) |row| {
+        if (row.kind == .landed and row.ticket == 2) app.home.?.plan_pick = row.pick.?;
+    }
+    app.markSeen(1, app.epoch - seen_stay_s);
+    app.landedShown(2);
+    app.watchLanded();
+    try std.testing.expect(app.planSheet(&sheet));
+    const row = sheet.picked(app.home.?.plan_pick).?;
+    try std.testing.expectEqual(sheets.Kind.landed, row.kind);
+    try std.testing.expectEqual(@as(?u32, 2), row.ticket);
 }
