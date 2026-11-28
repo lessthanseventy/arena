@@ -2346,10 +2346,11 @@ pub const App = struct {
                 var key_buf: [96]u8 = undefined;
                 const key = key_buf[0..flight.key_len];
                 @memcpy(key, flight.key());
-                app.refuse(key, "no answer from babylon") catch {};
-                if (flight.ticket) |ticket| if (app.ticketCard(ticket)) |card| {
-                    if (app.refusals.items.len > 0) app.refusals.items[app.refusals.items.len - 1].state = cardState(card);
-                };
+                if (app.refuse(key, "no answer from babylon")) |_| {
+                    if (flight.ticket) |ticket| if (app.ticketCard(ticket)) |card| {
+                        app.refusals.items[app.refusals.items.len - 1].state = cardState(card);
+                    };
+                } else |_| {}
             }
             app.flights_n -= 1;
             app.flights[i] = app.flights[app.flights_n];
