@@ -801,9 +801,10 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             app.report_until = 0;
             app.clearReportSaid();
         }
-        // a refusal is written before its flight's done file: taken first, the item never shows its buttons between the two
-        if (app.flights_n > 0) try checkRefusals(&app);
+        // a refusal is written before its flight's done file: taken after a done file is seen, the item never shows its buttons between the two
+        const in_air = app.flights_n > 0;
         app.landFlights();
+        if (in_air) try checkRefusals(&app);
         if (app.want_list and !app.listing) try app.requestList();
         if (app.listed and open_wanted != .as_is) {
             switch (open_wanted) {
