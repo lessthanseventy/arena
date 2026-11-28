@@ -3144,6 +3144,10 @@ pub const App = struct {
         const column = app.claudeColumn();
         if (app.column_sized) |was| if (column == null or column.?.win.id != was.id) {
             app.column_sized = null;
+            for (app.sessions.items) |s| for (s.wins.items) |win| if (win.id == was.id) {
+                win.asked_w = 0;
+                win.asked_h = 0;
+            };
             // with no client to size it, -A would give default-size: the old size is put back
             try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d} ; set-option -wu -t @{d} window-size", .{ was.id, was.w, was.h, was.id });
         };
@@ -12079,6 +12083,7 @@ test "a Claude opened in the column has its window sized to the column, and the 
     app.closeClaude();
     try app.settle();
     try std.testing.expect(app.column_sized == null);
+    try std.testing.expectEqual(@as(u16, 0), win.asked_w);
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "resize-window -t @9 -x 200 -y 24 ; set-option -wu -t @9 window-size") != null);
 }
 

@@ -904,7 +904,7 @@ if section plan; then
 # Workbench's look (a palette) gives Plan its windows and rows for no goal; the plain look keeps what the typing
 # races need, the column's lit state.
 one=$(inner display -p -t alpha:one '#{pane_id}')
-inner new-session -d -s gamma -n g -x 150 -y 30 sh
+inner new-session -d -s drill -n d -x 150 -y 30 sh
 mkdir -p $tmp/run/babylon $tmp/.config/ficciones/theme
 print -r -- '{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"stage":"failed",'\
 '"stage_note":"the review sent it back: the first reason runs long enough to need a second row in the box, and\nthe last words of it are never cut off",'\
@@ -1178,8 +1178,8 @@ await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 key Escape
 check "esc in normal mode closes it, Doing on screen" await eval '! [[ $(screen) == *"esc back"* ]]'
 see "$plan_up"
-solo=$(inner display -p -t gamma:g '#{pane_id}')
-solo_w() { inner display -p -t gamma:g '#{window_width}' }
+solo=$(inner display -p -t drill:d '#{pane_id}')
+solo_w() { inner display -p -t drill:d '#{window_width}' }
 was=$(solo_w)
 sed "s/\"\(claimed_by\|pane\)\":\"$one\"/\"\1\":\"$solo\"/g" $tmp/board.noauto >$tmp/run/babylon/board.json
 zselect -t 1500
@@ -1189,6 +1189,13 @@ await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 check "a Claude of another session opened in the column has its window sized to the column" await eval '(( $(solo_w) != was ))'
 key Escape
 check "and its window is let go when the column closes" await eval '(( $(solo_w) == was ))'
+plan_at 8
+key Enter
+await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+check "opened a second time, its window is sized to the column again" await eval '(( $(solo_w) != was ))'
+key Escape
+await eval '(( $(solo_w) == was ))'
+inner kill-session -t drill
 cp $tmp/board.noauto $tmp/run/babylon/board.json
 print -r -- "${$(<$tmp/board.kept)%\}}"',"proposals":[{"id":4,"action":"start","ticket_id":7,"what":"Start #7","why":"Next in line"}],"needs_you":[{"id":"proposal:4","kind":"proposal","ticket":7,"repo":"tlon","text":"P4 Start #7: Next in line","actions":[{"key":"⏎","label":"go","argv":["babylon","go","4"]},{"key":"x","label":"no","argv":["babylon","no","4"]}]}]}' >$tmp/run/babylon/board.json
 check "Plan's head counts what needs you" see ' ▲ 1'
