@@ -175,8 +175,9 @@ pub const max_band = 6;
 
 /// The goals Heading for's band can show, as their places in the plan's goals: those driven, in
 /// driving order (`driven` of them), then each stack not driven with a step being built; with
-/// none of either, the focal goal alone when `fallback`.
-const Band = struct { at: [max_band]usize = undefined, n: usize = 0, driven: usize = 0 };
+/// none of either, the focal goal alone when `fallback`. `more` counts the stacks moving past
+/// `max_band`, which have no place.
+const Band = struct { at: [max_band]usize = undefined, n: usize = 0, driven: usize = 0, more: usize = 0 };
 
 fn bandOf(given: *const tickets.Plan, fallback: bool) Band {
     var band: Band = .{};
@@ -190,11 +191,14 @@ fn bandOf(given: *const tickets.Plan, fallback: bool) Band {
     };
     band.driven = band.n;
     for (given.goals, 0..) |goal, i| {
-        if (goal.stack == null or band.n == max_band or tickets.stackCount(given, goal).building == 0) continue;
-        if (std.mem.indexOfScalar(usize, band.at[0..band.n], i) == null) {
-            band.at[band.n] = i;
-            band.n += 1;
+        if (goal.stack == null or tickets.stackCount(given, goal).building == 0) continue;
+        if (std.mem.indexOfScalar(usize, band.at[0..band.n], i) != null) continue;
+        if (band.n == max_band) {
+            band.more += 1;
+            continue;
         }
+        band.at[band.n] = i;
+        band.n += 1;
     }
     if (band.n == 0 and fallback) if (focalGoal(given)) |at| {
         band.at[0] = at;
@@ -773,8 +777,9 @@ pub const Sheet = struct {
             const band = bandOf(given, landed == null);
             const room = bandHeight(given, b) - @intFromBool(landed != null);
             const shown = @min(band.n, room);
-            for (band.at[0..shown], 0..) |at, i| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic, .count = if (i == 0 and landed == null) band.n - shown else 0 });
-            if (landed != null and shown < band.n) s.rows[s.span(.driving).start].count = band.n - shown;
+            const hidden = band.n - shown + band.more;
+            for (band.at[0..shown], 0..) |at, i| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic, .count = if (i == 0 and landed == null) hidden else 0 });
+            if (landed != null and hidden > 0) s.rows[s.span(.driving).start].count = hidden;
         }
         s.end("nothing · pick a goal on planning");
         s.begin(.board);
