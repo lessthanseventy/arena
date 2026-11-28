@@ -3325,8 +3325,6 @@ pub const App = struct {
         }
     }
 
-    /// The board file's text as read now: the board it holds takes the place of the one before;
-    /// there is none when there is no file or it does not parse.
     /// Says in the foot why the board on screen is not babylon's newest: its file `what`, with
     /// the board and the view as they were. Said once until a board is read again.
     pub fn boardKept(app: *App, what: []const u8, err: anyerror) !void {
@@ -3341,6 +3339,15 @@ pub const App = struct {
         app.dirty = true;
     }
 
+    /// The foot's say of a kept board goes, and only that say: a notice said since stays.
+    pub fn boardBack(app: *App) void {
+        if (!app.board_kept) return;
+        app.board_kept = false;
+        if (app.report_said) |said| if (std.mem.startsWith(u8, said, "babylon's board ")) app.clearReportSaid();
+    }
+
+    /// The board file's text as read now: the board it holds takes the place of the one before;
+    /// there is none when there is no file, and one that does not parse leaves a board there was.
     pub fn setBoard(app: *App, text: ?[]const u8) !void {
         var failed: ?anyerror = null;
         const fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
@@ -3348,10 +3355,7 @@ pub const App = struct {
             break :no null;
         } else null;
         if (failed) |err| if (app.board != null) return app.boardKept("didn't parse", err);
-        if (app.board_kept) {
-            app.board_kept = false;
-            app.clearReportSaid();
-        }
+        app.boardBack();
         var old = app.board;
         const picked: ?[]const u8 = if (old) |*ob| if (app.home) |view| if (view.plan_repo > 0 and view.plan_repo <= (if (ob.projects().len > 0) ob.projects().len else ob.names.len))
             scopeNameIn(ob, view.plan_repo)
@@ -9554,6 +9558,12 @@ test "a board that does not parse once there is one leaves it and the view as th
     try expect(app.report_said == null);
     try expect(!app.board_kept);
     try expect(app.planShown());
+
+    try app.setBoard("not json");
+    try app.updated(7, 0);
+    try app.setBoard(good);
+    try expect(!app.board_kept);
+    try std.testing.expectEqualStrings("arena updated · #7", app.report_said.?);
 }
 
 test "the plan's pick lights its ticket's Your move item dim in the feed, and the feed's pick moves the plan's" {

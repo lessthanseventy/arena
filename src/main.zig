@@ -148,10 +148,7 @@ const BoardFile = struct {
         };
         if (file.unread) {
             file.unread = false;
-            if (app.board_kept) {
-                app.board_kept = false;
-                app.clearReportSaid();
-            }
+            app.boardBack();
         }
         const same = if (text) |now| (if (file.text) |was| std.mem.eql(u8, now, was) else false) else file.text == null;
         if (same) {
