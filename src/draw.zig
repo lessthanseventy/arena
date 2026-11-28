@@ -589,7 +589,7 @@ const Box = struct {
         try b.line(.{}, "", .{}, "");
     }
 
-    /// A row of two menu columns, each a cell a cell clear of the border and of the other.
+    /// A row of two menu columns, each a cell clear of the border and of the other.
     fn pair(b: *Box, cells: [2]MenuCell) !void {
         if (!try b.begin()) return;
         try b.w.writeAll("│");
