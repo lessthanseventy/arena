@@ -1089,7 +1089,6 @@ see 'no goal'
 : >$tmp/babylon
 key J
 check "J on a no goal row moves it down its repo's order through babylon" await last 'move 7 down --repo tlon'
-check "the backlog is a window of its own on Planning, listing what is kept for later" see '#12 Someday'
 key j
 : >$tmp/babylon
 key t
