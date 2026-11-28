@@ -3138,13 +3138,19 @@ pub const App = struct {
     /// every pane not yet captured. A window just asked to change size is captured after tmux
     /// reports the new layout, at the size it will be drawn.
     fn settle(app: *App) !void {
+        const column = app.claudeColumn();
         for (app.sessions.items) |s| {
             for (s.wins.items, 0..) |win, i| {
-                const rows = @max(1, app.view_h -| 1 -| app.winTop(s, i) -| app.winFoot(s, i));
-                const cols = @max(1, app.colW(s, win) -| 2);
+                const shown = if (column) |a| a.win == win else false;
+                var rows = @max(1, app.view_h -| 1 -| app.winTop(s, i) -| app.winFoot(s, i));
+                var cols = @max(1, app.colW(s, win) -| 2);
+                if (shown) if (app.columnRect()) |rect| {
+                    rows = @max(1, rect.h -| 2);
+                    cols = @max(1, detailWidth(app.columnRoom()).inner);
+                };
                 const fits = win.w == cols and win.h == rows;
                 const asked = win.asked_w == cols and win.asked_h == rows;
-                if (s.id == app.current and !fits and !asked) {
+                if ((s.id == app.current or shown) and !fits and !asked) {
                     win.asked_w = cols;
                     win.asked_h = rows;
                     try app.send(.ignore, "refresh-client -C @{d}:{d}x{d}", .{ win.id, cols, rows });
@@ -4208,6 +4214,7 @@ pub const App = struct {
         app.normal = true;
         app.dirty = true;
         app.claude_at = app.now;
+        app.want_list = true;
         if (app.paneById(id)) |pane| {
             pane.term.scrollViewport(.bottom);
             if (!app.watched(pane) and pane.seed == .done) {
@@ -6713,6 +6720,13 @@ pub const App = struct {
         }
         if (m.leftPress()) view.focus = .plan;
         if (m.wheel()) {
+            if (view.claude != null and !view.claude_diff and !m.sideways()) {
+                if (app.paneById(view.claude.?)) |pane| {
+                    pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
+                    app.dirty = true;
+                }
+                return true;
+            }
             if (app.navStep()) try app.homeKey(if (m.code & 1 == 0) "k" else "j");
             return true;
         }
@@ -11997,6 +12011,41 @@ test "a command started for the column is opened in it once listed, and its sess
     app.columnStarted(true, "%7 $3\n");
     try app.takeColumn();
     try eq(@as(?u32, null), app.column_own);
+}
+
+test "a Claude opened in the column has its window sized to the column, and the wheel scrolls its history" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, "{\"tickets\":[]," ++ plan_tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    const pane = try Pane.create(&app, 7, 200, 24);
+    defer pane.destroy(std.testing.allocator);
+    var win: Window = .{ .id = 9, .name = @constCast("w"), .w = 200, .h = 24 };
+    defer win.panes.deinit(std.testing.allocator);
+    try win.panes.append(std.testing.allocator, pane);
+    var s: Session = .{ .id = 2, .name = @constCast("s") };
+    var wins = [_]*Window{&win};
+    s.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&sessions);
+    app.current = 1;
+    try app.openClaude(7);
+    try app.settle();
+    var got: [512]u8 = undefined;
+    const inner = detailWidth(app.columnRoom()).inner;
+    var want: [64]u8 = undefined;
+    const text = try std.fmt.bufPrint(&want, "refresh-client -C @9:{d}x", .{inner});
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), text) != null);
+
+    var line: [16]u8 = undefined;
+    for (0..100) |n| pane.stream.nextSlice(try std.fmt.bufPrint(&line, "line {d}\r\n", .{n}));
+    pane.term.scrollViewport(.bottom);
+    try std.testing.expect(App.following(pane));
+    _ = try app.homeMouse(.{ .code = 64, .x = 20, .y = 10, .release = false });
+    try std.testing.expect(!App.following(pane));
 }
 
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {
