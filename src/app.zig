@@ -800,9 +800,18 @@ pub const App = struct {
     pub fn send(app: *App, kind: Pending, comptime fmt: []const u8, args: anytype) !void {
         var buf: [256]u8 = undefined;
         var w = app.tmux_in.writerStreaming(app.io, &buf);
-        try w.interface.print(fmt ++ "\n", args);
-        try w.interface.flush();
+        w.interface.print(fmt ++ "\n", args) catch |e| return app.sendFailed(&w, e);
+        w.interface.flush() catch |e| return app.sendFailed(&w, e);
         try app.pending.append(app.gpa, kind);
+    }
+
+    // tmux gone between a key and its hangup is the `.lost` path, not an error exit.
+    fn sendFailed(app: *App, w: *std.Io.File.Writer, e: std.Io.Writer.Error) !void {
+        if (w.err) |err| if (err == error.BrokenPipe) {
+            app.ended = true;
+            return;
+        };
+        return e;
     }
 
     pub fn sessionById(app: *const App, id: ?u32) ?*Session {

@@ -391,6 +391,21 @@ test "the repos view reads only its latest git request, whichever answer arrives
     try std.testing.expectEqual(@as(usize, 0), app.repos_asked.items.len);
 }
 
+test "a key sent after tmux has gone ends the session instead of failing" {
+    const io = std.testing.io;
+    var fds: [2]i32 = undefined;
+    try std.testing.expectEqual(@as(usize, 0), std.os.linux.pipe2(&fds, .{ .CLOEXEC = true }));
+    const reader: std.Io.File = .{ .handle = fds[0], .flags = .{ .nonblocking = false } };
+    const writer: std.Io.File = .{ .handle = fds[1], .flags = .{ .nonblocking = false } };
+    defer writer.close(io);
+    reader.close(io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = writer };
+    defer app.pending.deinit(std.testing.allocator);
+    try app.send(.ignore, "send-keys x", .{});
+    try std.testing.expect(app.ended);
+    try std.testing.expectEqual(@as(usize, 0), app.pending.items.len);
+}
+
 test "forty quick repo picks leave one file per repo, and a ticket's pending detail still arrives" {
     const io = std.testing.io;
     const dir = "arena-test-detail-1292";
