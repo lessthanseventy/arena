@@ -71,12 +71,17 @@ const ThemeFile = struct {
     text: []u8 = &.{},
     /// The terminal may take the new theme after the file changes: it is asked once more.
     ask_again: bool = false,
+    /// The file as last read: a file with the same stamp is not read again.
+    stamp: ?update.Stamp = null,
 
     fn check(file: *ThemeFile, app: *App, tty: std.Io.File) !void {
         const path = file.path orelse return;
         if (file.ask_again) try tty.writeStreamingAll(app.io, color.Palette.query);
         file.ask_again = false;
+        const stamp = update.Stamp.of(app.io, path);
+        if (stamp) |now| if (file.stamp) |was| if (now.eql(was)) return;
         const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 16)) catch return;
+        file.stamp = stamp;
         if (std.mem.eql(u8, text, file.text)) return app.gpa.free(text);
         app.gpa.free(file.text);
         file.text = text;
@@ -136,9 +141,13 @@ const BoardFile = struct {
     text: ?[]u8 = null,
     /// The file could not be read when last looked at.
     unread: bool = false,
+    /// The file as last read: a file with the same stamp is not read again.
+    stamp: ?update.Stamp = null,
 
     fn check(file: *BoardFile, app: *App) !void {
         const path = file.path orelse return;
+        const stamp = update.Stamp.of(app.io, path);
+        if (stamp) |now| if (file.stamp) |was| if (now.eql(was) and !file.unread) return;
         const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 26)) catch |err| switch (err) {
             error.FileNotFound => null,
             else => {
@@ -146,6 +155,7 @@ const BoardFile = struct {
                 return if (app.board != null) app.boardKept("didn't read", err) else {};
             },
         };
+        file.stamp = stamp;
         if (file.unread) {
             file.unread = false;
             app.boardBack();
@@ -241,8 +251,9 @@ const BoardFile = struct {
 /// babylon's refusals of what the feed ran, written beside its board, taken in for the feed to say.
 fn checkRefusals(app: *App) !void {
     try app.checkPoll();
-    try takeRefusal(app, "report");
     @import("win_repos.zig").polled(app);
+    if (!refusalsWaiting(app)) return;
+    try takeRefusal(app, "report");
     const b = if (app.board) |*b| b else return;
     for (b.needsYou()) |need| try takeRefusal(app, need.id);
     var wanted = app.auto_wants.list.items.len;
@@ -264,6 +275,18 @@ fn checkRefusals(app: *App) !void {
     try takeRefusal(app, "start");
     try takeRefusal(app, "move");
     try takeRefusal(app, "goal");
+}
+
+/// Whether any refusal file lies beside the board: one directory scan instead of an open for each item that could have one.
+fn refusalsWaiting(app: *App) bool {
+    const dir_path = app.board_dir orelse return false;
+    var dir = std.Io.Dir.cwd().openDir(app.io, dir_path, .{ .iterate = true }) catch return false;
+    defer dir.close(app.io);
+    var it = dir.iterate();
+    while (it.next(app.io) catch null) |entry| {
+        if (std.mem.startsWith(u8, entry.name, "refused-")) return true;
+    }
+    return false;
 }
 
 fn takeRefusal(app: *App, id: []const u8) !void {
@@ -389,6 +412,19 @@ test "the repos view reads only its latest git request, whichever answer arrives
     file.checkDetail(&app);
     try std.testing.expectEqualStrings("second repo's commits\n", app.detail.items);
     try std.testing.expectEqual(@as(usize, 0), app.repos_asked.items.len);
+}
+
+test "a refusal is looked for only when a refused file lies beside the board" {
+    const io = std.testing.io;
+    const dir = "arena-test-refusals-1577";
+    const cwd = std.Io.Dir.cwd();
+    try cwd.createDirPath(io, dir);
+    defer cwd.deleteTree(io, dir) catch {};
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = undefined, .board_dir = dir };
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/board.json", .data = "{}" });
+    try std.testing.expect(!refusalsWaiting(&app));
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/refused-start", .data = "no" });
+    try std.testing.expect(refusalsWaiting(&app));
 }
 
 test "a key sent after tmux has gone ends the session instead of failing" {

@@ -17,12 +17,12 @@ pub const Stamp = struct {
     size: u64,
     mtime: i96,
 
-    fn of(io: std.Io, path: []const u8) ?Stamp {
+    pub fn of(io: std.Io, path: []const u8) ?Stamp {
         const stat = std.Io.Dir.cwd().statFile(io, path, .{}) catch return null;
         return .{ .inode = stat.inode, .size = stat.size, .mtime = stat.mtime.nanoseconds };
     }
 
-    fn eql(a: Stamp, b: Stamp) bool {
+    pub fn eql(a: Stamp, b: Stamp) bool {
         return a.inode == b.inode and a.size == b.size and a.mtime == b.mtime;
     }
 };
