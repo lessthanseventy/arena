@@ -6133,7 +6133,7 @@ pub const App = struct {
         };
         if (app.modalCard()) |card| if (app.board != null and app.board.?.plan() != null and win_detail.stackGoal(app.board.?.plan().?, card) != null) {
             var shape: CardHead = undefined;
-            app.modalHead(card, detailWidth(app.columnRoom()).inner, false, &shape);
+            app.modalHead(card, detailWidth(app.columnRoom()).inner, app.askWords(card) != null, &shape);
             for (shape.kinds[0..shape.n], 0..) |kind, line| {
                 if (kind != .step) continue;
                 const y = rect.y + 1 + @as(u16, @intCast(line));
@@ -6313,7 +6313,11 @@ pub const App = struct {
             } else {
                 view.withdrawing = true;
             },
-            .step => |of| _ = try app.openDetail(win_detail.stepTicket(app, app.modalCard() orelse return, of) orelse return),
+            .step => |of| {
+                const ticket = win_detail.stepTicket(app, app.modalCard() orelse return, of) orelse return;
+                app.card_hover = null;
+                _ = try app.openDetail(ticket);
+            },
             .sub => |i| {
                 const win = app.claudeOf(app.modalCard() orelse return) orelse return;
                 const a = app.agentById(win.id) orelse return;
