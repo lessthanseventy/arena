@@ -77,9 +77,10 @@ pub fn planHit(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?Pla
 
 pub fn hitIn(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, rect: sheets.Rect, x: u16, y: u16) ?PlanHit {
     if (win == .driving and !sheet.hasProjects()) {
-        if (rect.h == 0 or x < rect.x or x + 1 >= rect.x + rect.w or y != rect.y) return null;
+        if (rect.h == 0 or x < rect.x or x + 1 >= rect.x + rect.w or y < rect.y or y >= rect.y + rect.h) return null;
         const span = sheet.span(win);
-        return .{ .win = win, .row = if (span.len > 0) span.start else null };
+        const line: usize = y - rect.y;
+        return .{ .win = win, .row = if (line < span.len) span.start + line else null };
     }
     if (rect.h <= sheets.window_chrome or x < rect.x or x + 1 >= rect.x + rect.w or y < rect.y or y + 1 >= rect.y + rect.h) return null;
     if (y == rect.y) return .{ .win = win, .title = true };
@@ -141,12 +142,14 @@ pub fn benchWindow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.S
     if (win == .driving and !sheet.hasProjects()) {
         const mine = sheet.span(win);
         if (rect.h == 0 or rect.w < 16 or mine.len == 0) return;
+        const lines = @min(mine.len, rect.h);
         if (lit) {
-            app.grab.pane(.{ .x = rect.x, .y = rect.y, .w = rect.w - 1, .h = 1 });
+            app.grab.pane(.{ .x = rect.x, .y = rect.y, .w = rect.w - 1, .h = @intCast(lines) });
             bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
         }
         defer bench.tap = null;
-        return win_driving.paint(app, w, r, sheet, mine.start, rect.y, rect.x, rect.w - 1, lit);
+        for (0..lines) |line| try win_driving.paint(app, w, r, sheet, mine.start + line, rect.y + @as(u16, @intCast(line)), rect.x, rect.w - 1, lit, line == 0, lines > 1);
+        return;
     }
     if (rect.h <= sheets.window_chrome or rect.w < 16) return;
     const given = app.board.?.plan().?;

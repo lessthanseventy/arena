@@ -180,12 +180,24 @@ pub fn fold(app: *App, epic: u32) void {
     app.dirty = true;
 }
 
+/// Whether ticket `id` is a step of the goal `epic`.
+fn stepOf(given: *const tickets.Plan, epic: u32, id: ?u32) bool {
+    const step = id orelse return false;
+    for (given.goals) |goal| if (goal.epic == epic) for (goal.steps) |s| {
+        if (s.ticket == step) return true;
+    };
+    return false;
+}
+
 /// Whether the pointer's row lights `row`: itself, a stack's steps when it is the stack's row, and
 /// the stack's row when it is one of its steps.
 pub fn hoverLit(app: *const App, sheet: *const sheets.Sheet, row: sheets.Row) bool {
     if (app.card_hover != null and row.ticket == app.card_hover and app.home != null and app.home.?.detail != null) return true;
     const over = sheet.picked(app.plan_hover orelse return false) orelse return false;
     if (row.pick != null and row.pick == over.pick) return true;
+    const given = app.board.?.plan().?;
+    if (over.kind == .focal) return (row.under != null and row.under == over.ticket) or stepOf(given, over.ticket.?, row.ticket);
+    if (row.kind == .focal) return stepOf(given, row.ticket.?, over.ticket);
     if (over.kind == .stack or over.kind == .goal) return row.under != null and row.under == over.ticket;
     return (row.kind == .stack or row.kind == .goal) and over.under != null and over.under == row.ticket;
 }

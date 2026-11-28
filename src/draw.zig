@@ -4368,6 +4368,46 @@ test "heading for is one line: the goal, then its bar and count, with nothing un
     try eq(r.well, g.bgs[driving.y][count - 2]);
 }
 
+const band_board =
+    \\{"tickets":[
+    \\{"id":701,"repo":"arena","status":"doing","title":"building step"},
+    \\{"id":703,"repo":"menard","status":"todo","title":"C"},
+    \\{"id":410,"repo":"arena","kind":"epic","status":"doing","title":"menard goal"}],
+    \\"plan":{"driving":410,"driven":[410,9],"now":[
+    \\{"ticket":701,"repo":"arena","title":"building step","state":"building","since":"2026-11-23T07:04:00Z"},
+    \\{"ticket":702,"repo":"arena","title":"stack step","state":"building","since":"2026-11-23T07:04:00Z"}],
+    \\"next":[{"ticket":703,"repo":"menard","title":"C","why":"","waits_on":[]}],
+    \\"goals":[
+    \\{"epic":410,"title":"menard goal","total":12,"landed":5,"steps":[{"ticket":701,"state":"building"},{"ticket":703,"state":"todo"}]},
+    \\{"epic":9,"title":"second driven goal","total":4,"landed":1,"steps":[{"ticket":801,"state":"todo"}]},
+    \\{"epic":7,"title":"a stack moving","total":2,"landed":0,"stack":"one_session","steps":[{"ticket":702,"state":"building"}]},
+    \\{"epic":8,"title":"neither driven nor moving","total":2,"landed":0,"steps":[{"ticket":802,"state":"todo"}]}],
+    \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+test "heading for is a band: a line to each driven goal in order, then the stacks moving, and the board under it" {
+    const eq = std.testing.expectEqual;
+    var board = try tickets.Board.parse(std.testing.allocator, band_board);
+    defer board.deinit();
+    var shot = try planGrid(&board, 120);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = &shot.grid;
+    const driving = shot.app.planSlot(.driving);
+    try eq(@as(u16, 3), driving.h);
+    try eq(driving.y + 3 + sheets.gap, shot.app.planSlot(.board).y);
+    const to = driving.x + driving.w;
+    const first = g.find(driving.y, driving.x, to, "heading for  #410 menard goal").?;
+    try std.testing.expect(g.find(driving.y, first, to, "#701 building · next #703") != null);
+    try std.testing.expect(g.find(driving.y, driving.x, to, "5/12") != null);
+    try std.testing.expect(g.find(driving.y + 1, driving.x, to, "heading for") == null);
+    try std.testing.expect(g.find(driving.y + 1, driving.x, to, "#9 second driven goal") != null);
+    try std.testing.expect(g.find(driving.y + 1, driving.x, to, "next #801") != null);
+    try eq(@as(u21, '◆'), g.cps[driving.y + 1][driving.x + 1]);
+    try std.testing.expect(g.find(driving.y + 2, driving.x, to, "#7 ▣ a stack moving") != null);
+    try eq(@as(u21, '◇'), g.cps[driving.y + 2][driving.x + 1]);
+    try std.testing.expect(g.find(driving.y + 2, driving.x, to, "#8") == null);
+}
+
 const landed_title = "Landed ticket title of forty cells wide.";
 
 test "at 200 columns a 40-cell landed title shows whole" {

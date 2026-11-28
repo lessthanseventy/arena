@@ -146,13 +146,58 @@ pub fn slot(win: Window, screen: Screen, w: u16, h: u16, stack: bool, rows: Rows
     };
 }
 
-/// The rows each window holds, counted before a pick adds any.
-pub const Rows = std.EnumArray(Window, usize);
+/// The rows each window holds, counted before a pick adds any, and the lines of Heading for's band.
+pub const Rows = struct {
+    by: std.EnumArray(Window, usize),
+    band: usize = 0,
 
-/// What the driving window is tall: Heading for's one row, or Projects' four rows in a frame when
-/// it holds projects.
+    pub fn initFill(n: usize) Rows {
+        return .{ .by = std.EnumArray(Window, usize).initFill(n) };
+    }
+
+    pub fn get(rows: Rows, win: Window) usize {
+        return rows.by.get(win);
+    }
+
+    pub fn set(rows: *Rows, win: Window, n: usize) void {
+        rows.by.set(win, n);
+    }
+};
+
+/// What the driving window is tall: Heading for's band, a row to each goal in flight with no
+/// frame, or Projects' four rows in a frame when it holds projects.
 fn drivingHeight(rows: Rows) u16 {
-    return if (rows.get(.driving) > 0) window_chrome + projects_rows else driving_h;
+    return if (rows.get(.driving) > 0) window_chrome + projects_rows else @intCast(@max(driving_h, rows.band));
+}
+
+/// The most goals Heading for's band shows.
+pub const max_band = 6;
+
+/// The goals Heading for's band shows, as their places in the plan's goals: those driven, in
+/// driving order, then each stack with a step being built that is not driven; with none of
+/// either, the focal goal alone.
+pub fn bandGoals(given: *const tickets.Plan, out: *[max_band]usize) []usize {
+    var n: usize = 0;
+    const single = [_]u32{given.driving orelse 0};
+    const ids: []const u32 = if (given.driven.len > 0) given.driven else if (given.driving != null) &single else &.{};
+    for (ids) |epic| for (given.goals, 0..) |goal, i| {
+        if (goal.epic == epic and n < max_band) {
+            out[n] = i;
+            n += 1;
+        }
+    };
+    for (given.goals, 0..) |goal, i| {
+        if (goal.stack == null or n == max_band or tickets.stackCount(given, goal).building == 0) continue;
+        if (std.mem.indexOfScalar(usize, out[0..n], i) == null) {
+            out[n] = i;
+            n += 1;
+        }
+    }
+    if (n == 0) if (focalGoal(given)) |at| {
+        out[0] = at;
+        n = 1;
+    };
+    return out[0..n];
 }
 
 /// The most body rows a window of the one column takes of its own rows.
@@ -711,8 +756,9 @@ pub const Sheet = struct {
         } else if (driveLanded(given, b)) |need| {
             const title = drivenTitle(b, need, given.driving.?);
             s.add(.{ .kind = .drove, .pick = 0, .ticket = given.driving, .text = s.print("✓ #{d} {s} landed · pick the next goal on planning", .{ given.driving.?, title }) });
-        } else if (focalGoal(given)) |at| {
-            s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic });
+        } else {
+            var band: [max_band]usize = undefined;
+            for (bandGoals(given, &band)) |at| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic });
         }
         s.end("nothing · pick a goal on planning");
         s.begin(.board);

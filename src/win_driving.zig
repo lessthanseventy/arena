@@ -5,6 +5,7 @@ const app_mod = @import("app.zig");
 const sheets = @import("plan.zig");
 const tickets = @import("board.zig");
 const draw = @import("draw.zig");
+const win_board = @import("win_board.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -14,9 +15,33 @@ const goalChips = draw.goalChips;
 /// Cells of driving towards' bar, before its `N/M  P%`.
 const bar_cells = 14;
 
-/// Heading for, one row `ww` cells wide from `x0` and no body: `◆ heading for  #N title`, the
-/// goal's repos, its bar and `N/M  P%` at the right edge. Its pick is the row itself.
-pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, at: usize, y: u16, x0: usize, ww: usize, lit: bool) !void {
+/// The cells a band line keeps for a goal's name before it gives room to what is moving.
+const min_title = 12;
+
+/// What is moving in `goal` and what is next: `#1431 building · next #1432`, from the plan's
+/// now and the goal's steps in order; empty when neither is.
+fn flightWords(buf: []u8, given: *const tickets.Plan, goal: tickets.Goal) []const u8 {
+    var out: Writer = .fixed(buf);
+    var next: ?u32 = null;
+    var moving = false;
+    for (goal.steps) |step| {
+        const item = for (given.now) |item| {
+            if (item.ticket == step.ticket) break item;
+        } else null;
+        if (item) |it| {
+            if (!moving) out.print("#{d} {s}", .{ it.ticket, it.state }) catch {};
+            moving = true;
+        } else if (next == null and !std.mem.eql(u8, step.state, "landed") and !std.mem.eql(u8, step.state, "to_try")) next = step.ticket;
+    }
+    if (next) |id| out.print("{s}next #{d}", .{ if (moving) " · " else "", id }) catch {};
+    return out.buffered();
+}
+
+/// A line of Heading for's band, `ww` cells wide from `x0`, no body: `◆ heading for  #N title`
+/// on its first line and `◆ #N title` on the others, aligned; the goal's repos, what is moving and
+/// next, its bar and `N/M  P%` at the right edge. `◆` marks a driven goal, `◇` a stack moving that
+/// is not, and `▣` with its builder a stack. With one line it is the whole bar. Its pick is the row.
+pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, at: usize, y: u16, x0: usize, ww: usize, lit: bool, first: bool, many: bool) !void {
     const b = &app.board.?;
     const given = b.plan().?;
     const row = sheet.rows[at];
@@ -24,12 +49,14 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const face = if (picked) r.raised else r.tile;
     try bench.fill(w, x0, y, ww, face);
     if (picked) try bench.say(w, x0, y, "▌", if (app.columnFocused()) r.dim else r.accent, face, true);
-    try bench.say(w, x0 + 1, y, "◆", if (picked) r.accent else r.dim, face, false);
     switch (row.kind) {
         .focal => {
             const goal = given.goals[row.item];
+            const driven = given.driven.len == 0 or std.mem.indexOfScalar(u32, given.driven, goal.epic) != null;
+            try bench.say(w, x0 + 1, y, if (driven) "◆" else "◇", if (picked) r.accent else r.dim, face, false);
             var head: [32]u8 = undefined;
-            const towards = std.fmt.bufPrint(&head, "heading for  #{d} ", .{goal.epic}) catch "";
+            const lead = if (first) "heading for  " else "             ";
+            const towards = std.fmt.bufPrint(&head, "{s}#{d} ", .{ lead, goal.epic }) catch "";
             var label: [32]u8 = undefined;
             const count = std.fmt.bufPrint(&label, "{d}/{d}  {d}%", .{ goal.landed, goal.total, if (goal.total == 0) 0 else goal.landed * 100 / goal.total }) catch "";
             const room = bar_cells + 1 + cellCount(count);
@@ -38,10 +65,25 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             try draw.goalBar(w, r, bar_x, y, room, goal, goalHue(b, r, goal), face, r.text, "", r.dim);
             try bench.say(w, x0 + 3, y, towards, r.dim, face, false);
             const title_x = x0 + 3 + cellCount(towards);
-            try draw.sayCut(w, title_x, y, goal.name(), (bar_x -| shares -| 1) -| title_x, r.accent, face, true);
+            var flight_buf: [64]u8 = undefined;
+            const flight = if (many) flightWords(&flight_buf, given, goal) else "";
+            const edge = bar_x -| shares -| 1;
+            const flight_w = if (cellCount(flight) + min_title < edge -| title_x) cellCount(flight) else 0;
+            const flight_x = edge -| flight_w;
+            var name_x = title_x;
+            if (goal.stack != null) {
+                try bench.say(w, name_x, y, win_board.stack_mark, r.accent, face, false);
+                name_x += 2;
+            }
+            try draw.sayCut(w, name_x, y, goal.name(), (flight_x -| @as(usize, if (flight_w > 0) 2 else 0)) -| name_x, r.accent, face, true);
+            if (flight_w > 0) try bench.say(w, flight_x, y, flight, r.dim, face, false);
         },
-        .drove => try draw.sayCut(w, x0 + 3, y, row.text, ww -| 4, r.text, face, true),
+        .drove => {
+            try bench.say(w, x0 + 1, y, "◆", if (picked) r.accent else r.dim, face, false);
+            try draw.sayCut(w, x0 + 3, y, row.text, ww -| 4, r.text, face, true);
+        },
         else => {
+            try bench.say(w, x0 + 1, y, "◆", if (picked) r.accent else r.dim, face, false);
             const lead = "heading for  ";
             try bench.say(w, x0 + 3, y, lead, r.dim, face, false);
             try draw.sayCut(w, x0 + 3 + cellCount(lead), y, row.text, ww -| (4 + cellCount(lead)), r.dim, face, false);

@@ -525,6 +525,8 @@ pub const NotPlanned = struct {
 pub const Plan = struct {
     /// The epic the human picked to drive towards.
     driving: ?u32 = null,
+    /// Every epic driven, in driving order; `driving` is its first.
+    driven: []u32 = &.{},
     now: []NowItem = &.{},
     next: []Next = &.{},
     goals: []Goal = &.{},
