@@ -8,10 +8,11 @@ zig = "0.17.1"
 ZIG_GLOBAL_CACHE_DIR = "{{env.HOME}}/.cache/zig-mise"
 
 # A compile waiting on another's cache lock waits for good, at no CPU: each zig task ends itself
-# after 20 minutes, so what fails is the task, by name. The timeout is per task and leaves out its
-# depends: a hung test ends inside babylon's 30 minutes for the gate only after a build under 10.
+# after 20 minutes, so what fails is the task, by name.
+# Each task compiles ghostty-vt in full, so the gate runs build after test, not beside it.
 [tasks.build]
 timeout = "20m"
+wait_for = ["test"]
 run = "zig build"
 
 [tasks.test]
