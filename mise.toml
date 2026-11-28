@@ -36,10 +36,13 @@ run = "claude plugin validate ."
 description = "after a landing: arena built, and put outside the checkout where the arena on PATH runs it"
 timeout = "20m"
 # cp then mv: a rename is one change, so a running arena never execs a half-written file. The
-# same bytes are left alone, so an install that changed nothing restarts no arena.
+# same bytes are left alone, so an install that changed nothing restarts no arena. Sessions load the
+# plugin from a snapshot only home:switch took, so a landed hook or skill reaches them by refreshing it.
 run = '''
 set -e
 zig build
+refresh="$HOME/projects/babylon/bin/refresh-plugin"
+[ ! -x "$refresh" ] || "$refresh" "$PWD" arena-plugin
 bin="${XDG_DATA_HOME:-$HOME/.local/share}/arena/bin/arena"
 cmp -s zig-out/bin/arena "$bin" && exit 0
 mkdir -p "$(dirname "$bin")"
