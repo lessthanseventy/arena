@@ -1131,7 +1131,7 @@ check "with nothing of the orchestrator in babylon's file, Plan's head has no bu
 print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":4,"working":4,"tools":{"working":1,"cap":1}}}' >$tmp/run/babylon/board.json
 check "with room, Plan's head says the tools slots when babylon's file gives them" see ' ◐ auto 4/4 · tools 1/1( |$)'
 outer resize-window -t o -x 78
-check "and with less room, without the tools slots" see ' ◐ auto 4/4 +≡'
+check "and with less room, without the tools slots" see ' ◐ auto 4/4 +▲ 0 +≡'
 outer resize-window -t o -x 200
 cp $tmp/board.noauto $tmp/run/babylon/board.json
 outer resize-window -t o -x 200 -y 40
