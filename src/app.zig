@@ -587,8 +587,8 @@ pub const App = struct {
     column_want: ?ColumnWant = null,
     column_own: ?u32 = null,
     /// The window of a session arena is not attached to that was given the column's size with
-    /// `resize-window`, until the column lets it go.
-    column_sized: ?u32 = null,
+    /// `resize-window`, and the size it had, until the column lets it go.
+    column_sized: ?struct { id: u32, w: u16, h: u16 } = null,
     key_at: i64 = 0,
     /// The last input was a key that moves the pick: only then does a peek follow the pick.
     key_typed: bool = false,
@@ -3142,10 +3142,10 @@ pub const App = struct {
     /// reports the new layout, at the size it will be drawn.
     fn settle(app: *App) !void {
         const column = app.claudeColumn();
-        if (app.column_sized) |id| if (column == null or column.?.win.id != id) {
+        if (app.column_sized) |was| if (column == null or column.?.win.id != was.id) {
             app.column_sized = null;
-            // -A goes back to the clients' size; the manual mode resize-window sets is unset
-            try app.send(.ignore, "resize-window -t @{d} -A ; set-option -wu -t @{d} window-size", .{ id, id });
+            // with no client to size it, -A would give default-size: the old size is put back
+            try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d} ; set-option -wu -t @{d} window-size", .{ was.id, was.w, was.h, was.id });
         };
         for (app.sessions.items) |s| {
             for (s.wins.items, 0..) |win, i| {
@@ -3165,7 +3165,7 @@ pub const App = struct {
                     if (s.id == app.current) {
                         try app.send(.ignore, "refresh-client -C @{d}:{d}x{d}", .{ win.id, cols, rows });
                     } else {
-                        app.column_sized = win.id;
+                        if (app.column_sized == null) app.column_sized = .{ .id = win.id, .w = win.w, .h = win.h };
                         try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d}", .{ win.id, cols, rows });
                     }
                     continue;
@@ -12060,7 +12060,7 @@ test "a Claude opened in the column has its window sized to the column, and the 
     var want: [64]u8 = undefined;
     const text = try std.fmt.bufPrint(&want, "resize-window -t @9 -x {d} -y ", .{inner});
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), text) != null);
-    try std.testing.expectEqual(@as(?u32, 9), app.column_sized);
+    try std.testing.expectEqual(@as(u32, 9), app.column_sized.?.id);
 
     var line: [16]u8 = undefined;
     for (0..100) |n| pane.stream.nextSlice(try std.fmt.bufPrint(&line, "line {d}\r\n", .{n}));
@@ -12078,8 +12078,8 @@ test "a Claude opened in the column has its window sized to the column, and the 
 
     app.closeClaude();
     try app.settle();
-    try std.testing.expectEqual(@as(?u32, null), app.column_sized);
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "resize-window -t @9 -A") != null);
+    try std.testing.expect(app.column_sized == null);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "resize-window -t @9 -x 200 -y 24 ; set-option -wu -t @9 window-size") != null);
 }
 
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {

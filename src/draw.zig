@@ -1934,7 +1934,7 @@ fn claudeBox(app: *App, w: *Writer, view: app_mod.HomeView) !void {
     const hint = if (view.claude_diff)
         " NORMAL  d pane   j k scroll   esc back "
     else if (app.normal)
-        " NORMAL  i type   d changes   esc back "
+        " NORMAL  i type   d changes   PgUp PgDn scroll   esc back "
     else
         " INSERT  ctrl+space normal ";
     try bench.say(w, x0, foot, hint, r.dim, r.panel, false);

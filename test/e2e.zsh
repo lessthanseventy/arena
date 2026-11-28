@@ -904,6 +904,7 @@ if section plan; then
 # Workbench's look (a palette) gives Plan its windows and rows for no goal; the plain look keeps what the typing
 # races need, the column's lit state.
 one=$(inner display -p -t alpha:one '#{pane_id}')
+inner new-session -d -s gamma -n g -x 150 -y 30 sh
 mkdir -p $tmp/run/babylon $tmp/.config/ficciones/theme
 print -r -- '{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"stage":"failed",'\
 '"stage_note":"the review sent it back: the first reason runs long enough to need a second row in the box, and\nthe last words of it are never cut off",'\
@@ -1156,7 +1157,7 @@ await eval '[[ ! -e $tmp/run/babylon/refused-start ]]'
 check "and leaves Doing on screen once babylon has started it" see "$plan_up"
 plan_at 8
 key Enter
-check "⏎ on a building row opens the Claude's pane in the middle column" await shows 'NORMAL  i type   d changes   esc back'
+check "⏎ on a building row opens the Claude's pane in the middle column" await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 check "and the strip is not visited" gone '╭─ 1 one '
 key d
 check "d turns the column to its ticket's changes" await shows 'NORMAL  d pane   j k scroll   esc back'
@@ -1164,7 +1165,7 @@ key d
 key i
 check "i types into it" await shows 'INSERT  ctrl\+space normal'
 key C-Space
-await shows 'NORMAL  i type   d changes   esc back'
+await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 shut=(${=$(spot ' × ')})
 click $(( shut[1] - 12 )) $(( shut[2] + 3 ))
 check "a click inside the Claude's pane in the middle column types into it, as i does" await shows 'INSERT  ctrl\+space normal'
@@ -1173,18 +1174,18 @@ check "and what is typed after it shows in the Claude's prompt" await shows 'zxq
 key C-u
 await eval '! shows zxqclick'
 key C-Space
-await shows 'NORMAL  i type   d changes   esc back'
+await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 key Escape
 check "esc in normal mode closes it, Doing on screen" await eval '! [[ $(screen) == *"esc back"* ]]'
 see "$plan_up"
-solo=$(inner display -p -t beta:solo '#{pane_id}')
-solo_w() { inner display -p -t beta:solo '#{window_width}' }
+solo=$(inner display -p -t gamma:g '#{pane_id}')
+solo_w() { inner display -p -t gamma:g '#{window_width}' }
 was=$(solo_w)
 sed "s/\"\(claimed_by\|pane\)\":\"$one\"/\"\1\":\"$solo\"/g" $tmp/board.noauto >$tmp/run/babylon/board.json
 zselect -t 1500
 plan_at 8
 key Enter
-await shows 'NORMAL  i type   d changes   esc back'
+await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 check "a Claude of another session opened in the column has its window sized to the column" await eval '(( $(solo_w) != was ))'
 key Escape
 check "and its window is let go when the column closes" await eval '(( $(solo_w) == was ))'
@@ -1213,7 +1214,7 @@ key ' '
 check "a modal opened from a building row shows its body" see 'the whole of it'
 check "and its holder's state" see 'its Claude: '
 key Enter
-check "and ⏎ in it opens the Claude holding it in the middle column" await shows 'NORMAL  i type   d changes   esc back'
+check "and ⏎ in it opens the Claude holding it in the middle column" await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 key Escape
 plan_up='◆ (board|no goal)'
 plan_home() { normal; key b; see "$plan_up" }
@@ -2072,7 +2073,7 @@ check "an in-flight row shows its ticket" see "Held building"
 check "and no session, window and pane line under it" eval '! settled | grep -q "alpha:$held_index · $held_pane"'
 inner select-window -t alpha:one
 key Enter
-check "and Enter on it opens that pane in the middle column" await shows 'NORMAL  i type   d changes   esc back'
+check "and Enter on it opens that pane in the middle column" await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
 
 fi
 
