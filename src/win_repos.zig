@@ -325,26 +325,42 @@ fn treeShown(text: []const u8, n: usize) ?Tree {
     return null;
 }
 
-/// How many rows the worktrees take: two for each on a branch, then a heading and one each for
-/// the detached.
+/// How many rows a worktree takes: one for a ticket's own branch or a detached one, two for any
+/// other branch (its name, then its folder).
+fn treeLen(t: Tree) usize {
+    return if (t.ticket != null or detached(t)) 1 else 2;
+}
+
+/// How many rows the worktrees take: those on a branch, then a heading and one each for the
+/// detached.
 fn treeRows(text: []const u8) usize {
     const t = treesOf(text);
-    return t.branched * 2 + if (t.loose > 0) 1 + t.loose else 0;
+    var rows: usize = if (t.loose > 0) 1 + t.loose else 0;
+    for (0..t.branched) |n| rows += treeLen(treeShown(text, n).?);
+    return rows;
 }
 
 /// The worktree (in the order shown) on row `d` of its rows, none on the detached heading.
 fn treeOnRow(text: []const u8, d: usize) ?usize {
     const t = treesOf(text);
-    if (d < t.branched * 2) return d / 2;
-    if (d == t.branched * 2) return null;
-    const n = t.branched + (d - t.branched * 2 - 1);
+    var at: usize = 0;
+    for (0..t.branched) |n| {
+        const len = treeLen(treeShown(text, n).?);
+        if (d < at + len) return n;
+        at += len;
+    }
+    if (d == at) return null;
+    const n = t.branched + (d - at - 1);
     return if (n < t.branched + t.loose) n else null;
 }
 
 /// The first row of worktree `n` (in the order shown), and how many rows it takes.
 fn treeSpan(text: []const u8, n: usize) struct { at: usize, len: usize } {
     const t = treesOf(text);
-    return if (n < t.branched) .{ .at = n * 2, .len = 2 } else .{ .at = t.branched * 2 + 1 + (n - t.branched), .len = 1 };
+    var at: usize = 0;
+    for (0..@min(n, t.branched)) |k| at += treeLen(treeShown(text, k).?);
+    if (n < t.branched) return .{ .at = at, .len = treeLen(treeShown(text, n).?) };
+    return .{ .at = at + 1 + (n - t.branched), .len = 1 };
 }
 
 pub const Commit = struct { sha: []const u8, rest: []const u8, ct: i64 };
@@ -832,13 +848,13 @@ fn paintFile(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, f
     try bench.say(w, x + 3, y, cut(f.path, room -| 3), if (code == '?') r.dim else r.text, bg, false);
 }
 
-/// A worktree's row: `line` 0 is its ticket's `#N` and short name, and its state at the right; 1
-/// is its branch under it, dim. One on no ticket names its branch, then its folder; a detached one,
-/// its folder, on a row of its own.
+/// A worktree's row: `line` 0 is its ticket's `#N` and short name (or title), and its state at the
+/// right. One on no ticket names its branch, then its folder dim under it; a detached one, its
+/// folder, on a row of its own.
 fn paintTree(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, t: Tree, card: ?*const tickets.Card, line: usize) !void {
     const folder = std.fs.path.basename(t.co.path);
     if (line == 1) {
-        return bench.say(w, x + 2, y, cut(if (t.ticket != null) t.co.branch else folder, room -| 2), r.dim, bg, false);
+        return bench.say(w, x + 2, y, cut(folder, room -| 2), r.dim, bg, false);
     }
     const stale = if (card) |c| c.status == .done else false;
     const holds = if (card) |c| c.status == .doing and c.claimed_by != null else false;
@@ -862,7 +878,7 @@ fn paintTree(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, t
         const tag = std.fmt.bufPrint(&nb, "#{d}", .{id}) catch "#";
         try bench.say(w, at, y, tag, r.accent, bg, true);
         at += cells(tag) + 1;
-        const name = if (card) |c| (c.short orelse c.title) else t.co.branch;
+        const name = if (card) |c| (c.short orelse c.title) else "";
         try bench.say(w, at, y, cut(name, name_room -| (at - x)), if (stale) r.dim else r.text, bg, false);
     } else {
         try bench.say(w, at, y, cut(if (detached(t)) folder else t.co.branch, name_room), if (detached(t)) r.dim else r.text, bg, false);
@@ -1436,8 +1452,17 @@ test "a worktree on t42-x draws #42 in the accent with its ticket's short name, 
     try bench.expectCell(f, 32, 2, '●', r.landed, r.panel);
     try bench.expectCell(f, 34, 2, 'c', r.landed, r.panel);
     try bench.expectCell(f, 42, 2, '↑', r.building, r.panel);
-    const under = try paintOf(&buf, paintTree, .{ r, 4, 3, 40, r.panel, t, @as(?*const tickets.Card, &card), @as(usize, 1) });
-    try bench.expectCell(under, 6, 3, 't', r.dim, r.panel);
+    try std.testing.expectEqual(@as(usize, 1), treeLen(t));
+    const none = try paintOf(&buf, paintTree, .{ r, 4, 2, 40, r.panel, t, @as(?*const tickets.Card, null), @as(usize, 0) });
+    try std.testing.expect((try bench.probe(none, 8, 2)).cp != 't');
+}
+
+test "a worktree on a branch that is no ticket's keeps its branch row and its folder under it" {
+    const text = "--wt\n/p/a\n# branch.head main\n--wt\n/p/a/.worktrees/feature-y\n# branch.head feature-y\n--wt\n/p/a/.worktrees/t5-y\n# branch.head t5-y\n--ahead\n0\n--ahead\n0\n";
+    try std.testing.expectEqual(@as(usize, 3), treeRows(text));
+    try std.testing.expectEqual(@as(usize, 2), treeSpan(text, 1).at);
+    try std.testing.expectEqual(@as(?usize, 0), treeOnRow(text, 1));
+    try std.testing.expectEqual(@as(?usize, 1), treeOnRow(text, 2));
 }
 
 test "a review fix draws dim, a real change in the text ink with its #N in the accent" {
@@ -1459,10 +1484,10 @@ test "detached worktrees go last, and the rows of worktrees and commits map back
     const text = "--wt\n/p/a\n# branch.head main\n--wt\n/p/a/.worktrees/x\n# branch.head (detached)\n--wt\n/p/a/.worktrees/t5-y\n# branch.head t5-y\n--ahead\n0\n--ahead\n0\n--ahead\n0\n--today\n1000\n--log\naaa1111 2000 a ‖ \nbbb2222 900 b ‖ \n";
     try std.testing.expectEqualStrings("t5-y", treeShown(text, 0).?.co.branch);
     try std.testing.expectEqualStrings("(detached)", treeShown(text, 1).?.co.branch);
-    try std.testing.expectEqual(@as(usize, 4), treeRows(text));
-    try std.testing.expectEqual(@as(?usize, 0), treeOnRow(text, 1));
-    try std.testing.expectEqual(@as(?usize, null), treeOnRow(text, 2));
-    try std.testing.expectEqual(@as(?usize, 1), treeOnRow(text, 3));
+    try std.testing.expectEqual(@as(usize, 3), treeRows(text));
+    try std.testing.expectEqual(@as(?usize, 0), treeOnRow(text, 0));
+    try std.testing.expectEqual(@as(?usize, null), treeOnRow(text, 1));
+    try std.testing.expectEqual(@as(?usize, 1), treeOnRow(text, 2));
     const log = logOf(text);
     try std.testing.expectEqual(@as(usize, 4), commitRows(log));
     try std.testing.expectEqual(@as(?usize, null), commitOnRow(log, 0));

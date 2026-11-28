@@ -12720,7 +12720,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     shot.clearRetainingCapacity();
     try draw.frame(&app, &shot.writer, .all);
 
-    for ([_][]const u8{ "arena", "tlon", "↑2", "↓3", "⎇1", "≡2", "a1b2c3d", "one commit", "another ", "── today ──", "── earlier ──", "src/x.zig", "worktrees", "#42", "t42-x" }) |want| {
+    for ([_][]const u8{ "arena", "tlon", "↑2", "↓3", "⎇1", "≡2", "a1b2c3d", "one commit", "another ", "── today ──", "── earlier ──", "src/x.zig", "worktrees", "#42" }) |want| {
         try std.testing.expect(has(u8, shot.written(), want) != null);
     }
 

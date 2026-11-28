@@ -2993,6 +2993,7 @@ fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
         if (card.holder()) |pane| if (app.workspace(pane)) |at| p.add(.head, "%{d} · {s}:{d}", .{ pane, at.session, at.window });
         p.add(.head, "#{d} {s}", .{ card.id, card.title });
         p.add(.dim, "{s} · {s} · {s}", .{ card.repo orelse "no repo", card.priority, card.model orelse "default model" });
+        if (card.branch) |branch| p.add(.dim, "⎇ {s}", .{branch});
         var rel: [120]u8 = undefined;
         var rw: Writer = .fixed(&rel);
         if (card.blocked_by.len > 0) {
@@ -3395,6 +3396,19 @@ test "a peek row too long for its slot is cut at a whole character and ends in �
     }
     try std.testing.expect(std.mem.startsWith(u8, p.rows[0].text, "#1 xxx"));
     try std.testing.expectEqualStrings("short", p.rows[2].text);
+}
+
+test "a ticket's peek names its branch" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"Board","kind":"ticket","status":"doing","priority":"high","labels":[],"claimed_by":null,"branch":"t1-board","blocked_by":[],"epic_id":null}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var app = wrapApp(&board, 40);
+    var buf: [8192]u8 = undefined;
+    var w: Writer = .fixed(&buf);
+    try lookBox(&app, &w, .{ .ticket = 1 });
+    try std.testing.expect(std.mem.indexOf(u8, w.buffered(), "⎇ t1-board") != null);
 }
 
 test "the plan's head names Doing and Planning, in the same places whichever is shown" {
