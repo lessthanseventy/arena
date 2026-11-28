@@ -192,6 +192,40 @@ pub fn fold(app: *App, epic: u32) void {
     app.dirty = true;
 }
 
+test "on Planning hovering a stack's heading lights its steps, a step lights its heading, a plain goal's steps stay unlit, and the fix step is the one the chip marks" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":11,"title":"a","status":"doing","epic_id":10},
+        \\{"id":13,"title":"fix","status":"todo","epic_id":10,"labels":["stack-fix"]},
+        \\{"id":21,"title":"plain","status":"todo","epic_id":20}],
+        \\"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":10,"title":"s","total":2,"landed":0,"stack":"per_step","steps":[{"ticket":11,"state":"building"},{"ticket":13,"state":"todo"}]},
+        \\{"epic":20,"title":"p","total":1,"landed":0,"steps":[{"ticket":21,"state":"todo"}]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    var sheet: sheets.Sheet = undefined;
+    sheet.build(board.plan().?, &board, 100, 0, 0, false, true, .{ .screen = .planning });
+    const mine = sheet.span(.goals);
+    const rows = sheet.rows[mine.start..][0..mine.len];
+    // stack heading, #11, #13, plain heading, #21
+    try std.testing.expectEqual(@as(usize, 5), rows.len);
+    app.plan_hover = rows[0].pick;
+    try std.testing.expect(win_board.hoverLit(&app, &sheet, rows[1]));
+    try std.testing.expect(win_board.hoverLit(&app, &sheet, rows[2]));
+    try std.testing.expect(!win_board.hoverLit(&app, &sheet, rows[4]));
+    app.plan_hover = rows[2].pick;
+    try std.testing.expect(win_board.hoverLit(&app, &sheet, rows[0]));
+    try std.testing.expect(!win_board.hoverLit(&app, &sheet, rows[1]));
+    try std.testing.expect(!win_board.hoverLit(&app, &sheet, rows[3]));
+    app.plan_hover = rows[3].pick;
+    try std.testing.expect(!win_board.hoverLit(&app, &sheet, rows[4]));
+    try std.testing.expect(tickets.isFixStep(app.cardById(13).?));
+    try std.testing.expect(!tickets.isFixStep(app.cardById(11).?));
+}
+
 test "a stack's builder chip says one session or per step, and a plain goal has none" {
     try std.testing.expectEqualStrings("one session", builderChip(.{ .epic = 1, .stack = "one_session" }).?);
     try std.testing.expectEqualStrings("per step", builderChip(.{ .epic = 1, .stack = "per_step" }).?);
