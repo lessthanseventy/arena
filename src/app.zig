@@ -2315,6 +2315,7 @@ pub const App = struct {
             app.logLine("dropped {s} on {s}: {s} is unanswered", .{ label, id, held.label() });
             return false;
         }
+        app.dropRefusal(id);
         if (app.flights_n == app.flights.len) return true;
         var flight = feed.Flight.init(id, ticket, label) orelse return true;
         flight.pressed = std.Io.Timestamp.now(app.io, .awake).toMilliseconds();
@@ -3435,7 +3436,7 @@ pub const App = struct {
         while (i < app.refusals.items.len) {
             const r = app.refusals.items[i];
             const needs = if (app.board) |*b| b.needsYou() else &.{};
-            const present = for (needs) |need| {
+            const present = std.mem.startsWith(u8, r.id, "card:") or for (needs) |need| {
                 if (std.mem.eql(u8, need.id, r.id)) break true;
             } else false;
             if (present) {
@@ -5906,6 +5907,8 @@ pub const App = struct {
         if (app.refusalOf(std.fmt.bufPrint(&close_id, "close:{d}", .{card.id}) catch "")) |said| {
             if (!std.mem.eql(u8, said, "ok")) head.add(.warn, "✗ not closed: {s}", .{said}) else if (card.status == .done) head.add(.plain, "✓ closed", .{});
         }
+        var flight_id: [24]u8 = undefined;
+        if (card.holder() == null) if (app.refusalOf(std.fmt.bufPrint(&flight_id, "card:{d}", .{card.id}) catch "")) |said| head.add(.warn, "✗ {s}", .{said});
         if (!app.sheeted(card)) return;
         var id: [24]u8 = undefined;
         const note = app.refusalOf(std.fmt.bufPrint(&id, "try:{d}", .{card.id}) catch return) orelse return;
@@ -10345,6 +10348,42 @@ test "an action pressed twice runs once: its place says it until babylon answers
     try std.testing.expect(try win_feed.press(&app, "\r"));
     try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
     try std.testing.expect(app.refusalOf("sendback:12") == null);
+}
+
+test "a card's start that babylon never answers says so on the card, past a board read, until it is pressed again" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.refusals.deinit(app.gpa);
+    defer app.dropRefusal("card:12");
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 40;
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"todo"}],"needs_you":[]}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 12 };
+
+    try app.goCard(app.modalCard().?);
+    try std.testing.expectEqualStrings("starting…", app.buttonLabel("", 12, "start"));
+    app.now += App.flight_ms;
+    app.landFlights();
+    var head: App.CardHead = undefined;
+    app.modalHead(app.modalCard().?, 60, false, &head);
+    try std.testing.expectEqualStrings("✗ no answer from babylon", head.lines[head.n - 1]);
+
+    try app.setBoard(
+        \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"todo"}],"needs_you":[]}
+    );
+    app.modalHead(app.modalCard().?, 60, false, &head);
+    try std.testing.expectEqualStrings("✗ no answer from babylon", head.lines[head.n - 1]);
+
+    try app.goCard(app.modalCard().?);
+    try std.testing.expect(app.refusalOf("card:12") == null);
 }
 
 test "a held card's land pressed twice runs babylon land once, and its Your move row is in flight with it" {
