@@ -5085,6 +5085,30 @@ pub const App = struct {
         app.dirty = true;
     }
 
+    /// The keys at the foot of a draft's modal, each a button a click presses.
+    pub const draft_foot = "y go   r reply with changes   e edit a step   space its ticket   q close";
+
+    /// A click on a draft's modal: a word of its foot does its key, a step's row picks it, the
+    /// `×` or a click off it closes it.
+    fn draftClick(app: *App, m: keys.Mouse) !void {
+        const rect = app.draftRect() orelse return app.closeDraft();
+        const close = app.workbench() and m.y == rect.y and m.x + 5 >= rect.x + rect.w and m.x + 3 <= rect.x + rect.w;
+        if (close or !rect.contains(m.x, m.y)) return app.closeDraft();
+        const view = &app.home.?;
+        const epic = view.draft.?;
+        if (m.y == rect.y + rect.h - 2 and m.x >= rect.x + 2) {
+            const key = feed.chipKeyAt(draft_foot, m.x - (rect.x + 2) + 6, false) orelse return;
+            return app.draftKey(if (std.mem.eql(u8, key, "space")) " " else key);
+        }
+        var steps: [draft_max]*const tickets.Card = undefined;
+        const n = app.draftSteps(epic, &steps).len;
+        const shown = @min(n, rect.h -| 6 -| app.draftAsks(epic).len);
+        if (m.y >= rect.y + 3 and m.y - rect.y - 3 < shown) {
+            view.draft_pick = m.y - rect.y - 3;
+            app.dirty = true;
+        }
+    }
+
     fn closeDraft(app: *App) void {
         const view = &app.home.?;
         view.draft = null;
@@ -6551,7 +6575,7 @@ pub const App = struct {
                 return true;
             }
             if (open.draft != null) {
-                app.closeDraft();
+                try app.draftClick(m);
                 return true;
             }
             if (open.auto_pick != null) {
@@ -10212,6 +10236,42 @@ test "space on a draft's tile opens its modal, j picks a step, y runs adopt and 
     try eq(@as(?u32, null), view.draft);
     try std.testing.expect(app.prompt.?.what == .words);
     try std.testing.expectEqualStrings("ask:61", app.prompt.?.item());
+}
+
+test "a click on a draft's modal: a step picks it, y go runs adopt once, off it closes it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 40;
+    app.board = try tickets.Board.parse(std.testing.allocator, draft_board);
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan };
+    const eq = std.testing.expectEqual;
+    const view = &app.home.?;
+
+    app.openDraft(830);
+    const rect = app.draftRect().?;
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + 4, .release = false }));
+    try eq(@as(?u32, 830), view.draft);
+    try eq(@as(usize, 1), view.draft_pick);
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + 1, .release = false }));
+    try eq(@as(?u32, 830), view.draft);
+
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 3, .y = rect.y + rect.h - 2, .release = false }));
+    try eq(@as(?u32, null), view.draft);
+    var got: [1024]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try eq(@as(usize, 1), std.mem.count(u8, got[0..len], "'babylon' 'adopt' '830'"));
+
+    app.openDraft(830);
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + rect.h + 2, .release = false }));
+    try eq(@as(?u32, null), view.draft);
 }
 
 test "⏎ on a draft's row on Plan opens the draft modal, and e edits the step picked" {

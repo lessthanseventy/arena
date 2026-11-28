@@ -99,7 +99,7 @@ pub fn draftBox(app: *const App, w: *Writer) !void {
         const text = std.fmt.bufPrint(&row, "{s}{s}  {s}", .{ front, named, wait }) catch "";
         try draftLine(app, w, rect, @intCast(3 + i), text, if (i == view.draft_pick) .pick else .plain);
     }
-    try draftLine(app, w, rect, rect.h - 2, "y go   r reply with changes   e edit a step   space its ticket   q close", .dim);
+    try draftLine(app, w, rect, rect.h - 2, App.draft_foot, .dim);
 }
 
 fn draftLine(app: *const App, w: *Writer, rect: App.ModalRect, row: u16, text: []const u8, tone: DraftTone) !void {
