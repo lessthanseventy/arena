@@ -8438,8 +8438,7 @@ test "a card is given only while it is free to claim, whatever its repo" {
 
 /// A repo's name safe in a tmux command unquoted, as directory names are.
 pub fn plainName(name: []const u8) bool {
-    for (name) |c| if (!std.ascii.isAlphanumeric(c) and c != '-' and c != '_' and c != '.') return false;
-    return name.len > 0;
+    return tickets.Board.safeRepo(name);
 }
 
 test "the session to go back to is forgotten once it, or the orchestrator's, is gone, the column keeping the keys" {

@@ -1159,6 +1159,7 @@ test "a repo name outside letters, digits, dot, underscore and dash is dropped a
     try std.testing.expectEqualStrings("", b.parsed.value.needs_you[0].repo);
     try std.testing.expectEqualStrings("", b.parsed.value.needs_you[1].repo);
     try std.testing.expectEqual(@as(usize, 1), b.parsed.value.projects[0].repos.len);
+    try std.testing.expectEqualStrings("ok", b.parsed.value.projects[0].repos[0]);
     try std.testing.expect(b.parsed.value.plan.?.now[0].repo == null);
     try std.testing.expect(b.parsed.value.plan.?.next[0].repo == null);
 }
