@@ -21,6 +21,7 @@ const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
 const win_modal = @import("win_modal.zig");
 const win_repos = @import("win_repos.zig");
+const win_scope = @import("win_scope.zig");
 const win_feed = @import("win_feed.zig");
 const win_next = @import("win_next.zig");
 const win_goals = @import("win_goals.zig");
@@ -897,8 +898,8 @@ fn findLine(app: *const App, w: *Writer) !?Cursor {
     const text = app.findText();
     if (!typing and text.len == 0) return null;
     var pen: Pen = .{};
-    var slots: [33]App.RepoTab = undefined;
-    const x: usize = app.planRepoTabs(&slots).end + 2;
+    const scope = win_scope.chipAt(app);
+    const x: usize = scope.x + scope.room + 2;
     const hint = if (typing) "  ⏎ keep  esc clear" else "  esc clear";
     if (app.roles) |r| return benchFind(app, w, r, x, text, hint, typing);
     const room = @as(usize, app.boardW()) -| cellCount(App.plan_title) -| 3;
@@ -1459,7 +1460,8 @@ fn planFoot(app: *App, w: *Writer, sheet: *const sheets.Sheet, pick: usize) !voi
     var buf: [320]u8 = undefined;
     var text: []const u8 = "";
     if (row) |r| if (r.kind == .project) {
-        text = std.fmt.bufPrint(&buf, " {s}  ⏎ narrow to it   space its goal", .{app.board.?.projects()[r.item].name}) catch "";
+        const narrowed = app.home.?.plan_repo == r.item + 1;
+        text = std.fmt.bufPrint(&buf, " {s}  ⏎ {s}   space its goal", .{ app.board.?.projects()[r.item].name, if (narrowed) "back to all" else "narrow to it" }) catch "";
     };
     if (row) |r| if (r.ticket) |id| if (r.kind != .project) {
         for (given.now) |item| if (item.ticket == id) {
@@ -1660,30 +1662,6 @@ pub fn planAutoSwitch(app: *const App) ?struct { x: u16, w: u16 } {
     return .{ .x = @as(u16, @intCast(head.xOf(head_auto))), .w = @intCast(cellCount(head.pieces[head_auto].text)) };
 }
 
-/// The picker in the plan's head: `all` and each project (`every` and each repo when there is
-/// none), the one the plan is narrowed to in `[ ]`.
-fn repoTabs(app: *App, w: *Writer, view: app_mod.HomeView) !void {
-    var slots: [33]App.RepoTab = undefined;
-    const found = app.planRepoTabs(&slots);
-    var pen: Pen = .{};
-    for (slots[0..found.n], 0..) |tab, i| {
-        try w.print("\x1b[1;{d}H", .{tab.x + 1});
-        const lit = view.plan_repo == tab.repo;
-        try pen.set(w, if (lit) heading(app) else ink(app, "dim", 8), null);
-        var cut: [96]u8 = undefined;
-        const label = clipMark(&cut, app.scopeLabel(tab.repo), tab.w - 2);
-        try w.writeAll(if (lit) "[" else " ");
-        try w.writeAll(label);
-        try w.splatByteAll(' ', tab.w - 2 - cellCount(label));
-        try w.writeAll(if (lit) "]" else " ");
-        if (i + 1 < found.n) {
-            try pen.set(w, ink(app, "dim", 8), null);
-            try w.writeAll(" · ");
-        }
-    }
-    try pen.set(w, .{}, null);
-}
-
 /// Home with no plan: why there is none, and the way back.
 fn planWhy(app: *App, w: *Writer) !void {
     var pen: Pen = .{};
@@ -1752,8 +1730,8 @@ fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
             try w.writeAll("   ");
         }
     } else for (0..width -| head.left_w) |_| try w.writeAll(" ");
-    if (app.workbench()) {
-        try repoTabs(app, w, view);
+    if (app.roles) |r| {
+        try win_scope.paintChip(app, w, r);
         _ = try findLine(app, w);
     }
 
@@ -1788,6 +1766,7 @@ fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
         try pen.set(w, .{}, null);
         try w.splatByteAll(' ', @as(usize, width) -| (cellCount(row.text) + 1));
     }
+    if (app.roles) |r| try win_scope.paint(app, w, r);
     try planBoxes(app, w, view);
 }
 
@@ -2126,7 +2105,7 @@ const plan_keys = [_][2][]const u8{
     .{ "z", "on Planning: fold a goal's tickets away, or list them" },
     .{ "x e", "on a kept idea: withdraw it, edit it" },
     .{ "B, b", "the board, and back to the plan" },
-    .{ "] [  r", "needs you, first or last; r narrows to the next project, then all" },
+    .{ "] [  r", "needs you, first or last; r opens the scope: all or one project" },
     .{ "l, h", "the orchestrator's column, and back" },
     .{ "c g o A u", "the Claudes list, the gate, the orchestrator, babylon's auto mode, the repos and what they have to push" },
     .{ "`", "fold the orchestrator's column, or unfold" },
@@ -4183,28 +4162,50 @@ test "Needs you leaves the repo's name and the project's tag off its rows when e
     try std.testing.expect(shot2.grid.find(row, slot.x, slot.x + slot.w, "Shop") != null);
 }
 
-test "the head's picker keeps each label's place and width when the pick moves, and cuts a long name with …" {
+test "the head holds one scope chip, and what follows it keeps its place when the pick moves" {
     const eq = std.testing.expectEqual;
     var board = try tickets.Board.parse(std.testing.allocator, project_board);
     defer board.deinit();
     var shot = try planGrid(&board, 140);
     defer shot.app.grab.deinit(std.testing.allocator);
-    shot.app.term_w = 200;
-    shot.app.view_w = 200;
-    var all: [33]App.RepoTab = undefined;
-    const first = shot.app.planRepoTabs(&all);
-    try eq(@as(usize, 3), first.n);
-    try eq(@as(u16, App.scope_label_w + 2), all[2].w);
-    try eq(all[0].w, all[2].w);
-    shot.app.home.?.plan_repo = 2;
-    var again: [33]App.RepoTab = undefined;
-    const second = shot.app.planRepoTabs(&again);
-    try eq(first.n, second.n);
-    for (all[0..first.n], again[0..second.n]) |a, b| {
-        try eq(a.x, b.x);
-        try eq(a.w, b.w);
-    }
-    try std.testing.expectEqualStrings("all", shot.app.scopeLabel(0));
+
+    try std.testing.expect(shot.grid.find(0, 0, 120, "◆ all ▾") != null);
+    try std.testing.expect(shot.grid.find(0, 0, 120, "Shop") == null);
+    const first = win_scope.chipAt(&shot.app);
+    var picked = try planGridPicked(&board, 140, .doing, 2);
+    defer picked.app.grab.deinit(std.testing.allocator);
+
+    try std.testing.expect(picked.grid.find(0, 0, 120, "◆ A roguelike… ▾") != null);
+    const second = win_scope.chipAt(&picked.app);
+    try eq(first.x, second.x);
+    try eq(first.room, second.room);
+}
+
+test "the scope dropdown lists all and every project, each with its goal and what is in flight, under the chip" {
+    var board = try tickets.Board.parse(std.testing.allocator, project_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .screen = .doing };
+    app.side_folded = true;
+    defer app.grab.deinit(std.testing.allocator);
+    win_scope.open(&app);
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const g = try bench.Grid.init(out.buffered());
+    const box = win_scope.rect(&app).?;
+    const all = rowWith(&g, box, "all").?;
+    try std.testing.expect(g.find(all, box.x, box.x + box.w, "2 in flight") != null);
+    const shop = rowWith(&g, box, "Shop").?;
+    try std.testing.expect(g.find(shop, box.x, box.x + box.w, "menard goal") != null);
+    try std.testing.expect(g.find(shop, box.x, box.x + box.w, "1 in flight") != null);
+    const dungeon = rowWith(&g, box, "A roguelike…").?;
+    try std.testing.expect(g.find(dungeon, box.x, box.x + box.w, "a dungeon you walk") != null);
+    try std.testing.expect(dungeon > shop and shop > all);
 }
 
 /// The first row of `slot` whose cells within it hold `needle`.

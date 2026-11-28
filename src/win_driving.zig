@@ -91,6 +91,7 @@ pub fn paintProject(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.
     const bg = if (picked) r.raised else r.panel;
     try bench.fill(w, x0, y, ww, bg);
     if (picked) try bench.say(w, x0, y, "▌", if (app.columnFocused()) r.dim else r.accent, bg, true);
+    if (app.home.?.plan_repo == row.item + 1) try bench.say(w, x0 + 1, y, "▸", r.accent, bg, true);
     try draw.sayCut(w, x0 + 2, y, project.name, App.scope_label_w, r.accent, bg, true);
     var moving_buf: [64]u8 = undefined;
     const moving = movingWords(&moving_buf, b, given, row.item);

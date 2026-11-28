@@ -1490,14 +1490,24 @@ check "a stalled ticket is a stuck item in needs you" await shows '▲ #701 +stu
 cp $tmp/board.plain $tmp/run/babylon/board.json
 check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claude'
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.plain >$tmp/run/babylon/board.json
-check "with projects the head's picker reads all and each project" await shows '\[all +\] +· +Shop +· +Tlon'
+check "with projects the head holds one scope chip, all" await shows '◆ all ▾'
 check "and on all, Heading for is Projects, a row to each" see '◆ projects +│ 2'
 key r
-check "r narrows to the next project: the board keeps its repos' tickets only" await gone '#7 +Lights'
+check "r opens the scope dropdown, a row to all and each project" see 'Shop +.*in flight'
+key j
+key Enter
+check "j and ⏎ narrow to the project: the board keeps its repos' tickets only" await gone '#7 +Lights'
+check "and the chip names it" see '◆ Shop ▾'
 check "and Heading for is one row again, with no goal driven" see 'heading for +nothing · pick a goal on planning'
 key r
+key j
+key Enter
 key r
-check "r past the last project shows all again" await shows '◆ projects +│ 2'
+key k
+key k
+key Enter
+check "the dropdown's all shows all again" await shows '◆ projects +│ 2'
+check "and the chip reads all" see '◆ all ▾'
 cp $tmp/board.plain $tmp/run/babylon/board.json
 check "and without projects Heading for is its row again" await shows 'heading for +nothing'
 title_row() { settled | grep -n "$1" | head -1 | cut -d: -f1 }

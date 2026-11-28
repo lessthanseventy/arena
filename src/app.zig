@@ -30,6 +30,7 @@ const win_plan = @import("win_plan.zig");
 const runcheck = @import("runcheck.zig");
 const win_next = @import("win_next.zig");
 const win_now = @import("win_now.zig");
+const win_scope = @import("win_scope.zig");
 const win_unplanned = @import("win_unplanned.zig");
 const win_backlog = @import("win_backlog.zig");
 const build_options = @import("build_options");
@@ -466,6 +467,9 @@ pub const HomeView = struct {
     /// What every window of the plan is narrowed to: 0 for all, else its place from 1 in the
     /// board's projects, or in its repos when it has no project.
     plan_repo: usize = 0,
+    /// The scope chip's dropdown is open, its keys on row `scope_row` (0 all, then the picker's).
+    scope_open: bool = false,
+    scope_row: usize = 0,
     unfolded: u8 = 0,
     /// Workbench's plan window shown whole, as a modal over the plan.
     whole: ?sheets.Window = null,
@@ -666,6 +670,10 @@ pub const App = struct {
     board_error: ?anyerror = null,
     /// The foot says babylon's board file could not be read or parsed and the last good one stays.
     board_kept: bool = false,
+    /// The name of the plan's pick on the last board that had it, so a board that failed or
+    /// lists no projects does not reset it.
+    scope_kept: [64]u8 = undefined,
+    scope_kept_len: usize = 0,
     /// babylon's refusal of the board's start, drawn on the card's action row until the next key.
     start_refused: ?[]u8 = null,
     /// What babylon said of the last report filed, drawn on the bottom row until the next key.
@@ -3407,6 +3415,29 @@ pub const App = struct {
         if (app.report_said) |said| if (std.mem.startsWith(u8, said, "babylon's board ")) app.clearReportSaid();
     }
 
+    /// The name of pick `at` of `b` kept. All on a board with projects forgets it; all on one
+    /// without them, which a pick of its project left there, keeps it.
+    fn keepScope(app: *App, b: *const tickets.Board, at: usize) void {
+        const count = if (b.projects().len > 0) b.projects().len else b.names.len;
+        if (at == 0 or at > count) {
+            if (b.projects().len > 0) app.scope_kept_len = 0;
+            return;
+        }
+        const name = scopeNameIn(b, at);
+        const n = @min(name.len, app.scope_kept.len);
+        @memcpy(app.scope_kept[0..n], name[0..n]);
+        app.scope_kept_len = n;
+    }
+
+    /// The kept pick's place in `b`'s picker; 0 for all. A board with projects that lists it no
+    /// longer forgets it.
+    fn scopeAgain(app: *App, b: *const tickets.Board) usize {
+        if (app.scope_kept_len == 0) return 0;
+        const at = scopeFind(b, app.scope_kept[0..app.scope_kept_len]);
+        if (at == 0 and b.projects().len > 0) app.scope_kept_len = 0;
+        return at;
+    }
+
     /// The board file's text as read now: the board it holds takes the place of the one before;
     /// there is none when there is no file, and one that does not parse leaves a board there was.
     pub fn setBoard(app: *App, text: ?[]const u8) !void {
@@ -3418,19 +3449,12 @@ pub const App = struct {
         if (failed) |err| if (app.board != null) return app.boardKept("didn't parse", err);
         app.boardBack();
         var old = app.board;
-        const picked: ?[]const u8 = if (old) |*ob| if (app.home) |view| if (view.plan_repo > 0 and view.plan_repo <= (if (ob.projects().len > 0) ob.projects().len else ob.names.len))
-            scopeNameIn(ob, view.plan_repo)
-        else
-            null else null else null;
+        if (old) |*ob| if (app.home) |view| app.keepScope(ob, view.plan_repo);
         var id_buf: [128]u8 = undefined;
         const picked_need = app.pickedNeedId(&id_buf);
         app.board_error = failed;
         app.board = fresh;
-        if (app.home) |*view| if (picked) |name| {
-            view.plan_repo = if (app.board) |*nb| scopeFind(nb, name) else 0;
-        } else {
-            view.plan_repo = 0;
-        };
+        if (app.home) |*view| view.plan_repo = if (app.board) |*nb| app.scopeAgain(nb) else 0;
         if (old) |*b| b.deinit();
         // home stays, to say why there is no board, with nothing open over the one that was
         if (app.board == null) if (app.home) |view| {
@@ -4254,17 +4278,19 @@ pub const App = struct {
     pub fn planRepo(app: *const App) ?[]const u8 {
         const view = app.home orelse return null;
         const b = if (app.board) |*b| b else return null;
-        if (app.planProject()) |i| {
-            const project = b.projects()[i];
-            if (project.repos.len == 0) return null;
-            if (project.home) |home| {
-                const dir = std.fs.path.basename(home);
-                for (project.repos) |repo| if (std.mem.eql(u8, repo, dir)) return repo;
-            }
-            return project.repos[0];
-        }
+        if (app.planProject()) |i| return homeRepo(b.projects()[i]);
         if (b.projects().len > 0) return null;
         return if (view.plan_repo >= 1 and view.plan_repo <= b.names.len) b.names[view.plan_repo - 1] else null;
+    }
+
+    /// `project`'s home repo: its only one, or the one its home directory names, else its first.
+    pub fn homeRepo(project: tickets.Project) ?[]const u8 {
+        if (project.repos.len == 0) return null;
+        if (project.home) |home| {
+            const dir = std.fs.path.basename(home);
+            for (project.repos) |repo| if (std.mem.eql(u8, repo, dir)) return repo;
+        }
+        return project.repos[0];
     }
 
     /// How many things the head's picker has after `all`: the projects, else the repos.
@@ -4290,33 +4316,8 @@ pub const App = struct {
         return 0;
     }
 
-    /// The most cells of a project's name in the head's picker.
+    /// The most cells of a project's name in the scope chip and its dropdown.
     pub const scope_label_w = 14;
-
-    pub const RepoTab = struct { repo: usize, x: u16, w: u16 };
-
-    /// Where the head draws and clicks the picker, `all` and then each project (`every` and each
-    /// repo with no project), that fit before the right group; and the first cell after them. A
-    /// label is cut at `scope_label_w` cells, so it keeps its width whatever is picked.
-    pub fn planRepoTabs(app: *const App, out: []RepoTab) struct { n: usize, end: u16 } {
-        if (app.board == null) return .{ .n = 0, .end = 0 };
-        const count = app.scopeCount();
-        const orch: usize = if (app.oneColumn()) cellCount(orch_link) + 2 else 0;
-        var x: u16 = @as(u16, @intCast(cellCount(plan_title) + orch)) + 3;
-        const limit: u16 = @as(u16, @intCast(draw.planHeadStart(app) -| 1));
-        var n: usize = 0;
-        var longest: usize = 0;
-        for (0..count + 1) |i| longest = @max(longest, @min(cellCount(app.scopeLabel(i)), scope_label_w));
-        const w: u16 = @intCast(longest + 2);
-        for (0..count + 1) |i| {
-            if (n == out.len) break;
-            if (x + w >= limit) break;
-            out[n] = .{ .repo = i, .x = x, .w = w };
-            n += 1;
-            x += w + 3;
-        }
-        return .{ .n = n, .end = if (n == 0) x else x - 3 };
-    }
 
     /// The card the keys and buttons act on: the plan's picked row's ticket.
     pub fn pickedCard(app: *const App) ?*const tickets.Card {
@@ -4527,7 +4528,7 @@ pub const App = struct {
         if (app.workbench() and view.whole == null) {
             if (is(key, &.{"/"})) return app.openFind();
             if (is(key, &.{"\x1b"}) and app.find_len > 0) return app.clearFind();
-            if (is(key, &.{"r"})) return app.cyclePlanRepo();
+            if (is(key, &.{"r"})) return win_scope.open(app);
             if (is(key, &.{ "l", "\x1b[C", "\x1bOC" })) if (win_plan.planBeside(app, &sheet, true)) |to| {
                 view.plan_pick = to;
                 return;
@@ -4595,14 +4596,6 @@ pub const App = struct {
         }
     }
 
-    /// `r` on the plan: every window narrowed to the next project, and after the last to all.
-    fn cyclePlanRepo(app: *App) void {
-        const view = &app.home.?;
-        view.plan_repo = if (view.plan_repo >= app.scopeCount()) 0 else view.plan_repo + 1;
-        view.plan_pick = 0;
-        app.dirty = true;
-    }
-
     /// What a key does on a row of the plan. Space and `t` open its ticket's whole detail. Enter
     /// goes: to the Claude building it, or with none and nothing moving it, starts one; to the
     /// gate for a ticket in the pipeline; unfolds a folded row; starts a ticket of next now;
@@ -4624,7 +4617,7 @@ pub const App = struct {
             .idea => try win_backlog.act(app, row),
             .goal, .goal_ticket, .focal => try win_goals.act(app, row),
             .project => {
-                view.plan_repo = row.item + 1;
+                view.plan_repo = if (view.plan_repo == row.item + 1) 0 else row.item + 1;
                 view.plan_pick = 0;
             },
             .now, .landed => try win_board.act(app, row),
@@ -4641,14 +4634,7 @@ pub const App = struct {
         const view = &app.home.?;
         if (m.y == 0) {
             if (draw.planAutoSwitch(app)) |at| if (m.x >= at.x and m.x < at.x + at.w) return app.planAutoClick();
-            var tabs: [33]RepoTab = undefined;
-            const found = app.planRepoTabs(&tabs);
-            if (app.workbench()) for (tabs[0..found.n]) |tab| if (m.x >= tab.x and m.x < tab.x + tab.w) {
-                view.plan_repo = tab.repo;
-                view.plan_pick = 0;
-                app.dirty = true;
-                return;
-            };
+            if (app.workbench() and win_scope.onChip(app, m.x, m.y)) return win_scope.open(app);
             for ([_]sheets.Screen{ .doing, .planning }) |screen| {
                 const tab = screenTab(screen);
                 if (m.x >= tab.x and m.x < tab.x + tab.w) return app.showScreen(screen);
@@ -4700,7 +4686,7 @@ pub const App = struct {
             if (view.screen == .planning) win_next.nextPress(app, &sheet, at) else if (picked) try app.planAct(&row, "\r");
         } else if (row.kind == .need) {
             try win_move.open(app, &row);
-        } else if (picked) try app.planAct(&row, "\r");
+        } else if (picked or row.kind == .project) try app.planAct(&row, "\r");
     }
 
     /// A click on Plan's auto switch: off turns it on; on asks to turn it off, and a second click
@@ -4816,6 +4802,7 @@ pub const App = struct {
         view.whole = null;
         view.detail = null;
         view.giving = null;
+        view.scope_open = false;
         return .{ .view = view, .folded = app.side_folded };
     }
 
@@ -4901,6 +4888,7 @@ pub const App = struct {
         if (view.repos and view.detail == null) return win_repos.key(app, key);
         if (view.item_open) return app.itemKey(key);
         if (view.detail != null) return app.modalKey(key);
+        if (view.scope_open) return win_scope.key(app, key);
         if (anyKey(key, &.{"s"})) return app.openSwitcher();
         if (app.columnFocused()) return app.columnKey(key);
         if (!app.hasPlan()) {
@@ -6540,8 +6528,13 @@ pub const App = struct {
             if (app.navStep()) try app.homeKey(if (m.code & 1 == 0) "k" else "j");
             return true;
         }
+        if (view.scope_open and m.hover()) app.dirty = true;
         if (!m.leftPress()) return true;
         app.dirty = true;
+        if (view.scope_open) {
+            win_scope.click(app, m);
+            return true;
+        }
         const open = &app.home.?;
         // a box over the plan takes the click, so nothing hidden under it is pressed
         if (open.boxed()) {
@@ -11496,7 +11489,7 @@ test "a click on not planned's + new button opens the new ticket window, and a w
     try std.testing.expect(app.newHead() == null);
 }
 
-test "on Plan r narrows every window to one repo and back, / dims what misses the find and the pick skips it, h and l go to the window beside, and arena plan N picks N, opening its window" {
+test "on Plan r opens the scope and ⏎ on a repo narrows every window to it and back, / dims what misses the find and the pick skips it, h and l go to the window beside, and arena plan N picks N, opening its window" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 200;
     app.view_w = 60;
@@ -11519,13 +11512,22 @@ test "on Plan r narrows every window to one repo and back, / dims what misses th
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
 
-    try app.planKey("r");
+    try app.homeKey("r");
+    try std.testing.expect(view.scope_open);
+    try app.homeKey("j");
+    try eq(@as(usize, 0), view.plan_repo);
+    try app.homeKey("\r");
+    try std.testing.expect(!view.scope_open);
     try eq(@as(usize, 1), view.plan_repo);
     try std.testing.expect(app.planSheet(&sheet));
     for (sheet.rows[0..sheet.n]) |row| try std.testing.expect(row.ticket != 2);
-    try app.planKey("r");
-    try app.planKey("r");
+    try app.homeKey("r");
+    try app.homeKey("k");
+    try app.homeKey("\r");
     try eq(@as(usize, 0), view.plan_repo);
+    try app.homeKey("r");
+    try app.homeKey("\x1b");
+    try std.testing.expect(!view.scope_open);
 
     @memcpy(app.find[0..4], "beta");
     app.find_len = 4;
@@ -12349,6 +12351,77 @@ test "a pick that is no longer in the picker goes back to all, and one that move
     );
     try std.testing.expectEqual(@as(usize, 0), app.home.?.plan_repo);
     try std.testing.expect(app.board_error == null and !app.board_kept);
+    try app.setBoard(
+        \\{"tickets":[],"projects":[{"name":"Tlon","repos":["tlon"]},{"name":"Shop","repos":["shop"]}]}
+    );
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.plan_repo);
+}
+
+test "a click on the scope chip opens its dropdown, a click on a row narrows to it, and one outside shuts it" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 38;
+    app.side_folded = true;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"]},{"name":"asterion","repos":["asterion"]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .alone = false, .focus = .plan };
+    const view = &app.home.?;
+    const chip = win_scope.chipAt(&app);
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = chip.x + 1, .y = 0, .release = false }));
+    try std.testing.expect(view.scope_open);
+    const box = win_scope.rect(&app).?;
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = box.x + 4, .y = box.y + 3, .release = false }));
+    try std.testing.expect(!view.scope_open);
+    try std.testing.expectEqualStrings("asterion", app.scopeLabel(view.plan_repo));
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = chip.x + 1, .y = 0, .release = false }));
+    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = box.x + box.w + 2, .y = 20, .release = false }));
+    try std.testing.expect(!view.scope_open);
+    try std.testing.expectEqual(@as(usize, 2), view.plan_repo);
+}
+
+test "⏎ or a click on a Projects row narrows to it, and on the narrowed one goes back to all" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 38;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"]},{"name":"asterion","repos":["asterion"]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .alone = false, .focus = .plan };
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(app.planSheet(&sheet));
+    const second = for (sheet.rows[0..sheet.n]) |row| {
+        if (row.kind == .project and row.item == 1) break row;
+    } else return error.NoProjectRow;
+    try app.planAct(&second, "\r");
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.plan_repo);
+    try app.planAct(&second, "\r");
+    try std.testing.expectEqual(@as(usize, 0), app.home.?.plan_repo);
+}
+
+test "a board that fails to read keeps the pick for the next one that does" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    const good =
+        \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"]},{"name":"asterion","repos":["asterion"]}]}
+    ;
+    try app.setBoard(good);
+    app.home = .{ .focus = .plan, .plan_repo = 2 };
+    try app.setBoard("{\"tickets\":[");
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.plan_repo);
+    try app.setBoard(null);
+    try std.testing.expect(app.board == null);
+    try app.setBoard(good);
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.plan_repo);
+    try std.testing.expectEqualStrings("asterion", app.scopeLabel(app.home.?.plan_repo));
 }
 
 test "arena plan N opens the shut repo chip that holds N" {
