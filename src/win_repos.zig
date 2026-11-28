@@ -1463,7 +1463,7 @@ test "a worktree on a ticket with no short name draws its title, cut at a word w
     var buf: [4096]u8 = undefined;
     const card: tickets.Card = .{ .id = 42, .title = "Tidy up the worktree rows", .status = .todo };
     const t = treeAt(fixture, 0).?;
-    const f = try paintOf(&buf, paintTree, .{ r, 4, 2, 20, r.panel, t, @as(?*const tickets.Card, &card), @as(usize, 0) });
+    const f = try paintOf(&buf, paintTree, .{ r, 4, 2, 22, r.panel, t, @as(?*const tickets.Card, &card), @as(usize, 0) });
     try bench.expectCell(f, 8, 2, 'T', r.text, r.panel);
     try bench.expectCell(f, 18, 2, 'e', r.text, r.panel);
     try bench.expectCell(f, 19, 2, '…', r.text, r.panel);
