@@ -78,13 +78,17 @@ pub const confirm_session = [_]Item{
 
 pub const width = 38;
 /// What a column of the box holds across, the border not counted.
-pub const cell = width - 2;
+pub const cell = 28;
+/// Cells across a two-column box, border included; a view narrower than this gets one column.
+pub const two_width = 2 * cell + 2;
 /// Above the items: the border, a blank row, the heading and another blank row.
 const first_row = 4;
 
 pub const Menu = struct {
     items: []const Item,
     selected: usize = 0,
+    /// Whether the view is wide enough for the items to stand in two columns.
+    two: bool = false,
 
     pub const Result = union(enum) { none, close, act: Action };
 
@@ -95,31 +99,38 @@ pub const Menu = struct {
         return last + 4;
     }
 
-    /// One column, or two when an item starts the second.
+    /// One column, or two when the view is wide enough and an item starts the second.
     pub fn columns(m: Menu) u16 {
-        for (m.items) |item| if (item.column) return 2;
+        if (m.two) for (m.items) |item| if (item.column) return 2;
         return 1;
     }
 
     /// Cells across the box, border included.
     pub fn boxWidth(m: Menu) u16 {
-        return m.columns() * cell + 2;
+        return if (m.columns() == 2) two_width else width;
     }
 
     /// The column an item is in, from 0.
     pub fn columnOf(m: Menu, index: usize) usize {
-        for (m.items[0 .. index + 1]) |item| if (item.column) return 1;
+        if (m.columns() == 2) for (m.items[0 .. index + 1]) |item| if (item.column) return 1;
         return 0;
+    }
+
+    /// Whether a rule is drawn above an item: in one column the second column's first item
+    /// starts a group.
+    pub fn ruled(m: Menu, index: usize) bool {
+        const item = m.items[index];
+        return item.group or (item.column and m.columns() == 1);
     }
 
     /// The row of the box an item is on.
     pub fn row(m: Menu, index: usize) u16 {
         const col = m.columnOf(index);
         var at: usize = first_row;
-        for (m.items[0 .. index + 1], 0..) |item, i| {
+        for (m.items[0 .. index + 1], 0..) |_, i| {
             if (m.columnOf(i) != col) continue;
             if (i < index) at += 1;
-            at += @intFromBool(item.group);
+            at += @intFromBool(m.ruled(i));
         }
         return @intCast(at);
     }
@@ -143,7 +154,7 @@ pub const Menu = struct {
     /// A click at (`x`, `y`) of the box, from its top left corner: an item's row picks it.
     pub fn click(m: Menu, x: usize, y: usize) Result {
         if (x == 0 or x >= m.boxWidth() - 1) return .none;
-        const col = (x - 1) / cell;
+        const col = if (m.columns() == 2) (x - 1) / cell else 0;
         for (m.items, 0..) |item, i| if (m.columnOf(i) == col and m.row(i) == y) return .{ .act = item.action };
         return .none;
     }
@@ -285,11 +296,14 @@ test "a click picks the item on its row; rules, padding and border pick nothing"
     try std.testing.expectEqual(Action.close_window, m.click(5, 11).act);
     try std.testing.expectEqual(Menu.Result.none, m.click(5, 12));
     try std.testing.expectEqual(Action.split_right, m.click(5, 13).act);
-    try std.testing.expectEqual(Action.new_session, m.click(40, 4).act);
-    try std.testing.expectEqual(Action.detach, m.click(40, 12).act);
-    try std.testing.expectEqual(Menu.Result.none, m.click(40, 13));
-    try std.testing.expectEqual(Menu.Result.none, m.click(m.boxWidth() - 1, 4));
-    try std.testing.expect(m.height() <= 23);
+
+    const two: Menu = .{ .items = &main, .two = true };
+    try std.testing.expectEqual(Action.close_window, two.click(5, 11).act);
+    try std.testing.expectEqual(Action.new_session, two.click(35, 4).act);
+    try std.testing.expectEqual(Action.detach, two.click(35, 12).act);
+    try std.testing.expectEqual(Menu.Result.none, two.click(35, 13));
+    try std.testing.expectEqual(Menu.Result.none, two.click(two.boxWidth() - 1, 4));
+    try std.testing.expect(two.height() <= 23);
 }
 
 test "a prompt takes text, whole characters back, and no more than fits" {

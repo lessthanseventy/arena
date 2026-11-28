@@ -7275,8 +7275,9 @@ pub const App = struct {
             prompt.selected = prompt.top() + m.y - first;
             return app.commit();
         }
-        if (app.menu) |open| {
+        if (app.menu) |picked| {
             if (!m.leftPress() and !m.rightPress()) return;
+            const open = app.menuFit(picked);
             const at = app.box(open.height());
             const inside = m.x >= at.x and m.x < at.x + open.boxWidth() and m.y >= at.y and m.y < at.y + open.height();
             try app.menuResult(if (inside and m.leftPress()) open.click(m.x - at.x, m.y - at.y) else .close);
@@ -7435,6 +7436,13 @@ pub const App = struct {
         return true;
     }
 
+    /// `open` laid out for the view's width.
+    pub fn menuFit(app: *const App, open: menu.Menu) menu.Menu {
+        var laid = open;
+        laid.two = app.view_w >= menu.two_width;
+        return laid;
+    }
+
     fn openMenu(app: *App, items: []const menu.Item) void {
         app.menu = .{ .items = items };
         app.dirty = true;
@@ -7447,7 +7455,7 @@ pub const App = struct {
 
     /// Where the top left corner of a menu or prompt `height` rows tall is: centred over the strip.
     pub fn box(app: *const App, height: u16) struct { x: u16, y: u16 } {
-        const width = if (app.prompt) |p| (if (p.what == .jump) app.switcherW() else menu.width) else if (app.menu) |open| open.boxWidth() else menu.width;
+        const width = if (app.prompt) |p| (if (p.what == .jump) app.switcherW() else menu.width) else if (app.menu) |open| app.menuFit(open).boxWidth() else menu.width;
         return .{
             .x = app.term_w - app.view_w + (app.view_w -| width) / 2,
             .y = (app.view_h -| height) / 2,

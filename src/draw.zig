@@ -617,11 +617,14 @@ const MenuCell = struct {
 };
 
 /// The line between a menu's groups.
-const rule = blk: {
-    var text: []const u8 = "  ";
-    for (0..menu.width - 8) |_| text = text ++ "─";
-    break :blk text;
-};
+fn ruleOf(comptime n: usize) []const u8 {
+    comptime var text: []const u8 = "  ";
+    inline for (0..n) |_| text = text ++ "─";
+    return text;
+}
+
+const rule = ruleOf(menu.width - 8);
+const rule_two = ruleOf(menu.cell - 6);
 
 /// Bold violet: auto mode while it is on.
 fn autoOn(app: *const App) vt.Style {
@@ -638,7 +641,8 @@ pub fn heading(app: *const App) vt.Style {
 
 /// The open menu: a heading, then an item a row with its icon and, at the right, its key, the
 /// selected one a chip, and the keys that work the menu along the bottom.
-fn menuBox(app: *const App, w: *Writer, open: menu.Menu) !void {
+fn menuBox(app: *const App, w: *Writer, shown: menu.Menu) !void {
+    const open = app.menuFit(shown);
     const at = app.box(open.height());
     var b: Box = .{ .app = app, .w = w, .x = at.x, .y = at.y, .width = open.boxWidth() };
     const dim = ink(app, "dim", 8);
@@ -677,14 +681,14 @@ fn menuBox(app: *const App, w: *Writer, open: menu.Menu) !void {
                         .right_style = if (picked) chip(app) else dim,
                         .right = &keys[col],
                     };
-                } else if (item.group and open.row(i) == r + 1) {
-                    cells[col] = .{ .left_style = dim, .left = rule };
+                } else if (open.ruled(i) and open.row(i) == r + 1) {
+                    cells[col] = .{ .left_style = dim, .left = rule_two };
                 }
             }
             try b.pair(cells);
         }
     } else for (open.items, 0..) |item, i| {
-        if (item.group) try b.line(dim, rule, dim, "");
+        if (open.ruled(i)) try b.line(dim, rule, dim, "");
         const picked = i == open.selected;
         const left = std.fmt.bufPrint(&buf, "  {s}  {s}", .{ item.icon, item.label }) catch item.label;
         try b.line(if (picked) chip(app) else .{}, left, if (picked) chip(app) else dim, &.{ item.key, ' ', ' ' });
@@ -2908,6 +2912,19 @@ test "the main menu in two columns shows every item on a 24-row view" {
     try menuBox(&app, &out, app.menu.?);
     const drawn = out.buffered();
     for (menu.main) |item| try std.testing.expect(std.mem.indexOf(u8, drawn, item.label) != null);
+}
+
+test "the main menu keeps to the view: two columns from 58 cells, one under that" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.grab.deinit(std.testing.allocator);
+    const open: menu.Menu = .{ .items = &menu.main };
+    for ([_]u16{ 40, 57, 58, 60, 100 }) |view_w| {
+        app.term_w = 100;
+        app.view_w = view_w;
+        const laid = app.menuFit(open);
+        try std.testing.expectEqual(@as(u16, if (view_w >= 58) 2 else 1), laid.columns());
+        try std.testing.expect(laid.boxWidth() <= view_w);
+    }
 }
 
 test "a card's popup in Workbench's look: a window with its ✕, the title whole, the ask's options as buttons and the facts as chips" {
