@@ -1558,7 +1558,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const needs_n = b.needsYou().len;
     const dim = ink(app, "dim", 8);
     const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
-    const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).w + 1 else lead_w;
+    const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
     var head: PlanHead = .{ .pieces = undefined, .keep = 0b11111111, .start = 0, .left_w = left_w, .lead_w = lead_w };
     const tries = [_]struct { tools: bool, keep: u8 }{
         .{ .tools = true, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
