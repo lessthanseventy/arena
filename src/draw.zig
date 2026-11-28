@@ -1535,6 +1535,8 @@ const PlanHead = struct {
     keep: u8,
     start: usize,
     left_w: usize,
+    /// The cells the head's own words take, before the scope chip.
+    lead_w: usize,
 
     fn shows(head: PlanHead, i: usize) bool {
         return head.keep >> @intCast(i) & 1 == 1 and head.pieces[i].text.len > 0;
@@ -1555,8 +1557,9 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const given = b.plan().?;
     const needs_n = b.needsYou().len;
     const dim = ink(app, "dim", 8);
-    const left_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
-    var head: PlanHead = .{ .pieces = undefined, .keep = 0b11111111, .start = 0, .left_w = left_w };
+    const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
+    const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).w + 1 else lead_w;
+    var head: PlanHead = .{ .pieces = undefined, .keep = 0b11111111, .start = 0, .left_w = left_w, .lead_w = lead_w };
     const tries = [_]struct { tools: bool, keep: u8 }{
         .{ .tools = true, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
         .{ .tools = false, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
@@ -1721,7 +1724,7 @@ fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
     const head = planHead(app, &head_bufs);
     try pen.set(w, .{}, null);
     if (head.start > head.left_w) {
-        for (head.left_w..head.start) |_| try w.writeAll(" ");
+        for (head.lead_w..head.start) |_| try w.writeAll(" ");
         for (head.pieces, 0..) |piece, i| {
             if (!head.shows(i)) continue;
             try pen.set(w, piece.style, null);
@@ -1729,7 +1732,7 @@ fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
             try pen.set(w, .{}, null);
             try w.writeAll("   ");
         }
-    } else for (0..width -| head.left_w) |_| try w.writeAll(" ");
+    } else for (0..width -| head.lead_w) |_| try w.writeAll(" ");
     if (app.roles) |r| {
         try win_scope.paintChip(app, w, r);
         _ = try findLine(app, w);
