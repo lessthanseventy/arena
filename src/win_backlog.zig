@@ -3,6 +3,7 @@ const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const sheets = @import("plan.zig");
+const tickets = @import("board.zig");
 const draw = @import("draw.zig");
 const menu = @import("menu.zig");
 const win_detail = @import("win_detail.zig");
@@ -112,9 +113,31 @@ pub fn openClose(app: *App, id: u32) void {
 
 test "x on a backlog row opens the why prompt aimed at its ticket" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.normal = true;
+    app.dirty = false;
     openClose(&app, 1234);
     const p = app.prompt.?;
     try std.testing.expectEqual(menu.Prompt.What.why, p.what);
     try std.testing.expectEqualStrings("close:1234", p.target[0..p.target_len]);
     try std.testing.expect(!app.normal and app.dirty);
+}
+
+test "the backlog window draws an idea's id, name and state, and a backlog ticket's id and name" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[{"id":501,"repo":"arena","status":"backlog","title":"Later thing","inserted_at":"2026-11-20T07:10:00Z"}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},
+        \\"ideas":[{"epic":830,"title":"An idea kept","state":"idea"},{"epic":831,"title":"One being planned","state":"planning","asks":1}],
+        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try draw.planGridOn(&board, 140, .planning);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = &shot.grid;
+    const slot = shot.app.planSlot(.backlog);
+    const idea = draw.rowWith(g, slot, "An idea kept").?;
+    try std.testing.expect(g.find(idea, slot.x, slot.x + slot.w, "#830") != null);
+    const planning = draw.rowWith(g, slot, "One being").?;
+    try std.testing.expect(g.find(planning, slot.x, slot.x + slot.w, "▲ asks you") != null);
+    const later = draw.rowWith(g, slot, "Later thing").?;
+    try std.testing.expect(g.find(later, slot.x, slot.x + slot.w, "#501") != null);
 }

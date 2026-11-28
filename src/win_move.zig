@@ -148,3 +148,14 @@ pub fn press(app: *App, i: u8) !void {
     if (i >= need.actions.len) return;
     _ = try win_feed.act(app, itemOf(need, at, null), need.actions[i].key);
 }
+
+test "an item that needs the human draws its ▲ mark and its text in the needs-you window" {
+    var board = try tickets.Board.parse(std.testing.allocator, draw.project_board);
+    defer board.deinit();
+    var shot = try draw.planGridOn(&board, 140, .doing);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = &shot.grid;
+    const slot = shot.app.planSlot(.move);
+    const row = draw.rowWith(g, slot, "babylon asks: B?").?;
+    try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "▲") != null);
+}

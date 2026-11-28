@@ -135,3 +135,31 @@ test "what is moving in a project counts its tickets by state, and idle when non
     try std.testing.expectEqualStrings("2 building · 1 landing · 1 paused", movingWords(&buf, &board, given, 0));
     try std.testing.expectEqualStrings("idle", movingWords(&buf, &board, given, 1));
 }
+
+test "narrowed to a project, the heading-for row draws its goal's id, title and count" {
+    var board = try tickets.Board.parse(std.testing.allocator, draw.project_board);
+    defer board.deinit();
+    var shot = try draw.planGridPicked(&board, 140, .doing, 1);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = &shot.grid;
+    const slot = shot.app.planSlot(.driving);
+    const row = draw.rowWith(g, slot, "heading for").?;
+    try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "#410 menard goal") != null);
+    try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "5/12") != null);
+}
+
+test "on all, a project's row draws its name, goal, count and what moves in it" {
+    var board = try tickets.Board.parse(std.testing.allocator, draw.project_board);
+    defer board.deinit();
+    var shot = try draw.planGridOn(&board, 140, .doing);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = &shot.grid;
+    const slot = shot.app.planSlot(.driving);
+    const row = draw.rowWith(g, slot, "Shop").?;
+    for ([_][]const u8{ "#410 menard goal", "5/12", "1 building" }) |want| {
+        std.testing.expect(g.find(row, slot.x, slot.x + slot.w, want) != null) catch |err| {
+            std.debug.print("missing {s}\n", .{want});
+            return err;
+        };
+    }
+}

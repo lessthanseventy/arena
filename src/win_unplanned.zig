@@ -185,3 +185,22 @@ pub fn chipClick(app: *App, m: keys.Mouse) !void {
 pub fn todoPress(app: *App, row: sheets.Row) void {
     app.drag = .{ .ticket_row = .{ .id = row.ticket orelse return } };
 }
+
+test "the no-goal window's first row draws each repo's count of unplanned tickets and the follow-ups" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},
+        \\"not_planned":{"count":15,"follow_ups":9,"by_repo":{"arena":11,"tlon":4}}}}
+    );
+    defer board.deinit();
+    var shot = try draw.planGridOn(&board, 140, .planning);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = &shot.grid;
+    const slot = shot.app.planSlot(.no_goal);
+    const row = draw.rowWith(g, slot, "arena 11").?;
+    for ([_][]const u8{ "tlon 4", "· 9 follow-ups" }) |want| {
+        std.testing.expect(g.find(row, slot.x, slot.x + slot.w, want) != null) catch |err| {
+            std.debug.print("missing {s}\n", .{want});
+            return err;
+        };
+    }
+}

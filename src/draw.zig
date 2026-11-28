@@ -2353,7 +2353,7 @@ fn sgr(buf: []u8, style: vt.Style) ![]const u8 {
     return out.buffered();
 }
 
-fn homeApp(board: *tickets.Board) App {
+pub fn homeApp(board: *tickets.Board) App {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 120;
     app.view_w = 60;
@@ -4052,7 +4052,7 @@ test "with a Your move item's card open, every Your move row is drawn beside it,
     try std.testing.expect(y_seen);
 }
 
-const grid_board =
+pub const grid_board =
     \\{"tickets":[
     \\{"id":701,"repo":"arena","status":"doing","stage":"landed","title":"A step that is building right now and long, with more words to push it past the edge of any window"},
     \\{"id":702,"repo":"babylon","status":"doing","title":"B"},
@@ -4073,14 +4073,14 @@ fn planGrid(board: *tickets.Board, width: u16) !Shot {
     return planGridOn(board, width, .doing);
 }
 
-const Shot = struct { app: App, grid: bench.Grid };
+pub const Shot = struct { app: App, grid: bench.Grid };
 
-fn planGridOn(board: *tickets.Board, width: u16, screen: sheets.Screen) !Shot {
+pub fn planGridOn(board: *tickets.Board, width: u16, screen: sheets.Screen) !Shot {
     return planGridPicked(board, width, screen, 0);
 }
 
 /// `planGridOn` with the plan narrowed to project `scope` from 1, or to all with 0.
-fn planGridPicked(board: *tickets.Board, width: u16, screen: sheets.Screen, scope: usize) !Shot {
+pub fn planGridPicked(board: *tickets.Board, width: u16, screen: sheets.Screen, scope: usize) !Shot {
     var app = homeApp(board);
     app.term_w = 120;
     app.view_w = width;
@@ -4095,7 +4095,7 @@ fn planGridPicked(board: *tickets.Board, width: u16, screen: sheets.Screen, scop
     return .{ .app = app, .grid = try bench.Grid.init(out.buffered()) };
 }
 
-const project_board =
+pub const project_board =
     \\{"tickets":[
     \\{"id":701,"repo":"arena","status":"doing","title":"Building in the shop"},
     \\{"id":702,"repo":"babylon","status":"doing","title":"Landing in the dungeon"},
@@ -4208,7 +4208,7 @@ test "the head's picker keeps each label's place and width when the pick moves, 
 }
 
 /// The first row of `slot` whose cells within it hold `needle`.
-fn rowWith(g: *const bench.Grid, slot: sheets.Rect, needle: []const u8) ?usize {
+pub fn rowWith(g: *const bench.Grid, slot: sheets.Rect, needle: []const u8) ?usize {
     for (slot.y..slot.y + slot.h) |y| {
         if (g.find(y, slot.x, slot.x + slot.w, needle) != null) return y;
     }

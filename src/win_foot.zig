@@ -159,3 +159,26 @@ pub fn paint(app: *const App, w: *Writer, pen: *draw.Pen, i: usize, inner: u16) 
     try pen.set(w, draw.onPanel(app, .{}), null);
     for (@min(cells, inner)..inner) |_| try w.writeAll(" ");
 }
+
+test "the foot's rows are the items the orchestrator points at, then the lines it suggests saying" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[
+        \\{"id":"a","kind":"ask","text":"plain item","actions":[]},
+        \\{"id":"b","kind":"ask","text":"pointed at","orch":true,"actions":[]}],
+        \\"said":[{"id":"s1","kind":"say","text":"say this","actions":[]}]}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    try std.testing.expectEqual(@as(usize, 2), count(&app));
+    try std.testing.expectEqualStrings("pointed at", row(&app, 0).?.need.text);
+    try std.testing.expectEqual(@as(?usize, 1), row(&app, 0).?.at);
+    try std.testing.expectEqualStrings("say this", row(&app, 1).?.need.text);
+    try std.testing.expectEqual(@as(?usize, null), row(&app, 1).?.at);
+    try std.testing.expect(row(&app, 2) == null);
+}
+
+test "no key is the foot's while no row is drawn" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    for ([_][]const u8{ "1", "\r", "x", "12" }) |k| try std.testing.expect(!try press(&app, k));
+}

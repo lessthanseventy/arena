@@ -143,3 +143,21 @@ pub fn nextKey(app: *App, at: usize, pick: *usize, key: []const u8) !bool {
 pub fn nextPress(app: *App, sheet: *const sheets.Sheet, at: usize) void {
     app.drag = .{ .next_row = .{ .from = App.nextPlace(sheet, at), .opens = true } };
 }
+
+test "J on the last ticket of next and K on the first are the window's but move nothing" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[{"ticket":5,"repo":"arena","title":"e"},{"ticket":6,"repo":"arena","title":"f"}],
+        \\"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    var pick: usize = 1;
+    try std.testing.expect(try nextKey(&app, 1, &pick, "J"));
+    try std.testing.expectEqual(@as(usize, 1), pick);
+    pick = 0;
+    try std.testing.expect(try nextKey(&app, 0, &pick, "K"));
+    try std.testing.expectEqual(@as(usize, 0), pick);
+    try std.testing.expect(!try nextKey(&app, 0, &pick, "q"));
+    try std.testing.expect(!try nextKey(&app, 5, &pick, "J"));
+}
