@@ -29,7 +29,8 @@ pub fn build(b: *std.Build) void {
     run_cmd.addPassthruArgs();
     b.step("run", "Run arena").dependOn(&run_cmd.step);
 
-    const tests = b.addTest(.{ .root_module = exe_mod });
+    const test_filters = b.option([]const []const u8, "test-filter", "run only the tests whose name contains this (repeatable)") orelse &.{};
+    const tests = b.addTest(.{ .root_module = exe_mod, .filters = test_filters });
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
 
@@ -39,5 +40,5 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     b.installArtifact(b.addExecutable(.{ .name = "arena-mock", .root_module = mock_mod }));
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mock_mod })).step);
+    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mock_mod, .filters = test_filters })).step);
 }
