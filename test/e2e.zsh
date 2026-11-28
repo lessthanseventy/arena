@@ -21,8 +21,10 @@ print -r -- $'#!/bin/sh\necho "$TMUX_PANE" >'$tmp$'/asked-pane\ncat >'$tmp$'/ask
 chmod +x $tmp/bin/claude
 print -r -- $'#!/bin/sh\nprintf "%s|" "$@" >>'$tmp$'/notified\necho >>'$tmp$'/notified' >$tmp/bin/notify-send
 chmod +x $tmp/bin/notify-send
-# stands in for babylon's command line: it says what the board answered
-print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/babylon\n[ "$1" = answer ] && [ -e '$tmp$'/refuse ] && { echo "babylon: no session to answer" >&2; exit 1; }\n[ "$1" = give ] && [ -e '$tmp$'/refuse ] && { echo "babylon: the Claude in $3 is mid-turn" >&2; exit 1; }\n[ "$1" = start ] && [ -e '$tmp$'/refuse-start ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = next ] && [ -e '$tmp$'/refuse-next ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = land ] && [ -e '$tmp$'/slow ] && sleep 2\n[ "$1" = detail ] && printf \'#%s Lights\\n\\nthe whole of it\\n\' "$2"\n[ "$1" = gate ] && printf \'run submitted 2026-11-24T05:00:00Z\\n  rebase: ok (2026-11-24T05:00:01Z to 2026-11-24T05:00:05Z)\\n  gate: failed (2026-11-24T05:00:05Z to 2026-11-24T05:02:03Z)\\n    expected 1, found 0\\n\'\n[ "$1" = auto ] && [ -e '$tmp$'/chatty ] && { echo "babylon: auto chatter"; echo "babylon: auto chatter on stderr" >&2; }\nexit 0' >$tmp/bin/babylon
+# stands in for babylon's command line: it says what the board answered. new and edit stay up as
+# the editor they open does: one that ended at once would be gone before arena lists its pane on a
+# quiet machine and in the column on a busy one
+print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/babylon\n[ "$1" = answer ] && [ -e '$tmp$'/refuse ] && { echo "babylon: no session to answer" >&2; exit 1; }\n[ "$1" = give ] && [ -e '$tmp$'/refuse ] && { echo "babylon: the Claude in $3 is mid-turn" >&2; exit 1; }\n[ "$1" = start ] && [ -e '$tmp$'/refuse-start ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = next ] && [ -e '$tmp$'/refuse-next ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = land ] && [ -e '$tmp$'/slow ] && sleep 2\n[ "$1" = detail ] && printf \'#%s Lights\\n\\nthe whole of it\\n\' "$2"\n[ "$1" = gate ] && printf \'run submitted 2026-11-24T05:00:00Z\\n  rebase: ok (2026-11-24T05:00:01Z to 2026-11-24T05:00:05Z)\\n  gate: failed (2026-11-24T05:00:05Z to 2026-11-24T05:02:03Z)\\n    expected 1, found 0\\n\'\n[ "$1" = auto ] && [ -e '$tmp$'/chatty ] && { echo "babylon: auto chatter"; echo "babylon: auto chatter on stderr" >&2; }\n{ [ "$1" = new ] || [ "$1" = edit ]; } && { echo "editing: $*"; read _; }\nexit 0' >$tmp/bin/babylon
 chmod +x $tmp/bin/babylon
 # stands in for meatcheck: it records what it was asked and prints the comments it was given
 print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/meatcheck\n[ -e '$tmp$'/comments ] && cat '$tmp$'/comments\nexit 0' >$tmp/bin/meatcheck
@@ -60,7 +62,17 @@ for stale in ${TMUX_TMPDIR:-/tmp}/tmux-$UID/arena-e2e-(in|out)-<->(N); do
   rm -f $stale
 done
 
-screen() { outer capture-pane -p -t o }
+# arena draws a frame inside synchronized output, and tmux's grid holds the part drawn so far:
+# the flag and the capture are read in one tmux call, so no pty read falls between them
+screen() {
+  local s i
+  for i in {1..200}; do
+    s=$(outer display -p -t o '#{synchronized_output_flag}' \; capture-pane -p -t o)
+    [[ $s == 1* ]] || break
+    zselect -t 1
+  done
+  print -r -- "${s#*$'\n'}"
+}
 # what the hook names this checkout's branch: babylon's gate runs on a detached one
 worked_on() {
   local b=$(git -C $root branch --show-current)
@@ -94,8 +106,8 @@ await() {
   return 1
 }
 shows() { screen | grep -qE -- "$1" }
-# A capture can land mid-frame, with a row not yet drawn: what is gone is judged once two captures
-# a tenth of a second apart agree.
+# A whole frame can still be the one before the last key's: what is gone is judged once two
+# captures a tenth of a second apart agree.
 settled() {
   local was now=$(screen) i
   for i in {1..30}; do
@@ -1180,9 +1192,9 @@ plan_at 7
 key '>'
 check "> on a no goal row closes a ticket still to do" await last 'update 7 --status done'
 key e
-check "e on a no goal row edits it in the middle column" await last 'edit 7'
-zselect -t 500
+check "e on a no goal row edits it in the middle column" see 'editing: edit 7'
 key Escape
+gone 'editing: edit 7'
 plan_at 8
 key ' '
 check "a modal opened from a building row shows its body" see 'the whole of it'
@@ -1555,8 +1567,11 @@ repeat 2 key j
 key p
 check "p on a now row raises its priority through babylon" await last 'update 701 --priority high'
 key e
-check "e on a now row edits its ticket" await last 'edit 701'
-
+check "e on a now row edits its ticket" see 'editing: edit 701'
+key Escape
+gone 'editing: edit 701'
+key Escape
+see '^ ◆ home'
 normal
 key b
 key Tab
@@ -1586,11 +1601,12 @@ key Enter
 check "and Enter adds it to next, through babylon" await last 'next 801 --why it is next'
 : >$tmp/babylon
 key +
-check "+ in no goal opens the new ticket in the middle column" await last 'new'
-zselect -t 500
+check "+ in no goal opens the new ticket in the middle column" see 'editing: new'
 key Escape
+gone 'editing: new'
+key Escape
+see '^ ◆ home'
 normal
-key b
 shows '╭─ 1 one' || key M-1
 see '╭─ 1 one'
 key b
