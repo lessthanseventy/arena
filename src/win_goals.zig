@@ -72,16 +72,16 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             var state = stateWords(&lbuf, step);
             var title_x = x0 + 9 + cellCount(id);
             if (row.under != null) {
-                const lit_up = lit and win_board.hoverLit(app, sheet, row);
+                const lit_up = lit and connectorLit(app, sheet, row);
                 const last = at + 1 >= sheet.n or sheet.rows[at + 1].kind != .goal_ticket or sheet.rows[at + 1].item != row.item;
                 try bench.say(w, x0 + 2, y, if (last) "└" else "│", if (lit_up or picked) r.accent else r.dim, bg, false);
                 var nb: [16]u8 = undefined;
                 const num = std.fmt.bufPrint(&nb, "{d}/{d}", .{ row.count + 1, goal.steps.len }) catch "";
                 try bench.say(w, title_x + 1, y, num, r.dim, bg, false);
                 title_x += cellCount(num) + 2;
-                if (tickets.isFixStep(card)) {
-                    try bench.say(w, title_x, y, fix_chip, r.queued, bg, false);
-                    title_x += fix_chip.len + 1;
+                if (stepChip(card)) |chip| {
+                    try bench.say(w, title_x, y, chip, r.queued, bg, false);
+                    title_x += chip.len + 1;
                 }
                 var wb: [32]u8 = undefined;
                 if (std.mem.eql(u8, step.state, "landing")) {
@@ -93,7 +93,6 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             }
             const label_x = x0 + ww -| (cellCount(state.text) + 1);
             try bench.say(w, label_x, y, state.text, if (state.attention) r.you else r.dim, bg, false);
-
             try sayCut(w, title_x, y, card.name(), label_x -| title_x -| 1, if (row.dim) r.dim else r.text, bg, false);
         },
         else => {},
@@ -101,6 +100,19 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
 }
 
 const fix_chip = "fix";
+
+/// The chip a stack step wears after its number: `fix` on a fix step, none on another.
+pub fn stepChip(card: *const tickets.Card) ?[]const u8 {
+    return if (tickets.isFixStep(card)) fix_chip else null;
+}
+
+/// Whether the pointer is on a stack's heading or one of its steps, and `row` is one of that
+/// stack's steps: the whole connector lights, not only the hovered segment.
+fn connectorLit(app: *const App, sheet: *const sheets.Sheet, row: sheets.Row) bool {
+    const over = sheet.picked(app.plan_hover orelse return false) orelse return false;
+    const epic = if (over.kind == .goal) over.ticket else over.under;
+    return epic != null and row.under == epic;
+}
 
 /// What a stack goal's builder chip says: `one session` or `per step`; null for a goal that is not a stack.
 pub fn builderChip(goal: tickets.Goal) ?[]const u8 {
@@ -192,7 +204,7 @@ pub fn fold(app: *App, epic: u32) void {
     app.dirty = true;
 }
 
-test "on Planning hovering a stack's heading lights its steps, a step lights its heading, a plain goal's steps stay unlit, and the fix step is the one the chip marks" {
+test "on Planning hovering a stack's heading lights its steps, a step lights its heading, a plain goal's steps stay unlit, and the connector lights whole, and Planning's row for the fix step carries the fix chip, another's none" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":11,"title":"a","status":"doing","epic_id":10},
@@ -222,8 +234,16 @@ test "on Planning hovering a stack's heading lights its steps, a step lights its
     try std.testing.expect(!win_board.hoverLit(&app, &sheet, rows[3]));
     app.plan_hover = rows[3].pick;
     try std.testing.expect(!win_board.hoverLit(&app, &sheet, rows[4]));
-    try std.testing.expect(tickets.isFixStep(app.cardById(13).?));
-    try std.testing.expect(!tickets.isFixStep(app.cardById(11).?));
+    app.plan_hover = rows[2].pick;
+    try std.testing.expect(connectorLit(&app, &sheet, rows[1]));
+    try std.testing.expect(connectorLit(&app, &sheet, rows[2]));
+    try std.testing.expect(!connectorLit(&app, &sheet, rows[4]));
+    app.plan_hover = rows[0].pick;
+    try std.testing.expect(connectorLit(&app, &sheet, rows[1]));
+    app.plan_hover = rows[3].pick;
+    try std.testing.expect(!connectorLit(&app, &sheet, rows[4]));
+    try std.testing.expectEqualStrings("fix", stepChip(app.cardById(rows[2].ticket.?).?).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), stepChip(app.cardById(rows[1].ticket.?).?));
 }
 
 test "a stack's builder chip says one session or per step, and a plain goal has none" {
