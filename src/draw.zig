@@ -766,7 +766,7 @@ fn switcherRow(b: *Box, row: App.Row, picked: bool) !void {
     try b.w.writeAll(" ");
     try b.pen.set(b.w, if (picked) base else ink(app, "dim", 8), null);
     try b.w.writeAll(tail);
-    for (lead + room + 1 + cellCount(tail)..inner) |_| try b.w.writeAll(" ");
+    try b.w.splatByteAll(' ', inner -| (lead + room + 1 + cellCount(tail)));
     try b.pen.set(b.w, .{}, null);
     try b.w.writeAll(" ");
     try b.pen.set(b.w, ink(app, "amber", 4), null);
