@@ -586,6 +586,9 @@ pub const App = struct {
     /// session closed with the column, when it is arena's to close.
     column_want: ?ColumnWant = null,
     column_own: ?u32 = null,
+    /// The window of a session arena is not attached to that was given the column's size with
+    /// `resize-window`, until the column lets it go.
+    column_sized: ?u32 = null,
     key_at: i64 = 0,
     /// The last input was a key that moves the pick: only then does a peek follow the pick.
     key_typed: bool = false,
@@ -3139,6 +3142,11 @@ pub const App = struct {
     /// reports the new layout, at the size it will be drawn.
     fn settle(app: *App) !void {
         const column = app.claudeColumn();
+        if (app.column_sized) |id| if (column == null or column.?.win.id != id) {
+            app.column_sized = null;
+            // -A goes back to the clients' size; the manual mode resize-window sets is unset
+            try app.send(.ignore, "resize-window -t @{d} -A ; set-option -wu -t @{d} window-size", .{ id, id });
+        };
         for (app.sessions.items) |s| {
             for (s.wins.items, 0..) |win, i| {
                 const shown = if (column) |a| a.win == win else false;
@@ -3153,7 +3161,13 @@ pub const App = struct {
                 if ((s.id == app.current or shown) and !fits and !asked) {
                     win.asked_w = cols;
                     win.asked_h = rows;
-                    try app.send(.ignore, "refresh-client -C @{d}:{d}x{d}", .{ win.id, cols, rows });
+                    // arena's client sizes only windows of the session it is attached to
+                    if (s.id == app.current) {
+                        try app.send(.ignore, "refresh-client -C @{d}:{d}x{d}", .{ win.id, cols, rows });
+                    } else {
+                        app.column_sized = win.id;
+                        try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d}", .{ win.id, cols, rows });
+                    }
                     continue;
                 }
                 for (win.panes.items) |pane| {
@@ -4228,6 +4242,7 @@ pub const App = struct {
     fn closeClaude(app: *App) void {
         const view = &app.home.?;
         view.claude = null;
+        app.want_list = true;
         view.claude_diff = false;
         app.dropOwned();
         app.normal = false;
@@ -4266,6 +4281,11 @@ pub const App = struct {
             pane.term.scrollViewport(.bottom);
         } else if (anyKey(key, &.{"d"})) {
             try app.claudeTurn();
+        } else if (anyKey(key, &.{ "\x1b[5~", "\x1b[6~" })) {
+            if (!view.claude_diff) {
+                const page: isize = @max(1, @as(isize, pane.term.rows) - 1);
+                pane.term.scrollViewport(.{ .delta = if (key[2] == '5') -page else page });
+            }
         } else if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
             if (view.claude_diff) {
                 if (view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
@@ -6720,7 +6740,8 @@ pub const App = struct {
         }
         if (m.leftPress()) view.focus = .plan;
         if (m.wheel()) {
-            if (view.claude != null and !view.claude_diff and !m.sideways()) {
+            const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;
+            if (view.claude != null and !view.claude_diff and !m.sideways() and over) {
                 if (app.paneById(view.claude.?)) |pane| {
                     pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
                     app.dirty = true;
@@ -12037,15 +12058,28 @@ test "a Claude opened in the column has its window sized to the column, and the 
     var got: [512]u8 = undefined;
     const inner = detailWidth(app.columnRoom()).inner;
     var want: [64]u8 = undefined;
-    const text = try std.fmt.bufPrint(&want, "refresh-client -C @9:{d}x", .{inner});
+    const text = try std.fmt.bufPrint(&want, "resize-window -t @9 -x {d} -y ", .{inner});
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), text) != null);
+    try std.testing.expectEqual(@as(?u32, 9), app.column_sized);
 
     var line: [16]u8 = undefined;
     for (0..100) |n| pane.stream.nextSlice(try std.fmt.bufPrint(&line, "line {d}\r\n", .{n}));
     pane.term.scrollViewport(.bottom);
     try std.testing.expect(App.following(pane));
-    _ = try app.homeMouse(.{ .code = 64, .x = 20, .y = 10, .release = false });
+    const rect = app.columnRect().?;
+    _ = try app.homeMouse(.{ .code = 64, .x = rect.x + 3, .y = rect.y + 3, .release = false });
     try std.testing.expect(!App.following(pane));
+
+    pane.term.scrollViewport(.bottom);
+    try app.paneColumnKey("\x1b[5~");
+    try std.testing.expect(!App.following(pane));
+    try app.paneColumnKey("\x1b[6~");
+    try std.testing.expect(App.following(pane));
+
+    app.closeClaude();
+    try app.settle();
+    try std.testing.expectEqual(@as(?u32, null), app.column_sized);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "resize-window -t @9 -A") != null);
 }
 
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {
