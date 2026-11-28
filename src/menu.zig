@@ -6,6 +6,8 @@ pub const Action = enum {
     move_left,
     move_right,
     full_width,
+    wider,
+    narrower,
     close_window,
     split_right,
     split_below,
@@ -14,6 +16,8 @@ pub const Action = enum {
     search,
     new_session,
     rename_session,
+    session_up,
+    session_down,
     jump,
     overview,
     home,
@@ -41,6 +45,8 @@ pub const main = [_]Item{
     .{ .icon = "←", .label = "Move window left", .key = 'H', .action = .move_left },
     .{ .icon = "→", .label = "Move window right", .key = 'L', .action = .move_right },
     .{ .icon = "↔", .label = "Full width", .key = 'z', .action = .full_width },
+    .{ .icon = "+", .label = "Wider", .key = '\'', .action = .wider },
+    .{ .icon = "-", .label = "Narrower", .key = ';', .action = .narrower },
     .{ .icon = "×", .label = "Close window", .key = 'x', .action = .close_window },
     .{ .icon = "◫", .label = "Split pane right", .key = 'v', .action = .split_right, .group = true },
     .{ .icon = "⊟", .label = "Split pane below", .key = 's', .action = .split_below },
@@ -49,6 +55,8 @@ pub const main = [_]Item{
     .{ .icon = "/", .label = "Search history", .key = '/', .action = .search },
     .{ .icon = "◇", .label = "New session", .key = 'S', .action = .new_session, .group = true },
     .{ .icon = "✎", .label = "Rename session", .key = 'R', .action = .rename_session },
+    .{ .icon = "↑", .label = "Move session up", .key = 'K', .action = .session_up },
+    .{ .icon = "↓", .label = "Move session down", .key = 'J', .action = .session_down },
     .{ .icon = "→", .label = "Go to", .key = 'p', .action = .jump },
     .{ .icon = "▦", .label = "Overview", .key = 'o', .action = .overview },
     .{ .icon = "◆", .label = "Home", .key = 't', .action = .home },
@@ -245,9 +253,9 @@ test "a click picks the item on its row; rules, padding and border pick nothing"
     try std.testing.expectEqual(@as(u16, 9), c.height());
 
     const m: Menu = .{ .items = &main };
-    try std.testing.expectEqual(Action.close_window, m.click(5, 9).act);
-    try std.testing.expectEqual(Menu.Result.none, m.click(5, 10));
-    try std.testing.expectEqual(Action.split_right, m.click(5, 11).act);
+    try std.testing.expectEqual(Action.close_window, m.click(5, 11).act);
+    try std.testing.expectEqual(Menu.Result.none, m.click(5, 12));
+    try std.testing.expectEqual(Action.split_right, m.click(5, 13).act);
 }
 
 test "a prompt takes text, whole characters back, and no more than fits" {
