@@ -4521,8 +4521,7 @@ pub const App = struct {
         var rows = sheets.Rows.initFill(0);
         const b = &app.board.?;
         const projects = b.projects().len;
-        var band: [sheets.max_band]usize = undefined;
-        rows.band = if (projects == 0) sheets.bandGoals(b.plan().?, &band).len else 0;
+        rows.band = if (projects == 0) sheets.bandHeight(b.plan().?, b) else 0;
         if (!app.oneColumn()) {
             rows.set(.driving, projects);
             return rows;

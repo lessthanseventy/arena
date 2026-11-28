@@ -337,8 +337,10 @@ allows, and today it doesn't need to.
   - `⏎` opens Planning with the pick on that goal.
   - Today's chain-of-steps peek goes. The board's `◆` marks show where the goal's steps are.
   - **With more than one goal in flight it is a band:** a line to each goal driven, in driving
-    order (`plan.driven`), then each stack with a step being built that is not driven. Only the
-    first line says `heading for`. Each line: `◆` (driven) or `◇` (a stack moving), `▣` before a
+    order (`plan.driven`), then each open stack that is not driven, so the band is as tall as
+    those goals and never changes with what is being built. A landed goal's `✓ … landed` line
+    leads it. Only the first line says `heading for`. Each line: `◆` (driven) or `◇` (a stack
+    not driven), `▣` before a
     stack's name, the name, what is moving and next (`#1431 building · next #1432`), then its bar
     and `N/M P%`. With one goal in flight it is the one row above. Hovering a line lights that
     goal's rows on the board, and hovering a step on the board lights its goal's line.

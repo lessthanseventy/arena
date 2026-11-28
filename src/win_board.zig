@@ -500,6 +500,41 @@ test "a row waiting on a ticket reads ◷ waits #N, and one babylon's pause hold
     try eq("◷ waiting for the reboot", words.wait);
 }
 
+test "hovering a band line lights its goal's board rows, and hovering a board step lights its band line" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":11,"title":"a","status":"doing","epic_id":10},
+        \\{"id":20,"title":"lone","status":"doing"}],
+        \\"plan":{"driving":10,"driven":[10],"now":[
+        \\{"ticket":11,"title":"a","state":"building"},{"ticket":20,"title":"lone","state":"building"}],
+        \\"next":[],
+        \\"goals":[{"epic":10,"title":"g","total":1,"landed":0,"steps":[{"ticket":11,"state":"building"}]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    var sheet: sheets.Sheet = undefined;
+    sheet.build(board.plan().?, &board, 100, 0, 0, false, true, .{ .screen = .doing });
+    const band = sheet.rows[sheet.span(.driving).start];
+    try std.testing.expectEqual(sheets.Kind.focal, band.kind);
+    const mine = sheet.span(.board);
+    const rows = sheet.rows[mine.start..][0..mine.len];
+    var step: ?sheets.Row = null;
+    var lone: ?sheets.Row = null;
+    for (rows) |row| {
+        if (row.ticket == 11) step = row;
+        if (row.ticket == 20) lone = row;
+    }
+    app.plan_hover = band.pick;
+    try std.testing.expect(hoverLit(&app, &sheet, step.?));
+    try std.testing.expect(!hoverLit(&app, &sheet, lone.?));
+    app.plan_hover = step.?.pick;
+    try std.testing.expect(hoverLit(&app, &sheet, band));
+    app.plan_hover = lone.?.pick;
+    try std.testing.expect(!hoverLit(&app, &sheet, band));
+}
+
 test "hovering a stack's row lights its steps, and hovering a step lights its stack's row" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[

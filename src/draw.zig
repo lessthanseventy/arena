@@ -4408,6 +4408,18 @@ test "heading for is a band: a line to each driven goal in order, then the stack
     try std.testing.expect(g.find(driving.y + 2, driving.x, to, "#8") == null);
 }
 
+test "the band's height does not change when a stack stops building" {
+    const eq = std.testing.expectEqual;
+    var moving = try tickets.Board.parse(std.testing.allocator, band_board);
+    defer moving.deinit();
+    const idle_text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, "{\"ticket\":702,\"repo\":\"arena\",\"title\":\"stack step\",\"state\":\"building\",\"since\":\"2026-11-23T07:04:00Z\"}", "{\"ticket\":703,\"repo\":\"menard\",\"title\":\"C\",\"state\":\"landing\"}");
+    defer std.testing.allocator.free(idle_text);
+    var idle = try tickets.Board.parse(std.testing.allocator, idle_text);
+    defer idle.deinit();
+    try eq(sheets.bandHeight(moving.plan().?, &moving), sheets.bandHeight(idle.plan().?, &idle));
+    try eq(@as(usize, 3), sheets.bandHeight(idle.plan().?, &idle));
+}
+
 const landed_title = "Landed ticket title of forty cells wide.";
 
 test "at 200 columns a 40-cell landed title shows whole" {

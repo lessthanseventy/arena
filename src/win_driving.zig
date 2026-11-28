@@ -46,13 +46,13 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const given = b.plan().?;
     const row = sheet.rows[at];
     const picked = lit and app.planRowLit(row);
-    const face = if (picked) r.raised else r.tile;
+    const face = if (picked) r.raised else if (lit and win_board.hoverLit(app, sheet, row)) r.tile.mix(r.raised, 0.6) else r.tile;
     try bench.fill(w, x0, y, ww, face);
     if (picked) try bench.say(w, x0, y, "▌", if (app.columnFocused()) r.dim else r.accent, face, true);
     switch (row.kind) {
         .focal => {
             const goal = given.goals[row.item];
-            const driven = given.driven.len == 0 or std.mem.indexOfScalar(u32, given.driven, goal.epic) != null;
+            const driven = goal.stack == null or given.driving == goal.epic or std.mem.indexOfScalar(u32, given.driven, goal.epic) != null;
             try bench.say(w, x0 + 1, y, if (driven) "◆" else "◇", if (picked) r.accent else r.dim, face, false);
             var head: [32]u8 = undefined;
             const lead = if (first) "heading for  " else "             ";

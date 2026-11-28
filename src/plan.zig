@@ -174,9 +174,10 @@ fn drivingHeight(rows: Rows) u16 {
 pub const max_band = 6;
 
 /// The goals Heading for's band shows, as their places in the plan's goals: those driven, in
-/// driving order, then each stack with a step being built that is not driven; with none of
-/// either, the focal goal alone.
-pub fn bandGoals(given: *const tickets.Plan, out: *[max_band]usize) []usize {
+/// driving order, then each open stack that is not driven, so its height changes only with the
+/// goals and not with what is being built; with none of either, the focal goal alone when
+/// `fallback`.
+pub fn bandGoals(given: *const tickets.Plan, out: *[max_band]usize, fallback: bool) []usize {
     var n: usize = 0;
     const single = [_]u32{given.driving orelse 0};
     const ids: []const u32 = if (given.driven.len > 0) given.driven else if (given.driving != null) &single else &.{};
@@ -187,17 +188,25 @@ pub fn bandGoals(given: *const tickets.Plan, out: *[max_band]usize) []usize {
         }
     };
     for (given.goals, 0..) |goal, i| {
-        if (goal.stack == null or n == max_band or tickets.stackCount(given, goal).building == 0) continue;
+        if (goal.stack == null or n == max_band) continue;
         if (std.mem.indexOfScalar(usize, out[0..n], i) == null) {
             out[n] = i;
             n += 1;
         }
     }
-    if (n == 0) if (focalGoal(given)) |at| {
+    if (n == 0 and fallback) if (focalGoal(given)) |at| {
         out[0] = at;
         n = 1;
     };
     return out[0..n];
+}
+
+/// The lines of Heading for's band: the landed-goal line when the goal driven has landed, then
+/// `bandGoals`; at least one.
+pub fn bandHeight(given: *const tickets.Plan, b: *const tickets.Board) usize {
+    var out: [max_band]usize = undefined;
+    const landed = driveLanded(given, b) != null;
+    return @max(1, @intFromBool(landed) + bandGoals(given, &out, !landed).len);
 }
 
 /// The most body rows a window of the one column takes of its own rows.
@@ -753,12 +762,14 @@ pub const Sheet = struct {
         const projects = b.projects();
         if (projects.len > 0) {
             for (projects, 0..) |project, i| s.add(.{ .kind = .project, .item = i, .pick = 0, .ticket = project.driving });
-        } else if (driveLanded(given, b)) |need| {
-            const title = drivenTitle(b, need, given.driving.?);
-            s.add(.{ .kind = .drove, .pick = 0, .ticket = given.driving, .text = s.print("✓ #{d} {s} landed · pick the next goal on planning", .{ given.driving.?, title }) });
         } else {
+            const landed = driveLanded(given, b);
+            if (landed) |need| {
+                const title = drivenTitle(b, need, given.driving.?);
+                s.add(.{ .kind = .drove, .pick = 0, .ticket = given.driving, .text = s.print("✓ #{d} {s} landed · pick the next goal on planning", .{ given.driving.?, title }) });
+            }
             var band: [max_band]usize = undefined;
-            for (bandGoals(given, &band)) |at| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic });
+            for (bandGoals(given, &band, landed == null)) |at| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic });
         }
         s.end("nothing · pick a goal on planning");
         s.begin(.board);
