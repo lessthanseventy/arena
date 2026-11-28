@@ -7278,7 +7278,7 @@ pub const App = struct {
         if (app.menu) |open| {
             if (!m.leftPress() and !m.rightPress()) return;
             const at = app.box(open.height());
-            const inside = m.x >= at.x and m.x < at.x + menu.width and m.y >= at.y and m.y < at.y + open.height();
+            const inside = m.x >= at.x and m.x < at.x + open.boxWidth() and m.y >= at.y and m.y < at.y + open.height();
             try app.menuResult(if (inside and m.leftPress()) open.click(m.x - at.x, m.y - at.y) else .close);
             return;
         }
@@ -7447,7 +7447,7 @@ pub const App = struct {
 
     /// Where the top left corner of a menu or prompt `height` rows tall is: centred over the strip.
     pub fn box(app: *const App, height: u16) struct { x: u16, y: u16 } {
-        const width = if (app.prompt) |p| (if (p.what == .jump) app.switcherW() else menu.width) else menu.width;
+        const width = if (app.prompt) |p| (if (p.what == .jump) app.switcherW() else menu.width) else if (app.menu) |open| open.boxWidth() else menu.width;
         return .{
             .x = app.term_w - app.view_w + (app.view_w -| width) / 2,
             .y = (app.view_h -| height) / 2,

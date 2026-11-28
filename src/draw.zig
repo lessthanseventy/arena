@@ -588,6 +588,32 @@ const Box = struct {
     fn blank(b: *Box) !void {
         try b.line(.{}, "", .{}, "");
     }
+
+    /// A row of two menu columns, each a cell a cell clear of the border and of the other.
+    fn pair(b: *Box, cells: [2]MenuCell) !void {
+        if (!try b.begin()) return;
+        try b.w.writeAll("│");
+        for (cells) |c| {
+            try b.pen.set(b.w, .{}, null);
+            try b.w.writeAll(" ");
+            try b.pen.set(b.w, c.left_style, null);
+            try b.w.writeAll(c.left);
+            for (0..(menu.cell - 2) -| (cellCount(c.left) + cellCount(c.right))) |_| try b.w.writeAll(" ");
+            try b.pen.set(b.w, c.right_style, null);
+            try b.w.writeAll(c.right);
+            try b.pen.set(b.w, .{}, null);
+            try b.w.writeAll(" ");
+        }
+        try b.pen.set(b.w, ink(b.app, "amber", 4), null);
+        try b.w.writeAll("│");
+    }
+};
+
+const MenuCell = struct {
+    left_style: vt.Style = .{},
+    left: []const u8 = "",
+    right_style: vt.Style = .{},
+    right: []const u8 = "",
 };
 
 /// The line between a menu's groups.
@@ -614,7 +640,7 @@ pub fn heading(app: *const App) vt.Style {
 /// selected one a chip, and the keys that work the menu along the bottom.
 fn menuBox(app: *const App, w: *Writer, open: menu.Menu) !void {
     const at = app.box(open.height());
-    var b: Box = .{ .app = app, .w = w, .x = at.x, .y = at.y };
+    var b: Box = .{ .app = app, .w = w, .x = at.x, .y = at.y, .width = open.boxWidth() };
     const dim = ink(app, "dim", 8);
     const session = app.cur();
     const win = if (session) |s| s.focused() else null;
@@ -634,7 +660,30 @@ fn menuBox(app: *const App, w: *Writer, open: menu.Menu) !void {
         try b.line(heading(app), "  ◆ arena", dim, std.fmt.bufPrint(&buf, "{s}  ", .{name}) catch "");
     }
     try b.blank();
-    for (open.items, 0..) |item, i| {
+    if (open.columns() == 2) {
+        var bufs: [2][96]u8 = undefined;
+        var keys: [2][3]u8 = undefined;
+        const rows = open.height() - 3;
+        for (b.row..rows) |r| {
+            var cells: [2]MenuCell = .{ .{}, .{} };
+            for (open.items, 0..) |item, i| {
+                const col = open.columnOf(i);
+                const picked = i == open.selected;
+                if (open.row(i) == r) {
+                    keys[col] = .{ item.key, ' ', ' ' };
+                    cells[col] = .{
+                        .left_style = if (picked) chip(app) else .{},
+                        .left = std.fmt.bufPrint(&bufs[col], "  {s}  {s}", .{ item.icon, item.label }) catch item.label,
+                        .right_style = if (picked) chip(app) else dim,
+                        .right = &keys[col],
+                    };
+                } else if (item.group and open.row(i) == r + 1) {
+                    cells[col] = .{ .left_style = dim, .left = rule };
+                }
+            }
+            try b.pair(cells);
+        }
+    } else for (open.items, 0..) |item, i| {
         if (item.group) try b.line(dim, rule, dim, "");
         const picked = i == open.selected;
         const left = std.fmt.bufPrint(&buf, "  {s}  {s}", .{ item.icon, item.label }) catch item.label;
@@ -2844,6 +2893,21 @@ test "babylon's refusal, said while the plan is shown, is on screen" {
     var out: Writer = .fixed(&buf);
     try frame(&app, &out, .all);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "babylon: repo arena is held") != null);
+}
+
+test "the main menu in two columns shows every item on a 24-row view" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 100;
+    app.view_w = 100;
+    app.view_h = 24;
+    app.roles = bench.roles();
+    app.menu = .{ .items = &menu.main };
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try menuBox(&app, &out, app.menu.?);
+    const drawn = out.buffered();
+    for (menu.main) |item| try std.testing.expect(std.mem.indexOf(u8, drawn, item.label) != null);
 }
 
 test "a card's popup in Workbench's look: a window with its ✕, the title whole, the ask's options as buttons and the facts as chips" {

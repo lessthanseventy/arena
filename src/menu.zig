@@ -37,6 +37,8 @@ pub const Item = struct {
     action: Action,
     /// The first of a group: a rule is drawn above it.
     group: bool = false,
+    /// The first of the second column; the items after it are in that column too.
+    column: bool = false,
 };
 
 pub const main = [_]Item{
@@ -53,7 +55,7 @@ pub const main = [_]Item{
     .{ .icon = "◎", .label = "Browser window", .key = 'b', .action = .browser },
     .{ .icon = "×", .label = "Close pane", .key = 'c', .action = .close_pane },
     .{ .icon = "/", .label = "Search history", .key = '/', .action = .search },
-    .{ .icon = "◇", .label = "New session", .key = 'S', .action = .new_session, .group = true },
+    .{ .icon = "◇", .label = "New session", .key = 'S', .action = .new_session, .column = true },
     .{ .icon = "✎", .label = "Rename session", .key = 'R', .action = .rename_session },
     .{ .icon = "↑", .label = "Move session up", .key = 'K', .action = .session_up },
     .{ .icon = "↓", .label = "Move session down", .key = 'J', .action = .session_down },
@@ -75,6 +77,8 @@ pub const confirm_session = [_]Item{
 };
 
 pub const width = 38;
+/// What a column of the box holds across, the border not counted.
+pub const cell = width - 2;
 /// Above the items: the border, a blank row, the heading and another blank row.
 const first_row = 4;
 
@@ -86,13 +90,37 @@ pub const Menu = struct {
 
     /// Rows the box takes: under the last item a blank row, the key hints and the border.
     pub fn height(m: Menu) u16 {
-        return m.row(m.items.len - 1) + 4;
+        var last: u16 = 0;
+        for (0..m.items.len) |i| last = @max(last, m.row(i));
+        return last + 4;
+    }
+
+    /// One column, or two when an item starts the second.
+    pub fn columns(m: Menu) u16 {
+        for (m.items) |item| if (item.column) return 2;
+        return 1;
+    }
+
+    /// Cells across the box, border included.
+    pub fn boxWidth(m: Menu) u16 {
+        return m.columns() * cell + 2;
+    }
+
+    /// The column an item is in, from 0.
+    pub fn columnOf(m: Menu, index: usize) usize {
+        for (m.items[0 .. index + 1]) |item| if (item.column) return 1;
+        return 0;
     }
 
     /// The row of the box an item is on.
     pub fn row(m: Menu, index: usize) u16 {
-        var at: usize = first_row + index;
-        for (m.items[0 .. index + 1]) |item| at += @intFromBool(item.group);
+        const col = m.columnOf(index);
+        var at: usize = first_row;
+        for (m.items[0 .. index + 1], 0..) |item, i| {
+            if (m.columnOf(i) != col) continue;
+            if (i < index) at += 1;
+            at += @intFromBool(item.group);
+        }
         return @intCast(at);
     }
 
@@ -114,8 +142,9 @@ pub const Menu = struct {
 
     /// A click at (`x`, `y`) of the box, from its top left corner: an item's row picks it.
     pub fn click(m: Menu, x: usize, y: usize) Result {
-        if (x == 0 or x >= width - 1) return .none;
-        for (m.items, 0..) |item, i| if (m.row(i) == y) return .{ .act = item.action };
+        if (x == 0 or x >= m.boxWidth() - 1) return .none;
+        const col = (x - 1) / cell;
+        for (m.items, 0..) |item, i| if (m.columnOf(i) == col and m.row(i) == y) return .{ .act = item.action };
         return .none;
     }
 };
@@ -256,6 +285,11 @@ test "a click picks the item on its row; rules, padding and border pick nothing"
     try std.testing.expectEqual(Action.close_window, m.click(5, 11).act);
     try std.testing.expectEqual(Menu.Result.none, m.click(5, 12));
     try std.testing.expectEqual(Action.split_right, m.click(5, 13).act);
+    try std.testing.expectEqual(Action.new_session, m.click(40, 4).act);
+    try std.testing.expectEqual(Action.detach, m.click(40, 12).act);
+    try std.testing.expectEqual(Menu.Result.none, m.click(40, 13));
+    try std.testing.expectEqual(Menu.Result.none, m.click(m.boxWidth() - 1, 4));
+    try std.testing.expect(m.height() <= 23);
 }
 
 test "a prompt takes text, whole characters back, and no more than fits" {
