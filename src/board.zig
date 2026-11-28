@@ -595,6 +595,7 @@ pub const Board = struct {
         var parsed = try std.json.parseFromSlice(File, gpa, text, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
         errdefer parsed.deinit();
         const arena = parsed.arena.allocator();
+        dropUnsafeRepos(&parsed.value);
         for (parsed.value.tickets) |*card| {
             card.title = try cleanLine(arena, card.title);
             if (card.short) |short| card.short = try cleanLine(arena, short);
@@ -743,6 +744,48 @@ pub const Board = struct {
         b.names = try b.findRepos(arena);
         b.lane_names = try b.findLanes(arena);
         return b;
+    }
+
+    /// Whether `name` can stand as a repo name: repo names go into tmux and shell command lines,
+    /// so only letters, digits, `.`, `_` and `-` pass.
+    pub fn safeRepo(name: []const u8) bool {
+        if (name.len == 0) return false;
+        for (name) |c| if (!std.ascii.isAlphanumeric(c) and c != '.' and c != '_' and c != '-') return false;
+        return true;
+    }
+
+    /// Clears every repo name of the board that `safeRepo` refuses: a card, item or need is left
+    /// with no repo, a project without it.
+    fn dropUnsafeRepos(file: *File) void {
+        for (file.tickets) |*card| if (card.repo) |repo| if (!safeRepo(repo)) {
+            card.repo = null;
+        };
+        for (file.backlog) |*card| if (card.repo) |repo| if (!safeRepo(repo)) {
+            card.repo = null;
+        };
+        for (file.needs_you) |*need| if (need.repo.len > 0 and !safeRepo(need.repo)) {
+            need.repo = "";
+        };
+        for (file.said) |*need| if (need.repo.len > 0 and !safeRepo(need.repo)) {
+            need.repo = "";
+        };
+        for (file.projects) |*project| {
+            const names = @constCast(project.repos);
+            var kept: usize = 0;
+            for (names) |repo| if (safeRepo(repo)) {
+                names[kept] = repo;
+                kept += 1;
+            };
+            project.repos = names[0..kept];
+        }
+        if (file.plan) |*given| {
+            for (given.now) |*item| if (item.repo) |repo| if (!safeRepo(repo)) {
+                item.repo = null;
+            };
+            for (given.next) |*item| if (item.repo) |repo| if (!safeRepo(repo)) {
+                item.repo = null;
+            };
+        }
     }
 
     /// The number that ends the words before `word` in `text`, 0 when there is none.
@@ -1101,6 +1144,23 @@ test "a todo card handed to a pane is held by it until the pane claims it" {
     try std.testing.expectEqual(@as(?u32, 7), b.cards()[0].holder());
     try std.testing.expectEqual(@as(?u32, 4), b.cards()[0].handed_from);
     try std.testing.expectEqual(@as(?u32, 9), b.cards()[1].holder());
+}
+
+test "a repo name outside letters, digits, dot, underscore and dash is dropped at parse" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"ar\"; touch x; \"","title":"a","status":"todo"},{"id":2,"repo":"are-na_1.x","title":"b","status":"todo"}],
+        \\"needs_you":[{"id":"n","kind":"stopped","repo":"a\nb","text":"t"},{"id":"m","kind":"stopped","repo":"$(id)","text":"t"}],
+        \\"projects":[{"name":"P","repos":["ok","a b","$(x)"]}],
+        \\"plan":{"now":[{"ticket":1,"repo":"x\ny","title":"t","state":"building"}],"next":[{"ticket":2,"repo":"`id`","title":"t","why":"w"}]}}
+    );
+    defer b.deinit();
+    try std.testing.expect(b.cards()[0].repo == null);
+    try std.testing.expectEqualStrings("are-na_1.x", b.cards()[1].repo.?);
+    try std.testing.expectEqualStrings("", b.parsed.value.needs_you[0].repo);
+    try std.testing.expectEqualStrings("", b.parsed.value.needs_you[1].repo);
+    try std.testing.expectEqual(@as(usize, 1), b.parsed.value.projects[0].repos.len);
+    try std.testing.expect(b.parsed.value.plan.?.now[0].repo == null);
+    try std.testing.expect(b.parsed.value.plan.?.next[0].repo == null);
 }
 
 test "a card says which pane handed it off and when" {
