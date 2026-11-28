@@ -3442,11 +3442,15 @@ pub const App = struct {
     /// there is none when there is no file, and one that does not parse leaves a board there was.
     pub fn setBoard(app: *App, text: ?[]const u8) !void {
         var failed: ?anyerror = null;
-        const fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
+        var fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
             failed = err;
             break :no null;
         } else null;
         if (failed) |err| if (app.board != null) return app.boardKept("didn't parse", err);
+        if (fresh) |*nb| if (app.board) |*ob| if (nb.projects().len == 0 and ob.projects().len > 0 and app.planProject() != null) {
+            nb.deinit();
+            return app.boardKept("lists no projects", error.NoProjects);
+        };
         app.boardBack();
         var old = app.board;
         if (old) |*ob| if (app.home) |view| app.keepScope(ob, view.plan_repo);
@@ -4225,7 +4229,7 @@ pub const App = struct {
     pub fn planSee(app: *const App, out: *[max_repos][]const u8) sheets.See {
         for (0..app.fold_n) |i| out[i] = app.folds[i][0..app.fold_lens[i]];
         const screen: sheets.Screen = if (app.home) |view| view.screen else .doing;
-        return .{ .screen = screen, .project = app.planProject(), .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n] };
+        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n] };
     }
 
     /// No goal's chips where they are drawn and clicked, on the screen.
@@ -4359,7 +4363,7 @@ pub const App = struct {
     fn planRows(app: *const App) sheets.Rows {
         var rows = sheets.Rows.initFill(0);
         const b = &app.board.?;
-        const projects: usize = if (app.planProject() == null) b.projects().len else 0;
+        const projects = b.projects().len;
         if (!app.oneColumn()) {
             rows.set(.driving, projects);
             return rows;
@@ -12330,7 +12334,7 @@ test "a picked project narrows new tickets to its home repo" {
     try std.testing.expectEqualStrings("x", app.planRepo().?);
 }
 
-test "a pick that is no longer in the picker goes back to all, and one that moved is followed" {
+test "a pick that is no longer in the picker goes back to all, one that moved is followed, and a board with no projects keeps a project's" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.deinit();
     try app.setBoard(
@@ -12349,12 +12353,14 @@ test "a pick that is no longer in the picker goes back to all, and one that move
     try app.setBoard(
         \\{"tickets":[{"id":1,"title":"x","repo":"shop","status":"todo","priority":"med","blocked_by":[]}]}
     );
-    try std.testing.expectEqual(@as(usize, 0), app.home.?.plan_repo);
-    try std.testing.expect(app.board_error == null and !app.board_kept);
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.plan_repo);
+    try std.testing.expect(app.board_kept);
+    try std.testing.expectEqual(@as(usize, 1), app.board.?.projects().len);
     try app.setBoard(
         \\{"tickets":[],"projects":[{"name":"Tlon","repos":["tlon"]},{"name":"Shop","repos":["shop"]}]}
     );
     try std.testing.expectEqual(@as(usize, 2), app.home.?.plan_repo);
+    try std.testing.expect(app.board_error == null and !app.board_kept);
 }
 
 test "a click on the scope chip opens its dropdown, a click on a row narrows to it, and one outside shuts it" {
@@ -12384,7 +12390,7 @@ test "a click on the scope chip opens its dropdown, a click on a row narrows to 
     try std.testing.expectEqual(@as(usize, 2), view.plan_repo);
 }
 
-test "⏎ or a click on a Projects row narrows to it, and on the narrowed one goes back to all" {
+test "⏎ or a click on a Projects row narrows to it, and the row is still there to go back to all" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 140;
     app.view_w = 140;
@@ -12403,7 +12409,11 @@ test "⏎ or a click on a Projects row narrows to it, and on the narrowed one go
     } else return error.NoProjectRow;
     try app.planAct(&second, "\r");
     try std.testing.expectEqual(@as(usize, 2), app.home.?.plan_repo);
-    try app.planAct(&second, "\r");
+    try std.testing.expect(app.planSheet(&sheet));
+    const again = for (sheet.rows[0..sheet.n]) |row| {
+        if (row.kind == .project and row.item == 1) break row;
+    } else return error.NarrowedRowGone;
+    try app.planAct(&again, "\r");
     try std.testing.expectEqual(@as(usize, 0), app.home.?.plan_repo);
 }
 

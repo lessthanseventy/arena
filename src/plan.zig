@@ -385,8 +385,7 @@ pub fn nextPlace(given: *const tickets.Plan, id: u32) ?usize {
 /// whose tickets are folded away.
 pub const See = struct {
     screen: Screen = .doing,
-    /// The project the plan is narrowed to, when it is.
-    project: ?usize = null,
+
     repos_shut: []const []const u8 = &.{},
     goals_shut: []const u32 = &.{},
     /// The stacks whose steps Doing folds under their row.
@@ -704,9 +703,7 @@ pub const Sheet = struct {
         s.end("✓ nothing needs you");
         s.begin(.driving);
         const projects = b.projects();
-        if (see.project) |i| {
-            if (projectGoal(given, projects[i])) |at| s.add(.{ .kind = .focal, .item = at, .pick = 0, .ticket = given.goals[at].epic });
-        } else if (projects.len > 0) {
+        if (projects.len > 0) {
             for (projects, 0..) |project, i| s.add(.{ .kind = .project, .item = i, .pick = 0, .ticket = project.driving });
         } else if (driveLanded(given, b)) |need| {
             const title = drivenTitle(b, need, given.driving.?);

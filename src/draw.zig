@@ -4116,16 +4116,18 @@ test "on all with two projects, Projects draws a row to each with its goal, bar,
     try std.testing.expect(g.find(dungeon, slot.x, slot.x + slot.w, "1 landing") != null);
 }
 
-test "one project narrows the board and shows its goal on one row, and Needs you keeps the other project's item with its tag" {
-    const eq = std.testing.expectEqual;
+test "one project narrows the board and its Projects row wears ▸ beside the other's, and Needs you keeps the other project's item with its tag" {
     var board = try tickets.Board.parse(std.testing.allocator, project_board);
     defer board.deinit();
     var shot = try planGridPicked(&board, 140, .doing, 1);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
     const driving = shot.app.planSlot(.driving);
-    try eq(@as(u16, 1), driving.h);
-    try std.testing.expect(g.find(driving.y, driving.x, driving.x + driving.w, "heading for  #410 menard goal") != null);
+    const shop = rowWith(g, driving, "Shop").?;
+    try std.testing.expect(g.find(shop, driving.x, driving.x + driving.w, "▸") != null);
+    try std.testing.expect(g.find(shop, driving.x, driving.x + driving.w, "menard goal") != null);
+    const other = rowWith(g, driving, "A roguelike…").?;
+    try std.testing.expect(g.find(other, driving.x, driving.x + driving.w, "▸") == null);
     const board_slot = shot.app.planSlot(.board);
     try std.testing.expect(rowWith(g, board_slot, "#701") != null);
     try std.testing.expect(rowWith(g, board_slot, "#702") == null);
