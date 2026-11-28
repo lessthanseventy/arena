@@ -1130,7 +1130,7 @@ check "resumed, the head's pause is gone" gone '⏸'
 check "with nothing of the orchestrator in babylon's file, Plan's head has no button for it" hides ' ● orch '
 print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":4,"working":4,"tools":{"working":1,"cap":1}}}' >$tmp/run/babylon/board.json
 check "with room, Plan's head says the tools slots when babylon's file gives them" see ' ◐ auto 4/4 · tools 1/1( |$)'
-outer resize-window -t o -x 56
+outer resize-window -t o -x 68
 check "and with less room, without the tools slots" see ' ◐ auto 4/4 +≡'
 outer resize-window -t o -x 200
 cp $tmp/board.noauto $tmp/run/babylon/board.json
@@ -1516,7 +1516,7 @@ key z
 check "z folds nothing: the board keeps its rows" see 'First buil'
 same_row() { [[ $(title_row '◆ board') == $next_row ]] }
 check "and the window below stays on the same screen row" await same_row
-check "no window's title has a fold mark" gone '▾'
+check "no window's title has a fold mark" gone '┌─.*▾'
 key f
 check "f opens the window whole, as a modal" see 'q close'
 key q
@@ -1572,14 +1572,14 @@ check "the rows that miss it stay, dimmed" see '#701 +First building'
 key Escape
 check "and Escape clears it" gone '/ Light'
 key r
-check "r narrows the plan to one repo" await gone 'Lights'
+key j
+key Enter
+check "r then j and ⏎ narrow the plan to one repo" await gone 'Lights'
 check "the repo's rows are the ones left" see 'First building'
-for round in 1 2 3 4 5; do
-  shows 'Lights' && break
-  key r
-  zselect -t 30
-done
-check "and r past the last repo shows every one again" await shows 'Lights'
+key r
+key k
+key Enter
+check "and the dropdown's every shows every one again" await shows 'Lights'
 repeat 12 key k
 key '<'
 check "< on a landed row opens its ticket again" await last 'update 703 --status todo'
