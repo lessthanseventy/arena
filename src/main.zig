@@ -134,10 +134,25 @@ fn foldsPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]u8
 const BoardFile = struct {
     path: ?[]u8,
     text: ?[]u8 = null,
+    /// The file could not be read when last looked at.
+    unread: bool = false,
 
     fn check(file: *BoardFile, app: *App) !void {
         const path = file.path orelse return;
-        const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 22)) catch null;
+        const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 26)) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => {
+                file.unread = true;
+                return if (app.board != null) app.boardKept("didn't read", err) else {};
+            },
+        };
+        if (file.unread) {
+            file.unread = false;
+            if (app.board_kept) {
+                app.board_kept = false;
+                app.clearReportSaid();
+            }
+        }
         const same = if (text) |now| (if (file.text) |was| std.mem.eql(u8, now, was) else false) else file.text == null;
         if (same) {
             if (text) |now| app.gpa.free(now);

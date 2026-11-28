@@ -663,6 +663,8 @@ pub const App = struct {
     check_runs: std.ArrayList(CheckRun) = .empty,
     /// Why the board file last read gave no board.
     board_error: ?anyerror = null,
+    /// The foot says babylon's board file could not be read or parsed and the last good one stays.
+    board_kept: bool = false,
     /// babylon's refusal of the board's start, drawn on the card's action row until the next key.
     start_refused: ?[]u8 = null,
     /// What babylon said of the last report filed, drawn on the bottom row until the next key.
@@ -3325,7 +3327,31 @@ pub const App = struct {
 
     /// The board file's text as read now: the board it holds takes the place of the one before;
     /// there is none when there is no file or it does not parse.
+    /// Says in the foot why the board on screen is not babylon's newest: its file `what`, with
+    /// the board and the view as they were. Said once until a board is read again.
+    pub fn boardKept(app: *App, what: []const u8, err: anyerror) !void {
+        if (app.board_kept) return;
+        var said: [128]u8 = undefined;
+        const line = try std.fmt.bufPrint(&said, "babylon's board {s}: {s} · showing the last good one", .{ what, @errorName(err) });
+        app.clearReportSaid();
+        app.report_said = try app.gpa.dupe(u8, line);
+        app.report_failed = true;
+        app.report_until = 0;
+        app.board_kept = true;
+        app.dirty = true;
+    }
+
     pub fn setBoard(app: *App, text: ?[]const u8) !void {
+        var failed: ?anyerror = null;
+        const fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
+            failed = err;
+            break :no null;
+        } else null;
+        if (failed) |err| if (app.board != null) return app.boardKept("didn't parse", err);
+        if (app.board_kept) {
+            app.board_kept = false;
+            app.clearReportSaid();
+        }
         var old = app.board;
         const picked: ?[]const u8 = if (old) |*ob| if (app.home) |view| if (view.plan_repo > 0 and view.plan_repo <= (if (ob.projects().len > 0) ob.projects().len else ob.names.len))
             scopeNameIn(ob, view.plan_repo)
@@ -3333,11 +3359,8 @@ pub const App = struct {
             null else null else null;
         var id_buf: [128]u8 = undefined;
         const picked_need = app.pickedNeedId(&id_buf);
-        app.board_error = null;
-        app.board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
-            app.board_error = err;
-            break :no null;
-        } else null;
+        app.board_error = failed;
+        app.board = fresh;
         if (app.home) |*view| if (picked) |name| {
             view.plan_repo = if (app.board) |*nb| scopeFind(nb, name) else 0;
         } else {
@@ -9503,6 +9526,36 @@ test "home with a board that did not parse says why, closes on q, and draws the 
     try expect(app.planShown());
 }
 
+test "a board that does not parse once there is one leaves it and the view as they were, says so in the foot, and the next good one takes the say back" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    const expect = std.testing.expect;
+    const good =
+        \\{"tickets":[],"plan":{"now":[{"ticket":1,"repo":null}]}}
+    ;
+    try app.setBoard(good);
+    app.home = .{ .plan_pick = 1 };
+    try expect(app.planShown());
+
+    try app.setBoard(
+        \\{"tickets":[],"plan":{"now":[{"ticket":1,"repo":7}]}}
+    );
+    try expect(app.planShown());
+    try expect(app.board_error == null);
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.plan_pick);
+    try std.testing.expectEqualStrings("babylon's board didn't parse: UnexpectedToken · showing the last good one", app.report_said.?);
+    try expect(app.report_failed);
+
+    try app.setBoard("not json");
+    try std.testing.expectEqualStrings("babylon's board didn't parse: UnexpectedToken · showing the last good one", app.report_said.?);
+    try expect(app.planShown());
+
+    try app.setBoard(good);
+    try expect(app.report_said == null);
+    try expect(!app.board_kept);
+    try expect(app.planShown());
+}
+
 test "the plan's pick lights its ticket's Your move item dim in the feed, and the feed's pick moves the plan's" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 200;
@@ -12129,7 +12182,7 @@ test "a picked project narrows new tickets to its home repo" {
 
 test "a pick that is no longer in the picker goes back to all, and one that moved is followed" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    defer if (app.board) |*b| b.deinit();
+    defer app.deinit();
     try app.setBoard(
         \\{"tickets":[],"projects":[{"name":"Tlon","repos":["tlon"]},{"name":"Ficciones","repos":["arena"]}]}
     );
@@ -12144,9 +12197,10 @@ test "a pick that is no longer in the picker goes back to all, and one that move
     try std.testing.expectEqual(@as(usize, 0), app.home.?.plan_repo);
     app.home.?.plan_repo = 1;
     try app.setBoard(
-        \\{"tickets":[{"id":1,"title":"x","repo":"shop","stage":"queued"}]}
+        \\{"tickets":[{"id":1,"title":"x","repo":"shop","status":"todo","priority":"med","blocked_by":[]}]}
     );
     try std.testing.expectEqual(@as(usize, 0), app.home.?.plan_repo);
+    try std.testing.expect(app.board_error == null and !app.board_kept);
 }
 
 test "arena plan N opens the shut repo chip that holds N" {
