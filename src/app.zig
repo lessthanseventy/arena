@@ -17,6 +17,7 @@ const sheets = @import("plan.zig");
 const grab_mod = @import("grab.zig");
 const capture = @import("report.zig");
 const draw = @import("draw.zig");
+const draw_plan = @import("draw_plan.zig");
 const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
 const win_driving = @import("win_driving.zig");
@@ -4827,7 +4828,7 @@ pub const App = struct {
     pub fn planClick(app: *App, m: keys.Mouse) !void {
         const view = &app.home.?;
         if (m.y == 0) {
-            if (draw.planAutoSwitch(app)) |at| if (m.x >= at.x and m.x < at.x + at.w) return app.planAutoClick();
+            if (draw_plan.planAutoSwitch(app)) |at| if (m.x >= at.x and m.x < at.x + at.w) return app.planAutoClick();
             if (app.workbench() and win_scope.onChip(app, m.x, m.y)) return win_scope.open(app);
             for ([_]sheets.Screen{ .doing, .planning }) |screen| {
                 const tab = screenTab(screen);
@@ -4835,7 +4836,7 @@ pub const App = struct {
             }
             const orch = app.orchLink();
             if (app.oneColumn() and m.x >= orch.x and m.x < orch.x + orch.w) return app.openDrawer();
-            if (draw.planHeadHit(app, m.x)) |hit| switch (hit) {
+            if (draw_plan.planHeadHit(app, m.x)) |hit| switch (hit) {
                 .orch => try app.openDrawer(),
                 .menu => app.openMenu(&menu.main),
                 .unpushed => try win_repos.open(app),

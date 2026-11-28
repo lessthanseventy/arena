@@ -1,0 +1,581 @@
+//! Home's plan: its head, its columns and the boxes over them.
+const std = @import("std");
+const vt = @import("ghostty-vt");
+const menu = @import("menu.zig");
+const theme = @import("theme.zig");
+const bench = @import("parts.zig");
+const tickets = @import("board.zig");
+const sheets = @import("plan.zig");
+const goal_mod = @import("goal.zig");
+const app_mod = @import("app.zig");
+const draw = @import("draw.zig");
+const App = app_mod.App;
+const Window = app_mod.Window;
+const Writer = std.Io.Writer;
+const Pen = draw.Pen;
+const Cursor = draw.Cursor;
+const What = draw.What;
+const ink = draw.ink;
+const cellCount = draw.cellCount;
+const clip = draw.clip;
+const clipMark = draw.clipMark;
+const ago = draw.ago;
+const heading = draw.heading;
+const fitted = draw.fitted;
+const boxLine = draw.boxLine;
+const chip = draw.chip;
+const sayCut = draw.sayCut;
+const rowHasText = draw.rowHasText;
+const helpBox = draw.helpBox;
+const autoOn = draw.autoOn;
+const win_scope = @import("win_scope.zig");
+const win_modal = @import("win_modal.zig");
+const win_plan = @import("win_plan.zig");
+const win_repos = @import("win_repos.zig");
+const win_now = @import("win_now.zig");
+const draw_strip = @import("draw_strip.zig");
+const draw_prompt = @import("draw_prompt.zig");
+const win_into = @import("win_into.zig");
+
+fn planStyle(app: *const App, style: sheets.Style) vt.Style {
+    return switch (style) {
+        .normal => .{},
+        .dim => ink(app, "dim", 8),
+        .heading => heading(app),
+        .attention => ink(app, "emberdim", 1),
+    };
+}
+
+/// At half a screen the plan cuts its titles and drops next's whys: the picked row's whole title
+/// and why are on the plan's last row.
+fn planFoot(app: *App, w: *Writer, sheet: *const sheets.Sheet, pick: usize) !void {
+    const given = app.board.?.plan().?;
+    const row = sheet.picked(pick);
+    var buf: [320]u8 = undefined;
+    var text: []const u8 = "";
+    if (row) |r| if (r.kind == .project) {
+        const narrowed = app.home.?.plan_repo == r.item + 1;
+        text = std.fmt.bufPrint(&buf, " {s}  ⏎ {s}   space its goal", .{ app.board.?.projects()[r.item].name, if (narrowed) "back to all" else "narrow to it" }) catch "";
+    };
+    if (row) |r| if (r.kind == .now_line) {
+        text = " ⏎ today's commits";
+    };
+    if (row) |r| if (r.ticket) |id| if (r.kind != .project) {
+        for (given.now) |item| if (item.ticket == id) {
+            text = std.fmt.bufPrint(&buf, " #{d} {s}  {s}", .{ id, item.repo orelse "", item.title }) catch "";
+        };
+        for (given.next) |item| if (item.ticket == id) {
+            text = std.fmt.bufPrint(&buf, " #{d} {s}  {s}{s}{s}", .{ id, item.repo orelse "", item.title, if (item.why.len > 0) " — " else "", item.why }) catch "";
+        };
+        if (text.len == 0) for (given.goals) |goal| if (goal.epic == id) {
+            text = std.fmt.bufPrint(&buf, " #{d}  {s}", .{ id, goal.title }) catch "";
+        };
+    };
+    var pen: Pen = .{};
+    try w.print("\x1b[{d};{d}H", .{ app.view_h, 1 });
+    try pen.set(w, ink(app, "dim", 8), null);
+    const keys = "c Claudes   ? keys ";
+    const room = @as(usize, app.boardW()) -| cellCount(keys) -| 1;
+    try fitted(w, text, if (app.workbench() and cellCount(text) <= room) room else app.boardW());
+    if (app.workbench() and cellCount(text) <= room) try w.writeAll(keys);
+}
+
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, orch: [40]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
+
+/// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
+/// the Claudes, today, Your move, the orchestrator and the menu.
+const head_chip_restart = 0;
+const head_chip_unpushed = 1;
+const head_auto = 2;
+const head_claudes = 3;
+const head_orch = 6;
+const head_menu = 7;
+
+pub const auto_ask = "◐ turn off?";
+
+/// Auto's switch as asking "turn off?" or as `plain`, both padded to the same width so the
+/// pieces after it stay under the pointer between the two clicks.
+pub fn autoPiece(buf: []u8, plain: []const u8, armed: bool) []const u8 {
+    const text = if (armed) auto_ask else plain;
+    const width = @max(cellCount(plain), cellCount(auto_ask));
+    const pad = width - cellCount(text);
+    if (text.len + pad > buf.len) return text;
+    @memcpy(buf[0..text.len], text);
+    @memset(buf[text.len..][0..pad], ' ');
+    return buf[0 .. text.len + pad];
+}
+
+/// babylon's pause in auto's place in the head: safe to stop, or the first thing it waits on and
+/// how many more; auto's settings say them all.
+fn pausePiece(buf: []u8, pause: tickets.Pause) []const u8 {
+    if (pause.safe) return "⏸ paused: safe to stop";
+    if (pause.left.len == 0) return "⏸ pausing";
+    if (pause.left.len == 1) return std.fmt.bufPrint(buf, "⏸ pausing: waits on {s}", .{pause.left[0]}) catch "⏸ pausing";
+    return std.fmt.bufPrint(buf, "⏸ pausing: waits on {s} +{d}", .{ pause.left[0], pause.left.len - 1 }) catch "⏸ pausing";
+}
+
+/// Plan's head against its right edge: auto's switch, today's landings and what
+/// needs the human, three cells apart, from cell `start` of the board's width, the head's own
+/// words taking `left_w`; with less room it keeps auto and what needs the human, then auto alone.
+/// Auto says its tools slots when babylon gives them and the room is there.
+const PlanHead = struct {
+    pieces: [8]struct { text: []const u8, style: vt.Style },
+    keep: u8,
+    start: usize,
+    left_w: usize,
+    /// The cells the head's own words take, before the scope chip.
+    lead_w: usize,
+
+    fn shows(head: PlanHead, i: usize) bool {
+        return head.keep >> @intCast(i) & 1 == 1 and head.pieces[i].text.len > 0;
+    }
+
+    /// The first cell of piece `i`, from the board's left edge.
+    fn xOf(head: PlanHead, i: usize) usize {
+        var at = head.start;
+        for (head.pieces[0..i], 0..) |piece, j| if (head.shows(j)) {
+            at += cellCount(piece.text) + 3;
+        };
+        return at;
+    }
+};
+
+fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
+    const b = &app.board.?;
+    const given = b.plan().?;
+    const needs_n = b.needsYou().len;
+    const dim = ink(app, "dim", 8);
+    const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
+    const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
+    var head: PlanHead = .{ .pieces = undefined, .keep = 0b11111111, .start = 0, .left_w = left_w, .lead_w = lead_w };
+    const tries = [_]struct { tools: bool, keep: u8 }{
+        .{ .tools = true, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
+        .{ .tools = false, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
+        .{ .tools = false, .keep = 0b10100111 },
+        .{ .tools = false, .keep = 0b10100100 },
+        .{ .tools = false, .keep = 0b10000100 },
+    };
+    var agents: [64]App.Agent = undefined;
+    const claudes_text: []const u8 = if (app.agents(&agents) > 0)
+        std.fmt.bufPrint(&bufs.claudes, "⌸ {d} Claudes", .{app.agents(&agents)}) catch "⌸"
+    else
+        "";
+    const restart_after = b.restartAfter();
+    const restart_text: []const u8 = if (b.restart == null) "" else (if (restart_after.len > 0)
+        std.fmt.bufPrint(&bufs.restart, "↻ restarting after {s}", .{restart_after}) catch "↻ restarting"
+    else
+        "↻ restarting");
+    const stray = win_repos.anyStray(app);
+    const unpushed_text: []const u8 = if (b.unpushed() > 0)
+        std.fmt.bufPrint(&bufs.unpushed, "↑ {d} unpushed{s}", .{ b.unpushed(), if (stray) " · ● dirty" else "" }) catch "↑"
+    else if (stray)
+        "● dirty"
+    else
+        "";
+    for (tries) |try_| {
+        const tools = try_.tools;
+        head.keep = try_.keep;
+        const plain: []const u8 = if (app.auto()) |state| (if (tools and state.tools != null)
+            std.fmt.bufPrint(&bufs.auto, "◐ auto {d}/{d} · tools {d}/{d}", .{ state.working, state.cap, state.tools.?.working, state.tools.?.cap })
+        else
+            std.fmt.bufPrint(&bufs.auto, "◐ auto {d}/{d}", .{ state.working, state.cap })) catch "◐" else "◐ auto";
+        const pause = app.pausing();
+        const armed = pause == null and app.auto() != null and app.now < app.auto_armed_until;
+        const auto = if (pause) |state| pausePiece(&bufs.auto, state) else autoPiece(&bufs.auto_pad, plain, armed);
+        head.pieces = .{
+            .{ .text = restart_text, .style = dim },
+            .{ .text = unpushed_text, .style = dim },
+            .{ .text = auto, .style = if (pause != null) heading(app) else if (app.auto() != null) autoOn(app) else dim },
+            .{ .text = claudes_text, .style = dim },
+            .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
+            .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) heading(app) else dim },
+            .{ .text = orchPiece(app, &bufs.orch), .style = dim },
+            .{ .text = "≡", .style = dim },
+        };
+        var right_w: usize = 0;
+        for (head.pieces, 0..) |piece, i| {
+            if (head.shows(i)) right_w += cellCount(piece.text) + 3;
+        }
+        head.start = app.boardW() -| right_w;
+        if (head.start > left_w) break;
+    }
+    return head;
+}
+
+/// The orchestrator's state in Plan's head, a click on it opening the drawer.
+fn orchPiece(app: *const App, buf: []u8) []const u8 {
+    const win = app.orchestratorWindow();
+    var when: [16]u8 = undefined;
+    return (switch (app.orchestratorState()) {
+        .working => std.fmt.bufPrint(buf, "◆ orch working {s}", .{ago(&when, app.epoch, win.?.since)}),
+        .waiting => std.fmt.bufPrint(buf, "◆ orch waits on you", .{}),
+        .stalled => std.fmt.bufPrint(buf, "◆ orch stalled", .{}),
+        .idle => std.fmt.bufPrint(buf, "◆ orch idle", .{}),
+        .restarting => std.fmt.bufPrint(buf, "◆ orch restarting", .{}),
+        .off => std.fmt.bufPrint(buf, "◆ orch off", .{}),
+    }) catch "◆ orch";
+}
+
+/// What Plan's head holds at column `x`: its orchestrator state or its `≡`.
+pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claudes } {
+    var bufs: PlanHeadBufs = undefined;
+    const head = planHead(app, &bufs);
+    if (head.start <= head.left_w) return null;
+    var at: usize = head.start;
+    for (head.pieces, 0..) |piece, i| {
+        if (!head.shows(i)) continue;
+        const end = at + cellCount(piece.text);
+        if (x >= at and x < end) return switch (i) {
+            head_chip_unpushed => .unpushed,
+            head_claudes => .claudes,
+            head_orch => .orch,
+            head_menu => .menu,
+            else => null,
+        };
+        at = end + 3;
+    }
+    return null;
+}
+
+/// The first cell of Plan's right group in the head, from the board's left edge: what lies
+/// left of it is the repo filter's and the find line's.
+pub fn planHeadStart(app: *const App) usize {
+    var bufs: PlanHeadBufs = undefined;
+    return planHead(app, &bufs).start;
+}
+
+/// Where Plan's auto switch is on the top row: its first cell and its width; none where the head
+/// has no room for it.
+pub fn planAutoSwitch(app: *const App) ?struct { x: u16, w: u16 } {
+    var bufs: PlanHeadBufs = undefined;
+    const head = planHead(app, &bufs);
+    if (head.start <= head.left_w) return null;
+    return .{ .x = @as(u16, @intCast(head.xOf(head_auto))), .w = @intCast(cellCount(head.pieces[head_auto].text)) };
+}
+
+/// Home with no plan: why there is none, and the way back.
+fn planWhy(app: *App, w: *Writer) !void {
+    var pen: Pen = .{};
+    var buf: [128]u8 = undefined;
+    try w.print("\x1b[2;3H", .{});
+    try pen.set(w, heading(app), null);
+    try fitted(w, app.boardWhy(&buf), app.view_w -| 4);
+    try w.print("\x1b[4;3H", .{});
+    try pen.set(w, ink(app, "dim", 8), null);
+    try fitted(w, "q to go back", app.view_w -| 4);
+    try pen.set(w, .{}, null);
+}
+
+/// Home's plan in the board's place: its head, a rule, then its rows from the one the pick keeps
+/// in view, the pick a bar at the left edge. What lies over the board lies over it.
+pub fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
+    var sheet: sheets.Sheet = undefined;
+    app.landed_shown_n = 0;
+    if (!app.planSheet(&sheet)) {
+        try planWhy(app, w);
+        if (view.claude != null) try claudeBox(app, w, view);
+        return;
+    }
+    const ox: u16 = 0;
+    const width = app.boardW();
+    const dim = ink(app, "dim", 8);
+    var pen: Pen = .{};
+
+    if (app.columnTakesPlan() and columnOpen(app, view)) {
+        const room = app.columnRoom();
+        for (0..app.view_h) |y| {
+            try w.print("\x1b[{d};1H", .{y + 1});
+            try pen.set(w, .{}, null);
+            try fitted(w, "", room);
+        }
+        return planBoxes(app, w, view);
+    }
+
+    // the head: the title and the way to the board, then babylon's state against the right edge
+    try w.print("\x1b[1;{d}H", .{ox + 1});
+    try pen.set(w, .{}, null);
+    try w.writeAll(" ");
+    try pen.set(w, heading(app), null);
+    try w.writeAll("◆ ");
+    for ([_]sheets.Screen{ .doing, .planning }, [_][]const u8{ App.doing_tab, App.planning_tab }) |screen, name| {
+        try pen.set(w, if (view.screen == screen) chip(app) else dim, null);
+        try w.writeAll(name);
+        try pen.set(w, .{}, null);
+        if (screen == .doing) try w.writeAll(" ");
+    }
+    if (app.oneColumn()) {
+        try pen.set(w, .{}, null);
+        try w.writeAll("  ");
+        try pen.set(w, dim, null);
+        try w.writeAll(App.orch_link);
+    }
+    var head_bufs: PlanHeadBufs = undefined;
+    const head = planHead(app, &head_bufs);
+    try pen.set(w, .{}, null);
+    if (head.start > head.left_w) {
+        for (head.lead_w..head.start) |_| try w.writeAll(" ");
+        for (head.pieces, 0..) |piece, i| {
+            if (!head.shows(i)) continue;
+            try pen.set(w, piece.style, null);
+            try w.writeAll(piece.text);
+            try pen.set(w, .{}, null);
+            try w.writeAll("   ");
+        }
+    } else for (0..width -| head.lead_w) |_| try w.writeAll(" ");
+    if (app.roles) |r| {
+        try win_scope.paintChip(app, w, r);
+        _ = try draw_prompt.findLine(app, w);
+    }
+
+    try w.print("\x1b[2;{d}H", .{ox + 1});
+    try pen.set(w, dim, null);
+    for (0..width) |_| try w.writeAll("─");
+
+    const top = app.planTop(&sheet);
+    var y: u16 = 2;
+    const rows_end = app.view_h - @intFromBool(app.oneColumn());
+    if (app.oneColumn()) try planFoot(app, w, &sheet, view.plan_pick);
+    if (app.roles) |r| try benchPlan(app, w, r, &sheet, view, rows_end) else while (y < rows_end) : (y += 1) {
+        try w.print("\x1b[{d};{d}H", .{ y + 1, ox + 1 });
+        const at = top + (y - 2);
+        try pen.set(w, .{}, null);
+        if (at >= sheet.n) {
+            try fitted(w, "", width);
+            continue;
+        }
+        const row = sheet.rows[at];
+        if (app.planRowLit(row)) {
+            var bar = if (app.columnFocused()) dim else ink(app, "amber", 4);
+            bar.flags.bold = true;
+            try pen.set(w, bar, null);
+            try w.writeAll("▌");
+        } else try w.writeAll(" ");
+        const split = @min(row.tail_at, row.text.len);
+        try pen.set(w, planStyle(app, row.style), null);
+        try w.writeAll(row.text[0..split]);
+        try pen.set(w, planStyle(app, if (split < row.text.len) row.tail_style else row.style), null);
+        try w.writeAll(row.text[split..]);
+        try pen.set(w, .{}, null);
+        try w.splatByteAll(' ', @as(usize, width) -| (cellCount(row.text) + 1));
+    }
+    if (app.roles) |r| try win_scope.paint(app, w, r);
+    try planBoxes(app, w, view);
+}
+
+/// Whether a box is open that is drawn in the middle column.
+fn columnOpen(app: *const App, view: app_mod.HomeView) bool {
+    const words = if (app.prompt) |prompt| prompt.multiline() else false;
+    return words or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
+        app.autoRect() != null or app.draftRect() != null;
+}
+
+/// The boxes opened from Plan, over it or, where it has no room beside them, in its place.
+fn planBoxes(app: *App, w: *Writer, view: app_mod.HomeView) !void {
+    if (view.giving) |picked| {
+        app.grab.cover();
+        try win_modal.giveBox(app, w, view.giving_ticket, picked);
+    }
+    if (view.into != null) {
+        app.grab.cover();
+        try win_into.paint(app, w);
+    }
+    if (view.repos) try win_repos.paint(app, w);
+    if (view.detail) |id| try win_modal.detailBox(app, w, id, view.detail_scroll);
+    if (view.item_open) try win_modal.itemBox(app, w, view.detail_scroll);
+    if (view.claudes) try win_now.paint(app, w);
+    if (view.claude != null) try claudeBox(app, w, view);
+    if (app.autoRect() != null) app.grab.cover();
+    try win_modal.autoBox(app, w);
+    if (view.goal_open) {
+        app.grab.cover();
+        try goalBox(app, w);
+    }
+    if (app.draftRect() != null) app.grab.cover();
+    try win_modal.draftBox(app, w);
+    if (view.help) {
+        app.grab.cover();
+        try helpBox(app, w);
+    }
+    if (columnOpen(app, view) or view.help) app.landed_shown_n = 0;
+}
+
+/// Where the typed-into Claude's cursor is in the middle column, set by `claudeBox` each frame.
+pub var column_cursor: ?Cursor = null;
+
+/// A Claude's pane live in the middle column, sized to it, alone: its screen from its bottom, or
+/// its ticket's changes as text, and the mode and keys in the foot.
+fn claudeBox(app: *App, w: *Writer, view: app_mod.HomeView) !void {
+    column_cursor = null;
+    const r = app.roles orelse bench.roles();
+    const rect = app.columnRect() orelse return;
+    const a = app.claudeColumn() orelse return;
+    const pane = app.paneById(view.claude.?) orelse return;
+    const win = a.win;
+    const inner = app_mod.detailWidth(app.columnRoom()).inner;
+    const x0 = rect.x + 2;
+    const foot = rect.y + rect.h - 1;
+    const rows_n: usize = foot -| (rect.y + 1);
+    app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
+
+    var tbuf: [128]u8 = undefined;
+    var title: Writer = .fixed(&tbuf);
+    title.writeAll("\u{25c6} ") catch {};
+    if (app_mod.branchTicket(win.text(.branch))) |n| title.print("#{s} \u{b7} ", .{n}) catch {};
+    var cb: [128]u8 = undefined;
+    title.print("{s}", .{clipMark(&cb, win.label(), 40)}) catch {};
+    if (win.claude != .none) {
+        var ago_buf: [8]u8 = undefined;
+        title.print(" \u{b7} {s} {s}", .{ @tagName(win.claude), ago(&ago_buf, app.epoch, win.since) }) catch {};
+    }
+    try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, title.buffered(), null, true);
+    try bench.say(w, rect.x + rect.w - 5, rect.y, " \u{d7} ", r.text, r.panel, true);
+
+    if (view.claude_diff) {
+        var lines = app_mod.DetailLines.init(if (app.detail.items.len > 0) app.detail.items else "\u{2026}", inner);
+        var row: usize = 0;
+        var y = rect.y + 1;
+        while (lines.next()) |line| : (row += 1) {
+            if (row < view.detail_scroll) continue;
+            if (y >= foot) break;
+            const fg = if (line.len > 0 and line[0] == '+') r.accent else if (line.len > 0 and line[0] == '-') r.dim else r.text;
+            try bench.say(w, x0, y, clip(line, inner), fg, r.panel, false);
+            try app.grab.row(app.gpa, x0, y, clip(line, inner), lines.dropped);
+            y += 1;
+        }
+    } else {
+        try pane.render.update(app.gpa, &pane.term);
+        const cells = pane.render.row_data.items(.cells)[pane.render.viewportStart()..];
+        const live = App.following(pane);
+        var anchor: usize = 0;
+        if (live) {
+            var used = cells.len;
+            while (used > 0 and !rowHasText(cells[used - 1])) used -= 1;
+            anchor = used -| rows_n;
+        }
+        var pen: Pen = .{};
+        for (0..rows_n) |ry| {
+            try w.print("\x1b[{d};{d}H", .{ rect.y + 1 + ry + 1, x0 + 1 });
+            for (0..inner) |tx| try draw_strip.paneCell(app, &pen, w, pane, tx, anchor + ry, null, false, tx + 1 == inner);
+        }
+        try pen.set(w, .{}, null);
+        if (live and !app.normal and pane.render.cursor.visible) if (pane.render.cursor.viewport) |at| {
+            if (at.y >= anchor and at.y - anchor < rows_n and at.x < inner)
+                column_cursor = .{ .x = x0 + at.x, .y = @intCast(rect.y + 1 + at.y - anchor) };
+        };
+    }
+    const hint = if (view.claude_diff)
+        " NORMAL  d pane   j k scroll   esc back "
+    else if (app.normal)
+        " NORMAL  i type   d changes   PgUp PgDn scroll   esc back "
+    else
+        " INSERT  ctrl+space normal ";
+    try bench.say(w, x0, foot, hint, r.dim, r.panel, false);
+}
+
+const goal_prompt = "what should be true when it's done? as rough as you like";
+const goal_field_rows = 4;
+
+/// The `+ goal` modal: its prompt, the field with the idea wrapped in it, the buttons, a dim line
+/// of what the first does, babylon's refusal, and the foot with the mode and its keys.
+fn goalBox(app: *const App, w: *Writer) !void {
+    const rect = app.goalRect() orelse return;
+    const modal = &app.goal;
+    const inner: u16 = rect.w - 5;
+    const x0 = rect.x + 2;
+    var lines: [64][]const u8 = undefined;
+    const n = goal_mod.wrap(modal.text(), inner -| 1, &lines);
+    const first = n -| goal_field_rows;
+    var asked: [2][]const u8 = .{ "", "" };
+    _ = goal_mod.wrap(goal_prompt, inner, &asked);
+    const buttons = App.goalButtons(rect);
+    const said = modal.refusal();
+    const mode = if (modal.typing) "INSERT" else "NORMAL";
+    const keys_text = if (modal.typing) "esc done typing" else "⏎ plan  k keep  i type  q cancel";
+    const note = if (modal.busy) "asking babylon…" else "an Opus Claude breaks it out into steps";
+    if (app.roles) |r| {
+        try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, "a new goal", null, true);
+        try bench.say(w, rect.x + rect.w - 5, rect.y, " × ", r.text, r.panel, true);
+        for (asked, 0..) |line, i| try bench.say(w, x0, rect.y + 1 + @as(u16, @intCast(i)), line, r.dim, r.panel, false);
+        for (0..goal_field_rows) |row| {
+            const y = rect.y + 3 + @as(u16, @intCast(row));
+            try bench.fill(w, x0, y, inner, r.well);
+            if (first + row >= n) {
+                if (row == 0 and n == 0 and modal.typing) try bench.say(w, x0, y, "█", r.accent, r.well, false);
+                continue;
+            }
+            const line = lines[first + row];
+            try bench.say(w, x0, y, line, r.text, r.well, false);
+            if (modal.typing and first + row == n - 1 and cellCount(line) < inner) try bench.say(w, x0 + cellCount(line), y, "█", r.accent, r.well, false);
+        }
+        for (buttons, 0..) |button, i| {
+            const primary = i == 0 and !modal.typing;
+            try bench.headButton(w, r, button.x, rect.y + 8, std.fmt.bufPrint(&goal_buf, " {s} ", .{button.label}) catch "", if (modal.typing) r.dim else r.accent, primary);
+        }
+        try sayCut(w, buttons[0].x, rect.y + 9, note, inner -| 1, r.dim, r.panel, false);
+        if (said.len > 0) try sayCut(w, x0, rect.y + 10, said, inner, r.failed, r.panel, true);
+        try bench.say(w, x0, rect.y + 11, mode, if (modal.typing) r.you else r.accent, r.panel, true);
+        try sayCut(w, x0 + 8, rect.y + 11, keys_text, inner -| 8, r.dim, r.panel, false);
+        return;
+    }
+    const edge = ink(app, "amber", 4);
+    const dim = ink(app, "dim", 8);
+    var pen: Pen = .{};
+    try pen.set(w, edge, null);
+    try w.print("\x1b[{d};{d}H╭─", .{ rect.y + 1, rect.x + 1 });
+    try pen.set(w, heading(app), null);
+    try w.writeAll(" a new goal ");
+    try pen.set(w, edge, null);
+    for (15..rect.w) |_| try w.writeAll("─");
+    try w.writeAll("╮");
+    for (1..rect.h - 1) |row| {
+        var text: []const u8 = "";
+        var style: vt.Style = .{};
+        switch (row) {
+            1, 2 => {
+                text = asked[row - 1];
+                style = dim;
+            },
+            3...6 => if (first + row - 3 < n) {
+                text = lines[first + row - 3];
+            },
+            8 => text = std.fmt.bufPrint(&goal_buf, "{s}   {s}   {s}", .{ buttons[0].label, buttons[1].label, buttons[2].label }) catch "",
+            9 => {
+                text = note;
+                style = dim;
+            },
+            10 => {
+                text = if (said.len > 0) said else keys_text;
+                style = if (said.len > 0) ink(app, "emberdim", 1) else dim;
+            },
+            else => {},
+        }
+        try boxLine(w, &pen, edge, style, rect.x, rect.y + @as(u16, @intCast(row)) + 1, text, inner);
+    }
+    try pen.set(w, edge, null);
+    try w.print("\x1b[{d};{d}H╰", .{ rect.y + rect.h, rect.x + 1 });
+    for (0..rect.w - 2) |_| try w.writeAll("─");
+    try w.writeAll("╯");
+    try pen.set(w, dim, null);
+    try w.print("\x1b[{d};{d}H {s} ", .{ rect.y + rect.h, rect.x + 3, mode });
+}
+
+var goal_buf: [64]u8 = undefined;
+
+/// The plan's rows in Workbench's look, from `rows_end` up: seven windows, each in the slot
+/// the screen's size gives it, a goal a card with its bar. A window shown whole is a modal over
+/// them, and what is behind it is drawn as it was.
+fn benchPlan(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: app_mod.HomeView, rows_end: u16) !void {
+    var y: u16 = 2;
+    while (y < rows_end) : (y += 1) try bench.fill(w, 0, y, app.boardW(), r.ground);
+    if (view.whole == null) {
+        for (std.enums.values(sheets.Window)) |win| try win_plan.benchWindow(app, w, r, sheet, view, win, true);
+        return;
+    }
+    var behind: sheets.Sheet = undefined;
+    var repos: [app_mod.max_repos][]const u8 = undefined;
+    const b = &app.board.?;
+    behind.build(b.plan().?, b, app.boardW() -| 1, app.epoch, view.unfolded, app.oneColumn(), true, app.planSee(&repos));
+    app.narrowPlan(&behind);
+    for (std.enums.values(sheets.Window)) |win| try win_plan.benchWindow(app, w, r, &behind, view, win, false);
+    try win_plan.benchWindow(app, w, r, sheet, view, view.whole.?, true);
+}

@@ -7,6 +7,7 @@ const autos = @import("auto.zig");
 const sheets = @import("plan.zig");
 const capture = @import("report.zig");
 const draw = @import("draw.zig");
+const draw_plan = @import("draw_plan.zig");
 const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
 const win_move = @import("win_move.zig");
@@ -4442,7 +4443,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     try std.testing.expect(has(u8, shot.written(), "↑ 3 unpushed · ● dirty") != null);
 
     var x: u16 = 0;
-    while (x < 200 and draw.planHeadHit(&app, x) != .unpushed) x += 1;
+    while (x < 200 and draw_plan.planHeadHit(&app, x) != .unpushed) x += 1;
     try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = 0, .release = false }));
     try std.testing.expect(view.repos);
     try std.testing.expect(has(u8, try sentText(sent, &got), "git worktree list --porcelain") != null);
