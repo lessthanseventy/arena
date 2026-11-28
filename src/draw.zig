@@ -1786,7 +1786,7 @@ fn planView(app: *App, w: *Writer, view: app_mod.HomeView) !void {
         try pen.set(w, planStyle(app, if (split < row.text.len) row.tail_style else row.style), null);
         try w.writeAll(row.text[split..]);
         try pen.set(w, .{}, null);
-        for (cellCount(row.text) + 1..width) |_| try w.writeAll(" ");
+        try w.splatByteAll(' ', @as(usize, width) -| (cellCount(row.text) + 1));
     }
     try planBoxes(app, w, view);
 }
@@ -4610,6 +4610,34 @@ const odd_board =
     \\{"epic":9,"title":"no steps","total":0,"landed":0,"steps":[]}],
     \\"landed_today":{"count":123456,"newest":[]},"not_planned":{"count":7,"follow_ups":2,"by_repo":{"arena":4,"menard":3}}}}
 ;
+
+test "the frame draws at every size: the board with the orchestrator's column folded, beside it and alone, a ticket's column open, normal mode, and no board" {
+    const gpa = std.testing.allocator;
+    const buf = try gpa.alloc(u8, 1 << 20);
+    defer gpa.free(buf);
+    var board = try tickets.Board.parse(gpa, project_board);
+    defer board.deinit();
+    const Case = struct { folded: bool = true, alone: bool = false, detail: ?u32 = null, normal: bool = false, board: bool = true };
+    const cases = [_]Case{ .{}, .{ .folded = false }, .{ .folded = false, .alone = true }, .{ .detail = 701 }, .{ .folded = false, .detail = 701 }, .{ .normal = true }, .{ .board = false }, .{ .board = false, .folded = false } };
+    for (cases) |case| for ([_]u16{ 1, 2, 3, 4, 5, 8, 12, 24, 38 }) |h| {
+        var width: u16 = 1;
+        while (width <= 130) : (width += 1) {
+            var app = homeApp(&board);
+            defer app.grab.deinit(gpa);
+            if (!case.board) app.board = null;
+            app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+            app.term_w = width;
+            app.view_h = h;
+            app.side_folded = case.folded;
+            app.normal = case.normal;
+            app.home = .{ .alone = case.alone, .focus = .plan, .detail = case.detail };
+            app.fit();
+            var out: Writer = .fixed(buf);
+
+            try frame(&app, &out, .all);
+        }
+    };
+}
 
 test "the plan draws at every size, with every row picked and every window whole, on boards with long names, a goal of no steps and nothing next" {
     const buf = try std.testing.allocator.alloc(u8, 1 << 20);

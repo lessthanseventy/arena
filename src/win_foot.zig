@@ -90,12 +90,13 @@ pub fn pick(app: *App, i: usize) !void {
     if (win.panes.items.len == 0) return;
     const pane = win.panes.items[0].id;
     if (anyTaken(app)) try app.send(.ignore, "send-keys -t %{d} M-Enter", .{pane});
-    var buf: [1024]u8 = undefined;
-    var w: Writer = .fixed(&buf);
+    var line: std.ArrayList(u8) = .empty;
+    defer line.deinit(app.gpa);
     for (r.need.text) |c| {
-        if (c == '\'') try w.writeAll("'\\''") else try w.writeByte(c);
+        // a newline would end the command, and tmux would run what follows as another
+        if (c == '\'') try line.appendSlice(app.gpa, "'\\''") else try line.append(app.gpa, if (c < 0x20 or c == 0x7f) ' ' else c);
     }
-    try app.send(.ignore, "send-keys -t %{d} -l -- '{s}'", .{ pane, w.buffered() });
+    try app.send(.ignore, "send-keys -t %{d} -l -- '{s}'", .{ pane, line.items });
     app.foot_taken[app.foot_next] = mark(r.need.id);
     app.foot_next = (app.foot_next + 1) % app.foot_taken.len;
     try app.openDrawer();

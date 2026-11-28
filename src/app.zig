@@ -2736,6 +2736,11 @@ pub const App = struct {
                     else => {},
                 };
                 if (kind == .switched) return app.onSwitched(event == .failed);
+                // what a failed command answers is tmux's error, not what was asked for
+                if (event == .failed) {
+                    if (kind == .panes) app.listing = false;
+                    return;
+                }
                 try app.onReply(kind, app.block.items);
             },
             .output => |out| {
@@ -8707,6 +8712,48 @@ test "a key after the one that opened the menu, in the same read, is the menu's"
     try std.testing.expectEqual(@as(usize, 1), app.menu.?.selected);
 }
 
+test "a suggestion of any length is typed whole, on one line of tmux's" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const gpa = std.testing.allocator;
+    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(gpa);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 40;
+    var json: std.ArrayList(u8) = .empty;
+    defer json.deinit(gpa);
+    var want: std.ArrayList(u8) = .empty;
+    defer want.deinit(gpa);
+    try json.appendSlice(gpa, "{\"tickets\":[],\"orchestrator\":{\"on\":true,\"running\":true},\"needs_you\":[],\"suggestions\":[{\"id\":\"suggestion:1\",\"kind\":\"text\",\"text\":\"");
+    try want.appendSlice(gpa, "send-keys -t %5 -l -- '");
+    for (0..600) |_| {
+        try json.appendSlice(gpa, "it's ");
+        try want.appendSlice(gpa, "it'\\''s ");
+    }
+    try json.appendSlice(gpa, "one\\ntwo\",\"ticket\":null}]}");
+    try want.appendSlice(gpa, "one two'\n");
+    app.board = try tickets.Board.parse(gpa, json.items);
+    defer app.board.?.deinit();
+    var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
+    const pane = try Pane.create(&app, 5, 10, 5);
+    defer pane.destroy(gpa);
+    try win.panes.append(gpa, pane);
+    defer win.panes.deinit(gpa);
+    var slots = [_]*Window{&win};
+    var s: Session = .{ .id = 1, .name = @constCast("orchestrator"), .wins = .fromOwnedSlice(&slots) };
+    var list = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&list);
+    app.current = 1;
+
+    try win_foot.pick(&app, 0);
+    var got: [8192]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expectEqualStrings(want.items, got[0..len]);
+}
+
 test "a double Escape that closes the board forwards nothing to the pane under it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -8803,6 +8850,39 @@ test "a capture tmux refuses, its pane gone, takes the cursor asked with it off 
     }
     try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
     try std.testing.expect(app.pending.items[0] == .sessions);
+}
+
+test "a list tmux refuses leaves every session, window and pane as it was, and the next list can be asked" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.pending.deinit(app.gpa);
+    var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
+    const pane = try Pane.create(&app, 5, 10, 5);
+    defer pane.destroy(app.gpa);
+    try win.panes.append(app.gpa, pane);
+    defer win.panes.deinit(app.gpa);
+    var slots = [_]*Window{&win};
+    var s: Session = .{ .id = 1, .name = @constCast("work"), .wins = .fromOwnedSlice(&slots) };
+    var list = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&list);
+    defer app.block.deinit(app.gpa);
+    defer app.guard.deinit(app.gpa);
+    app.listing = true;
+    try app.pending.appendSlice(app.gpa, &.{ .sessions, .panes, .{ .capture = 5 } });
+    const lines = [_][]const u8{
+        "%begin 1 1 1", "server exited unexpectedly", "%error 1 1 1",
+        "%begin 1 2 1", "server exited unexpectedly", "%error 1 2 1",
+        "%begin 1 3 1", "no space for new pane",      "%error 1 3 1",
+    };
+    var buf: [32]u8 = undefined;
+    for (lines) |line| {
+        @memcpy(buf[0..line.len], line);
+        try app.onLine(buf[0..line.len]);
+    }
+    try std.testing.expectEqual(@as(usize, 1), app.sessions.items.len);
+    try std.testing.expectEqual(@as(usize, 1), s.wins.items.len);
+    try std.testing.expectEqual(pane, win.panes.items[0]);
+    try std.testing.expect(pane.seed != .done);
+    try std.testing.expect(!app.listing);
 }
 
 test "the modes tmux refuses, its pane gone, take the capture and cursor asked with them off what is awaited" {

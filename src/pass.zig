@@ -58,7 +58,7 @@ pub const Pass = struct {
                 pass.state = .body;
             } else {
                 const command = pass.buf.items;
-                if (!pass.over and byte == '\\' and std.mem.startsWith(u8, command, "\x1b_G") and std.mem.endsWith(u8, command, "\x1b\\")) try out.appendSlice(gpa, command);
+                if (!pass.over and byte == '\\' and graphics(command)) try out.appendSlice(gpa, command);
                 if (pass.buf.capacity > 1 << 16) pass.buf.clearAndFree(gpa);
                 pass.over = false;
                 pass.state = .ground;
@@ -72,6 +72,18 @@ pub const Pass = struct {
         };
     }
 };
+
+/// Whether `command` is one kitty graphics command and nothing more: keys and base64 are all
+/// printable, so an escape or control byte inside it would end it early and start another
+/// sequence in arena's terminal.
+fn graphics(command: []const u8) bool {
+    const open = "\x1b_G";
+    const close = "\x1b\\";
+    if (command.len < open.len + close.len) return false;
+    if (!std.mem.startsWith(u8, command, open) or !std.mem.endsWith(u8, command, close)) return false;
+    for (command[open.len .. command.len - close.len]) |c| if (c < 0x20 or c == 0x7f) return false;
+    return true;
+}
 
 fn expectParted(pieces: []const []const u8, want_out: []const u8, want_plain: []const u8) !void {
     const gpa = std.testing.allocator;
@@ -132,4 +144,11 @@ test "a query passes, and anything wrapped that is not a graphics command does n
     try expectParted(&.{"\x1bPtmux;\x1b\x1b_Gi=31,a=q;AAAA\x1b\x1b\\\x1b\\"}, "\x1b_Gi=31,a=q;AAAA\x1b\\", "");
     try expectParted(&.{"\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\"}, "", "");
     try expectParted(&.{"\x1bPtmux;\x1b\x1b_Ga=T;QUJD\x07\x1b\\"}, "", "");
+}
+
+test "a graphics command with another sequence inside it does not pass" {
+    try expectParted(&.{"\x1bPtmux;\x1b\x1b_Gx\x1b\x1b\\\x1b\x1b]52;c;aGk=\x07\x1b\x1b_Gy\x1b\x1b\\\x1b\\$ "}, "", "$ ");
+    try expectParted(&.{"\x1bPtmux;\x1b\x1b_Gx\x07\x1b\x1b]0;title\x1b\x1b\\\x1b\\"}, "", "");
+    try expectParted(&.{"\x1bPtmux;\x1b\x1b_Ga=T;QUJD\x18\x1b\x1b[c\x1b\x1b\\\x1b\\"}, "", "");
+    try expectParted(&.{"\x1bPtmux;\x1b\x1b_G\x1b\\"}, "", "");
 }
