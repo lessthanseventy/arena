@@ -4039,7 +4039,7 @@ test "with a Your move item's card open, every Your move row is drawn beside it,
     var line: [1024]u8 = undefined;
 
     const first = try screenRow(out.buffered(), app.term_w, slot.y + 1, &line);
-    try std.testing.expect(std.mem.indexOf(u8, first, "▸▲ #1105 arena") != null);
+    try std.testing.expect(std.mem.indexOf(u8, first, "▸▲ #1105  to try") != null);
     const second = try screenRow(out.buffered(), app.term_w, slot.y + 2, &line);
     try std.testing.expect(std.mem.indexOf(u8, second, "arena: 2 unpushed") != null);
     try std.testing.expectEqual(slot.y, app.modalRect().?.y);
@@ -4150,6 +4150,37 @@ test "one project narrows the board and shows its goal on one row, and Needs you
     const move = shot.app.planSlot(.move);
     const item = rowWith(g, move, "#702 babylon").?;
     try std.testing.expect(g.find(item, move.x, move.x + move.w, "A roguelike…") != null);
+}
+
+test "Needs you leaves the repo's name and the project's tag off its rows when every item is of one repo, and keeps both when two repos are" {
+    const one =
+        \\{"tickets":[],"projects":[{"name":"Shop","repos":["arena"],"driving":null,"goal":null}],
+        \\"needs_you":[{"id":"ask:1","kind":"ask","ticket":701,"repo":"arena","text":"#701 arena  asks: A?","actions":[]}],
+        \\"plan":{"driving":null,"now":[],"next":[],"goals":[]}}
+    ;
+    const two =
+        \\{"tickets":[],"projects":[{"name":"Shop","repos":["arena"],"driving":null,"goal":null},{"name":"Dungeon","repos":["babylon"],"driving":null,"goal":null}],
+        \\"needs_you":[{"id":"ask:1","kind":"ask","ticket":701,"repo":"arena","text":"#701 arena  asks: A?","actions":[]},
+        \\{"id":"ask:2","kind":"ask","ticket":702,"repo":"babylon","text":"#702 babylon  asks: B?","actions":[]}],
+        \\"plan":{"driving":null,"now":[],"next":[],"goals":[]}}
+    ;
+    var alone = try tickets.Board.parse(std.testing.allocator, one);
+    defer alone.deinit();
+    var shot = try planGrid(&alone, 140);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var slot = shot.app.planSlot(.move);
+    var row = rowWith(&shot.grid, slot, "#701").?;
+    try std.testing.expect(shot.grid.find(row, slot.x, slot.x + slot.w, "#701  asks: A?") != null);
+    try std.testing.expect(shot.grid.find(row, slot.x, slot.x + slot.w, "Shop") == null);
+
+    var both = try tickets.Board.parse(std.testing.allocator, two);
+    defer both.deinit();
+    var shot2 = try planGrid(&both, 140);
+    defer shot2.app.grab.deinit(std.testing.allocator);
+    slot = shot2.app.planSlot(.move);
+    row = rowWith(&shot2.grid, slot, "#701").?;
+    try std.testing.expect(shot2.grid.find(row, slot.x, slot.x + slot.w, "#701 arena  asks: A?") != null);
+    try std.testing.expect(shot2.grid.find(row, slot.x, slot.x + slot.w, "Shop") != null);
 }
 
 test "the head's picker keeps each label's place and width when the pick moves, and cuts a long name with …" {

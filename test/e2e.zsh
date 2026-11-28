@@ -1487,7 +1487,7 @@ check "Doing's first window is titled needs you" see '◆ needs you'
 check "heading for says no goal is driven, and what to do" see 'heading for +nothing · pick a goal on planning'
 cp $tmp/run/babylon/board.json $tmp/board.plain
 sed 's/"title":"First building","state":"building"/&,"stalled":"idle 9m"/' $tmp/board.plain >$tmp/run/babylon/board.json
-check "a stalled ticket is a stuck item in needs you" await shows '▲ #701 arena +stuck: its Claude has stopped'
+check "a stalled ticket is a stuck item in needs you" await shows '▲ #701 +stuck: its Claude has stopped'
 cp $tmp/board.plain $tmp/run/babylon/board.json
 check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claude'
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.plain >$tmp/run/babylon/board.json

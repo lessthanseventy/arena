@@ -215,7 +215,7 @@ pub const Feed = struct {
 };
 
 /// Whether every item that names a repo names the same one: then its name tells nothing.
-fn oneRepo(needs: []const tickets.Need) bool {
+pub fn oneRepo(needs: []const tickets.Need) bool {
     var seen: []const u8 = "";
     for (needs) |need| {
         if (need.repo.len == 0) continue;
@@ -227,7 +227,7 @@ fn oneRepo(needs: []const tickets.Need) bool {
 
 /// `text` as two pieces that leave out the repo's name from its `#N repo  ` lead; the whole text
 /// and nothing when it has no such lead.
-fn withoutRepo(text: []const u8, repo: []const u8) [2][]const u8 {
+pub fn withoutRepo(text: []const u8, repo: []const u8) [2][]const u8 {
     if (repo.len == 0) return .{ text, "" };
     const hash = std.mem.indexOfScalar(u8, text, '#') orelse return .{ text, "" };
     const at = std.mem.indexOfScalarPos(u8, text, hash, ' ') orelse return .{ text, "" };

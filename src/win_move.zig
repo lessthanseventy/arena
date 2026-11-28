@@ -25,6 +25,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     try bench.fill(w, x0, y, ww, bg);
     if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
     if (opened) try bench.say(w, x0 + 1, y, "▸", r.accent, bg, true);
+    const alone = feed.oneRepo(app.board.?.needsYou());
     const failed = isSendBack(need);
     try bench.say(w, x0 + 2, y, if (failed) "✗" else "▲", if (failed) r.failed else r.you, bg, true);
     var x = x0 + 4;
@@ -34,7 +35,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     }
     if (need.ticket) |id| if (std.mem.indexOfScalar(u8, need.text, '#') == null) {
         var buf: [64]u8 = undefined;
-        const label = std.fmt.bufPrint(&buf, "#{d} {s}", .{ id, need.repo }) catch "";
+        const label = (if (alone) std.fmt.bufPrint(&buf, "#{d}", .{id}) else std.fmt.bufPrint(&buf, "#{d} {s}", .{ id, need.repo })) catch "";
         try bench.say(w, x, y, label, repoHue(r, need.repo).hue, bg, true);
         x += cellCount(label) + 2;
     };
@@ -42,7 +43,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const age = sheets.ago(&age_buf, need.since, app.epoch);
     var right = x0 + ww -| (cellCount(age) + 1);
     try bench.say(w, right, y, age, r.dim, bg, false);
-    if (app.board.?.projectOf(need.repo)) |project| {
+    // a project's name tells nothing when every item is of one repo and the plan is not narrowed
+    const tagged = !alone or (if (app.home) |view| view.plan_repo != 0 else false);
+    if (if (tagged) app.board.?.projectOf(need.repo) else null) |project| {
         var tag_buf: [64]u8 = undefined;
         const tag = draw.clipMark(&tag_buf, project, App.scope_label_w);
         const tag_x = right -| (cellCount(tag) + 2);
@@ -67,7 +70,10 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             end = at_x;
         }
     };
-    try draw.sayCut(w, x, y, need.text, end -| x -| 1, if (failed) r.failed else r.text, bg, false);
+    const said = if (alone) feed.withoutRepo(need.text, need.repo) else [2][]const u8{ need.text, "" };
+    var text_buf: [512]u8 = undefined;
+    const text = std.fmt.bufPrint(&text_buf, "{s}{s}", .{ said[0], said[1] }) catch need.text;
+    try draw.sayCut(w, x, y, text, end -| x -| 1, if (failed) r.failed else r.text, bg, false);
 }
 
 fn firstOffered(app: *const App, need: tickets.Need) ?tickets.Action {
