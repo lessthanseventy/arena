@@ -1496,7 +1496,7 @@ key r
 check "r opens the scope dropdown, a row to all and each project" see 'Shop +.*in flight'
 key j
 key Enter
-check "j and ⏎ narrow to the project: the board keeps its repos' tickets only" await gone '#7 +Lights'
+check "and the Projects rows stay, the narrowed one wearing ▸" see '▸Shop +nothing driven'
 check "and the chip names it" see '◆ Shop ▾'
 check "and Heading for is one row again, with no goal driven" see 'heading for +nothing · pick a goal on planning'
 key r
