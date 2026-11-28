@@ -1689,18 +1689,18 @@ planless='"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newes
 addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" >$tmp/run/babylon/board.json }
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":null,"actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
 key ']'
-see '#307 tlon  asks: Which\?'
+see '#307  asks: Which\?'
 key o
 zselect -t 100
 doc_window() { [[ $(inner list-windows -a -F '#{window_name}') == *doc* ]] }
 check "o on a row that names no doc opens nothing" await eval '! doc_window'
 key ']'
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":"docs/none-jkdufltb.md","actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
-check "a decision that names a doc keeps its place and wears a doc mark, with o to open it" see '#307 tlon  asks: Which\? ¶'
+check "a decision that names a doc keeps its place and wears a doc mark, with o to open it" see '#307  asks: Which\? ¶'
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"look","ticket":307,"repo":"tlon","text":"#307 tlon  look at: docs/none-jkdufltb.md","doc":"docs/none-jkdufltb.md","actions":[{"key":"y","label":"looks good","argv":["babylon","call","answer_ask","{\"id\":6}"]},{"key":"c","label":"change","argv":null,"needs":"words"}]}]}' | addplan
 check "a look at is an item with its doc named and o to open it" see 'o open   y looks good'
 key ']'
-see '▌ #307 tlon  look at'
+see '▌ #307  look at'
 key o
 check "o opens its doc in the middle column, with no window of its own" await eval '! doc_window'
 check "which says so when the file is not in the ticket's repo" see 'no such file:'
@@ -1711,7 +1711,7 @@ mkdir -p $tmp/projects/tlon/.worktrees/t307-design/docs
 print -r -- 'only-on-the-branch' >$tmp/projects/tlon/.worktrees/t307-design/docs/none-jkdufltb.md
 key C-Space
 key ']'
-see '▌ #307 tlon  look at'
+see '▌ #307  look at'
 key o
 check "a doc only in the ticket's worktree opens from there" see 'only-on-the-branch'
 key Escape

@@ -214,6 +214,29 @@ pub const Feed = struct {
     }
 };
 
+/// Whether every item that names a repo names the same one: then its name tells nothing.
+fn oneRepo(needs: []const tickets.Need) bool {
+    var seen: []const u8 = "";
+    for (needs) |need| {
+        if (need.repo.len == 0) continue;
+        if (seen.len == 0) seen = need.repo;
+        if (!std.mem.eql(u8, seen, need.repo)) return false;
+    }
+    return true;
+}
+
+/// `text` as two pieces that leave out the repo's name from its `#N repo  ` lead; the whole text
+/// and nothing when it has no such lead.
+fn withoutRepo(text: []const u8, repo: []const u8) [2][]const u8 {
+    if (repo.len == 0) return .{ text, "" };
+    const hash = std.mem.indexOfScalar(u8, text, '#') orelse return .{ text, "" };
+    const at = std.mem.indexOfScalarPos(u8, text, hash, ' ') orelse return .{ text, "" };
+    const rest = text[at..];
+    if (!std.mem.startsWith(u8, rest, " ") or !std.mem.startsWith(u8, rest[1..], repo)) return .{ text, "" };
+    if (!std.mem.startsWith(u8, rest[1 + repo.len ..], "  ")) return .{ text, "" };
+    return .{ text[0..at], rest[1 + repo.len ..] };
+}
+
 /// The feed for `board`, its lines `width` cells wide in a column `rows` tall, as of `epoch`. Your
 /// move keeps its head and first item and takes what a pane of `min_pane` rows leaves; the rest of
 /// it is cut to whole items. An item babylon refused says why in place of its buttons.
@@ -235,6 +258,7 @@ pub fn buildPicked(f: *Feed, board: *const tickets.Board, refused: []const Refus
             f.move.total += @max(1, openSteps(need));
         } else f.move.total += 1;
     }
+    const alone = oneRepo(needs);
     // the decisions, then what is to try, then the send-backs
     var rule = false;
     groups: for ([_]u8{ 0, 1, 2 }) |group| for (needs, 0..) |need, need_at| {
@@ -263,7 +287,8 @@ pub fn buildPicked(f: *Feed, board: *const tickets.Board, refused: []const Refus
         // a look's text already names its doc; any other row with one wears a mark
         const marked = need.doc != null and !std.mem.eql(u8, need.kind, "look");
         const draft = std.mem.eql(u8, need.kind, "draft");
-        f.move.add(.item, failed, "{s}{s}{s}", .{ if (draft) "draft · " else "", need.text, if (marked) " ¶" else "" });
+        const said = if (alone) withoutRepo(need.text, need.repo) else [2][]const u8{ need.text, "" };
+        f.move.add(.item, failed, "{s}{s}{s}{s}", .{ if (draft) "draft · " else "", said[0], said[1], if (marked) " ¶" else "" });
         f.move.lines[f.move.n - 1].need = need_at;
         if (flightOf(flying, need)) |flight| {
             f.move.add(.flying, failed, "{s}", .{flight.said()});
@@ -520,9 +545,9 @@ test "the feed draws babylon's needs_you as given, and nothing under it: no tabs
         "▲ your move 3",
         "P4 Start #7: Next in line",
         "⏎ go   x no",
-        "#16 arena  asks: Blue?",
+        "#16  asks: Blue?",
         "1 Blue   c in words",
-        "✗ #12 arena  sent back, free: red",
+        "✗ #12  sent back, free: red",
         "G give   ⏎ start",
     };
     const got = texts(&f, &out);
@@ -530,6 +555,19 @@ test "the feed draws babylon's needs_you as given, and nothing under it: no tabs
     for (move, got) |w, g| try std.testing.expectEqualStrings(w, g);
     try std.testing.expect(f.line(5).failed and f.line(6).failed and f.line(6).kind == .buttons);
     try std.testing.expect(!f.line(1).failed);
+}
+
+test "a repo's name is left off the rows when every item is of that one repo, and kept when two repos are" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[
+        \\{"id":"ask:1","kind":"ask","ticket":1,"repo":"arena","text":"#1 arena  asks: A?","actions":[]},
+        \\{"id":"ask:2","kind":"ask","ticket":2,"repo":"tlon","text":"#2 tlon  asks: B?","actions":[]}]}
+    );
+    defer b.deinit();
+    var f: Feed = undefined;
+    build(&f, &b, &.{}, 56, 80, now);
+    try std.testing.expectEqualStrings("#1 arena  asks: A?", f.line(1).text);
+    try std.testing.expectEqualStrings("#2 tlon  asks: B?", f.line(2).text);
 }
 
 test "a short column cuts Your move to whole items and says how many more, and keeps the rest" {
@@ -610,7 +648,7 @@ test "an item babylon refused says why in place of its buttons" {
     defer b.deinit();
     var f: Feed = undefined;
     build(&f, &b, &.{.{ .id = "ask:3", .text = "babylon: no session to answer" }}, 56, 80, now);
-    try std.testing.expectEqualStrings("#16 arena  asks: Blue?", f.line(3).text);
+    try std.testing.expectEqualStrings("#16  asks: Blue?", f.line(3).text);
     try std.testing.expectEqual(Kind.refused, f.line(4).kind);
     try std.testing.expectEqualStrings("babylon: no session to answer", f.line(4).text);
 }
@@ -628,9 +666,9 @@ test "a decision that names a doc keeps its place, wears a mark and says o opens
     build(&f, &b, &.{}, 56, 80, now);
     var out: [64][]const u8 = undefined;
     const got = texts(&f, &out);
-    try std.testing.expectEqualStrings("#307 tlon  asks: A or B? ¶", got[1]);
+    try std.testing.expectEqualStrings("#307  asks: A or B? ¶", got[1]);
     try std.testing.expectEqualStrings("o open   1 A", got[2]);
-    try std.testing.expectEqualStrings("#308 tlon  asks: C or D?", got[3]);
+    try std.testing.expectEqualStrings("#308  asks: C or D?", got[3]);
     try std.testing.expectEqualStrings("1 C", got[4]);
 }
 
@@ -661,7 +699,7 @@ test "a look at says it can be opened, then babylon's own actions, and names its
     build(&f, &b, &.{}, 56, 80, now);
     var out: [64][]const u8 = undefined;
     const got = texts(&f, &out);
-    try std.testing.expectEqualStrings("#307 tlon  look at: docs/asterion.md", got[1]);
+    try std.testing.expectEqualStrings("#307  look at: docs/asterion.md", got[1]);
     try std.testing.expectEqualStrings("o open   y looks good   c change", got[2]);
 }
 
