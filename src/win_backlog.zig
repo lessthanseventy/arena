@@ -109,3 +109,12 @@ pub fn openClose(app: *App, id: u32) void {
     app.normal = false;
     app.dirty = true;
 }
+
+test "x on a backlog row opens the why prompt aimed at its ticket" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    openClose(&app, 1234);
+    const p = app.prompt.?;
+    try std.testing.expectEqual(menu.Prompt.What.why, p.what);
+    try std.testing.expectEqualStrings("close:1234", p.target[0..p.target_len]);
+    try std.testing.expect(!app.normal and app.dirty);
+}

@@ -117,3 +117,21 @@ pub fn drive(app: *App, epic: u32) !void {
     app.dirty = true;
     try app.send(.ignore, app_mod.captured("babylon drive {d}"), .{epic});
 }
+
+test "what is moving in a project counts its tickets by state, and idle when none" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"A","repos":["a"]},{"name":"B","repos":["b"]}],
+        \\"plan":{"now":[
+        \\{"ticket":1,"repo":"a","title":"x","state":"building"},
+        \\{"ticket":2,"repo":"a","title":"y","state":"building"},
+        \\{"ticket":3,"repo":"a","title":"z","state":"landing"},
+        \\{"ticket":4,"repo":"a","title":"s","state":"building","paused":true}],
+        \\"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}},
+        \\"pause":{"on":true,"tickets":[4]}}
+    );
+    defer board.deinit();
+    const given = board.plan().?;
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("2 building · 1 landing · 1 paused", movingWords(&buf, &board, given, 0));
+    try std.testing.expectEqualStrings("idle", movingWords(&buf, &board, given, 1));
+}
