@@ -556,6 +556,7 @@ pub const Sheet = struct {
                 } else return .keep;
                 break :blk .{ card.id, card.title, card.repo orelse "", inScope(repos, card.repo orelse "") };
             },
+            .now_line => return if (find.len > 0) .dim else .keep,
             else => return .keep,
         };
         if (!in_repo) return .hide;

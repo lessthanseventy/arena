@@ -1530,9 +1530,11 @@ outer resize-window -t o -x 105 -y 40
 check "at half the screen the board is still one window, in the column" await eval '[[ -n $(title_row "◆ board") ]]'
 outer resize-window -t o -x 121 -y 24
 key j
+key j
 key g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
+key k
 key k
 : >$tmp/babylon
 see '◐ auto'
@@ -1583,7 +1585,7 @@ check "and the dropdown's every shows every one again" await shows 'Lights'
 repeat 12 key k
 key '<'
 check "< on a landed row opens its ticket again" await last 'update 703 --status todo'
-repeat 2 key j
+repeat 3 key j
 : >$tmp/babylon
 key p
 check "p on a now row raises its priority through babylon" await last 'update 701 --priority high'
