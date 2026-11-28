@@ -5,6 +5,7 @@ const app_mod = @import("app.zig");
 const sheets = @import("plan.zig");
 const tickets = @import("board.zig");
 const draw = @import("draw.zig");
+const draw_test = @import("draw_test.zig");
 const menu = @import("menu.zig");
 const win_detail = @import("win_detail.zig");
 const anyKey = app_mod.anyKey;
@@ -130,14 +131,14 @@ test "the backlog window draws an idea's id, name and state, and a backlog ticke
         \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
     defer board.deinit();
-    var shot = try draw.planGridOn(&board, 140, .planning);
+    var shot = try draw_test.planGridOn(&board, 140, .planning);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
     const slot = shot.app.planSlot(.backlog);
-    const idea = draw.rowWith(g, slot, "An idea kept").?;
+    const idea = draw_test.rowWith(g, slot, "An idea kept").?;
     try std.testing.expect(g.find(idea, slot.x, slot.x + slot.w, "#830") != null);
-    const planning = draw.rowWith(g, slot, "One being").?;
+    const planning = draw_test.rowWith(g, slot, "One being").?;
     try std.testing.expect(g.find(planning, slot.x, slot.x + slot.w, "▲ asks you") != null);
-    const later = draw.rowWith(g, slot, "Later thing").?;
+    const later = draw_test.rowWith(g, slot, "Later thing").?;
     try std.testing.expect(g.find(later, slot.x, slot.x + slot.w, "#501") != null);
 }

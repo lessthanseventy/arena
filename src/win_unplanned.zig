@@ -6,6 +6,7 @@ const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
+const draw_test = @import("draw_test.zig");
 const keys = @import("keys.zig");
 const win_detail = @import("win_detail.zig");
 const anyKey = app_mod.anyKey;
@@ -192,11 +193,11 @@ test "the no-goal window's first row draws each repo's count of unplanned ticket
         \\"not_planned":{"count":15,"follow_ups":9,"by_repo":{"arena":11,"tlon":4}}}}
     );
     defer board.deinit();
-    var shot = try draw.planGridOn(&board, 140, .planning);
+    var shot = try draw_test.planGridOn(&board, 140, .planning);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
     const slot = shot.app.planSlot(.no_goal);
-    const row = draw.rowWith(g, slot, "arena 11").?;
+    const row = draw_test.rowWith(g, slot, "arena 11").?;
     for ([_][]const u8{ "tlon 4", "· 9 follow-ups" }) |want| {
         std.testing.expect(g.find(row, slot.x, slot.x + slot.w, want) != null) catch |err| {
             std.debug.print("missing {s}\n", .{want});

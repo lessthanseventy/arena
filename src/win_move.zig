@@ -6,6 +6,7 @@ const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const feed = @import("feed.zig");
 const draw = @import("draw.zig");
+const draw_test = @import("draw_test.zig");
 const win_feed = @import("win_feed.zig");
 const win_goals = @import("win_goals.zig");
 const App = app_mod.App;
@@ -150,12 +151,12 @@ pub fn press(app: *App, i: u8) !void {
 }
 
 test "an item that needs the human draws its ▲ mark and its text in the needs-you window" {
-    var board = try tickets.Board.parse(std.testing.allocator, draw.project_board);
+    var board = try tickets.Board.parse(std.testing.allocator, draw_test.project_board);
     defer board.deinit();
-    var shot = try draw.planGridOn(&board, 140, .doing);
+    var shot = try draw_test.planGridOn(&board, 140, .doing);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
     const slot = shot.app.planSlot(.move);
-    const row = draw.rowWith(g, slot, "babylon asks: B?").?;
+    const row = draw_test.rowWith(g, slot, "babylon asks: B?").?;
     try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "▲") != null);
 }
