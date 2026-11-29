@@ -34,7 +34,8 @@ inner send-keys -t alpha:two "cat $tmp/query; head -c 14 | od -c" Enter
 check "a graphics query is passed on too" await wrote_bytes $'\e_Gi=4207,a=q;AAAA\e\\'
 key -l $'\e_Gi=4207;OK\e\\'
 answered() { inner capture-pane -pJ -t alpha:two | grep -qF '_   G   i   =   4   2   0   7   ;   O   K' }
-zselect -t 50
+echoed() { inner capture-pane -pJ -t alpha:two | grep -qF 'Gi=4207;OK' }
+await echoed
 inner send-keys -t alpha:two C-d
 check "and the terminal's answer goes to the pane that asked, not the one in focus" await answered
 inner send-keys -t alpha:two clear Enter

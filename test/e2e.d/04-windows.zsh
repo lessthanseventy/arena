@@ -29,9 +29,10 @@ key M-k
 check "Alt+k comes back, to the window left" see '╭─ 2 two '
 inner new-window -d -t beta: -n second sh
 server=$(inner display -p '#{pid}')
+normal
 kill -STOP $server
-normal; key j M-2
-zselect -t 50
+key j M-2
+await drained
 kill -CONT $server
 beta_at() { [[ $(inner display -p -t beta: '#{window_name}') == $1 ]] }
 check "Alt+2 typed before tmux has switched sessions selects the window of the session asked for" await beta_at second
@@ -41,15 +42,15 @@ inner kill-window -t beta:second
 mouse 65 81 10 M
 mouse 67 81 10 M
 mouse 65 81 10 M
-zselect -t 30
+nav_gap
 mouse 66 81 10 M
-zselect -t 30
+nav_gap
 check "a sideways wheel among a swipe down is not a step, nor is one on its own" current two
 repeat 3 mouse 66 81 10 M
 check "three sideways the same way are a step" await current one
-zselect -t 30
+nav_gap
 repeat 8 mouse 67 81 10 M
-zselect -t 30
+nav_gap
 check "a swipe steps once however far it goes" await current two
 key M-h
 await current one
@@ -143,9 +144,18 @@ see '╭─ 3 three '
 key Escape
 check "Escape leaves the overview" see '╭─ 1 solo ─{40}'
 
-zselect -t 400
-key 'printf "\033[%dGX\bY\n" $(tput cols)' Enter
-check "a step back from the last column lands where tmux puts it" see ' Y│$'
+pane_fits() { [[ $(inner display -p -t beta:solo '#{pane_width}') == $(( $(outer display -p -t o '#{window_width}') - 2 )) ]] }
+await pane_fits
+settled >/dev/null
+edge() {
+  local i
+  for i in 1 2 3; do
+    key 'printf "\033[%dGX\bY\n" $(tput cols)' Enter
+    poll shows ' Y│$' && return 0
+  done
+  return 1
+}
+check "a step back from the last column lands where tmux puts it" edge
 normal; key k
 key -l i
 

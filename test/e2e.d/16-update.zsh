@@ -22,8 +22,7 @@ check "and Plan is still open where it was" see "$plan_up"
 key M-!
 see "What's wrong\?"
 install_build
-zselect -t 350
-check "a build installed while a prompt is open waits for it" shows "What's wrong\?"
+check "a build installed while a prompt is open waits for it" holds shows "What's wrong\?"
 key Escape
 check "and is run once it closes" await shows 'arena updated'
 key M-b

@@ -3,8 +3,8 @@ dots '●○○' && key M-l
 await dots '○●○'
 # arena's Claude Code hook, as Claude Code runs it in a pane of the session: event, then its JSON
 inner send-keys -t alpha:one 'echo news' Enter
-zselect -t 250
-check "output alone marks no window" await dots '○●○'
+await pane_said alpha:one news
+check "output alone marks no window" holds dots '○●○'
 claude alpha:one prompt
 check "a Claude working marks its window's dot ◐" await dots '◐●○'
 claude alpha:one stop '{"background_tasks": [{"id": "b1", "status": "running"}]}'
@@ -75,8 +75,7 @@ said stop
 check "a conversation renamed is called by its name" titled 'Named By Hand'
 rm $tmp/asked
 repeat 5 said prompt
-zselect -t 50
-check "and Haiku is not asked again" [ ! -e $tmp/asked ]
+check "and Haiku is not asked again" holds test ! -e $tmp/asked
 print -r -- '{"type":"assistant","message":{"usage":{"input_tokens":4,"cache_read_input_tokens":253118,"cache_creation_input_tokens":68}}}' >>$transcript
 claude alpha:one stop '{"last_assistant_message": "## **Done.** It loads\nmore", "cwd": "'$root'", "transcript_path": "'$transcript'",
   "background_tasks": [{"id": "a1", "type": "subagent", "status": "running", "description": "Explore the rail"},

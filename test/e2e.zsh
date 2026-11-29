@@ -161,6 +161,52 @@ settled() {
   print -r -- "$now"
 }
 hides() { ! settled | grep -qE -- "$1" }
+# What must not happen is shown by its not having happened in the longest time arena takes to do
+# it: an update fires at the first once-a-second check after its one-second settle, and runs a
+# moment later, so three and a half seconds cover it.
+holds() {
+  local i
+  for i in {1..35}; do
+    "$@" || return 1
+    zselect -t 10
+  done
+  return 0
+}
+# input waiting unread on a pane's terminal: never read from, so what arena has not read stays there
+queued() {
+  local fd
+  zmodload zsh/system
+  sysopen -r -o nonblock -u fd $(outer display -p -t o '#{pane_tty}') || return 1
+  zselect -t 0 -r $fd
+  local rc=$?
+  exec {fd}<&-
+  return $rc
+}
+# Arena has read what was sent it: tmux has written it to the pane (a later call to its server
+# answers after the write) and none of it is left unread there.
+drained() { outer display -p -t o x >/dev/null; ! queued }
+# arena steps between windows no oftener than its nav_gap_ms (150): events nearer than that are one
+# gesture, so a test of gestures leaves this long between them
+nav_gap() { zselect -t 30 }
+# arena rereads the board once a second (theme_check_ms), and misses one rewritten within that
+# second of the last: a test that rewrites it lets that check pass first
+board_read() { zselect -t 200 }
+# What arena forwarded to a pane before this is in it by the time a marker typed after it shows:
+# the pane is read in the order tmux wrote it
+marked() {
+  local m=mark$RANDOM
+  inner send-keys -t $1 -l $m
+  inner send-keys -t $1 Enter
+  await eval "inner capture-pane -pJ -t $1 | grep -qF $m"
+}
+# a resize arena has answered: its redraw is in what it wrote, and the picture has settled
+resized() {
+  local was=$(outer display -p -t o '#{window_width}x#{window_height}') n=$(stat -c %s $tmp/raw)
+  outer resize-window -t o "$@"
+  [[ $(outer display -p -t o '#{window_width}x#{window_height}') == $was ]] && return 0
+  await eval "(( \$(stat -c %s $tmp/raw) > $n ))"
+  settled >/dev/null
+}
 see() { await shows "$1" }
 normal() { shows "^NORMAL" || key C-Space; see "^NORMAL" }
 gone() { await hides "$1" }

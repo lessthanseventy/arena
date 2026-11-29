@@ -1,9 +1,9 @@
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'
 inner switch-client -t alpha:three
 await at alpha:three
-zselect -t 300
+await current three
+settled >/dev/null
 key M-3
-zselect -t 300
 # the popup: a Claude's pane in another session, read-only, over the strip
 inner send-keys -t alpha:three 'echo three-pane-line' Enter
 shows '^NORMAL' || key C-Space
@@ -36,7 +36,7 @@ board_json <<BOARD
 BOARD
 inner set -p -t beta:solo @arena_claude_branch t324-lights
 claude beta:solo prompt
-zselect -t 300
+board_read
 key -l j
 await at beta:solo
 key -l ' '
@@ -55,4 +55,3 @@ check "and Enter types it into the pane" await eval 'inner capture-pane -p -t be
 check "the popup stays open" shows '╭─ .* solo'
 key -l q
 rm -f $tmp/run/babylon/board.json
-zselect -t 300

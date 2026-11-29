@@ -13,14 +13,14 @@ see '1 one'
 mouse 65 100 24 M
 mouse 35 60 10 M
 check "the wheel down on it goes to the next window" await dots '○○●'
-zselect -t 50
+nav_gap
 mouse 35 100 24 M
 mouse 65 100 24 M
 mouse 35 60 10 M
 check "and stops at the last" await dots '○○●'
 mouse 35 100 24 M
 see '1 one'
-zselect -t 30
+nav_gap
 mouse 64 100 24 M
 mouse 35 60 10 M
 check "the wheel up, the one before" await dots '○●○'
@@ -40,7 +40,7 @@ check "in insert a sentence with j h k l q n b reaches the pane whole" await typ
 key C-Space
 check "Ctrl+Space is normal mode, NORMAL in the corner and its key in the dots' row" await shows '^NORMAL .*i insert'
 key -l 'ytdfuvr'
-zselect -t 50
+await drained
 check "in normal none of it reaches the pane, and q does not quit" hides 'ytdfuvr'
 key -l i
 check "i is insert again" gone '^NORMAL'

@@ -1,9 +1,9 @@
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'
 inner switch-client -t alpha:three
 await at alpha:three
-zselect -t 300
+await current three
+settled >/dev/null
 key M-3
-zselect -t 300
 normal
 key -l j
 await at beta:solo
@@ -30,11 +30,10 @@ claude beta:solo stop
 in_view_cleared() { [[ -z $(inner show -pqv -t beta:solo @arena_claude) ]] }
 check "a done Claude in view is taken as looked at" await in_view_cleared
 for w in $(inner list-windows -t alpha -F "#{window_index}"); claude alpha:$w stop
-zselect -t 300
 key M-k
 looked() { [[ -z $(inner show -pqv -t "alpha:$(inner display -p -t alpha '#{window_index}')" @arena_claude) ]] }
 await looked
-zselect -t 100
+settled >/dev/null
 own_replies() { ! screen | grep -qE '│[01] [01] [01] [01] [01] [01] ' }
 check "and going to one leaves every pane its own reply" own_replies
 for w in $(inner list-windows -t alpha -F "#{window_index}"); claude alpha:$w end
