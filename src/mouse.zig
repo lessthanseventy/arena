@@ -54,6 +54,9 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
     if ((app.drag == .next_row or app.drag == .ticket_row) and m.leftPress()) app.drag = .none;
     if (app.drag != .none) return false;
     if (app.board == null) return true;
+    if (m.leftPress() and m.y + 1 == app.view_h and m.x >= app.term_w - app.view_w and app.next_undo != null and app.report_said != null) {
+        if (try plan_ctl.undoNext(app)) return true;
+    }
 
     const view = &app.home.?;
     if (m.x >= app.term_w - app.view_w and app.sided() and !view.boxed()) {

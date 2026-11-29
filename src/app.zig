@@ -321,6 +321,9 @@ pub const App = struct {
     report_failed: bool = false,
     /// When `report_said` goes by itself, in `now`'s milliseconds; 0 for one that stays until a key.
     report_until: i64 = 0,
+    /// The last move in next, for `u` to put back until `until`: the ticket and its place (from 1)
+    /// before it.
+    next_undo: ?struct { ticket: u32, at: usize, until: i64 } = null,
     /// What the held left button is moving: the line after a pane, to resize it, a window by
     /// its title, along the strip.
     drag: union(enum) {
@@ -336,6 +339,9 @@ pub const App = struct {
         /// A row of the plan's next by its place (from 0), to move to the row it is let go on.
         next_row: struct {
             from: usize,
+            /// The row the press was on: a press picks its row, which can shift the rows under
+            /// the pointer, so only a move off this row is a drag.
+            y: u16,
             /// The press was on the picked row, which a let go without a move goes to.
             opens: bool,
             moved: bool = false,

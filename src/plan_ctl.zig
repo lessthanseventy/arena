@@ -569,6 +569,8 @@ pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
 pub fn planKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
+    if (is(key, &.{"u"}) and try undoNext(app)) return;
+    if (!is(key, &.{ "J", "K" })) app.next_undo = null;
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return;
     // shown whole, the pick stays among its window's rows
@@ -767,7 +769,7 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
     } else if (row.kind == .goal_ticket) {
         app.drag = .{ .ticket_row = .{ .id = row.ticket orelse return, .opens = picked } };
     } else if (row.kind == .next) {
-        if (view.screen == .planning) win_next.nextPress(app, &sheet, at) else if (picked) try planAct(app, &row, "\r");
+        if (view.screen == .planning) win_next.nextPress(app, &sheet, at, m.y) else if (picked) try planAct(app, &row, "\r");
     } else if (row.kind == .need) {
         try win_move.open(app, &row);
     } else if (picked or row.kind == .project) try planAct(app, &row, "\r");
@@ -836,12 +838,12 @@ pub fn dragNextRow(app: *App, m: keys.Mouse) !void {
     const held = &app.drag.next_row;
     app.dirty = true;
     if (!m.release and m.motion() and !m.hover()) {
-        held.moved = true;
+        if (m.y != held.y) held.moved = true;
         return;
     }
     const row = held.*;
     app.drag = .none;
-    if (!m.release) return;
+    if (!m.release or !row.moved) return;
     var sheet: sheets.Sheet = undefined;
     if (m.y < 2 or !planSheet(app, &sheet)) return;
     const at = planRowAt(app, &sheet, m.x, m.y) orelse {
@@ -868,7 +870,49 @@ pub fn dragNextRow(app: *App, m: keys.Mouse) !void {
     const number = std.fmt.bufPrint(&id, "{d}", .{moved}) catch return;
     const here = std.fmt.bufPrint(&place, "{d}", .{to + 1}) catch return;
     const refusal = std.fmt.bufPrint(&said, "next:{d}", .{moved}) catch return;
+    if (try app.runNeed(refusal, &.{ "babylon", "next", number, "--at", here })) try movedNext(app, moved, row.from + 1, to + 1);
+}
+
+/// How long a move in next can be put back, and the foot says so.
+const undo_ms = 5000;
+
+/// How long the foot says a move was put back.
+const back_ms = 1500;
+
+/// Says in the foot, for a moment, that `ticket` was moved in next from place `from` to `to`
+/// (from 1), and keeps where it was for `u` to put it back. Moves of one ticket in a row are
+/// put back to where the first began.
+pub fn movedNext(app: *App, ticket: u32, from: usize, to: usize) !void {
+    const was = if (app.next_undo) |u| if (u.ticket == ticket and app.now < u.until) u.at else from else from;
+    var said: [48]u8 = undefined;
+    const line = std.fmt.bufPrint(&said, "#{d} → {d} · u undo", .{ ticket, to }) catch return;
+    app.clearReportSaid();
+    app.report_said = try app.gpa.dupe(u8, line);
+    app.report_failed = false;
+    app.report_until = app.now + undo_ms;
+    app.next_undo = .{ .ticket = ticket, .at = was, .until = app.report_until };
+    app.dirty = true;
+}
+
+/// Puts the last move in next back while the foot offers it; false when there is none.
+pub fn undoNext(app: *App) !bool {
+    const u = app.next_undo orelse return false;
+    app.next_undo = null;
+    if (app.now >= u.until) return false;
+    var id: [12]u8 = undefined;
+    var place: [12]u8 = undefined;
+    var said: [24]u8 = undefined;
+    const number = std.fmt.bufPrint(&id, "{d}", .{u.ticket}) catch return true;
+    const here = std.fmt.bufPrint(&place, "{d}", .{u.at}) catch return true;
+    const refusal = std.fmt.bufPrint(&said, "next:{d}", .{u.ticket}) catch return true;
     _ = try app.runNeed(refusal, &.{ "babylon", "next", number, "--at", here });
+    var line: [48]u8 = undefined;
+    app.clearReportSaid();
+    app.report_said = try app.gpa.dupe(u8, std.fmt.bufPrint(&line, "#{d} back to {d}", .{ u.ticket, u.at }) catch "put back");
+    app.report_failed = false;
+    app.report_until = app.now + back_ms;
+    app.dirty = true;
+    return true;
 }
 
 /// The settings card: a window over the board's middle the height of its lines, and the foot.

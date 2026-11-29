@@ -137,12 +137,14 @@ pub fn nextKey(app: *App, at: usize, pick: *usize, key: []const u8) !bool {
     if (if (down) at + 1 >= plan.len else at == 0) return true;
     const to = std.fmt.bufPrint(&place, "{d}", .{if (down) at + 2 else at}) catch return true;
     pick.* = if (down) pick.* + 1 else pick.* - 1;
-    return app.runNeed(refusal, &.{ "babylon", "next", ticket, "--at", to });
+    const ran = try app.runNeed(refusal, &.{ "babylon", "next", ticket, "--at", to });
+    if (ran) try plan_ctl.movedNext(app, plan[at].ticket, at + 1, if (down) at + 2 else at);
+    return ran;
 }
 
 /// A press on the next row at `at`: it is held, to be dragged to another place or opened where it was pressed.
-pub fn nextPress(app: *App, sheet: *const sheets.Sheet, at: usize) void {
-    app.drag = .{ .next_row = .{ .from = plan_ctl.nextPlace(sheet, at), .opens = true } };
+pub fn nextPress(app: *App, sheet: *const sheets.Sheet, at: usize, y: u16) void {
+    app.drag = .{ .next_row = .{ .from = plan_ctl.nextPlace(sheet, at), .y = y, .opens = true } };
 }
 
 test "J on the last ticket of next and K on the first are the window's but move nothing" {

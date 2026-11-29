@@ -1636,7 +1636,7 @@ test "a ticket row dragged onto a goal moves into it, onto no goal moves out, an
     try mouse.dragTo(&app, .{ .code = 0, .x = next.x + 3, .y = next.y + 1, .release = true });
     try expectSent(sent, &got, "'babylon' 'next' '760' '--at' '1'");
 
-    app.drag = .{ .next_row = .{ .from = 0, .opens = true, .moved = true } };
+    app.drag = .{ .next_row = .{ .from = 0, .y = 0, .opens = true, .moved = true } };
     try mouse.dragTo(&app, .{ .code = 0, .x = goals.x + 5, .y = goals.y + 1, .release = true });
     try expectSent(sent, &got, "'babylon' 'update' '2' '--epic' '326'");
 
@@ -2232,6 +2232,85 @@ test "a row of next dragged onto another takes its place" {
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'next' '12' '--at' '1'") != null);
+
+    try std.testing.expectEqualStrings("#12 → 1 · u undo", app.report_said.?);
+    try plan_ctl.planKey(&app, "u");
+    const after = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[len..after], "'babylon' 'next' '12' '--at' '2'") != null);
+    try std.testing.expectEqualStrings("#12 back to 2", app.report_said.?);
+    try plan_ctl.planKey(&app, "u");
+    try eq(after, try sent.readPositionalAll(std.testing.io, &got, 0));
+}
+
+test "a click on a row of next never moves it, even when the rows shift under the pointer before the let go" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 30;
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"next":[
+        \\{"ticket":11,"repo":"arena","title":"a","why":"x"},
+        \\{"ticket":12,"repo":"arena","title":"b","why":"y"}]}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan, .screen = .planning };
+
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    var ys: [2]u16 = undefined;
+    var n: usize = 0;
+    for (sheet.rows[0..sheet.n], 0..) |row, at| if (row.kind == .next) {
+        ys[n] = @intCast(2 + at - plan_ctl.planTop(&app, &sheet));
+        n += 1;
+    };
+    const x = 3;
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = ys[1], .release = false }));
+    try mouse.dragTo(&app, .{ .code = 0, .x = x, .y = ys[1], .release = true });
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = ys[1], .release = false }));
+    try mouse.dragTo(&app, .{ .code = 0, .x = x, .y = ys[0], .release = true });
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = ys[1], .release = false }));
+    try mouse.dragTo(&app, .{ .code = 32, .x = x + 4, .y = ys[1], .release = false });
+    try mouse.dragTo(&app, .{ .code = 0, .x = x + 4, .y = ys[0], .release = true });
+    var got: [512]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'next'") == null);
+    try std.testing.expect(app.report_said == null);
+}
+
+test "J moves a row of next and says so, and a click on the foot's word puts it back" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 30;
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"next":[
+        \\{"ticket":11,"repo":"arena","title":"a","why":"x"},
+        \\{"ticket":12,"repo":"arena","title":"b","why":"y"},
+        \\{"ticket":13,"repo":"arena","title":"c","why":"z"}]}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan, .screen = .planning };
+    try pickTicket(&app, .next, 11);
+    var got: [1024]u8 = undefined;
+
+    try plan_ctl.planKey(&app, "J");
+    try std.testing.expectEqualStrings("#11 → 2 · u undo", app.report_said.?);
+    const before = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = app.term_w - app.view_w + 2, .y = app.view_h - 1, .release = false }));
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[before..len], "'babylon' 'next' '11' '--at' '1'") != null);
 }
 
 test "a to-try card's modal lists its checks, j and k pick one, y says it works and n asks what went wrong" {
