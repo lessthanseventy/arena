@@ -14,6 +14,7 @@ const repoHue = draw.repoHue;
 const vt = @import("ghostty-vt");
 const color = @import("color.zig");
 const theme = @import("theme.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const Writer = std.Io.Writer;
 
 /// A key on the feed, while the orchestrator's column has the keys in normal mode: `j` `k`
@@ -39,7 +40,7 @@ pub fn press(app: *App, key: []const u8) !bool {
     } else if (anyKey(key, &.{" "})) {
         const id = f.item(view.pick).?.ticket orelse return true;
         if (f.item(view.pick).?.need) |at| if (std.mem.eql(u8, app.board.?.needsYou()[at].kind, "draft")) {
-            app.openDraft(id);
+            plan_ctl.openDraft(app, id);
             return true;
         };
         app.pickPlan(id);
@@ -125,7 +126,7 @@ pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
         return true;
     }
     if (std.mem.eql(u8, need.kind, "draft") and anyKey(key, &.{" "})) {
-        app.openDraft(need.ticket orelse return true);
+        plan_ctl.openDraft(app, need.ticket orelse return true);
         return true;
     }
     if (item.step) |s| if (s < need.steps.len) {

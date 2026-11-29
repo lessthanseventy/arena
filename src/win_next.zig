@@ -8,6 +8,7 @@ const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
 const win_detail = @import("win_detail.zig");
 const win_board = @import("win_board.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const anyKey = app_mod.anyKey;
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -141,7 +142,7 @@ pub fn nextKey(app: *App, at: usize, pick: *usize, key: []const u8) !bool {
 
 /// A press on the next row at `at`: it is held, to be dragged to another place or opened where it was pressed.
 pub fn nextPress(app: *App, sheet: *const sheets.Sheet, at: usize) void {
-    app.drag = .{ .next_row = .{ .from = App.nextPlace(sheet, at), .opens = true } };
+    app.drag = .{ .next_row = .{ .from = plan_ctl.nextPlace(sheet, at), .opens = true } };
 }
 
 test "J on the last ticket of next and K on the first are the window's but move nothing" {

@@ -15,6 +15,7 @@ const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const draw_popup = @import("draw_popup.zig");
 const draw_plan = @import("draw_plan.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Session = model.Session;
 const Window = model.Window;
@@ -662,7 +663,7 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
     }
     try grabOverlay(app, w);
     if (app.report_said) |text| try reportSaid(app, w, text);
-    if (app.start_refused) |text| if (app.planShown()) try reportSaid(app, w, text);
+    if (app.start_refused) |text| if (plan_ctl.planShown(app)) try reportSaid(app, w, text);
     const asking = if (app.prompt) |prompt| prompt.multiline() else false;
     if (asking != app.words_keys) {
         // modifyOtherKeys 1: a terminal sends Shift+Enter as its own key, not as Enter

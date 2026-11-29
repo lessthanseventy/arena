@@ -9,6 +9,7 @@ const draw = @import("draw.zig");
 const draw_test = @import("draw_test.zig");
 const win_feed = @import("win_feed.zig");
 const win_goals = @import("win_goals.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const clip = draw.clip;
@@ -156,7 +157,7 @@ test "an item that needs the human draws its ▲ mark and its text in the needs-
     var shot = try draw_test.planGridOn(&board, 140, .doing);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = shot.app.planSlot(.move);
+    const slot = plan_ctl.planSlot(&shot.app, .move);
     const row = draw_test.rowWith(g, slot, "babylon asks: B?").?;
     try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "▲") != null);
 }

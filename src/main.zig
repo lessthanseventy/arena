@@ -12,6 +12,7 @@ const queues = @import("queues.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
 const App = @import("app.zig").App;
+const plan_ctl = @import("plan_ctl.zig");
 const posix = std.posix;
 const Writer = std.Io.Writer;
 
@@ -155,13 +156,13 @@ const BoardFile = struct {
             error.FileNotFound => null,
             else => {
                 file.unread = true;
-                return if (app.board != null) app.boardKept("didn't read", err) else {};
+                return if (app.board != null) plan_ctl.boardKept(app, "didn't read", err) else {};
             },
         };
         file.stamp = stamp;
         if (file.unread) {
             file.unread = false;
-            app.boardBack();
+            plan_ctl.boardBack(app);
         }
         const same = if (text) |now| (if (file.text) |was| std.mem.eql(u8, now, was) else false) else file.text == null;
         if (same) {
@@ -170,7 +171,7 @@ const BoardFile = struct {
         }
         if (file.text) |was| app.gpa.free(was);
         file.text = text;
-        try app.setBoard(text);
+        try plan_ctl.setBoard(app, text);
     }
 
     /// The detail of the card the board shows, once babylon has written it beside the board.
@@ -304,7 +305,7 @@ fn takeRefusal(app: *App, id: []const u8) !void {
     std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
     if (std.mem.eql(u8, id, "start")) return app.startAnswered(text);
     if (std.mem.eql(u8, id, "report")) return app.reportAnswered(text);
-    if (std.mem.eql(u8, id, "goal")) return app.goalAnswered(text);
+    if (std.mem.eql(u8, id, "goal")) return plan_ctl.goalAnswered(app, text);
     if (std.mem.eql(u8, id, "move")) {
         var said: [256]u8 = undefined;
         return app.reportAnswered(std.fmt.bufPrint(&said, "no {s}", .{text}) catch "no babylon refused the move");
@@ -921,8 +922,8 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         if (app.listed and open_wanted != .as_is) {
             switch (open_wanted) {
                 .as_is => {},
-                .card => |id| try app.showPlan(id),
-                .planning => |id| try app.showPlanning(id),
+                .card => |id| try plan_ctl.showPlan(app, id),
+                .planning => |id| try plan_ctl.showPlanning(app, id),
                 .home => try app.goHome(),
                 .kept => |was| try app.restore(was),
             }

@@ -12,6 +12,7 @@ const ago = draw.ago;
 const feed = @import("feed.zig");
 const color = @import("color.zig");
 const text_mod = @import("text.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const boxLine = draw.boxLine;
 const benchState = draw.benchState;
 const fitted = draw.fitted;
@@ -38,11 +39,11 @@ const DraftTone = enum { plain, dim, pick };
 /// A draft's modal: the epic's outcome, its steps one a row with repo, model and what each waits
 /// on, the pick marked, and the foot's keys.
 pub fn draftBox(app: *const App, w: *Writer) !void {
-    const rect = app.draftRect() orelse return;
+    const rect = plan_ctl.draftRect(app) orelse return;
     const view = app.home.?;
     const epic = view.draft.?;
     var list: [App.draft_max]*const tickets.Card = undefined;
-    const steps = app.draftSteps(epic, &list);
+    const steps = plan_ctl.draftSteps(app, epic, &list);
     var head: [32]u8 = undefined;
     const title = std.fmt.bufPrint(&head, "☐ draft #{d}", .{epic}) catch "draft";
     if (app.roles) |r| {
@@ -63,16 +64,16 @@ pub fn draftBox(app: *const App, w: *Writer) !void {
         for (2..rect.w) |_| try w.writeAll("─");
         try w.writeAll("╯");
     }
-    try draftLine(app, w, rect, 1, app.draftTitle(epic), .plain);
+    try draftLine(app, w, rect, 1, plan_ctl.draftTitle(app, epic), .plain);
     var count: [200]u8 = undefined;
     var cb: [300]u8 = undefined;
-    const body = if (app.draftIdea(epic)) |idea| idea.body else "";
+    const body = if (plan_ctl.draftIdea(app, epic)) |idea| idea.body else "";
     const quote = if (body.len == 0)
         std.fmt.bufPrint(&count, "{d} steps", .{steps.len}) catch ""
     else
         std.fmt.bufPrint(&count, "from your idea: \"{s}\"", .{draw.clipMark(&cb, body, 150)}) catch "";
     try draftLine(app, w, rect, 2, quote, .dim);
-    const asks = app.draftAsks(epic);
+    const asks = plan_ctl.draftAsks(app, epic);
     const shown = @min(steps.len, rect.h -| 6 -| asks.len);
     for (asks, 0..) |ask, i| {
         var line: [300]u8 = undefined;

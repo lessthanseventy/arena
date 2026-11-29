@@ -17,6 +17,7 @@ const win_next = @import("win_next.zig");
 const win_goals = @import("win_goals.zig");
 const win_unplanned = @import("win_unplanned.zig");
 const win_backlog = @import("win_backlog.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const Writer = std.Io.Writer;
 const clip = draw.clip;
 const repoHue = draw.repoHue;
@@ -35,11 +36,11 @@ pub const PlanHit = struct { win: sheets.Window, row: ?usize = null, title: bool
 pub fn planButtons(app: *const App, sheet: *const sheets.Sheet, at: usize, out: []PlanButton) []PlanButton {
     const row = sheet.rows[at];
     const card = app.cardById(row.ticket orelse return out[0..0]) orelse return out[0..0];
-    const rect = app.planRect(row.win);
+    const rect = plan_ctl.planRect(app, row.win);
     const body = rect.h -| sheets.window_chrome;
-    const top = app.planWindowTop(sheet, row.win, body);
+    const top = plan_ctl.planWindowTop(app, sheet, row.win, body);
     const line = at - sheet.span(row.win).start;
-    const pin = App.planPinned(row.win);
+    const pin = plan_ctl.planPinned(row.win);
     if (line < top or line >= top + body -| pin) return out[0..0];
     const y = rect.y + 1 + @as(u16, @intCast(pin + line - top));
     var have: [12]CardAction = undefined;
@@ -64,15 +65,15 @@ pub fn planButtons(app: *const App, sheet: *const sheets.Sheet, at: usize, out: 
 
 /// The row of `win` (from 0) drawn on body line `line`.
 pub fn planRowOnLine(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, body: usize, line: usize) usize {
-    const pin = App.planPinned(win);
-    return if (line < pin) line else app.planWindowTop(sheet, win, body) + line - pin;
+    const pin = plan_ctl.planPinned(win);
+    return if (line < pin) line else plan_ctl.planWindowTop(app, sheet, win, body) + line - pin;
 }
 
 /// What is under (`x`, `y`) of the plan: a window's title bar or a row.
 pub fn planHit(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?PlanHit {
     const view = app.home orelse return null;
-    if (view.whole) |win| return hitIn(app, sheet, win, app.planWhole(), x, y);
-    for (std.enums.values(sheets.Window)) |win| if (hitIn(app, sheet, win, app.planSlot(win), x, y)) |hit| return hit;
+    if (view.whole) |win| return hitIn(app, sheet, win, plan_ctl.planWhole(app), x, y);
+    for (std.enums.values(sheets.Window)) |win| if (hitIn(app, sheet, win, plan_ctl.planSlot(app, win), x, y)) |hit| return hit;
     return null;
 }
 
@@ -96,9 +97,9 @@ pub fn hitIn(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, re
 pub fn planBeside(app: *const App, sheet: *const sheets.Sheet, right: bool) ?usize {
     const view = app.home.?;
     const here = (sheet.picked(view.plan_pick) orelse return null).win;
-    const from = app.planSlot(here);
+    const from = plan_ctl.planSlot(app, here);
     for (std.enums.values(sheets.Window)) |win| {
-        const rect = app.planSlot(win);
+        const rect = plan_ctl.planSlot(app, win);
         const beside = if (right) rect.x >= from.x + from.w else rect.x + rect.w <= from.x;
         if (rect.h == 0 or !beside) continue;
         if (from.y >= rect.y and from.y < rect.y + rect.h) return (sheet.pickRange(win) orelse return null).first;
@@ -138,7 +139,7 @@ pub fn windowCount(b: *const tickets.Board, given: *const tickets.Plan, win: she
 
 /// `win` in its slot (or the modal, when it is the one shown whole): its frame and the rows from the one that keeps the pick in view. `lit` is whether the pick is drawn.
 pub fn benchWindow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView, win: sheets.Window, lit: bool) !void {
-    const rect = app.planRect(win);
+    const rect = plan_ctl.planRect(app, win);
     const whole = lit and view.whole == win;
     if (win == .driving and !sheet.hasProjects()) {
         const mine = sheet.span(win);

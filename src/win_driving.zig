@@ -7,6 +7,7 @@ const tickets = @import("board.zig");
 const draw = @import("draw.zig");
 const win_board = @import("win_board.zig");
 const draw_test = @import("draw_test.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -191,7 +192,7 @@ test "narrowed to a project, its Projects row wears ▸ and still draws its goal
     var shot = try draw_test.planGridPicked(&board, 140, .doing, 1);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = shot.app.planSlot(.driving);
+    const slot = plan_ctl.planSlot(&shot.app, .driving);
     const row = draw_test.rowWith(g, slot, "Shop").?;
     try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "▸") != null);
     try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "#410 menard goal") != null);
@@ -204,7 +205,7 @@ test "on all, a project's row draws its name, goal, count and what moves in it" 
     var shot = try draw_test.planGridOn(&board, 140, .doing);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = shot.app.planSlot(.driving);
+    const slot = plan_ctl.planSlot(&shot.app, .driving);
     const row = draw_test.rowWith(g, slot, "Shop").?;
     for ([_][]const u8{ "#410 menard goal", "5/12", "1 building" }) |want| {
         std.testing.expect(g.find(row, slot.x, slot.x + slot.w, want) != null) catch |err| {

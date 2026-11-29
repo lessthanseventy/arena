@@ -8,6 +8,7 @@ const draw = @import("draw.zig");
 const draw_test = @import("draw_test.zig");
 const menu = @import("menu.zig");
 const win_detail = @import("win_detail.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const anyKey = app_mod.anyKey;
 const captured = app_mod.captured;
 const App = app_mod.App;
@@ -134,7 +135,7 @@ test "the backlog window draws an idea's id, name and state, and a backlog ticke
     var shot = try draw_test.planGridOn(&board, 140, .planning);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = shot.app.planSlot(.backlog);
+    const slot = plan_ctl.planSlot(&shot.app, .backlog);
     const idea = draw_test.rowWith(g, slot, "An idea kept").?;
     try std.testing.expect(g.find(idea, slot.x, slot.x + slot.w, "#830") != null);
     const planning = draw_test.rowWith(g, slot, "One being").?;

@@ -19,6 +19,7 @@ const max_share = app_mod.max_share;
 const history_lines = app_mod.history_lines;
 const stir_s = app_mod.stir_s;
 const win_now = @import("win_now.zig");
+const plan_ctl = @import("plan_ctl.zig");
 
 /// tmux has no order of sessions to change, so arena keeps each one's place in an option on it.
 const session_format = "#{{session_id}} #{{?@arena_order,#{{@arena_order}},-}} #{{?@arena_column,1,0}} #{{session_name}}";
@@ -100,13 +101,13 @@ pub fn onLine(app: *App, line: []u8) !void {
         .changed => app.want_list = true,
         .window_selected => app.want_list = true,
         .session_changed => |id| onSessionChanged(app, id),
-        .card => |id| try app.showPlan(id),
-        .planning => |id| try app.showPlanning(id),
+        .card => |id| try plan_ctl.showPlan(app, id),
+        .planning => |id| try plan_ctl.showPlanning(app, id),
         .pane => |id| try app.openClaude(id),
         .holder => |id| try app.showHolder(id),
         .inbox => try app.showInbox(),
         .claudes => try win_now.open(app),
-        .project => |name| try app.showProject(name),
+        .project => |name| try plan_ctl.showProject(app, name),
         .exit => {
             app.ended = true;
             app.quit = true;
@@ -341,7 +342,7 @@ fn onPanes(app: *App, body: []const u8) !void {
         if (!s.placed) s.scroll = app.target(s);
         s.placed = true;
     }
-    try app.syncWaiting();
+    try plan_ctl.syncWaiting(app);
     try notify(app);
     app.follow_active = false;
     if (app.cur()) |s| try app.see(s);

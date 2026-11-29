@@ -4,6 +4,7 @@ const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const draw = @import("draw.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const Pen = draw.Pen;
@@ -303,10 +304,10 @@ pub fn lineCount(card: *const Card) usize {
 /// The card over the board's middle: its lines, the row picked marked, and at the foot babylon's
 /// refusal, else the keys.
 pub fn paint(app: *const App, w: *Writer) !void {
-    const rect = app.settingsRect() orelse return;
+    const rect = plan_ctl.settingsRect(app) orelse return;
     const view = app.home.?;
     const pick = view.settings_pick.?;
-    const card = build(&app.board.?, app.planProject());
+    const card = build(&app.board.?, plan_ctl.planProject(app));
     var out: Lines = .{};
     lines(&card, &out);
     const x0 = rect.x + 2;

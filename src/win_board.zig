@@ -14,6 +14,7 @@ const draw = @import("draw.zig");
 const text_mod = @import("text.zig");
 const win_detail = @import("win_detail.zig");
 const win_next = @import("win_next.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -344,7 +345,7 @@ fn tallyOf(app: *const App, sheet: *const sheets.Sheet, buf: []u8, x: u16, ww: u
         },
         else => {},
     };
-    const whole = app.planScope().len == 0 and app.findText().len == 0;
+    const whole = plan_ctl.planScope(app).len == 0 and app.findText().len == 0;
     if (whole) landed = app.board.?.plan().?.landed_today.count;
     const text = std.fmt.bufPrint(buf, " │ {d} today · {d} new · {d} moving · {d} next ", .{ landed, fresh, moving, next }) catch return null;
     const from = x + 3 + 2 + cellCount("board");
@@ -363,8 +364,8 @@ pub fn tally(app: *const App, w: *Writer, r: theme.Roles, sheet: *const sheets.S
 /// Whether a click at (`mx`, `my`) is on the board's count of today's landings.
 pub fn countHit(app: *const App, mx: u16, my: u16) bool {
     var sheet: sheets.Sheet = undefined;
-    if (!app.planSheet(&sheet)) return false;
-    const rect = app.planRect(.board);
+    if (!plan_ctl.planSheet(app, &sheet)) return false;
+    const rect = plan_ctl.planRect(app, .board);
     if (rect.h == 0 or my != rect.y or rect.w < 16) return false;
     var buf: [96]u8 = undefined;
     const t = tallyOf(app, &sheet, &buf, rect.x, rect.w - 1) orelse return false;

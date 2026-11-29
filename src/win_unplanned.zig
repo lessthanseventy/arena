@@ -9,6 +9,7 @@ const draw = @import("draw.zig");
 const draw_test = @import("draw_test.zig");
 const keys = @import("keys.zig");
 const win_detail = @import("win_detail.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const anyKey = app_mod.anyKey;
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -44,7 +45,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
             var chips_buf: [sheets.max_chips]sheets.Chip = undefined;
             const view = app.home.?;
-            const chips_n = app.chipsOf(&chips_buf).len;
+            const chips_n = plan_ctl.chipsOf(app, &chips_buf).len;
             for (chips_buf[0..chips_n], 0..) |c, i| {
                 var buf: [64]u8 = undefined;
                 const look = repoHue(r, c.repo);
@@ -129,15 +130,15 @@ pub fn moveTodo(app: *App, sheet: *const sheets.Sheet, row: *const sheets.Row, d
 
 /// A click on the title bar: on `+ new`, a new ticket.
 pub fn titleClick(app: *App, x: u16) !bool {
-    const new = app.newHead() orelse return false;
+    const new = plan_ctl.newHead(app) orelse return false;
     if (x < new.x or x >= new.x + new.w) return false;
-    try app.newTicket();
+    try plan_ctl.newTicket(app);
     return true;
 }
 
 /// The not planned window's title-bar extra: its `+ new` button.
 pub fn frame(app: *App, w: *Writer, r: theme.Roles) !void {
-    const head = app.newHead() orelse return;
+    const head = plan_ctl.newHead(app) orelse return;
     try bench.headButton(w, r, head.x, head.y, " + new ", r.accent, false);
 }
 
@@ -146,7 +147,7 @@ pub fn frame(app: *App, w: *Writer, r: theme.Roles) !void {
 pub fn chipKey(app: *App, key: []const u8) !bool {
     const view = &app.home.?;
     var chips: [sheets.max_chips]sheets.Chip = undefined;
-    const all = app.chipsOf(&chips);
+    const all = plan_ctl.chipsOf(app, &chips);
     if (all.len == 0) return false;
     view.plan_chip = @min(view.plan_chip, all.len - 1);
     if (anyKey(key, &.{ "l", "\x1b[C", "\x1bOC" })) {
@@ -170,7 +171,7 @@ pub fn chipKey(app: *App, key: []const u8) !bool {
 pub fn toggleChip(app: *App, at: usize) !void {
     const view = &app.home.?;
     var chips: [sheets.max_chips]sheets.Chip = undefined;
-    const all = app.chipsOf(&chips);
+    const all = plan_ctl.chipsOf(app, &chips);
     if (at >= all.len) return;
     view.plan_chip = at;
     return app.toggleRepoFold(all[at].repo);
@@ -179,7 +180,7 @@ pub fn toggleChip(app: *App, at: usize) !void {
 /// A click on the chip row: the chip under it folded or opened.
 pub fn chipClick(app: *App, m: keys.Mouse) !void {
     var chips: [sheets.max_chips]sheets.Chip = undefined;
-    for (app.chipsOf(&chips), 0..) |c, i| if (m.x >= c.x and m.x < c.x + c.w) return toggleChip(app, i);
+    for (plan_ctl.chipsOf(app, &chips), 0..) |c, i| if (m.x >= c.x and m.x < c.x + c.w) return toggleChip(app, i);
 }
 
 /// A press on a todo row: it is held, to be dragged to next or opened where it was pressed.
@@ -196,7 +197,7 @@ test "the no-goal window's first row draws each repo's count of unplanned ticket
     var shot = try draw_test.planGridOn(&board, 140, .planning);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = shot.app.planSlot(.no_goal);
+    const slot = plan_ctl.planSlot(&shot.app, .no_goal);
     const row = draw_test.rowWith(g, slot, "arena 11").?;
     for ([_][]const u8{ "tlon 4", "· 9 follow-ups" }) |want| {
         std.testing.expect(g.find(row, slot.x, slot.x + slot.w, want) != null) catch |err| {

@@ -6,6 +6,7 @@ const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
 const win_board = @import("win_board.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const sayCut = draw.sayCut;
@@ -152,7 +153,7 @@ pub fn act(app: *App, row: *const sheets.Row) !void {
 fn openPlanningOn(app: *App, epic: u32) void {
     openPlanning(app);
     var sheet: sheets.Sheet = undefined;
-    if (!app.planSheet(&sheet)) return;
+    if (!plan_ctl.planSheet(app, &sheet)) return;
     for (sheet.rows) |row| if (row.kind == .goal and row.ticket == epic) {
         app.home.?.plan_pick = row.pick orelse return;
         return;
@@ -161,9 +162,9 @@ fn openPlanningOn(app: *App, epic: u32) void {
 
 /// Planning shown with the pick on goals' first row, where `d` drives one and `+` makes one.
 pub fn openPlanning(app: *App) void {
-    app.showScreen(.planning);
+    plan_ctl.showScreen(app, .planning);
     var sheet: sheets.Sheet = undefined;
-    if (!app.planSheet(&sheet)) return;
+    if (!plan_ctl.planSheet(app, &sheet)) return;
     const range = sheet.pickRange(.goals) orelse return;
     app.home.?.plan_pick = range.first;
     app.dirty = true;
@@ -180,15 +181,15 @@ pub fn epicOf(app: *const App, row: *const sheets.Row) ?u32 {
 
 /// A click on the title bar: on `+ goal`, a new goal.
 pub fn titleClick(app: *App, x: u16) !bool {
-    const head = app.goalHead();
+    const head = plan_ctl.goalHead(app);
     if (x < head.x or x >= head.x + head.w) return false;
-    try app.openGoal();
+    try plan_ctl.openGoal(app);
     return true;
 }
 
 /// The goals window's title-bar extra: its `+ goal` button.
 pub fn frame(app: *App, w: *Writer, r: theme.Roles) !void {
-    const head = app.goalHead();
+    const head = plan_ctl.goalHead(app);
     try bench.headButton(w, r, head.x, head.y, " + goal ", r.accent, false);
 }
 

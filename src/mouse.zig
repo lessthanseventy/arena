@@ -19,6 +19,7 @@ const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
 const win_scope = @import("win_scope.zig");
 const app_mod = @import("app.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Spot = App.Spot;
 const ThumbDrop = App.ThumbDrop;
@@ -90,7 +91,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
     // a box over the plan takes the click, so nothing hidden under it is pressed
     if (open.boxed()) {
         if (open.goal_open) {
-            try app.goalClick(m);
+            try plan_ctl.goalClick(app, m);
             return true;
         }
         if (open.into != null) {
@@ -98,11 +99,11 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             return true;
         }
         if (open.draft != null) {
-            try app.draftClick(m);
+            try plan_ctl.draftClick(app, m);
             return true;
         }
         if (open.settings_pick != null) {
-            try app.settingsClick(m);
+            try plan_ctl.settingsClick(app, m);
             return true;
         }
         if (open.claude != null) if (app.columnRect()) |rect| {
@@ -150,13 +151,13 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             if (rect.contains(m.x, m.y)) return true;
         }
         if (open.whole != null and open.detail == null and !open.help and open.giving == null) {
-            try app.planClick(m);
+            try plan_ctl.planClick(app, m);
             return true;
         }
         // the row is found in the layout drawn, with the column open: closing it widens the plan
         const reopens = open.detail != null or app.itemNeed() != null;
         var sheet: sheets.Sheet = undefined;
-        const under: ?sheets.Row = if (m.y >= 2 and app.planSheet(&sheet)) if (app.planRowAt(&sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
+        const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
         const other = if (under) |row| row.kind == .need and !win_move.isOpen(app, row) else false;
         open.help = false;
         open.detail = null;
@@ -178,7 +179,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         try win_repos.openCommits(app);
         return true;
     }
-    try app.planClick(m);
+    try plan_ctl.planClick(app, m);
     return true;
 }
 
@@ -284,8 +285,8 @@ fn doubleClick(app: *App, name: Name) bool {
 
 /// The held button moved to `m`, or let go, wherever the pointer is by then.
 pub fn dragTo(app: *App, m: keys.Mouse) !void {
-    if (app.drag == .next_row) return app.dragNextRow(m);
-    if (app.drag == .ticket_row) return app.dragTicketRow(m);
+    if (app.drag == .next_row) return plan_ctl.dragNextRow(app, m);
+    if (app.drag == .ticket_row) return plan_ctl.dragTicketRow(app, m);
     const s = app.cur() orelse {
         app.drag = .none;
         return;

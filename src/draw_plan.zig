@@ -39,6 +39,7 @@ const win_now = @import("win_now.zig");
 const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const win_into = @import("win_into.zig");
+const plan_ctl = @import("plan_ctl.zig");
 
 fn planStyle(app: *const App, style: sheets.Style) vt.Style {
     return switch (style) {
@@ -284,7 +285,7 @@ fn planWhy(app: *App, w: *Writer) !void {
 pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
     var sheet: sheets.Sheet = undefined;
     app.landed_shown_n = 0;
-    if (!app.planSheet(&sheet)) {
+    if (!plan_ctl.planSheet(app, &sheet)) {
         try planWhy(app, w);
         if (view.claude != null) try claudeBox(app, w, view);
         return;
@@ -344,7 +345,7 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
     try pen.set(w, dim, null);
     for (0..width) |_| try w.writeAll("─");
 
-    const top = app.planTop(&sheet);
+    const top = plan_ctl.planTop(app, &sheet);
     var y: u16 = 2;
     const rows_end = app.view_h - @intFromBool(app.oneColumn());
     if (app.oneColumn()) try planFoot(app, w, &sheet, view.plan_pick);
@@ -379,7 +380,7 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
 fn columnOpen(app: *const App, view: model.HomeView) bool {
     const words = if (app.prompt) |prompt| prompt.multiline() else false;
     return words or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
-        app.settingsRect() != null or app.draftRect() != null;
+        plan_ctl.settingsRect(app) != null or plan_ctl.draftRect(app) != null;
 }
 
 /// The boxes opened from Plan, over it or, where it has no room beside them, in its place.
@@ -397,7 +398,7 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
     if (view.item_open) try win_modal.itemBox(app, w, view.detail_scroll);
     if (view.claudes) try win_now.paint(app, w);
     if (view.claude != null) try claudeBox(app, w, view);
-    if (app.settingsRect() != null) {
+    if (plan_ctl.settingsRect(app) != null) {
         app.grab.cover();
         try win_settings.paint(app, w);
     }
@@ -405,7 +406,7 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
         app.grab.cover();
         try goalBox(app, w);
     }
-    if (app.draftRect() != null) app.grab.cover();
+    if (plan_ctl.draftRect(app) != null) app.grab.cover();
     try win_modal.draftBox(app, w);
     if (view.help) {
         app.grab.cover();
@@ -518,7 +519,7 @@ const goal_field_rows = 4;
 /// The `+ goal` modal: its prompt, the field with the idea wrapped in it, the buttons, a dim line
 /// of what the first does, babylon's refusal, and the foot with the mode and its keys.
 fn goalBox(app: *const App, w: *Writer) !void {
-    const rect = app.goalRect() orelse return;
+    const rect = plan_ctl.goalRect(app) orelse return;
     const modal = &app.goal;
     const inner: u16 = rect.w - 5;
     const x0 = rect.x + 2;
@@ -527,7 +528,7 @@ fn goalBox(app: *const App, w: *Writer) !void {
     const first = n -| goal_field_rows;
     var asked: [2][]const u8 = .{ "", "" };
     _ = goal_mod.wrap(goal_prompt, inner, &asked);
-    const buttons = App.goalButtons(rect);
+    const buttons = plan_ctl.goalButtons(rect);
     const said = modal.refusal();
     const mode = if (modal.typing) "INSERT" else "NORMAL";
     const keys_text = if (modal.typing) "esc done typing" else "⏎ plan  k keep  i type  q cancel";
@@ -614,8 +615,8 @@ fn benchPlan(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     var behind: sheets.Sheet = undefined;
     var repos: [app_mod.max_repos][]const u8 = undefined;
     const b = &app.board.?;
-    behind.build(b.plan().?, b, app.boardW() -| 1, app.epoch, view.unfolded, app.oneColumn(), true, app.planSee(&repos));
-    app.narrowPlan(&behind);
+    behind.build(b.plan().?, b, app.boardW() -| 1, app.epoch, view.unfolded, app.oneColumn(), true, plan_ctl.planSee(app, &repos));
+    plan_ctl.narrowPlan(app, &behind);
     for (std.enums.values(sheets.Window)) |win| try win_plan.benchWindow(app, w, r, &behind, view, win, false);
     try win_plan.benchWindow(app, w, r, sheet, view, view.whole.?, true);
 }

@@ -10,6 +10,7 @@ const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
 const keys = @import("keys.zig");
+const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
@@ -27,9 +28,9 @@ pub fn chipAt(app: *const App) Chip {
     const orch: usize = if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
     const x: u16 = @intCast(cellCount(App.plan_title) + orch + 3);
     var longest: usize = 0;
-    for (0..app.scopeCount() + 1) |i| longest = @max(longest, @min(cellCount(app.scopeLabel(i)), App.scope_label_w));
+    for (0..plan_ctl.scopeCount(app) + 1) |i| longest = @max(longest, @min(cellCount(plan_ctl.scopeLabel(app, i)), App.scope_label_w));
     var buf: [256]u8 = undefined;
-    const picked = cellCount(draw.clipMark(&buf, app.scopeLabel(app.home.?.plan_repo), App.scope_label_w));
+    const picked = cellCount(draw.clipMark(&buf, plan_ctl.scopeLabel(app, app.home.?.plan_repo), App.scope_label_w));
     return .{ .x = x, .w = @intCast(picked + 4), .room = @intCast(longest + 4) };
 }
 
@@ -38,7 +39,7 @@ pub fn chipAt(app: *const App) Chip {
 fn hue(app: *const App, r: theme.Roles, i: usize) color.RGB {
     if (i == 0) return r.accent;
     const b = &app.board.?;
-    const repo = if (b.projects().len > 0) App.homeRepo(b.projects()[i - 1]) else b.names[i - 1];
+    const repo = if (b.projects().len > 0) plan_ctl.homeRepo(b.projects()[i - 1]) else b.names[i - 1];
     const got = draw.repoHue(r, repo);
     return if (std.meta.eql(got.hue, r.dim)) r.accent else got.hue;
 }
@@ -50,7 +51,7 @@ pub fn paintChip(app: *App, w: *Writer, r: theme.Roles) !void {
     const ink = hue(app, r, i);
     const face = r.raised;
     try bench.say(w, chip.x, 0, "◆ ", ink, face, false);
-    try draw.sayCut(w, chip.x + 2, 0, app.scopeLabel(i), App.scope_label_w, ink, face, true);
+    try draw.sayCut(w, chip.x + 2, 0, plan_ctl.scopeLabel(app, i), App.scope_label_w, ink, face, true);
     try bench.say(w, chip.x + chip.w - 2, 0, " ▾", r.dim, face, false);
 }
 
@@ -60,7 +61,7 @@ pub fn rect(app: *const App) ?sheets.Rect {
     if (!view.scope_open or app.board == null) return null;
     const x = chipAt(app).x -| 1;
     const w = @min(drop_w, app.boardW() -| x -| 1);
-    return .{ .x = x, .y = 1, .w = w, .h = @intCast(app.scopeCount() + 3) };
+    return .{ .x = x, .y = 1, .w = w, .h = @intCast(plan_ctl.scopeCount(app) + 3) };
 }
 
 /// How many of `project`'s tickets are in flight, building or landing; every project's for all.
@@ -103,7 +104,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles) !void {
     const name_x = box.x + 4;
     const goal_x = name_x + App.scope_label_w + 2;
     const flight_x = box.x + box.w -| (flight_w + 2);
-    for (0..app.scopeCount() + 1) |i| {
+    for (0..plan_ctl.scopeCount(app) + 1) |i| {
         const y = box.y + 1 + i;
         const on_key = view.scope_row == i;
         const face = if (on_key or hovered == i) r.raised else r.panel;
@@ -111,7 +112,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles) !void {
         if (on_key) try bench.say(w, box.x + 1, y, "▌", r.accent, face, true);
         const ink = hue(app, r, i);
         try bench.say(w, box.x + 2, y, "▌", ink, face, false);
-        try draw.sayCut(w, name_x, y, app.scopeLabel(i), App.scope_label_w, ink, face, view.plan_repo == i);
+        try draw.sayCut(w, name_x, y, plan_ctl.scopeLabel(app, i), App.scope_label_w, ink, face, view.plan_repo == i);
         try draw.sayCut(w, goal_x, y, goalOf(b, i), flight_x -| goal_x -| 1, r.text, face, false);
         const n = inFlight(b, i);
         var buf: [24]u8 = undefined;
@@ -144,7 +145,7 @@ fn pick(app: *App, i: usize) void {
 /// A key with the dropdown open: `j` `k` move, `⏎` picks, `esc`, `q` and `r` close.
 pub fn key(app: *App, pressed: []const u8) void {
     const view = &app.home.?;
-    const last = app.scopeCount();
+    const last = plan_ctl.scopeCount(app);
     app.dirty = true;
     if (anyKey(pressed, &.{ "j", "\x1b[B", "\x1bOB" })) view.scope_row = @min(view.scope_row + 1, last);
     if (anyKey(pressed, &.{ "k", "\x1b[A", "\x1bOA" })) view.scope_row -|= 1;
