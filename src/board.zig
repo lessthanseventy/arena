@@ -117,6 +117,12 @@ pub const Card = struct {
     /// The ticket's body, when babylon sends it: a fix step's says what the last ride found wrong.
     body: []const u8 = "",
 
+    /// Whether it is a planning ticket: its session writes tickets, not code.
+    pub fn isPlan(card: *const Card) bool {
+        for (card.labels) |label| if (std.mem.eql(u8, label, "plan")) return true;
+        return false;
+    }
+
     /// Whether it is an epic: a goal over other tickets, which no session ever holds.
     pub fn isEpic(card: *const Card) bool {
         return std.mem.eql(u8, card.kind, "epic");

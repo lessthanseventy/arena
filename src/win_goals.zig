@@ -122,7 +122,7 @@ pub fn builderChip(goal: tickets.Goal) ?[]const u8 {
 
 /// What a goal's ticket says of itself on the right: where it is in the pipeline, `← #N` while it
 /// waits on one.
-fn stateWords(buf: []u8, step: tickets.Step) struct { text: []const u8, attention: bool } {
+pub fn stateWords(buf: []u8, step: tickets.Step) struct { text: []const u8, attention: bool } {
     for (step.waits_on) |wait| if (wait.ticket) |on| {
         return .{ .text = std.fmt.bufPrint(buf, "○ ← #{d}", .{on}) catch "", .attention = false };
     };

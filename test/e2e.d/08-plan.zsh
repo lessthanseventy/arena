@@ -89,12 +89,12 @@ key ' '
 outer resize-window -t o -x 121 -y 24
 two=$(inner list-panes -s -t alpha -F '#{pane_id}' | sed -n 2p)
 $bin -L $in show $two
-check "arena show and a pane opens it in the middle column" await shows '◆ (renamed|two)'
+check "arena show and a pane opens it in the middle column" await shows '(doing|planning) › (renamed|two)'
 key Escape
 $bin -L $in plan 7
 see 'no goal'
 $bin -L $in show $two
-check "and a show with Plan open opens it in the column too" await shows '◆ (renamed|two)'
+check "and a show with Plan open opens it in the column too" await shows '(doing|planning) › (renamed|two)'
 key Escape
 key Escape
 gone 'no goal'
@@ -261,15 +261,15 @@ await eval '[[ ! -e $tmp/run/babylon/refused-start ]]'
 check "and leaves Doing on screen once babylon has started it" see "$plan_up"
 plan_at 8
 key Enter
-check "⏎ on a building row opens the Claude's pane in the middle column" await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+check "⏎ on a building row opens the Claude's pane in the middle column" await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 check "and the strip is not visited" gone '╭─ 1 one '
 key d
-check "d turns the column to its ticket's changes" await shows 'NORMAL  d pane   j k scroll   esc back'
+check "d turns the column to its ticket's changes" await shows 'NORMAL  esc back   d pane   j k scroll'
 key d
 key i
 check "i types into it" await shows 'INSERT  ctrl\+space normal'
 key C-Space
-await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 shut=(${=$(spot ' × ')})
 click $(( shut[1] - 12 )) $(( shut[2] + 3 ))
 check "a click inside the Claude's pane in the middle column types into it, as i does" await shows 'INSERT  ctrl\+space normal'
@@ -278,7 +278,7 @@ check "and what is typed after it shows in the Claude's prompt" await shows 'zxq
 key C-u
 await eval '! shows zxqclick'
 key C-Space
-await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 key Escape
 check "esc in normal mode closes it, Doing on screen" await eval '! [[ $(screen) == *"esc back"* ]]'
 see "$plan_up"
@@ -289,13 +289,13 @@ sed "s/\"\(claimed_by\|pane\)\":\"$one\"/\"\1\":\"$solo\"/g" $tmp/board.noauto >
 zselect -t 1500
 plan_at 8
 key Enter
-await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 check "a Claude of another session opened in the column has its window sized to the column" await eval '(( $(solo_w) != was ))'
 key Escape
 check "and its window is let go when the column closes" await eval '(( $(solo_w) == was ))'
 plan_at 8
 key Enter
-await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 check "opened a second time, its window is sized to the column again" await eval '(( $(solo_w) != was ))'
 key Escape
 await eval '(( $(solo_w) == was ))'
@@ -325,7 +325,7 @@ key ' '
 check "a modal opened from a building row shows its body" see 'the whole of it'
 check "and its holder's state" see 'its Claude: '
 key Enter
-check "and ⏎ in it opens the Claude holding it in the middle column" await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+check "and ⏎ in it opens the Claude holding it in the middle column" await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 key Escape
 plan_up='◆ (board|no goal)'
 plan_home() { normal; key b; see "$plan_up" }
@@ -1001,7 +1001,7 @@ inner new-session -d -s gamma -n g1 sh
 for n in 2 3 4 5 6 7; inner new-window -t gamma -n g$n sh
 claude gamma:g6 prompt
 $bin -L $in show $(inner display -p -t gamma:g6 '#{pane_id}')
-await shows '◆ g6'
+await shows 'doing › g6'
 key Escape
 key Escape
 

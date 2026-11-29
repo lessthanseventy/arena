@@ -32,6 +32,7 @@ const win_repos = @import("win_repos.zig");
 const win_settings = @import("win_settings.zig");
 const win_driving = @import("win_driving.zig");
 const win_goals = @import("win_goals.zig");
+const win_session = @import("win_session.zig");
 const win_into = @import("win_into.zig");
 const win_board = @import("win_board.zig");
 const win_detail = @import("win_detail.zig");
@@ -1615,13 +1616,15 @@ pub const App = struct {
     pub fn columnRect(app: *const App) ?ModalRect {
         if (app.home == null) return null;
         const room = app.columnRoom();
-        const width = detailWidth(room);
         const takes = app.columnTakesPlan();
+        const session = app.home.?.claude != null and !takes;
+        const width = detailWidth(room);
+        const col_w = if (session) room else width.box;
         const top: u16 = if (takes) 0 else app.planArea().y;
         const bottom = if (takes) app.view_h -| 1 else app.view_h -| 2;
         if (bottom < top + 3 or width.inner == 0) return null;
-        const x = if (app.boardW() < room) app.boardW() else (room -| width.box) / 2;
-        return .{ .x = x, .y = top, .w = width.box, .h = bottom - top + 1 };
+        const x = if (session) 0 else if (app.boardW() < room) app.boardW() else (room -| col_w) / 2;
+        return .{ .x = x, .y = top, .w = col_w, .h = bottom - top + 1 };
     }
     /// Rows of what is being answered, quoted above the box, at most.
     pub const words_quote_rows = 5;
@@ -3388,7 +3391,7 @@ pub const App = struct {
     fn columnRun(app: *App, keep: bool, tail: []const u8) !void {
         if (app.home == null) try app.goHome();
         const rect = app.columnRect();
-        const cols: u16 = if (rect != null) detailWidth(app.columnRoom()).inner else 80;
+        const cols: u16 = if (rect) |r| r.w -| 4 else 80;
         const rows: u16 = if (rect) |r| r.h -| 2 else 24;
         try app.send(if (keep) .column_keep else .column_kill, "new-session -d -P -F '#{{pane_id}} #{{session_id}}' -x {d} -y {d} -c '#{{pane_current_path}}' {s}", .{ @max(cols, 20), @max(rows, 5), tail });
     }
@@ -3426,6 +3429,29 @@ pub const App = struct {
         app.send(.ignore, "kill-session -t '${d}'", .{id}) catch {};
     }
 
+    /// The ticket of the Claude in the middle column: the one its pane holds, else the one its branch names.
+    pub fn sessionCard(app: *const App) ?*const tickets.Card {
+        const a = app.claudeColumn() orelse return null;
+        const board = if (app.board) |*b| b else return null;
+        const pane = (app.home orelse return null).claude orelse return null;
+        for (board.cards()) |*card| if (card.holder() == pane) return card;
+        const id = std.fmt.parseInt(u32, branchTicket(a.win.text(.branch)) orelse return null, 10) catch return null;
+        return app.ticketCard(id);
+    }
+
+    /// How the session's column is shared between its pane and its panel.
+    pub fn sessionLayout(app: *const App) win_session.Layout {
+        const rect = app.columnRect() orelse return .{ .pane = 0, .panel = 0 };
+        const view = app.home orelse return .{ .pane = 0, .panel = 0 };
+        return win_session.layout(rect.w -| 4, win_session.panelOf(app.sessionCard()), view.claude_diff);
+    }
+
+    /// Whether the session's changes are on screen, and so being read.
+    pub fn diffShown(app: *const App) bool {
+        const view = app.home orelse return false;
+        return view.claude != null and win_session.panelOf(app.sessionCard()) == .diff and app.sessionLayout().panel > 0;
+    }
+
     /// The Claude whose pane is in the middle column, if one is.
     pub fn claudeColumn(app: *const App) ?Agent {
         const view = app.home orelse return null;
@@ -3453,6 +3479,7 @@ pub const App = struct {
         app.dirty = true;
         app.claude_at = app.now;
         app.want_list = true;
+        if (win_session.panelOf(app.sessionCard()) == .diff) try app.askDiff();
         if (app.paneById(id)) |pane| {
             pane.term.scrollViewport(.bottom);
             if (!app.watched(pane) and pane.seed == .done) {
@@ -3473,14 +3500,17 @@ pub const App = struct {
         app.dirty = true;
     }
 
-    /// Turns the column between the Claude's pane and its ticket's changes: the branch's diff
-    /// against main, written beside the board as text.
+    /// Turns the column between the Claude's pane and its panel, when its ticket has one.
     fn claudeTurn(app: *App) !void {
         const view = &app.home.?;
+        if (win_session.panelOf(app.sessionCard()) == .none) return;
         view.claude_diff = !view.claude_diff;
         view.detail_scroll = 0;
         app.dirty = true;
-        if (!view.claude_diff) return;
+    }
+
+    /// The branch's diff against main asked of git, written beside the board as text.
+    fn askDiff(app: *App) !void {
         const a = app.claudeColumn() orelse return;
         const dir = a.win.text(.path);
         app.detail.clearRetainingCapacity();
@@ -3505,6 +3535,11 @@ pub const App = struct {
             pane.term.scrollViewport(.bottom);
         } else if (anyKey(key, &.{"d"})) {
             try app.claudeTurn();
+        } else if (anyKey(key, &.{"\r"})) {
+            const card = app.sessionCard() orelse return;
+            if (card.ask == null) return;
+            app.closeClaude();
+            _ = try app.openAsk(card.id);
         } else if (anyKey(key, &.{ "\x1b[5~", "\x1b[6~" })) {
             if (!view.claude_diff) {
                 const page: isize = @max(1, @as(isize, pane.term.rows) - 1);

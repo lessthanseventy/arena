@@ -3825,8 +3825,6 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try std.testing.expect(app.claudeColumn().?.win == &asks);
 
     try app.paneColumnKey("d");
-    try std.testing.expect(app.home.?.claude_diff);
-    try app.paneColumnKey("d");
     try std.testing.expect(!app.home.?.claude_diff);
 
     try app.paneColumnKey("i");
@@ -3841,9 +3839,9 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     const rect = app.columnRect().?;
     try app.onMouse(.{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + 2, .release = false });
+    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + 4, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y + 2, .release = false });
+    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y + 4, .release = false });
     try std.testing.expect(!app.normal and app.typing());
     try app.toggleMode();
 

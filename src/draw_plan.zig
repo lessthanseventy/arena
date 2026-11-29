@@ -10,6 +10,7 @@ const goal_mod = @import("goal.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const draw = @import("draw.zig");
+const win_session = @import("win_session.zig");
 const App = app_mod.App;
 const Window = model.Window;
 const Writer = std.Io.Writer;
@@ -415,38 +416,52 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     const a = app.claudeColumn() orelse return;
     const pane = app.paneById(view.claude.?) orelse return;
     const win = a.win;
-    const inner = app_mod.detailWidth(app.columnRoom()).inner;
+    const card = app.sessionCard();
+    const lay = app.sessionLayout();
+    const inner = rect.w -| 4;
     const x0 = rect.x + 2;
     const foot = rect.y + rect.h - 1;
-    const rows_n: usize = foot -| (rect.y + 1);
-    app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
+    const body_y = rect.y + 3;
+    const rows_n: usize = foot -| body_y;
+    if (lay.pane > 0) app.grab.window(.{ .x = x0, .y = body_y, .w = lay.pane, .h = @intCast(rows_n) });
+    const panel_x = x0 + lay.pane + @as(u16, if (lay.pane > 0) 1 else 0);
 
-    var tbuf: [128]u8 = undefined;
-    var title: Writer = .fixed(&tbuf);
-    title.writeAll("\u{25c6} ") catch {};
-    if (app_mod.branchTicket(win.text(.branch))) |n| title.print("#{s} \u{b7} ", .{n}) catch {};
-    var cb: [128]u8 = undefined;
-    title.print("{s}", .{clipMark(&cb, win.label(), 40)}) catch {};
-    if (win.claude != .none) {
-        var ago_buf: [8]u8 = undefined;
-        title.print(" \u{b7} {s} {s}", .{ @tagName(win.claude), ago(&ago_buf, app.epoch, win.since) }) catch {};
-    }
-    try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, title.buffered(), null, true);
+    var pbuf: [192]u8 = undefined;
+    try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, clip(win_session.path(app, card, win.label(), &pbuf), inner -| 4), null, true);
     try bench.say(w, rect.x + rect.w - 5, rect.y, " \u{d7} ", r.text, r.panel, true);
 
-    if (view.claude_diff) {
-        var lines = app_mod.DetailLines.init(if (app.detail.items.len > 0) app.detail.items else "\u{2026}", inner);
-        var row: usize = 0;
-        var y = rect.y + 1;
-        while (lines.next()) |line| : (row += 1) {
-            if (row < view.detail_scroll) continue;
-            if (y >= foot) break;
-            const fg = if (line.len > 0 and line[0] == '+') r.accent else if (line.len > 0 and line[0] == '-') r.dim else r.text;
-            try bench.say(w, x0, y, clip(line, inner), fg, r.panel, false);
-            try app.grab.row(app.gpa, x0, y, clip(line, inner), lines.dropped);
-            y += 1;
-        }
-    } else {
+    var lbuf: [160]u8 = undefined;
+    var nbuf: [160]u8 = undefined;
+    const line = if (card) |c| win_session.ticketLine(app, c, &lbuf) else line: {
+        var ago_buf: [8]u8 = undefined;
+        break :line std.fmt.bufPrint(&lbuf, "{s} \u{b7} {s} {s}", .{ win.label(), @tagName(win.claude), ago(&ago_buf, app.epoch, win.since) }) catch "";
+    };
+    try sayCut(w, x0, rect.y + 1, line, inner, r.text, r.panel, false);
+    const need = win_session.needs(card, &nbuf);
+    if (need.open) {
+        try sayCut(w, x0, rect.y + 2, need.text, inner -| 10, r.accent, r.panel, true);
+        try bench.say(w, x0 + inner -| 8, rect.y + 2, "\u{23ce} answer", r.dim, r.panel, false);
+    } else try bench.say(w, x0, rect.y + 2, need.text, r.dim, r.panel, false);
+
+    if (lay.pane > 0 and lay.panel > 0) for (0..rows_n) |ry| try bench.say(w, x0 + lay.pane, body_y + ry, "\u{2502}", r.dim, r.panel, false);
+    if (lay.panel > 0) switch (win_session.panelOf(card)) {
+        .steps => try win_session.paintSteps(app, w, r, card.?, panel_x, body_y, lay.panel, rows_n),
+        .diff => {
+            var lines = app_mod.DetailLines.init(if (app.detail.items.len > 0) app.detail.items else "\u{2026}", lay.panel);
+            var row: usize = 0;
+            var y = body_y;
+            while (lines.next()) |text| : (row += 1) {
+                if (row < view.detail_scroll) continue;
+                if (y >= foot) break;
+                const fg = if (text.len > 0 and text[0] == '+') r.accent else if (text.len > 0 and text[0] == '-') r.dim else r.text;
+                try bench.say(w, panel_x, y, clip(text, lay.panel), fg, r.panel, false);
+                try app.grab.row(app.gpa, panel_x, y, clip(text, lay.panel), lines.dropped);
+                y += 1;
+            }
+        },
+        .none => {},
+    };
+    if (lay.pane > 0) {
         try pane.render.update(app.gpa, &pane.term);
         const cells = pane.render.row_data.items(.cells)[pane.render.viewportStart()..];
         const live = App.following(pane);
@@ -458,22 +473,29 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
         }
         var pen: Pen = .{};
         for (0..rows_n) |ry| {
-            try w.print("\x1b[{d};{d}H", .{ rect.y + 1 + ry + 1, x0 + 1 });
-            for (0..inner) |tx| try draw_strip.paneCell(app, &pen, w, pane, tx, anchor + ry, null, false, tx + 1 == inner);
+            try w.print("\x1b[{d};{d}H", .{ body_y + ry + 1, x0 + 1 });
+            for (0..lay.pane) |tx| try draw_strip.paneCell(app, &pen, w, pane, tx, anchor + ry, null, false, tx + 1 == lay.pane);
         }
         try pen.set(w, .{}, null);
         if (live and !app.normal and pane.render.cursor.visible) if (pane.render.cursor.viewport) |at| {
-            if (at.y >= anchor and at.y - anchor < rows_n and at.x < inner)
-                column_cursor = .{ .x = x0 + at.x, .y = @intCast(rect.y + 1 + at.y - anchor) };
+            if (at.y >= anchor and at.y - anchor < rows_n and at.x < lay.pane)
+                column_cursor = .{ .x = x0 + at.x, .y = @intCast(body_y + at.y - anchor) };
         };
     }
-    const hint = if (view.claude_diff)
-        " NORMAL  d pane   j k scroll   esc back "
-    else if (app.normal)
-        " NORMAL  i type   d changes   PgUp PgDn scroll   esc back "
+    const panel_word = if (win_session.panelOf(card) == .steps) "steps" else "changes";
+    var hbuf: [96]u8 = undefined;
+    const hint = if (!app.normal)
+        " INSERT  ctrl+space normal "
+    else if (view.claude_diff)
+        " NORMAL  esc back   d pane   j k scroll "
     else
-        " INSERT  ctrl+space normal ";
-    try bench.say(w, x0, foot, hint, r.dim, r.panel, false);
+        std.fmt.bufPrint(&hbuf, " NORMAL  esc back   i type{s}{s}   PgUp PgDn scroll", .{
+            if (win_session.panelOf(card) != .none) "   d " else "",
+            if (win_session.panelOf(card) != .none) panel_word else "",
+        }) catch "";
+    var ask_buf: [112]u8 = undefined;
+    const full = if (app.normal and need.open) std.fmt.bufPrint(&ask_buf, "{s}   \u{23ce} answer ", .{hint}) catch hint else hint;
+    try bench.say(w, x0, foot, full, r.dim, r.panel, false);
 }
 
 const goal_prompt = "what should be true when it's done? as rough as you like";

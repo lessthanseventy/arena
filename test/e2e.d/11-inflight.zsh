@@ -11,5 +11,5 @@ check "an in-flight row shows its ticket" see "Held building"
 check "and no session, window and pane line under it" eval '! settled | grep -q "alpha:$held_index · $held_pane"'
 inner select-window -t alpha:one
 key Enter
-check "and Enter on it opens that pane in the middle column" await shows 'NORMAL  i type   d changes   PgUp PgDn scroll   esc back'
+check "and Enter on it opens that pane in the middle column" await shows 'NORMAL  esc back   i type   PgUp PgDn scroll'
 
