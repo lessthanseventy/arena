@@ -138,7 +138,11 @@ test "the session to go back to is forgotten once it, or the orchestrator's, is 
 }
 
 test "the session made for the column stays out of the switcher's list, wanted or taken" {
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
     defer app.deinit();
     const eq = std.testing.expectEqual;
     try tmux_sync.onSessions(&app, "$1 0 0 work\n");
@@ -3409,18 +3413,18 @@ test "a command started for the column is opened in it once listed, and its sess
     try eq(@as(?u32, null), app.column_own);
 }
 
-test "columnRun tags the session it makes @arena_column in the same command as new-session" {
+test "columnStarted tags the session tmux answered with @arena_column at once, before the column takes it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
     defer sent.close(std.testing.io);
     var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
     defer app.pending.deinit(std.testing.allocator);
-    app.home = .{ .focus = .orchestrator };
-    try app.columnRun(true, "claude");
-    var got: [512]u8 = undefined;
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "new-session -d") != null);
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "claude \\; set-option @arena_column 1") != null);
+    app.columnStarted(true, "%7 $3\n");
+    var got: [256]u8 = undefined;
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "set-option -t '$3' @arena_column 1") != null);
+    try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
+    try std.testing.expectEqual(.ignore, app.pending.items[0]);
 }
 
 test "a Claude opened in the column has its window sized to the column, and the wheel scrolls its history" {
