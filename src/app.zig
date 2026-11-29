@@ -6010,12 +6010,11 @@ pub const App = struct {
                 }
                 if (rect.contains(m.x, m.y)) {
                     // its frame is a cell narrower and a row taller than `rect`: the foot is inside it
+                    const on_answer = if (win_session.foot_answer) |at| m.y == at.y and m.x >= at.x and m.x < at.x + at.w else false;
                     if (m.y == rect.y + 2) {
                         if (app.normal) try app.paneColumnKey("\r");
-                    } else if (win_session.foot_answer) |at| {
-                        if (m.y == at.y and m.x >= at.x and m.x < at.x + at.w) {
-                            try app.paneColumnKey("\r");
-                        } else if (m.y > rect.y + 2) try app.paneColumnKey("i");
+                    } else if (on_answer) {
+                        try app.paneColumnKey("\r");
                     } else if (m.y > rect.y + 2 and m.x > rect.x and m.x + 2 < rect.x + rect.w and !app.inSessionPanel(rect, m.x, m.y)) try app.paneColumnKey("i");
                     return true;
                 }

@@ -5163,4 +5163,13 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     try std.testing.expect(app.normal);
     try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 2, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
+
+    try app.openClaude(7);
+    const foot: u16 = rect.y + rect.h - 2;
+    win_session.foot_answer = .{ .x = rect.x + 20, .y = foot, .w = 8 };
+    defer win_session.foot_answer = null;
+    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
+    try std.testing.expect(app.normal and app.home.?.claude != null);
+    try app.onMouse(.{ .code = 0, .x = rect.x + 22, .y = foot, .release = false });
+    try eq(@as(?u32, null), app.home.?.claude);
 }
