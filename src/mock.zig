@@ -1514,6 +1514,7 @@ fn doing(sc: *Scene) void {
     }
     if (by + 1 < end) {
         c.fill(2, by, w - 2, 1, s.panel);
+        for (3..w - 1) |xx| c.put(xx, by, '─', .{ .fg = s.dim, .bg = s.panel });
         _ = c.print(w / 2 - 2, by, " now ", .{ .fg = s.dim, .bg = s.panel }, 5);
         by += 1;
     }

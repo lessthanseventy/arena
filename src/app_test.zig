@@ -1515,6 +1515,29 @@ test "Doing's board opens with the pick under the now line and the line two rows
     try std.testing.expectEqual(sheet.nowLine(.board).? - 2, plan_ctl.planWindowTop(&app, &sheet, .board, body));
 }
 
+test "r then ⏎ on Doing puts the pick back at the board's entry row, not its oldest landed row" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .doing);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.view_h = 24;
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":21,"repo":"arena","title":"Run","state":"building"}],"next":[],"goals":[],
+        \\"landed_today":{"count":10,"newest":[1,2,3,4,5,6,7,8,9,10]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    app.enterBoard();
+    try app.homeKey("r");
+    try app.homeKey("\r");
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(sheets.Kind.now, sheet.picked(app.home.?.plan_pick).?.kind);
+}
+
 test "d on a goal runs babylon drive on Planning, and does nothing on Doing" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

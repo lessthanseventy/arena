@@ -143,6 +143,7 @@ fn pick(app: *App, i: usize) void {
     const view = &app.home.?;
     view.plan_repo = i;
     view.plan_pick = 0;
+    app.enterBoard();
     close(app);
 }
 
