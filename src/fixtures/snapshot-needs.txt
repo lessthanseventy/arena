@@ -1,40 +1,9 @@
- ◆  doing   planning   o orchestrator   ◆ every ▾           ◐ auto 2/6    ▲ 2   ≡      ◌ orchestrator · restarting                o close
-────────────────────────────────────────────────────────────────────────────────────
- ┌─ ◆ needs you │ 2 ─────────────────────────────────────────────────────────────┐
- │▌ ▲ #1136  asks: fold the stack or keep it open?                      1 fold   │
- │  ✗ ✗ #1138  sent back, free: the gate failed                                  │
- └───────────────────────────────────────────────────────────────────────────────┘
-
-  ◆ heading for  #1110 Doing and Planning:…  +1 moving ███████        5/10  50%
-
- ┌─ ◆ board │ 48 today · 4 new · 6 moving · 4 next ──────────────────────────────┐
- │  ✓ landed      #1133  The orchestrator… babylon                          now  │
- │  ✓ landed      #1141  The…              babylon                          now  │
- │ ──────────────────────────────────── now ──────────────────────────────────── │
- │ ▾ landing · 4                                                                 │
- │ ▾building 1/3  #1441▣ stacks…           arena                                 │
- │      ◐             #1434  doing row        arena                         now  │
- │      » queued 1st  #1443  planning block   arena                         now  │
- │    ↳   ·             #1460  stack fix    fix arena                            │
- │    ◒ verifying   #1139  zsh completion…   babylon                        now  │
- │                                                                               │
- │ ▾ building · 3                                                                │
- │    ◐             #1117  A check row…      arena                          now  │
- │    ◷ waits       #1136  Plan…                                            now  │
- │    ◐             #1138  Urgent:…          arena                          now  │
- │                                                                               │
- │ ▾ up next · 3                                                                 │
- │    ·             #1144  One page:…        arena        ready                  │
- │    ·             #1129  A to-try…         arena        ready                  │
- │    ·             #1137  Nothing…          arena        ready                  │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- │                                                                               │
- └───────────────────────────────────────────────────────────────────────────────┘
-         Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might…  ❯ tell the orchestrator…                  esc normal
+ ◆  doing   planning    ◆ every ▾                                       ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 2   ◆ orch restarting   ≡
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ┌─ ◆ needs you │ 2 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │▌ ▲ #1136  asks: fold the stack or keep it open?                                                                              1 fold   │
+ │  ✗ ✗ #1138  sent back, free: the gate failed                                                                                          │
+ │                                                                                                                                       │
+ │                                                                                                                                       │
+ │                                                                                                                                       │
+ └───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘

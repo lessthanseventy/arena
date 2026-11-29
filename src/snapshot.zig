@@ -29,15 +29,18 @@ pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palett
     }
     app.epoch = epoch;
     app.term_w = cols;
-    app.view_h = rows;
+    app.view_h = @max(1, rows -| 1);
     switch (screen) {
         .doing, .planning => {
             app.home = .{ .screen = if (screen == .doing) .doing else .planning, .alone = false };
             app.side_folded = true;
             if (screen == .doing) app.enterBoard();
         },
-        // the orchestrator's column alone, which is where the feed holds Your move
-        .needs => app.home = .{ .alone = true },
+        // Your move is Doing's top box in Workbench's look: Doing, cut after that box
+        .needs => {
+            app.home = .{ .screen = .doing, .alone = false };
+            app.side_folded = true;
+        },
     }
     app.fit();
 
@@ -56,7 +59,11 @@ pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palett
     var out: std.Io.Writer.Allocating = .init(gpa);
     errdefer out.deinit();
     var lines = std.mem.splitScalar(u8, text, '\n');
-    while (lines.next()) |line| try out.writer.print("{s}\n", .{std.mem.trimEnd(u8, line, " ")});
+    while (lines.next()) |line| {
+        const shown = std.mem.trimEnd(u8, line, " ");
+        try out.writer.print("{s}\n", .{shown});
+        if (screen == .needs and std.mem.startsWith(u8, std.mem.trimStart(u8, shown, " "), "└")) break;
+    }
     return out.toOwnedSlice();
 }
 
@@ -64,16 +71,15 @@ const parts = @import("parts.zig");
 
 test "a snapshot of the fixture board matches its golden file at each screen" {
     const gpa = std.testing.allocator;
-    const board = @embedFile("fixtures/board.json");
-    const asking = @embedFile("fixtures/snapshot-needs-board.json");
+    const board = @embedFile("fixtures/snapshot-board.json");
     const golden = .{
-        .{ Screen.doing, board, @embedFile("fixtures/snapshot-doing.txt") },
-        .{ Screen.planning, board, @embedFile("fixtures/snapshot-planning.txt") },
-        .{ Screen.needs, asking, @embedFile("fixtures/snapshot-needs.txt") },
+        .{ Screen.doing, @embedFile("fixtures/snapshot-doing.txt") },
+        .{ Screen.planning, @embedFile("fixtures/snapshot-planning.txt") },
+        .{ Screen.needs, @embedFile("fixtures/snapshot-needs.txt") },
     };
     inline for (golden) |case| {
-        const got = try render(gpa, std.testing.io, case[1], parts.palette, case[0], 140, 40, 1_795_000_000);
+        const got = try render(gpa, std.testing.io, board, parts.palette, case[0], 140, 40, 1_795_000_000);
         defer gpa.free(got);
-        try std.testing.expectEqualStrings(case[2], got);
+        try std.testing.expectEqualStrings(case[1], got);
     }
 }
