@@ -21,6 +21,7 @@ const seen_stay_s = app_mod.seen_stay_s;
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const tmux_sync = @import("tmux_sync.zig");
+const win_session = @import("win_session.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
 const Session = model.Session;
@@ -5093,4 +5094,64 @@ test "when a seen row leaves the board the pick stays on the ticket it was on" {
     const row = sheet.picked(app.home.?.plan_pick).?;
     try std.testing.expectEqual(sheets.Kind.landed, row.kind);
     try std.testing.expectEqual(@as(?u32, 2), row.ticket);
+}
+
+test "a Claude opened from an in-flight row has its ticket: its line, its ask, its path, and esc keeps the pick" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1195,"repo":"arena","title":"the doc","short":"the doc","kind":"ticket","status":"doing","labels":[],"epic_id":1193,
+        \\"ask":{"id":59,"question":"look at the epic"}}],
+        \\"projects":[{"name":"the shop","repos":["arena"]}],
+        \\"plan":{"now":[{"ticket":1195,"repo":"arena","title":"the doc","state":"building","pane":"%7"}],"next":[],"goals":[],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var asks: Window = .{ .id = 2, .index = 2, .name = @constCast("b"), .claude = .working, .since = 1, .info = @constCast("\t\tasks\t\t\t\t\t/h/projects/arena") };
+    var wins = [_]*Window{&asks};
+    var session: Session = .{ .id = 3, .name = @constCast("menard") };
+    session.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&session};
+    var devnull = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
+    defer devnull.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = devnull, .board = board, .current = 3 };
+    defer app.pending.deinit(app.gpa);
+    const pane = try Pane.create(app.gpa, app.io, 7, 20, 5);
+    defer pane.destroy(app.gpa);
+    var panes = [_]*Pane{pane};
+    asks.panes = .fromOwnedSlice(&panes);
+    asks.agent_pane = 7;
+    app.sessions = .fromOwnedSlice(&sessions);
+    app.term_w = 260;
+    app.view_w = 60;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.home = .{ .focus = .plan, .plan_pick = 3 };
+    const eq = std.testing.expectEqual;
+
+    try app.openClaude(7);
+    const card = app.sessionCard().?;
+    try eq(@as(u32, 1195), card.id);
+    try eq(win_session.Panel.diff, win_session.panelOf(card));
+    try std.testing.expect(app.sessionLayout().panel > 0 and app.sessionLayout().pane > 0);
+    var lb: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("#1195 the doc \u{b7} doing \u{b7} \u{25c6} #1193", win_session.ticketLine(&app, card, &lb));
+    var nb: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("\u{25b2} ask #59: look at the epic", win_session.needs(card, &nb).text);
+
+    var pb: [192]u8 = undefined;
+    const found = win_session.pathOf(&app, card, "x", &pb);
+    try std.testing.expectEqualStrings("doing \u{203a} the shop \u{203a} \u{25c6} #1193 \u{203a} #1195 the doc", found.text);
+    try eq(win_session.Rung.board, found.rungAt(1).?);
+    try eq(win_session.Rung.board, found.rungAt(10).?);
+    try eq(@as(u32, 1193), found.rungAt(20).?.ticket);
+    try eq(@as(u32, 1195), found.rungAt(draw.cellCount(found.text) - 1).?.ticket);
+    try std.testing.expect(found.rungAt(5) == null);
+
+    try app.paneColumnKey("\x1b");
+    try eq(@as(?u32, null), app.home.?.claude);
+    try eq(@as(usize, 3), app.home.?.plan_pick);
+
+    try app.openClaude(7);
+    try app.paneColumnKey("\r");
+    try eq(@as(?u32, null), app.home.?.claude);
 }

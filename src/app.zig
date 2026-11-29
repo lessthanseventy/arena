@@ -3435,8 +3435,22 @@ pub const App = struct {
         const board = if (app.board) |*b| b else return null;
         const pane = (app.home orelse return null).claude orelse return null;
         for (board.cards()) |*card| if (card.holder() == pane) return card;
+        if (board.plan()) |given| for (given.now) |item| if (item.holder() == pane) return app.ticketCard(item.ticket);
         const id = std.fmt.parseInt(u32, branchTicket(a.win.text(.branch)) orelse return null, 10) catch return null;
         return app.ticketCard(id);
+    }
+
+    /// A click on the path in the column's title: the part under it opens its rung.
+    fn sessionPathClick(app: *App, rect: ModalRect, x: u16) !void {
+        const a = app.claudeColumn() orelse return;
+        var buf: [192]u8 = undefined;
+        const found = win_session.pathOf(app, app.sessionCard(), a.win.label(), &buf);
+        const rung = found.rungAt(x -| (rect.x + 5)) orelse return;
+        app.closeClaude();
+        switch (rung) {
+            .board => {},
+            .ticket => |id| _ = try app.openDetail(id),
+        }
     }
 
     /// How the session's column is shared between its pane and its panel.
@@ -3547,7 +3561,7 @@ pub const App = struct {
             }
         } else if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
             if (view.claude_diff) {
-                if (view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
+                if (win_session.panelOf(app.sessionCard()) == .diff and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
             } else pane.term.scrollViewport(.{ .delta = 1 });
         } else if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
             if (view.claude_diff) view.detail_scroll -|= 1 else pane.term.scrollViewport(.{ .delta = -1 });
@@ -5982,7 +5996,12 @@ pub const App = struct {
                 return true;
             }
             if (open.claude != null) if (app.columnRect()) |rect| {
-                if (m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w) app.closeClaude();
+                if (m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w) {
+                    app.closeClaude();
+                } else if (m.y == rect.y and m.x >= rect.x + 5) {
+                    try app.sessionPathClick(rect, m.x);
+                    return true;
+                }
                 if (rect.contains(m.x, m.y)) {
                     // its frame is a cell narrower and a row taller than `rect`: the foot is inside it
                     if (m.y > rect.y and m.x > rect.x and m.x + 2 < rect.x + rect.w) try app.paneColumnKey("i");

@@ -486,8 +486,10 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     var hbuf: [96]u8 = undefined;
     const hint = if (!app.normal)
         " INSERT  ctrl+space normal "
-    else if (view.claude_diff)
+    else if (view.claude_diff and win_session.panelOf(card) == .diff)
         " NORMAL  esc back   d pane   j k scroll "
+    else if (view.claude_diff)
+        " NORMAL  esc back   d pane "
     else
         std.fmt.bufPrint(&hbuf, " NORMAL  esc back   i type{s}{s}   PgUp PgDn scroll", .{
             if (win_session.panelOf(card) != .none) "   d " else "",

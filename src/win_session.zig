@@ -48,23 +48,66 @@ fn epicName(app: *const App, epic: u32) []const u8 {
     return card.name();
 }
 
-/// `doing › the shop › ◆ #1193 the meta first › #1194 plan`: the way the human came.
-pub fn path(app: *const App, card: ?*const tickets.Card, label: []const u8, buf: []u8) []const u8 {
+/// Where a click on a part of the path goes: back to the board, or to a ticket's card.
+pub const Rung = union(enum) { board, ticket: u32 };
+
+const Part = struct { from: usize, to: usize, rung: Rung };
+
+/// The path as text and the cells each clickable part covers.
+pub const Path = struct {
+    text: []const u8,
+    parts: [4]Part = undefined,
+    n: usize = 0,
+
+    /// The rung of the part under cell `col` of the text.
+    pub fn rungAt(self: Path, col: usize) ?Rung {
+        for (self.parts[0..self.n]) |part| if (col >= part.from and col < part.to) return part.rung;
+        return null;
+    }
+};
+
+fn mark(out: *Path, w: *Writer, from: usize, rung: Rung) void {
+    out.parts[out.n] = .{ .from = from, .to = draw.cellCount(w.buffered()), .rung = rung };
+    out.n += 1;
+}
+
+/// `doing › the shop › ◆ #1193 the meta first › #1194 plan`: the way the human came, each part a
+/// click to its rung.
+pub fn pathOf(app: *const App, card: ?*const tickets.Card, label: []const u8, buf: []u8) Path {
     var w: Writer = .fixed(buf);
+    var out: Path = .{ .text = "" };
     const screen = if (app.home) |view| @tagName(view.screen) else "doing";
     w.writeAll(screen) catch {};
+    mark(&out, &w, 0, .board);
     const given = card orelse {
         w.print(" \u{203a} {s}", .{label}) catch {};
-        return w.buffered();
+        out.text = w.buffered();
+        return out;
     };
-    if (app.board) |*b| if (b.projectOf(given.repo orelse "")) |project| w.print(" \u{203a} {s}", .{project}) catch {};
+    if (app.board) |*b| if (b.projectOf(given.repo orelse "")) |project| {
+        w.writeAll(" \u{203a} ") catch {};
+        const from = draw.cellCount(w.buffered());
+        w.writeAll(project) catch {};
+        mark(&out, &w, from, .board);
+    };
     if (given.epic_id) |epic| {
-        w.print(" \u{203a} \u{25c6} #{d}", .{epic}) catch {};
+        w.writeAll(" \u{203a} ") catch {};
+        const from = draw.cellCount(w.buffered());
+        w.print("\u{25c6} #{d}", .{epic}) catch {};
         const name = epicName(app, epic);
         if (name.len > 0) w.print(" {s}", .{name}) catch {};
+        mark(&out, &w, from, .{ .ticket = epic });
     }
-    w.print(" \u{203a} #{d} {s}", .{ given.id, given.name() }) catch {};
-    return w.buffered();
+    w.writeAll(" \u{203a} ") catch {};
+    const from = draw.cellCount(w.buffered());
+    w.print("#{d} {s}", .{ given.id, given.name() }) catch {};
+    mark(&out, &w, from, .{ .ticket = given.id });
+    out.text = w.buffered();
+    return out;
+}
+
+pub fn path(app: *const App, card: ?*const tickets.Card, label: []const u8, buf: []u8) []const u8 {
+    return pathOf(app, card, label, buf).text;
 }
 
 /// `#1194 plan · doing 27m · ◆ #1193`.
