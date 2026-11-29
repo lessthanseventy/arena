@@ -6,6 +6,7 @@ const tickets = @import("board.zig");
 const draw = @import("draw.zig");
 const win_goals = @import("win_goals.zig");
 const win_board = @import("win_board.zig");
+const win_top = @import("win_top.zig");
 const App = app_mod.App;
 const anyKey = app_mod.anyKey;
 const movedPick = app_mod.movedPick;
@@ -197,7 +198,7 @@ pub fn click(app: *App, m: keys.Mouse) !bool {
     if (m.x < left + 2 or m.x + 2 > app.term_w) return false;
     var f: feed.Feed = undefined;
     if (!app.feedOf(&f)) return false;
-    const row = m.y - 1;
+    const row = win_top.feedLine(app, m.y) orelse return false;
     if (row >= f.shown) return false;
     if (App.isTryRow(f.line(row).kind) or f.line(row).kind == .try_head) return tryClick(app, &f, row, m.x - (left + 2));
     var at: ?usize = null;

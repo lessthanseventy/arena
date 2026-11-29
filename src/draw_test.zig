@@ -10,6 +10,7 @@ const win_plan = @import("win_plan.zig");
 const win_scope = @import("win_scope.zig");
 const win_board = @import("win_board.zig");
 const win_foot = @import("win_foot.zig");
+const win_top = @import("win_top.zig");
 const win_feed = @import("win_feed.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
@@ -126,6 +127,7 @@ test "the report's answer is drawn under the picked feed line" {
     defer app.grab.deinit(std.testing.allocator);
     app.report_said = try std.testing.allocator.dupe(u8, "filed #9");
     defer std.testing.allocator.free(app.report_said.?);
+    app.top_tab = .move;
     var f: feed.Feed = undefined;
     try std.testing.expect(app.feedOf(&f));
     const pick = app.feedPick(&f).?;
@@ -133,7 +135,7 @@ test "the report's answer is drawn under the picked feed line" {
     var out: Writer = .fixed(&buf);
     try frame(&app, &out, .all);
     var want: [48]u8 = undefined;
-    const under = try std.fmt.bufPrint(&want, "\x1b[{d};{d}Hfiled #9", .{ pick.line + 3, app.term_w - app.view_w + 3 });
+    const under = try std.fmt.bufPrint(&want, "\x1b[{d};{d}Hfiled #9", .{ pick.line + win_top.feed_y + 2, app.term_w - app.view_w + 3 });
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), under) != null);
 }
 
@@ -160,6 +162,7 @@ test "the feed draws at every width and with every item picked, with a long next
         feed.build(&f, &b, &.{}, width, 80, 1795262400);
         for (0..f.itemCount() + 1) |pick| {
             app.home = .{ .focus = .orchestrator, .pick = pick };
+            app.top_tab = .move;
             for (0..f.count() + 1) |row| {
                 for (2..140) |inner| {
                     var out: Writer = .fixed(&buf);
@@ -672,6 +675,7 @@ test "the orchestrator's column in Workbench: Your move's three items are tiles 
     app.term_w = 80;
     app.view_w = 80;
     app.view_h = 23;
+    app.top_tab = .move;
     app.roles = bench.roles();
     const r = bench.roles();
     var f: feed.Feed = undefined;
@@ -681,7 +685,7 @@ test "the orchestrator's column in Workbench: Your move's three items are tiles 
     try sideEmpty(&app, &out);
     const frame_out = out.buffered();
 
-    const head = try bench.probe(frame_out, 2, 1);
+    const head = try bench.probe(frame_out, 2, win_top.feed_y);
     try std.testing.expectEqual(@as(u21, '▲'), head.cp);
     try std.testing.expectEqual(r.you, head.fg);
     try std.testing.expectEqual(r.panel, head.bg);
@@ -691,7 +695,7 @@ test "the orchestrator's column in Workbench: Your move's three items are tiles 
     var seen: usize = 0;
     for (0..f.count()) |i| {
         if (f.line(i).kind != .item) continue;
-        const y = i + 1;
+        const y = i + win_top.feed_y;
         const lit = seen == 0;
         const bg = if (lit) r.raised else r.tile;
         const lead = try bench.probe(frame_out, 2, y);
@@ -2222,7 +2226,7 @@ test "a one-column Doing's board takes what is left under driving towards" {
     try std.testing.expectEqual(@as(u16, 37), slot.y + slot.h);
 }
 
-test "Your move marks the item the orchestrator points at ◆ orch once and draws no text suggestion; the drawer's foot draws them" {
+test "Your move marks the item the orchestrator points at ◆ orch once and draws no text suggestion; the drawer's foot draws the pointer only" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
         \\{"id":"push:1","kind":"push","ticket":7,"repo":"arena","text":"3 commits to push","actions":[{"key":"⏎","label":"push"}]},
@@ -2255,17 +2259,13 @@ test "Your move marks the item the orchestrator points at ◆ orch once and draw
     try std.testing.expect(std.mem.indexOf(u8, seen[1], "3 commits") != null);
     for (seen) |row| try std.testing.expect(std.mem.indexOf(u8, row, "rebase #7") == null);
 
-    try std.testing.expectEqual(@as(usize, 2), win_foot.count(&app));
-    var foot: [2][4096]u8 = undefined;
+    try std.testing.expectEqual(@as(usize, 1), win_foot.count(&app));
+    var foot: [4096]u8 = undefined;
     var pen: Pen = .{};
-    var texts: [2][]const u8 = undefined;
-    for (0..2) |i| {
-        var out: Writer = .fixed(&foot[i]);
-        try win_foot.paint(&app, &out, &pen, i, 40);
-        texts[i] = out.buffered();
-    }
-    try std.testing.expect(std.mem.indexOf(u8, texts[0], "go eight") != null and std.mem.indexOf(u8, texts[0], "orch") != null);
-    try std.testing.expect(std.mem.indexOf(u8, texts[1], "rebase #7 onto main") != null);
+    var out: Writer = .fixed(&foot);
+    try win_foot.paint(&app, &out, &pen, 0, 40);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "go eight") != null and std.mem.indexOf(u8, out.buffered(), "orch") != null);
+    try std.testing.expect(win_foot.row(&app, 1) == null);
 
     var empty = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"needs_you\":[]}");
     defer empty.deinit();
@@ -2430,4 +2430,91 @@ test "the plan draws at every size, with every row picked and every window whole
             }
         };
     }
+}
+
+const eight_events =
+    \\{"tickets":[],"orchestrator":{"on":true,"running":true},"pulse":[
+    \\{"at":"2026-11-29T19:08:00Z","ticket":8,"why":"why 8","project":null,"what":"did 8"},
+    \\{"at":"2026-11-29T19:07:00Z","ticket":7,"why":"why 7","project":null,"what":"did 7"},
+    \\{"at":"2026-11-29T19:06:00Z","ticket":6,"why":"why 6","project":null,"what":"did 6"},
+    \\{"at":"2026-11-29T19:05:00Z","ticket":5,"why":"why 5","project":null,"what":"did 5"},
+    \\{"at":"2026-11-29T19:04:00Z","ticket":4,"why":"why 4","project":null,"what":"did 4"},
+    \\{"at":"2026-11-29T19:03:00Z","ticket":3,"why":"why 3","project":null,"what":"did 3"},
+    \\{"at":"2026-11-29T19:02:00Z","ticket":2,"why":"why 2","project":null,"what":"did 2"},
+    \\{"at":"2026-11-29T19:01:00Z","ticket":1,"why":"why 1","project":null,"what":"did 1"}]}
+;
+
+fn pulseFrame(json: []const u8, out: *Writer) !void {
+    var board = try tickets.Board.parse(std.testing.allocator, json);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 140;
+    try frame(&app, out, .all);
+}
+
+test "the top pane draws the strip and the slot's six rows newest first" {
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try pulseFrame(eight_events, &out);
+    const got = out.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, got, "pulse") != null and std.mem.indexOf(u8, got, "move") != null);
+    var last: usize = 0;
+    for ([_][]const u8{ "19:08", "19:07", "19:06", "19:05", "19:04", "19:03" }) |time| {
+        const at = std.mem.indexOf(u8, got, time) orelse return error.RowMissing;
+        try std.testing.expect(at > last);
+        last = at;
+    }
+    try std.testing.expect(std.mem.indexOf(u8, got, "did 8") != null);
+    try std.testing.expect(std.mem.indexOf(u8, got, "19:02") == null);
+}
+
+test "two events with one why in a minute draw one joined row" {
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try pulseFrame(
+        \\{"tickets":[],"pulse":[
+        \\{"at":"2026-11-29T19:22:50Z","ticket":1230,"why":"#1224 landed","project":null,"what":"3rd in next"},
+        \\{"at":"2026-11-29T19:22:10Z","ticket":1224,"why":"#1224 landed","project":null,"what":"check passed"}]}
+    , &out);
+    const got = out.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, got, "check passed, 3rd in next") != null);
+    const first = std.mem.indexOf(u8, got, "19:22").?;
+    try std.testing.expect(std.mem.indexOfPos(u8, got, first + 1, "19:22") == null);
+}
+
+test "another project's events are not drawn, and no events draws nothing done yet" {
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try pulseFrame(
+        \\{"tickets":[],"pulse":[
+        \\{"at":"2026-11-29T19:22:50Z","ticket":1,"why":"","project":"tlon","what":"tlon's own"}]}
+    , &out);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "tlon's own") == null);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "nothing done yet") != null);
+}
+
+test "the chat keeps six rows on a short window, and the slot is three rows at half a screen" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"orchestrator":{"on":true,"running":true},"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var orch: Session = .{ .id = 2, .name = @constCast("orchestrator") };
+    var win: Window = .{ .id = 1, .name = @constCast("orch"), .claude = .working };
+    var wins = [_]*Window{&win};
+    orch.wins = .fromOwnedSlice(&wins);
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 140;
+    try std.testing.expectEqual(@as(u16, 6), win_top.slot(&app));
+    for (10..40) |h| {
+        app.view_h = @intCast(h);
+        const top = app.winTop(&orch, 0);
+        try std.testing.expect(app.view_h - 1 - top >= 6);
+    }
+    app.view_h = 24;
+    app.term_w = 100;
+    app.home.?.alone = true;
+    try std.testing.expect(app.halfHome());
+    try std.testing.expectEqual(@as(u16, 3), win_top.slot(&app));
 }

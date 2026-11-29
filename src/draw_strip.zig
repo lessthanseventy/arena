@@ -38,6 +38,7 @@ const sessionGlyph = draw.sessionGlyph;
 const win_feed = @import("win_feed.zig");
 const win_foot = @import("win_foot.zig");
 const mouse = @import("mouse.zig");
+const win_top = @import("win_top.zig");
 
 pub const Column = struct {
     app: *const App,
@@ -374,7 +375,9 @@ pub fn strip(app: *App, w: *Writer, s: *const Session, yoff: i32, what: What) !?
         const top = app.winTop(s, i);
         const foot_at: u16 = app.view_h -| 1 -| app.winFoot(s, i);
         var the_feed: feed.Feed = undefined;
-        const drawn: usize = if (top > 1 and app.feedOf(&the_feed)) the_feed.count() + 2 else top;
+        var the_pulse: win_top.Pulse = undefined;
+        const body: win_top.Body = if (top > 1) win_top.bodyOf(app, &the_feed, &the_pulse) else .{};
+        const drawn: usize = top;
         var y: u16 = 0;
         while (y < app.view_h) : (y += 1) {
             const sy = y + yoff;
@@ -385,7 +388,7 @@ pub fn strip(app: *App, w: *Writer, s: *const Session, yoff: i32, what: What) !?
                 try col.border(&pen, w, 0, y);
                 if (what == .focused_border) {
                     try w.print("\x1b[{d};{d}H", .{ sy + 1, ox + x1 + 1 });
-                } else try win_feed.feedRow(app, w, &pen, &the_feed, y - 1, col_w - 2);
+                } else try win_top.paint(app, w, &pen, body, y - 1, col_w - 2);
                 try col.border(&pen, w, col_w - 1, y);
                 continue;
             }

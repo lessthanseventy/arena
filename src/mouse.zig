@@ -18,6 +18,7 @@ const win_into = @import("win_into.zig");
 const win_board = @import("win_board.zig");
 const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
+const win_top = @import("win_top.zig");
 const win_scope = @import("win_scope.zig");
 const app_mod = @import("app.zig");
 const plan_ctl = @import("plan_ctl.zig");
@@ -62,6 +63,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
     if (m.x >= app.term_w - app.view_w and app.sided() and !view.boxed()) {
         if (m.y >= app.view_h) return true;
         if (m.leftPress() and try win_foot.click(app, m)) return true;
+        if (try win_top.mouse(app, m)) return true;
         if (m.leftPress() and try win_feed.click(app, m)) return true;
 
         if (app.sideShown() and (app.sideFocused() or m.wheel())) return false;

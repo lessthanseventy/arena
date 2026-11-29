@@ -611,12 +611,43 @@ const File = struct {
     proposals: []Proposal = &.{},
     needs_you: []Need = &.{},
     suggestions: []Suggestion = &.{},
-    said: []Need = &.{},
+    pulse: []PulseEvent = &.{},
     plan: ?Plan = null,
 };
 
-/// The most text suggestions the drawer's foot holds.
-pub const said_max = 6;
+/// One write an orchestrator made: when (`at`, `YYYY-MM-DDTHH:MM:SSZ`), what it was about, babylon's
+/// words for it and the orchestrator's own `why`. `project` is nil for the machine-wide one.
+pub const PulseEvent = struct {
+    at: []const u8 = "",
+    ticket: ?u32 = null,
+    why: []const u8 = "",
+    project: ?[]const u8 = null,
+    what: []const u8 = "",
+
+    /// Seconds since the epoch of `at`, 0 when it is not read.
+    pub fn epoch(e: PulseEvent) i64 {
+        if (e.at.len < 19) return 0;
+        const num = struct {
+            fn of(s: []const u8) ?i64 {
+                return std.fmt.parseInt(i64, s, 10) catch null;
+            }
+        }.of;
+        const y = num(e.at[0..4]) orelse return 0;
+        const mo = num(e.at[5..7]) orelse return 0;
+        const d = num(e.at[8..10]) orelse return 0;
+        const h = num(e.at[11..13]) orelse return 0;
+        const mi = num(e.at[14..16]) orelse return 0;
+        const s = num(e.at[17..19]) orelse return 0;
+        // days from civil (Howard Hinnant)
+        const yy = if (mo <= 2) y - 1 else y;
+        const era = @divFloor(yy, 400);
+        const yoe = yy - era * 400;
+        const doy = @divFloor(153 * (if (mo > 2) mo - 3 else mo + 9) + 2, 5) + d - 1;
+        const doe = yoe * 365 + @divFloor(yoe, 4) - @divFloor(yoe, 100) + doy;
+        const days = era * 146097 + doe - 719468;
+        return days * 86400 + h * 3600 + mi * 60 + s;
+    }
+};
 
 pub const Board = struct {
     parsed: std.json.Parsed(File),
@@ -739,6 +770,10 @@ pub const Board = struct {
         for (parsed.value.pause.left, left) |words, *slot| slot.* = try cleanLine(arena, words);
         parsed.value.pause.left = left;
         try suggest(arena, &parsed.value);
+        for (parsed.value.pulse) |*event| {
+            event.why = try cleanLine(arena, event.why);
+            event.what = try cleanLine(arena, event.what);
+        }
         if (parsed.value.plan) |*given| {
             for (given.now) |*item| {
                 item.title = try cleanLine(arena, item.title);
@@ -806,9 +841,6 @@ pub const Board = struct {
             card.repo = null;
         };
         for (file.needs_you) |*need| if (need.repo.len > 0 and !safeRepo(need.repo)) {
-            need.repo = "";
-        };
-        for (file.said) |*need| if (need.repo.len > 0 and !safeRepo(need.repo)) {
             need.repo = "";
         };
         for (file.projects) |*project| {
@@ -909,18 +941,9 @@ pub const Board = struct {
     }
 
     /// Lifts the `needs_you` items the suggestions point at to the top, in the suggestions' order,
-    /// marked, and keeps the text suggestions apart in `said`, kind `suggest`, not in Your move. A
-    /// suggestion of another kind, or pointing at an item that is gone, is dropped.
+    /// marked. A suggestion of another kind, or pointing at an item that is gone, is dropped.
     fn suggest(arena: std.mem.Allocator, file: *File) !void {
         if (file.suggestions.len == 0) return;
-        const lines = try arena.alloc(Need, @min(file.suggestions.len, said_max));
-        var said_n: usize = 0;
-        for (file.suggestions) |s| {
-            if (!std.mem.eql(u8, s.kind, "text") or said_n == lines.len) continue;
-            lines[said_n] = .{ .id = s.id, .kind = "suggest", .ticket = s.ticket, .text = try cleanLine(arena, s.text) };
-            said_n += 1;
-        }
-        file.said = lines[0..said_n];
         const out = try arena.alloc(Need, file.needs_you.len);
         const taken = try arena.alloc(bool, file.needs_you.len);
         @memset(taken, false);
@@ -978,9 +1001,9 @@ pub const Board = struct {
         return b.parsed.value.needs_you;
     }
 
-    /// The lines the orchestrator suggests saying to it, for the drawer's foot.
-    pub fn said(b: *const Board) []const Need {
-        return b.parsed.value.said;
+    /// What the orchestrators did, newest first, as babylon keeps it.
+    pub fn pulse(b: *const Board) []const PulseEvent {
+        return b.parsed.value.pulse;
     }
 
     /// The Your move item asking what goal to drive towards next, when babylon gives one.
@@ -1590,9 +1613,6 @@ test "an item suggestion lifts and marks the needs_you item it copies, a text on
     try std.testing.expectEqualStrings("b", needs[0].id);
     try std.testing.expect(needs[0].orch and !needs[1].orch);
     try std.testing.expectEqualStrings("a", needs[1].id);
-    try std.testing.expectEqual(@as(usize, 1), b.said().len);
-    try std.testing.expectEqualStrings("suggest", b.said()[0].kind);
-    try std.testing.expectEqualStrings("rebase #7", b.said()[0].text);
     var old = try Board.parse(std.testing.allocator, sample);
     defer old.deinit();
     try std.testing.expectEqual(@as(usize, 0), old.needsYou().len);

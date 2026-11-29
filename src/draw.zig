@@ -10,7 +10,7 @@ const model = @import("model.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
 
-const win_feed = @import("win_feed.zig");
+const win_top = @import("win_top.zig");
 const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const draw_popup = @import("draw_popup.zig");
@@ -364,15 +364,17 @@ pub fn sideEmpty(app: *const App, w: *Writer) !void {
     };
     var pen: Pen = .{};
     var the_feed: feed.Feed = undefined;
-    const top: usize = if (app.feedOf(&the_feed)) the_feed.height() + 2 else 1;
-    const drawn: usize = if (top > 1) the_feed.count() + 2 else 1;
+    var the_pulse: win_top.Pulse = undefined;
+    const top: usize = win_top.height(app);
+    const body: win_top.Body = if (top > 1) win_top.bodyOf(app, &the_feed, &the_pulse) else .{};
+    const drawn: usize = top;
     for (0..app.view_h) |y| {
         try w.print("\x1b[{d};{d}H", .{ y + 1, ox + 1 });
         for (0..app.view_w) |x| {
             if (y == 0 or y + 1 == app.view_h or x == 0 or x + 1 == app.view_w) {
                 try col.border(&pen, w, x, @intCast(y));
             } else if (y < drawn) {
-                if (x == 1) try win_feed.feedRow(app, w, &pen, &the_feed, y - 1, app.view_w - 2);
+                if (x == 1) try win_top.paint(app, w, &pen, body, y - 1, app.view_w - 2);
             } else {
                 try pen.set(w, onPanel(app, .{}), null);
                 try w.writeAll(" ");
@@ -595,10 +597,10 @@ fn reportSaid(app: *App, w: *Writer, text: []const u8) !void {
     var cb: [256]u8 = undefined;
     try pen.set(w, reportInk(app), null);
     var f: feed.Feed = undefined;
-    if (app.feedOf(&f)) if (app.feedPick(&f)) |on| if (app.feedFocused() and on.line + 3 < app.view_h) {
+    if (app.feedOf(&f)) if (app.feedPick(&f)) |on| if (app.feedFocused() and on.line + win_top.feed_y + 2 < app.view_h) {
         const room = app.view_w -| 4;
         const shown = clipMark(&cb, text, room);
-        try w.print("\x1b[{d};{d}H{s}", .{ on.line + 3, ox + 3, shown });
+        try w.print("\x1b[{d};{d}H{s}", .{ on.line + win_top.feed_y + 2, ox + 3, shown });
         for (cellCount(shown)..room) |_| try w.writeAll(" ");
         return;
     };

@@ -36,6 +36,7 @@ const win_board = @import("win_board.zig");
 const win_detail = @import("win_detail.zig");
 const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
+const win_top = @import("win_top.zig");
 const runcheck = @import("runcheck.zig");
 const win_next = @import("win_next.zig");
 const win_now = @import("win_now.zig");
@@ -178,9 +179,12 @@ pub const App = struct {
     switches: u32 = 0,
     /// The orchestrator's column was folded away: the board opens without it until it is unfolded.
     side_folded: bool = false,
-    /// The suggestions of the drawer's foot already typed into the prompt, by a hash of their ids.
-    foot_taken: [8]u64 = @splat(0),
-    foot_next: usize = 0,
+    /// The drawer's top pane: the tab shown, the pulse's pick and its first row shown (0 is the
+    /// newest), and the human's offset from UTC in seconds, for the pulse's clock.
+    top_tab: win_top.Tab = .pulse,
+    pulse_pick: usize = 0,
+    pulse_top: usize = 0,
+    utc_offset: i64 = 0,
 
     /// The pointer is on the row under the strip, which then has the windows' names for dots.
     over_dots: bool = false,
@@ -1167,7 +1171,7 @@ pub const App = struct {
         if (x < left + 2 or x + 2 > app.term_w) return null;
         var f: feed.Feed = undefined;
         if (!app.feedOf(&f)) return null;
-        const line = y - 1;
+        const line = win_top.feedLine(app, y) orelse return null;
         if (line >= f.shown or f.line(line).kind == .buttons) return null;
         if (isTryRow(f.line(line).kind)) {
             const need = (app.board orelse return null).needsYou()[f.line(line).need orelse return null];
@@ -1481,10 +1485,15 @@ pub const App = struct {
         return if (state.on) .restarting else .off;
     }
 
-    /// The feed atop the orchestrator's column, from babylon's board: none without one.
+    /// The feed atop the orchestrator's column, while its tab is the one shown.
     pub fn feedOf(app: *const App, f: *feed.Feed) bool {
+        if (win_top.current(app) != .move) return false;
+        return app.feedBuilt(f);
+    }
+
+    /// Your move's feed from babylon's board, whichever tab is shown: none without one.
+    pub fn feedBuilt(app: *const App, f: *feed.Feed) bool {
         const b = if (app.board) |*b| b else return false;
-        if (plan_ctl.planShown(app) and app.workbench()) return false;
         const pick = if (app.home) |view| view.pick else std.math.maxInt(usize);
         var asks: [box_max]Asked = undefined;
         var boxes: [box_max]feed.Box = undefined;
@@ -2365,14 +2374,18 @@ pub const App = struct {
     }
 
     /// The row of window `index` of `s` its panes start on: under its top edge, and in the
-    /// orchestrator's own window beside the board, under the feed and its rule too.
+    /// orchestrator's own window beside the board, under the top pane too.
     pub fn winTop(app: *const App, s: *const Session, index: usize) u16 {
         if (index != 0 or !s.orchestrator() or !app.sided()) return 1;
-        var f: feed.Feed = undefined;
-        return if (app.feedOf(&f)) @intCast(1 + f.height() + 1) else 1;
+        return win_top.height(app);
     }
 
-    /// The rows the orchestrator's window gives up at its foot to its suggestions.
+    /// Whether the top pane is drawn: babylon's board is there.
+    pub fn topShown(app: *const App) bool {
+        return app.board != null;
+    }
+
+    /// The rows the orchestrator's window gives up at its foot to what it points at.
     pub fn winFoot(app: *const App, s: *const Session, index: usize) u16 {
         if (index != 0 or !s.orchestrator() or !app.sided()) return 0;
         return win_foot.height(app, app.winTop(s, index));
@@ -3499,6 +3512,7 @@ pub const App = struct {
             return app.send(.ignore, captured("babylon orchestrator"), .{});
         }
         if (anyKey(key, &.{"\x1b"})) return if (app.drawerOpen()) app.closeDrawer() else app.closeBoard();
+        if (try win_top.press(app, key)) return;
         if (try win_feed.press(app, key)) return;
         if (try win_foot.press(app, key)) return;
         if (anyKey(key, &.{"o"}) and app.drawerOpen()) return app.closeDrawer();
@@ -3511,6 +3525,7 @@ pub const App = struct {
         if (plan_ctl.planShown(app) and app.workbench()) return app.toMove(key, ticket);
         if (ticket == null and !app.sided()) try app.openDrawer();
         if (!app.sided()) return;
+        app.top_tab = .move;
         view.focus = .orchestrator;
         if (app.sideDue()) app.normal = true;
         app.dirty = true;
@@ -4342,6 +4357,7 @@ pub const App = struct {
                     try app.closeDrawer();
                     continue;
                 }
+                if (app.sideFocused() and try win_top.press(app, key)) continue;
                 if (app.sideFocused() and try win_feed.press(app, key)) continue;
                 if (app.sideFocused() and try win_foot.press(app, key)) continue;
                 if (app.sideFocused() and app.drawerOpen() and anyKey(key, &.{"o"})) {
@@ -4773,7 +4789,6 @@ pub const App = struct {
         pane.term.screens.active.clearSelection();
         pane.term.scrollViewport(.bottom);
         app.dirty = true;
-        win_foot.typed(app, win, bytes);
         try app.sendKeys(pane, bytes);
         if (app.claudeColumn() != null) app.claude_at = app.now - claude_live_ms + 150;
     }

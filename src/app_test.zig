@@ -8,9 +8,9 @@ const capture = @import("report.zig");
 const draw = @import("draw.zig");
 const draw_plan = @import("draw_plan.zig");
 const win_feed = @import("win_feed.zig");
+const win_top = @import("win_top.zig");
 const win_repos = @import("win_repos.zig");
 const win_move = @import("win_move.zig");
-const win_foot = @import("win_foot.zig");
 const win_plan = @import("win_plan.zig");
 const win_scope = @import("win_scope.zig");
 const win_board = @import("win_board.zig");
@@ -413,48 +413,6 @@ test "a key after the one that opened the menu, in the same read, is the menu's"
     try app.menuKeys("mj");
     try std.testing.expect(!app.normal);
     try std.testing.expectEqual(@as(usize, 1), app.menu.?.selected);
-}
-
-test "a suggestion of any length is typed whole, on one line of tmux's" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
-    defer sent.close(std.testing.io);
-    const gpa = std.testing.allocator;
-    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
-    defer app.pending.deinit(gpa);
-    app.term_w = 120;
-    app.view_w = 120;
-    app.view_h = 40;
-    var json: std.ArrayList(u8) = .empty;
-    defer json.deinit(gpa);
-    var want: std.ArrayList(u8) = .empty;
-    defer want.deinit(gpa);
-    try json.appendSlice(gpa, "{\"tickets\":[],\"orchestrator\":{\"on\":true,\"running\":true},\"needs_you\":[],\"suggestions\":[{\"id\":\"suggestion:1\",\"kind\":\"text\",\"text\":\"");
-    try want.appendSlice(gpa, "send-keys -t %5 -l -- '");
-    for (0..600) |_| {
-        try json.appendSlice(gpa, "it's ");
-        try want.appendSlice(gpa, "it'\\''s ");
-    }
-    try json.appendSlice(gpa, "one\\ntwo\",\"ticket\":null}]}");
-    try want.appendSlice(gpa, "one two'\n");
-    app.board = try tickets.Board.parse(gpa, json.items);
-    defer app.board.?.deinit();
-    var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
-    const pane = try Pane.create(app.gpa, app.io, 5, 10, 5);
-    defer pane.destroy(gpa);
-    try win.panes.append(gpa, pane);
-    defer win.panes.deinit(gpa);
-    var slots = [_]*Window{&win};
-    var s: Session = .{ .id = 1, .name = @constCast("orchestrator"), .wins = .fromOwnedSlice(&slots) };
-    var list = [_]*Session{&s};
-    app.sessions = .fromOwnedSlice(&list);
-    app.current = 1;
-
-    try win_foot.pick(&app, 0);
-    var got: [8192]u8 = undefined;
-    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expectEqualStrings(want.items, got[0..len]);
 }
 
 test "a double Escape that closes the board forwards nothing to the pane under it" {
@@ -1279,6 +1237,7 @@ test "the plan's pick lights its ticket's Your move item dim in the feed, and th
     );
     defer app.board.?.deinit();
     app.home = .{ .focus = .plan };
+    app.top_tab = .move;
     const eq = std.testing.expectEqual;
     const view = &app.home.?;
 
@@ -1819,6 +1778,7 @@ test "space on a draft's tile opens its modal, j picks a step, y runs adopt and 
     app.board = try tickets.Board.parse(std.testing.allocator, draft_board);
     defer app.board.?.deinit();
     app.home = .{ .focus = .orchestrator };
+    app.top_tab = .move;
     app.normal = true;
     const eq = std.testing.expectEqual;
     const view = &app.home.?;
@@ -1924,6 +1884,7 @@ fn sendbackApp(sent: std.Io.File, plan: bool) !App {
     app.view_w = 60;
     app.view_h = 40;
     app.board = try tickets.Board.parse(std.testing.allocator, if (plan) sendback_board ++ ",\"plan\":{}}" else sendback_board ++ "}");
+    app.top_tab = .move;
     if (!plan) {
         app.home = .{ .focus = .orchestrator };
         return app;
@@ -2066,6 +2027,7 @@ test "a card's start that babylon never answers says so on the card, past a boar
     );
     defer app.board.?.deinit();
     app.home = .{ .detail = 12 };
+    app.top_tab = .move;
 
     try modal_ctl.goCard(&app, modal_ctl.modalCard(&app).?);
     try std.testing.expectEqualStrings("starting…", app.buttonLabel("", 12, "start"));
@@ -2194,6 +2156,7 @@ test "an item of any kind runs its action's argv: ⏎ on a digest with no ticket
     defer app.board.?.deinit();
     defer app.refusals.deinit(app.gpa);
     app.home = .{ .focus = .orchestrator };
+    app.top_tab = .move;
     try std.testing.expect(try win_feed.press(&app, "\r"));
     var got: [512]u8 = undefined;
     var len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -2210,7 +2173,7 @@ test "an item of any kind runs its action's argv: ⏎ on a digest with no ticket
     while (f.line(row).kind != .buttons) row += 1;
     // `o open   ⏎ seen`, after the lead of six: seen starts nine cells in
     const x: u16 = app.term_w - app.view_w + 2 + 6 + 10;
-    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = row + 1, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = row + win_top.feed_y, .release = false }));
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(len > before);
     try std.testing.expect(std.mem.indexOf(u8, got[before..len], "'babylon' 'digest' 'ok'") != null);
@@ -2614,6 +2577,7 @@ fn tryApp(sent: std.Io.File, tmp_board: []const u8) !App {
     app.board_dir = "arena-test-board";
     app.board = try tickets.Board.parse(std.testing.allocator, tmp_board);
     app.home = .{ .focus = .orchestrator };
+    app.top_tab = .move;
     app.normal = true;
     return app;
 }
@@ -2625,7 +2589,7 @@ fn sentText(sent: std.Io.File, buf: []u8) ![]const u8 {
 
 /// The cell of the feed `col` cells in, at feed row `row`, as a click.
 fn feedPoint(app: *const App, row: usize, col: u16) keys.Mouse {
-    return .{ .code = 0, .x = app.term_w - app.view_w + 2 + col, .y = @intCast(row + 1), .release = false };
+    return .{ .code = 0, .x = app.term_w - app.view_w + 2 + col, .y = @intCast(row + win_top.feed_y), .release = false };
 }
 
 fn rowOf(f: *const feed.Feed, kind: feed.Kind, step: ?usize) usize {
@@ -4372,64 +4336,6 @@ test "with the drawer and a middle column open, Plan, the column and the drawer 
     try std.testing.expectEqual(app.term_w, app.boardW());
 }
 
-test "picking suggestions of the drawer's foot types each into the orchestrator's prompt unsent, the next on a line of its own; with the orchestrator off it types nothing" {
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
-    defer sent.close(std.testing.io);
-    const gpa = std.testing.allocator;
-    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
-    defer app.pending.deinit(gpa);
-    app.term_w = 120;
-    app.view_w = 120;
-    app.view_h = 40;
-    app.board = try tickets.Board.parse(gpa,
-        \\{"tickets":[],"orchestrator":{"on":true,"running":true},"needs_you":[],
-        \\"suggestions":[{"id":"suggestion:1","kind":"text","text":"rebase #7 onto main","ticket":null},
-        \\{"id":"suggestion:2","kind":"text","text":"retry #9","ticket":null}],
-        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer app.board.?.deinit();
-    try win_foot.pick(&app, 0);
-    try std.testing.expect(!try win_foot.press(&app, "1"));
-    try std.testing.expect(!try win_foot.press(&app, "\r"));
-    var got: [512]u8 = undefined;
-    try std.testing.expectEqual(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &got, 0));
-    try std.testing.expect(!app.drawerOpen());
-
-    var win: Window = .{ .id = 3, .name = @constCast("w"), .info = @constCast("") };
-    const pane = try Pane.create(app.gpa, app.io, 5, 10, 5);
-    defer pane.destroy(gpa);
-    try win.panes.append(gpa, pane);
-    defer win.panes.deinit(gpa);
-    var slots = [_]*Window{&win};
-    var s: Session = .{ .id = 1, .name = @constCast("orchestrator"), .wins = .fromOwnedSlice(&slots) };
-    var list = [_]*Session{&s};
-    app.sessions = .fromOwnedSlice(&list);
-    app.current = 1;
-
-    try win_foot.pick(&app, 0);
-    var len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "send-keys -t %5 -l -- 'rebase #7 onto main'") != null);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "Enter") == null);
-    try std.testing.expect(app.drawerOpen() and !app.normal);
-
-    win.claude = .working;
-    try win_foot.pick(&app, 1);
-    len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    const second = std.mem.indexOf(u8, got[0..len], "M-Enter").?;
-    try std.testing.expect(std.mem.indexOf(u8, got[second..len], "-l -- 'retry #9'") != null);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "\nsend-keys -t %5 Enter") == null);
-
-    try app.forward("\r");
-    win.claude = .done;
-    const before = len;
-    try win_foot.pick(&app, 0);
-    len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[before..len], "M-Enter") == null);
-    try std.testing.expect(std.mem.indexOf(u8, got[before..len], "-l -- 'rebase #7 onto main'") != null);
-}
-
 const plan_tail =
     \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 ;
@@ -4840,6 +4746,7 @@ test "y on a to-try card's last open check closes the card and Your move's pick 
     defer app.board.?.deinit();
     const eq = std.testing.expectEqual;
     app.home = .{ .detail = 7, .check_pick = 2, .pick = 0 };
+    app.top_tab = .move;
 
     try modal_ctl.modalKey(&app, "y");
     try eq(@as(?u32, null), app.home.?.detail);
@@ -5326,4 +5233,69 @@ test "every button the feed draws for an item is a key its act handles, and a cl
         }
     }
     try std.testing.expect(seen > 0);
+}
+
+const pulse_board =
+    \\{"tickets":[],"needs_you":[],"pulse":[
+    \\{"at":"2026-11-29T19:22:50Z","ticket":1230,"why":"#1224 landed","project":null,"what":"3rd in next"},
+    \\{"at":"2026-11-29T19:22:10Z","ticket":1230,"why":"#1224 landed","project":null,"what":"#1230 freed"},
+    \\{"at":"2026-11-29T19:20:10Z","ticket":null,"why":"","project":null,"what":"answered ask #3"}]}
+;
+
+test "a click on a pulse row opens its ticket's card, one on a row with no ticket does nothing, a click on a tab switches it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, pulse_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.top_tab = .pulse;
+    const view = &app.home.?;
+    const left = app.term_w - app.view_w;
+    const eq = std.testing.expectEqual;
+
+    // row 1 has no ticket
+    try std.testing.expect(try win_top.mouse(&app, .{ .code = 0, .x = left + 4, .y = win_top.feed_y + 1, .release = false }));
+    try eq(@as(?u32, null), view.detail);
+    try eq(@as(usize, 1), app.pulse_pick);
+
+    try std.testing.expect(try win_top.mouse(&app, .{ .code = 0, .x = left + 4, .y = win_top.feed_y, .release = false }));
+    try eq(@as(?u32, 1230), view.detail);
+    view.detail = null;
+
+    // the strip: "pulse" is cells 1..7, "move" 8..13 from the first inside cell
+    try std.testing.expect(try win_top.mouse(&app, .{ .code = 0, .x = left + 1 + 9, .y = 1, .release = false }));
+    try eq(win_top.Tab.move, app.top_tab);
+    try std.testing.expect(try win_top.mouse(&app, .{ .code = 0, .x = left + 1 + 3, .y = 1, .release = false }));
+    try eq(win_top.Tab.pulse, app.top_tab);
+}
+
+test "tab changes the tab, and on the pulse j k move the pick and ⏎ opens its ticket" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, pulse_board);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.top_tab = .pulse;
+    const view = &app.home.?;
+    const eq = std.testing.expectEqual;
+
+    try std.testing.expect(try win_top.press(&app, "j"));
+    try eq(@as(usize, 1), app.pulse_pick);
+    try std.testing.expect(try win_top.press(&app, "\r"));
+    try eq(@as(?u32, null), view.detail);
+    try std.testing.expect(try win_top.press(&app, "k"));
+    try std.testing.expect(try win_top.press(&app, "\r"));
+    try eq(@as(?u32, 1230), view.detail);
+
+    try std.testing.expect(try win_top.press(&app, "\t"));
+    try eq(win_top.Tab.move, app.top_tab);
+    try std.testing.expect(!try win_top.press(&app, "j"));
+    try std.testing.expect(try win_top.press(&app, "\x1b[Z"));
+    try eq(win_top.Tab.pulse, app.top_tab);
 }

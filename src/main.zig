@@ -104,6 +104,19 @@ const ThemeFile = struct {
 
 /// babylon's board, read again with the theme, and handed to arena when it changed.
 /// Where babylon writes its board: the runtime dir, or beside its database where there is none (the Mac).
+/// The human's offset from UTC in seconds, from `date +%z` (`-0700`); 0 when it is not read.
+fn utcOffset(gpa: std.mem.Allocator, io: std.Io) i64 {
+    const out = std.process.run(gpa, io, .{ .argv = &.{ "date", "+%z" } }) catch return 0;
+    defer gpa.free(out.stdout);
+    defer gpa.free(out.stderr);
+    const z = std.mem.trim(u8, out.stdout, " \n");
+    if (z.len != 5 or (z[0] != '+' and z[0] != '-')) return 0;
+    const h = std.fmt.parseInt(i64, z[1..3], 10) catch return 0;
+    const m = std.fmt.parseInt(i64, z[3..5], 10) catch return 0;
+    const secs = h * 3600 + m * 60;
+    return if (z[0] == '-') -secs else secs;
+}
+
 fn boardPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]u8 {
     if (env.get("XDG_RUNTIME_DIR")) |dir| return try std.fs.path.join(gpa, &.{ dir, "babylon/board.json" });
     if (env.get("XDG_STATE_HOME")) |dir| return try std.fs.path.join(gpa, &.{ dir, "babylon/board.json" });
@@ -835,6 +848,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     var app: App = .{ .gpa = gpa, .io = io, .tmux_in = child.stdin.? };
     defer app.deinit();
     try app.send(.ignore, "set-option -saF " ++ clients_option ++ " ' #{{client_name}} '", .{});
+    app.utc_offset = utcOffset(gpa, init.io);
     app.motion = init.environ_map.get("ARENA_REDUCED_MOTION") == null;
     if (init.environ_map.get("ARENA_LOOK_MS")) |ms| app.look_after = try std.fmt.parseInt(i64, ms, 10);
     if (init.environ_map.get("ARENA_SEEN_MS")) |ms| app.seen_after = try std.fmt.parseInt(i64, ms, 10);
