@@ -2750,10 +2750,9 @@ pub const App = struct {
             if (s.id == app.current and s.focused() == win) continue;
             try app.send(.ignore, "run-shell -b -t %{d} \"command -v notify-send >/dev/null && notify-send -a arena " ++
                 "--hint=string:x-canonical-private-synchronous:arena-%{d} -- " ++
-                "#{{?@arena_claude_title,#{{q:@arena_claude_title}},#{{q:window_name}}}} {s}\"", .{
+                "#{{?@arena_claude_title,#{{q:@arena_claude_title}},#{{q:window_name}}}} #{{q:@arena_claude_doing}}\"", .{
                 win.agent_pane,
                 win.agent_pane,
-                if (win.claude == .waiting) "#{q:@arena_claude_doing}" else "#{q:@arena_claude_said}",
             });
         };
     }

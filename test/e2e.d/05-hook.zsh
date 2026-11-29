@@ -154,6 +154,14 @@ check "a Claude out of view come to stall is no notice" [ $(wc -l <$tmp/notified
 check "and its words are run by no shell" [ ! -e $tmp/ran ]
 claude alpha:three prompt
 await dots '○●◐'
+claude alpha:three waiting '{"message": "Claude needs your permission to use $(touch '$tmp'/ran) \"q\" `x` #{pane_id}"}'
+await dots '○●▲'
+hostile='allow $(touch '$tmp'/ran) "q" `x` #{pane_id}'
+wait_notice() { [[ $(tail -1 $tmp/notified) == "-a|arena|--hint=string:x-canonical-private-synchronous:arena-%"*"|--|three|$hostile|" ]] }
+check "a notice gives a waiting Claude's words as they are" await wait_notice
+check "run by no shell, nor by tmux" [ ! -e $tmp/ran ]
+claude alpha:three prompt
+await dots '○●◐'
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'
 await dots '○●▲'
 strip_at=$(inner list-clients -F '#{session_name}:#{window_name}')
