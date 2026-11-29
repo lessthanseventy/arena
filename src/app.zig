@@ -122,6 +122,14 @@ pub fn isUp(key: []const u8) bool {
     return anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" });
 }
 
+pub fn isOpen(key: []const u8) bool {
+    return anyKey(key, &.{"\r"});
+}
+
+pub fn isBack(key: []const u8) bool {
+    return anyKey(key, &.{ "\x1b", "q" });
+}
+
 /// `pick` after `key`, held inside a list of `len` rows.
 pub fn movedPick(pick: anytype, len: usize, key: []const u8) @TypeOf(pick) {
     if (isDown(key)) return @intCast(@min(@as(usize, pick) + 1, len -| 1));
@@ -961,7 +969,7 @@ pub const App = struct {
         const pop = &app.popup.?;
         if (anyKey(key, &.{"\x1b"})) {
             pop.mode = .view;
-        } else if (anyKey(key, &.{"\r"})) {
+        } else if (isOpen(key)) {
             if (pop.reply_len > 0) try app.sendKeys(pane, pop.reply[0..pop.reply_len]);
             try app.sendKeys(pane, "\r");
             pop.mode = .view;
@@ -1041,7 +1049,7 @@ pub const App = struct {
         if (pop.mode == .reply) return app.replyPopupKey(pane, key);
         if (anyKey(key, &.{ "q", "\x1b" })) {
             app.closePopup();
-        } else if (anyKey(key, &.{"\r"})) {
+        } else if (isOpen(key)) {
             const entry = pop.entry;
             app.closePopup();
             app.normal = false;
@@ -1091,7 +1099,7 @@ pub const App = struct {
                 app.hash[len] = key[0];
                 app.hash_len = len + 1;
             }
-        } else if (anyKey(key, &.{"\r"})) {
+        } else if (isOpen(key)) {
             app.hash_len = null;
             const id = std.fmt.parseInt(u32, app.hash[0..len], 10) catch return;
             app.normal = false;
@@ -1116,7 +1124,7 @@ pub const App = struct {
         } else if (anyKey(key, &.{" "})) {
             const win = (app.cur() orelse return true).focused() orelse return true;
             if (win.agent()) app.openPopup(win.id);
-        } else if (anyKey(key, &.{"\r"})) {
+        } else if (isOpen(key)) {
             app.normal = false;
         } else return false;
         app.dirty = true;
@@ -2639,8 +2647,8 @@ pub const App = struct {
         if (isDown(key) and spot.session + 1 < count) spot.session += 1;
         const s = app.sessions.items[spot.session];
         spot.win = @min(spot.win, s.wins.items.len -| 1);
-        if (is(key, &.{ "\x1b", "q" })) app.overview = null;
-        if (is(key, &.{"\r"}) and s.wins.items.len > 0) {
+        if (isBack(key)) app.overview = null;
+        if (isOpen(key) and s.wins.items.len > 0) {
             const win = spot.win;
             app.overview = null;
             try mouse.jumpTo(app, s, win);
@@ -3315,13 +3323,13 @@ pub const App = struct {
         const view = &app.home.?;
         const pane = app.paneById(view.claude.?) orelse return app.closeClaude();
         app.dirty = true;
-        if (anyKey(key, &.{ "\x1b", "q" })) return app.closeClaude();
+        if (isBack(key)) return app.closeClaude();
         if (anyKey(key, &.{"i"})) {
             app.normal = false;
             pane.term.scrollViewport(.bottom);
         } else if (anyKey(key, &.{"d"})) {
             try app.claudeTurn();
-        } else if (anyKey(key, &.{"\r"})) {
+        } else if (isOpen(key)) {
             const card = app.sessionCard() orelse return;
             if (card.ask == null) return;
             app.closeClaude();
@@ -3482,7 +3490,7 @@ pub const App = struct {
         if (anyKey(key, &.{ "h", "\x1b[D", "\x1bOD" })) view.focus = .plan;
         if (anyKey(key, &.{"q"})) return app.closeBoard();
         if (anyKey(key, &.{","})) return plan_ctl.openSettings(app);
-        if (anyKey(key, &.{"\r"}) and app.orchestratorState() == .off) {
+        if (isOpen(key) and app.orchestratorState() == .off) {
             return app.send(.ignore, captured("babylon orchestrator"), .{});
         }
         if (anyKey(key, &.{"\x1b"})) return if (app.drawerOpen()) app.closeDrawer() else app.closeBoard();

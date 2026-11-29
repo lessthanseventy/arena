@@ -11,6 +11,8 @@ const app_mod = @import("app.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
+const isOpen = app_mod.isOpen;
+const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
 const isUp = app_mod.isUp;
 
@@ -590,7 +592,7 @@ pub fn key(app: *App, pressed: []const u8) !void {
         if (anyKey(pressed, &.{"y"})) for (repos) |s| try push(app, s);
         return;
     }
-    if (anyKey(pressed, &.{ "\x1b", "q" })) {
+    if (isBack(pressed)) {
         if (view.repos_diff) return leaveDiff(app);
         if (view.repos_in) {
             view.repos_in = false;
@@ -630,7 +632,7 @@ pub fn key(app: *App, pressed: []const u8) !void {
         if (!view.repos_diff) view.repos_in = false;
         return;
     }
-    if (anyKey(pressed, &.{"\r"})) {
+    if (isOpen(pressed)) {
         if (view.repos_diff or repos.len == 0) return;
         if (!view.repos_in) {
             view.repos_in = true;

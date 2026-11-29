@@ -14,6 +14,8 @@ const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
+const movedPick = app_mod.movedPick;
+const isOpen = app_mod.isOpen;
 const isDown = app_mod.isDown;
 const isUp = app_mod.isUp;
 const cellCount = draw.cellCount;
@@ -149,9 +151,8 @@ pub fn key(app: *App, pressed: []const u8) void {
     const view = &app.home.?;
     const last = plan_ctl.scopeCount(app);
     app.dirty = true;
-    if (isDown(pressed)) view.scope_row = @min(view.scope_row + 1, last);
-    if (isUp(pressed)) view.scope_row -|= 1;
-    if (anyKey(pressed, &.{"\r"})) pick(app, @min(view.scope_row, last));
+    view.scope_row = movedPick(view.scope_row, last + 1, pressed);
+    if (isOpen(pressed)) pick(app, @min(view.scope_row, last));
     if (anyKey(pressed, &.{ "\x1b", "q", "r" })) close(app);
 }
 

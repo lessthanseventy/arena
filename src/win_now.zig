@@ -14,6 +14,9 @@ const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
+const movedPick = app_mod.movedPick;
+const isOpen = app_mod.isOpen;
+const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
 const isUp = app_mod.isUp;
 const cellCount = draw.cellCount;
@@ -65,20 +68,16 @@ pub fn key(app: *App, pressed: []const u8) !void {
     app.dirty = true;
     const total = count(app);
     view.claudes_pick = @min(view.claudes_pick, total -| 1);
-    if (anyKey(pressed, &.{ "\x1b", "q" })) {
+    if (isBack(pressed)) {
         view.claudes = false;
         return;
     }
-    if (isDown(pressed)) {
-        view.claudes_pick = @min(view.claudes_pick + 1, total -| 1);
-        return;
-    }
-    if (isUp(pressed)) {
-        view.claudes_pick -|= 1;
+    if (isDown(pressed) or isUp(pressed)) {
+        view.claudes_pick = movedPick(view.claudes_pick, total, pressed);
         return;
     }
     const entry = entryAt(app, view.claudes_pick) orelse return;
-    const enter = anyKey(pressed, &.{"\r"});
+    const enter = isOpen(pressed);
     const space = anyKey(pressed, &.{" "});
     switch (entry) {
         .ticket => |at| {

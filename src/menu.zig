@@ -1,4 +1,5 @@
 const std = @import("std");
+const nav = @import("app.zig");
 
 pub const Action = enum {
     new_window,
@@ -138,12 +139,11 @@ pub const Menu = struct {
     /// One key press, as the terminal sent it: j, k and the arrows move, Enter picks, an item's
     /// own key picks it, Escape closes.
     pub fn press(m: *Menu, key: []const u8) Result {
-        const down = std.mem.eql(u8, key, "j") or std.mem.eql(u8, key, "\x1b[B") or std.mem.eql(u8, key, "\x1bOB");
-        const up = std.mem.eql(u8, key, "k") or std.mem.eql(u8, key, "\x1b[A") or std.mem.eql(u8, key, "\x1bOA");
-        if (down) m.selected = (m.selected + 1) % m.items.len;
-        if (up) m.selected = (m.selected + m.items.len - 1) % m.items.len;
-        if (down or up) return .none;
-        if (std.mem.eql(u8, key, "\r")) return .{ .act = m.items[m.selected].action };
+        if (nav.isDown(key) or nav.isUp(key)) {
+            m.selected = nav.movedPick(m.selected, m.items.len, key);
+            return .none;
+        }
+        if (nav.isOpen(key)) return .{ .act = m.items[m.selected].action };
         if (std.mem.eql(u8, key, "\x1b")) return .close;
         if (key.len == 1) for (m.items) |item| {
             if (item.key == key[0]) return .{ .act = item.action };
@@ -269,11 +269,13 @@ test "a query matches whole, then as letters in order, whatever the case" {
     try std.testing.expectEqual(@as(?u1, null), fuzzy("clw", "work claude"));
 }
 
-test "keys move with wrapping, pick, and close" {
+test "keys move and stop at the ends, pick, and close" {
     var m: Menu = .{ .items = &main };
     try std.testing.expectEqual(Menu.Result.none, m.press("k"));
-    try std.testing.expectEqual(main.len - 1, m.selected);
+    try std.testing.expectEqual(@as(usize, 0), m.selected);
     _ = m.press("\x1b[B");
+    try std.testing.expectEqual(@as(usize, 1), m.selected);
+    _ = m.press("k");
     try std.testing.expectEqual(@as(usize, 0), m.selected);
     _ = m.press("j");
     try std.testing.expectEqual(Action.rename_window, m.press("\r").act);

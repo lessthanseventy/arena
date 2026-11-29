@@ -30,6 +30,8 @@ const runcheck = @import("runcheck.zig");
 const CardAction = App.CardAction;
 const ModalRect = App.ModalRect;
 const anyKey = app_mod.anyKey;
+const isOpen = app_mod.isOpen;
+const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
 const isUp = app_mod.isUp;
 const captured = app_mod.captured;
@@ -797,7 +799,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
             return;
         }
         if (on_fold) {
-            if (is(key, &.{"\r"})) return pressModal(app, .details);
+            if (isOpen(key)) return pressModal(app, .details);
             if (is(key, &.{ "y", "n", "Y", "r", "o" })) return;
         } else {
             if (is(key, &.{"o"})) return pressModal(app, .open_check);
@@ -807,12 +809,12 @@ pub fn modalKey(app: *App, key: []const u8) !void {
         if (is(key, &.{"n"})) return pressModal(app, .tried_no);
         if (is(key, &.{"Y"})) return pressModal(app, .copy_check);
         if (is(key, &.{"r"})) return pressModal(app, .run_check);
-        if (is(key, &.{"\r"})) if (pickedCheck(card, view.check_pick)) |check| {
+        if (isOpen(key)) if (pickedCheck(card, view.check_pick)) |check| {
             if (app.check_ask) |ask| if (ask.ticket == card.id and ask.n == check.n) return app.checkStart();
             if (app.checkRunOf(card.id, check.n)) |run| if (run.pane) |pane| return app.openClaude(pane);
         };
         app.checkCancel();
-        if (is(key, &.{"\r"})) return;
+        if (isOpen(key)) return;
     };
     if (isDown(key) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
     if (isUp(key)) view.detail_scroll -|= 1;
@@ -842,15 +844,15 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     if (card.ask == null or card.ask.?.options.len == 0) if (claudeOf(app, card)) |win| if (win.subs() > 0) {
         const n: u8 = @intCast(@min(win.subs(), max_sub_rows));
         if (is(key, &.{"\t"})) view.sub_pick = if (view.sub_pick < n) view.sub_pick + 1 else 0;
-        if (is(key, &.{"\r"}) and view.sub_pick > 0) return pressModal(app, .{ .sub = view.sub_pick - 1 });
+        if (isOpen(key) and view.sub_pick > 0) return pressModal(app, .{ .sub = view.sub_pick - 1 });
     };
     if (card.ask) |ask| if (ask.options.len > 0) {
         if (is(key, &.{"\t"})) view.ask_pick = if (view.ask_pick < @min(ask.options.len, max_ask_options)) view.ask_pick + 1 else 1;
-        if (is(key, &.{"\r"})) return pressModal(app, .{ .option = @min(view.ask_pick, @as(u8, @intCast(@min(ask.options.len, max_ask_options)))) });
+        if (isOpen(key)) return pressModal(app, .{ .option = @min(view.ask_pick, @as(u8, @intCast(@min(ask.options.len, max_ask_options)))) });
     };
     if (askWords(app, card)) |w| if (is(key, &.{w.action.key})) return pressModal(app, .words);
     const claude_key = claudeKey(app, card);
-    const action: ?ModalAction = if (is(key, &.{"\r"})) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{">"})) .{ .card = .close } else if (is(key, &.{"<"})) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
+    const action: ?ModalAction = if (isOpen(key)) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{">"})) .{ .card = .close } else if (is(key, &.{"<"})) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
     if (action) |pressed| return pressModal(app, pressed);
     var buttons: [48]ModalButton = undefined;
     for (modalButtons(app, &buttons)) |button| if (button.action == .need and is(key, &.{button.key})) return pressModal(app, button.action);
@@ -891,10 +893,10 @@ pub fn giveKey(app: *App, key: []const u8) !void {
     defer if (view.giving == null and view.focus == .orchestrator and app.sideDue()) {
         app.normal = true;
     };
-    if (anyKey(key, &.{ "\x1b", "q" })) view.giving = null;
+    if (isBack(key)) view.giving = null;
     if (isDown(key) and picked + 1 < n) view.giving = picked + 1;
     if (isUp(key)) view.giving = picked -| 1;
-    const to = if (anyKey(key, &.{"\r"})) picked else if (key.len == 1 and key[0] >= '1' and key[0] <= '9') key[0] - '1' else return;
+    const to = if (isOpen(key)) picked else if (key.len == 1 and key[0] >= '1' and key[0] <= '9') key[0] - '1' else return;
     if (to >= n) return;
     // babylon's refusal (that Claude is mid-turn, the card was claimed meanwhile) is said
     try app.send(.ignore, "run-shell -b \"out=\\$(babylon give {d} %{d} 2>&1) || " ++

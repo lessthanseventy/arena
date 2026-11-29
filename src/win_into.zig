@@ -8,6 +8,9 @@ const win_goals = @import("win_goals.zig");
 const win_plan = @import("win_plan.zig");
 const keys = @import("keys.zig");
 const anyKey = app_mod.anyKey;
+const movedPick = app_mod.movedPick;
+const isOpen = app_mod.isOpen;
+const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
 const isUp = app_mod.isUp;
 const App = app_mod.App;
@@ -89,10 +92,9 @@ pub fn key(app: *App, pressed: []const u8) !void {
     var found: [max_rows + 1]Place = undefined;
     const all = places(app, &found);
     app.dirty = true;
-    if (anyKey(pressed, &.{ "\x1b", "q" })) view.into = null;
-    if (isDown(pressed)) view.into_pick = @min(view.into_pick + 1, all.len -| 1);
-    if (isUp(pressed)) view.into_pick -|= 1;
-    if (!anyKey(pressed, &.{"\r"}) or view.into_pick >= all.len) return;
+    if (isBack(pressed)) view.into = null;
+    view.into_pick = movedPick(view.into_pick, all.len, pressed);
+    if (!isOpen(pressed) or view.into_pick >= all.len) return;
     view.into = null;
     try move(app, ticket, all[view.into_pick].epic);
 }

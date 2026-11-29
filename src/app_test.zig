@@ -5193,3 +5193,12 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 22, .y = foot, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
 }
+
+test "a list's pick moves one row with j, k and the arrows and stops at both ends" {
+    try std.testing.expectEqual(@as(usize, 1), app_mod.movedPick(@as(usize, 0), 3, "j"));
+    try std.testing.expectEqual(@as(usize, 2), app_mod.movedPick(@as(usize, 2), 3, "\x1b[B"));
+    try std.testing.expectEqual(@as(usize, 0), app_mod.movedPick(@as(usize, 0), 3, "\x1bOA"));
+    try std.testing.expectEqual(@as(u8, 1), app_mod.movedPick(@as(u8, 2), 3, "k"));
+    try std.testing.expectEqual(@as(usize, 0), app_mod.movedPick(@as(usize, 0), 0, "j"));
+    try std.testing.expectEqual(@as(usize, 1), app_mod.movedPick(@as(usize, 1), 3, "x"));
+}

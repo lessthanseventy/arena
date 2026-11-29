@@ -37,6 +37,8 @@ const first_line = App.first_line;
 const draft_foot = App.draft_foot;
 const max_repos = app_mod.max_repos;
 const anyKey = app_mod.anyKey;
+const movedPick = app_mod.movedPick;
+const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
 const isUp = app_mod.isUp;
 const branchTicket = app_mod.branchTicket;
@@ -581,10 +583,10 @@ pub fn planKey(app: *App, key: []const u8) !void {
         if (into and !from_board and view.whole == null) view.plan_pick = sheet.boardEntry() orelse view.plan_pick;
     }
     if (isUp(key)) view.plan_pick = @max(view.plan_pick -| 1, first);
-    if (is(key, &.{ "j", "\x1b[B", "\x1bOB", "k", "\x1b[A", "\x1bOA" })) try app.toSide();
+    if (isDown(key) or isUp(key)) try app.toSide();
     if (is(key, &.{"?"})) view.help = true;
     if (view.whole == null and is(key, &.{ "\t", "\x1b[Z" })) return showScreen(app, if (view.screen == .doing) .planning else .doing);
-    if (view.whole != null and is(key, &.{ "\x1b", "q" })) return closeWhole(app);
+    if (view.whole != null and isBack(key)) return closeWhole(app);
     if (view.whole != null and !is(key, &.{ "J", "K", "x", "e", "\r", " ", "t", "o", "p", ">", "<", "G", "w", "W", "H" })) return;
     if (app.workbench()) if (sheet.picked(view.plan_pick)) |row| {
         if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "f", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
@@ -654,7 +656,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
         if (row.kind == .need) return win_move.open(app, row);
         return planAct(app, row, key);
     }
-    if (is(key, &.{ "\x1b", "q" })) return app.closeBoard();
+    if (isBack(key)) return app.closeBoard();
     if (is(key, &.{"`"})) return app.foldSide();
     if (is(key, &.{"g"})) {
         if (sheet.picked(view.plan_pick)) |row| if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) {
@@ -913,14 +915,13 @@ pub fn settingsKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     app.dirty = true;
-    if (is(key, &.{ "\x1b", "q" })) return closeSettings(app);
+    if (isBack(key)) return closeSettings(app);
     const b = if (app.board) |*b| b else return;
     const card = win_settings.build(b, planProject(app));
     if (card.n == 0) return;
     const pick = &view.settings_pick.?;
     pick.* = @min(pick.*, card.n - 1);
-    if (isDown(key)) pick.* = @min(pick.* + 1, card.n - 1);
-    if (isUp(key)) pick.* -|= 1;
+    pick.* = movedPick(pick.*, card.n, key);
     const row = card.rows[pick.*];
     if (is(key, &.{"x"}) and (row.kind == .repo or row.resettable)) try setSetting(app, &card, row, "cap", "inherit");
     if (is(key, &.{"m"}) and row.kind == .repo) try openSetting(app, null, row.name, "model", row.model);
@@ -1112,9 +1113,8 @@ pub fn draftKey(app: *App, key: []const u8) !void {
     app.dirty = true;
     var steps: [draft_max]*const tickets.Card = undefined;
     const list = draftSteps(app, epic, &steps);
-    if (is(key, &.{ "\x1b", "q" })) return closeDraft(app);
-    if (isDown(key)) view.draft_pick = @min(view.draft_pick + 1, list.len -| 1);
-    if (isUp(key)) view.draft_pick -|= 1;
+    if (isBack(key)) return closeDraft(app);
+    view.draft_pick = movedPick(view.draft_pick, list.len, key);
     if (is(key, &.{"y"})) {
         var number: [12]u8 = undefined;
         var named: [16]u8 = undefined;
