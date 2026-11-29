@@ -460,6 +460,12 @@ pub const See = struct {
     landed_gone: []const u32 = &.{},
     /// The board's groups Doing folds to their heading, one bit each, for the session.
     groups_shut: u8 = 0,
+    /// Up next shown whole, though the board has no room for it.
+    next_all: bool = false,
+    /// The tickets whose deep chain of waiters Doing shows whole.
+    chains_open: []const u32 = &.{},
+    /// Rows the board's window holds; 0 when it has no height of its own.
+    room: usize = 0,
 };
 
 /// The groups of Doing's board under the `now` line, in order.
@@ -855,6 +861,7 @@ pub const Sheet = struct {
             var stop = i + 1;
             while (stop < s.n and s.rows[stop].kind != .group and !(s.rows[stop].kind == .blank and stop + 1 < s.n and s.rows[stop + 1].kind == .group)) : (stop += 1) {
                 body += @intFromBool(s.rows[stop].kind == .now or s.rows[stop].kind == .next);
+                if (s.rows[stop].kind == .note) body += s.rows[stop].count;
                 any = any or s.rows[stop].kind == .stack;
             }
             if (body == 0 and !any and row.part == 0) continue;
@@ -973,18 +980,19 @@ pub const Sheet = struct {
                     s.nowRow(given.now[i], i, width, epoch);
                     s.rows[s.n - 1].grp = @intCast(g + 1);
                     count += 1;
-                    const below = s.waiters(given, given.now[i].ticket, 1, g, &done, reason.len > 0);
+                    const below = s.waiters(given, given.now[i].ticket, 1, g, &done, false, see);
                     if (below > 0) s.chained(at, given.now[i].ticket);
                     count += below;
                 }
             } else {
                 for (0..given.next.len) |i| {
                     if (done[i] or parentOf(given, i) != null) continue;
-                    count += s.nextRow(given, i, 0, &done, reason.len > 0);
+                    count += s.nextRow(given, i, 0, g, &done, reason.len > 0, see);
                 }
                 for (0..given.next.len) |i| if (!done[i]) {
-                    count += s.nextRow(given, i, 0, &done, reason.len > 0);
+                    count += s.nextRow(given, i, 0, g, &done, reason.len > 0, see);
                 };
+                s.foldNext(head, count, see);
             }
             if (count == 0) {
                 s.n = mark;
@@ -1001,30 +1009,48 @@ pub const Sheet = struct {
     }
 
     /// A next item as a board row at `depth`, with what waits on it under it; how many rows that is.
-    fn nextRow(s: *Sheet, given: *const tickets.Plan, i: usize, depth: u8, done: *[max_rows]bool, hoisted: bool) usize {
+    fn nextRow(s: *Sheet, given: *const tickets.Plan, i: usize, depth: u8, g: usize, done: *[max_rows]bool, hoisted: bool, see: See) usize {
         done[i] = true;
         const item = given.next[i];
         const at = s.n;
-        s.add(.{ .kind = .next, .pick = 0, .ticket = item.ticket, .item = i, .grp = 4, .nest = depth, .part = @intFromBool(hoisted) });
-        const below = s.waiters(given, item.ticket, depth + 1, 3, done, hoisted);
+        s.add(.{ .kind = .next, .pick = 0, .ticket = item.ticket, .item = i, .grp = @intCast(g + 1), .nest = depth, .part = @intFromBool(hoisted and g == 3) });
+        const below = s.waiters(given, item.ticket, depth + 1, g, done, hoisted, see);
         if (below > 0) s.chained(at, item.ticket);
         return 1 + below;
     }
 
+    /// Up next cut to its first three tickets and a `+N more` line when the board has no room for
+    /// it whole; the rows from `head` are the group's, `count` its tickets.
+    fn foldNext(s: *Sheet, head: usize, count: usize, see: See) void {
+        if (see.room == 0 or see.next_all or s.n - s.from <= see.room) return;
+        var shown: usize = 0;
+        var at = head + 1;
+        while (at < s.n) : (at += 1) {
+            if (s.rows[at].kind != .next) continue;
+            if (shown == 3) break;
+            shown += 1;
+        }
+        if (at >= s.n or count <= shown) return;
+        s.n = at;
+        s.add(.{ .kind = .note, .style = .dim, .grp = 4, .count = count - shown, .text = s.print("+{d} more", .{count - shown}) });
+    }
+
     /// The next items waiting first on `ticket`, each with its own, nested to `nest_max` and then
     /// counted on a `+N waiting` line.
-    fn waiters(s: *Sheet, given: *const tickets.Plan, ticket: u32, depth: u8, g: usize, done: *[max_rows]bool, hoisted: bool) usize {
-        var rows: usize = 0;
+    fn waiters(s: *Sheet, given: *const tickets.Plan, ticket: u32, depth: u8, g: usize, done: *[max_rows]bool, hoisted: bool, see: See) usize {
+        var n: usize = 0;
+        const open = std.mem.indexOfScalar(u32, see.chains_open, ticket) != null;
         for (0..given.next.len) |i| {
             if (done[i] or parentOf(given, i) != ticket) continue;
-            if (depth > nest_max) {
+            if (depth > nest_max and !open) {
                 const hidden = s.hiddenUnder(given, ticket, done);
-                if (hidden > 0) s.add(.{ .kind = .note, .style = .dim, .grp = @intCast(g + 1), .nest = depth, .text = s.print("+{d} waiting", .{hidden}) });
-                return rows + @intFromBool(hidden > 0);
+                if (hidden > 0) s.add(.{ .kind = .note, .style = .dim, .grp = @intCast(g + 1), .nest = depth, .ticket = ticket, .count = hidden, .text = s.print("+{d} waiting", .{hidden}) });
+                return n + hidden;
             }
-            rows += s.nextRow(given, i, depth, done, hoisted);
+            n += s.nextRow(given, i, depth, g, done, hoisted, see);
         }
-        return rows;
+        if (open and n > 0 and depth == nest_max + 1) s.add(.{ .kind = .note, .style = .dim, .grp = @intCast(g + 1), .nest = depth, .ticket = ticket, .text = "− fewer" });
+        return n;
     }
 
     /// Marks and counts every next item waiting, at any depth, under `ticket`.
@@ -1915,6 +1941,11 @@ test "a ticket waiting on one on the board stands under it, a chain nests, one b
         if (id == 1) chain = row.chain;
         if (id <= 6 and id != 7) try std.testing.expectEqual(chain, row.chain);
     }
+    try std.testing.expectEqual(@as(u32, 1), chain);
+    for (s.rows[0..s.n]) |row| if (row.kind == .next and row.ticket.? <= 5) {
+        try std.testing.expectEqual(@as(u8, 2), row.grp);
+        try std.testing.expectEqual(@as(u8, 0), row.part);
+    };
     for (seen[1..8]) |count| try std.testing.expect(count <= 1);
     try std.testing.expectEqual(@as(u8, 1), depth[2]);
     try std.testing.expectEqual(@as(u8, 2), depth[3]);
@@ -1922,6 +1953,48 @@ test "a ticket waiting on one on the board stands under it, a chain nests, one b
     try std.testing.expectEqual(@as(usize, 1), seen[4]);
     try std.testing.expect(folded);
     try std.testing.expectEqual(@as(usize, 0), seen[6]);
+
+    const open = [_]u32{5};
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .chains_open = &open });
+    var six = false;
+    var fewer = false;
+    for (s.rows[0..s.n]) |row| {
+        six = six or (row.kind == .next and row.ticket == 6);
+        fewer = fewer or (row.kind == .note and row.ticket == 5);
+    }
+    try std.testing.expect(six and fewer);
+}
+
+test "up next folds to its first three and a count when the board has no room, and opens whole on request" {
+    var b = try groupBoard(
+        \\{"tickets":[],"plan":{"now":[{"ticket":1,"repo":"arena","title":"a","state":"building"}],
+        \\"next":[{"ticket":2,"repo":"arena","title":"b"},{"ticket":3,"repo":"arena","title":"c"},{"ticket":4,"repo":"arena","title":"d"},
+        \\{"ticket":5,"repo":"arena","title":"e"},{"ticket":6,"repo":"arena","title":"f"}],
+        \\"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer b.deinit();
+    var s: Sheet = undefined;
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .room = 6 });
+    var next: usize = 0;
+    var more: ?Row = null;
+    for (s.rows[0..s.n]) |row| {
+        next += @intFromBool(row.kind == .next);
+        if (row.kind == .note) more = row;
+        if (row.kind == .group and row.grp == 4) try std.testing.expectEqual(@as(usize, 5), row.count);
+    }
+    try std.testing.expectEqual(@as(usize, 3), next);
+    try std.testing.expectEqualStrings("+2 more", more.?.text);
+    try std.testing.expectEqual(@as(?u32, null), more.?.ticket);
+
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .room = 6, .next_all = true });
+    next = 0;
+    for (s.rows[0..s.n]) |row| next += @intFromBool(row.kind == .next);
+    try std.testing.expectEqual(@as(usize, 5), next);
+
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .room = 40 });
+    next = 0;
+    for (s.rows[0..s.n]) |row| next += @intFromBool(row.kind == .next);
+    try std.testing.expectEqual(@as(usize, 5), next);
 }
 
 test "a shut group is its heading alone" {

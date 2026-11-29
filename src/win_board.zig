@@ -195,6 +195,23 @@ fn stepOf(given: *const tickets.Plan, epic: u32, id: ?u32) bool {
     return false;
 }
 
+/// A `+N more` line opens up next whole; a `+N waiting` or `− fewer` line opens or shuts the chain
+/// under `ticket`.
+pub fn openMore(app: *App, ticket: ?u32) void {
+    app.dirty = true;
+    const t = ticket orelse {
+        app.next_all = !app.next_all;
+        return;
+    };
+    if (std.mem.indexOfScalar(u32, app.chains_open[0..app.chains_open_n], t)) |at| {
+        app.chains_open[at] = app.chains_open[app.chains_open_n - 1];
+        app.chains_open_n -= 1;
+    } else if (app.chains_open_n < app.chains_open.len) {
+        app.chains_open[app.chains_open_n] = t;
+        app.chains_open_n += 1;
+    }
+}
+
 /// Folds board group `g` to its heading, or opens it again.
 pub fn foldGroup(app: *App, g: usize) void {
     app.groups_shut ^= @as(u8, 1) << @intCast(g);
@@ -565,6 +582,51 @@ test "hovering a band line lights its goal's board rows, and hovering a board st
     try std.testing.expect(hoverLit(&app, &sheet, band));
     app.plan_hover = lone.?.pick;
     try std.testing.expect(!hoverLit(&app, &sheet, band));
+}
+
+test "a +N more line opens up next whole and again shuts it, a +N waiting line opens the chain under its ticket and shuts it" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    openMore(&app, null);
+    try std.testing.expect(app.next_all);
+    openMore(&app, null);
+    try std.testing.expect(!app.next_all);
+    openMore(&app, 5);
+    try std.testing.expectEqualSlices(u32, &.{5}, app.chains_open[0..app.chains_open_n]);
+    openMore(&app, 5);
+    try std.testing.expectEqual(@as(usize, 0), app.chains_open_n);
+}
+
+test "hovering a ticket in a chain of waiting tickets lights the whole chain and nothing else" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":1,"repo":"arena","title":"a","state":"building"}],
+        \\"next":[{"ticket":2,"repo":"arena","title":"b","waits_on":[{"ticket":1}]},
+        \\{"ticket":3,"repo":"arena","title":"c","waits_on":[{"ticket":2}]},
+        \\{"ticket":4,"repo":"arena","title":"d"}],
+        \\"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    var sheet: sheets.Sheet = undefined;
+    sheet.build(board.plan().?, &board, 100, 0, 0, false, true, .{ .screen = .doing });
+    var one: ?sheets.Row = null;
+    var two: ?sheets.Row = null;
+    var three: ?sheets.Row = null;
+    var four: ?sheets.Row = null;
+    for (sheet.rows[0..sheet.n]) |row| switch (row.ticket orelse continue) {
+        1 => one = row,
+        2 => two = row,
+        3 => three = row,
+        4 => four = row,
+        else => {},
+    };
+    try std.testing.expect(one.?.chain != 0);
+    app.plan_hover = three.?.pick;
+    try std.testing.expect(hoverLit(&app, &sheet, one.?));
+    try std.testing.expect(hoverLit(&app, &sheet, two.?));
+    try std.testing.expect(!hoverLit(&app, &sheet, four.?));
+    app.plan_hover = four.?.pick;
+    try std.testing.expect(!hoverLit(&app, &sheet, two.?));
 }
 
 test "hovering a stack's row lights its steps, and hovering a step lights its stack's row" {

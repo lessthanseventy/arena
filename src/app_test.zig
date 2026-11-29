@@ -2896,7 +2896,7 @@ test "Plan's windows never fold: z, Z and a click on a title leave every window 
     try eq(@as(usize, 1), view.plan_pick);
     const title = app.planSlot(.board);
     try app.planClick(.{ .code = 0, .x = title.x + 3, .y = title.y, .release = false });
-    try app.planKey("Z");
+    for ([_][]const u8{ "z", "Z" }) |key| try app.planKey(key);
     try std.testing.expect(app.planSheet(&sheet));
     try eq(@as(usize, 1), view.plan_pick);
     try eq(sheets.Kind.now, sheet.picked(view.plan_pick).?.kind);
