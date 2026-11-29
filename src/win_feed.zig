@@ -216,8 +216,7 @@ pub fn click(app: *App, m: keys.Mouse) !bool {
     }
     const line = f.line(row);
     if (line.kind != .buttons) return true;
-    const chip = feed.chipKeyAt(line.text, m.x - (left + 2), app.roles != null) orelse return true;
-    const key: []const u8 = if (std.mem.eql(u8, chip, "⏎")) "\r" else if (std.mem.eql(u8, chip, "space")) " " else chip;
+    const key = feed.pressAt(line.text, m.x - (left + 2), app.roles != null) orelse return true;
     _ = try act(app, item, key);
     return true;
 }
@@ -257,8 +256,8 @@ fn tryClick(app: *App, f: *const feed.Feed, row: usize, col: usize) !bool {
         },
         .try_buttons => {
             if (line.failed) return true;
-            const chip = feed.chipKeyAt(line.text, col, true) orelse return true;
-            _ = try act(app, item, chip);
+            const key = feed.pressAt(line.text, col, true) orelse return true;
+            _ = try act(app, item, key);
         },
         else => {},
     }
@@ -294,7 +293,11 @@ const RowOut = struct {
 
     /// ` key label ` raised with its shadow's `▌` after it, or filled amber when `primary`.
     fn button(o: *RowOut, r: theme.Roles, key: []const u8, label: []const u8, primary: bool) !void {
-        if (o.room < cellCount(key) + cellCount(label) + 5) return;
+        // one that does not fit ends the row, so a shorter one after it never takes its cells
+        if (o.room < cellCount(key) + cellCount(label) + 5) {
+            o.room = 0;
+            return;
+        }
         const face = if (primary) r.accent else r.raised;
         try o.pen.set(o.w, draw.paintStyle(if (primary) r.on_accent else r.accent, face, primary), null);
         try o.w.writeAll(" ");

@@ -13,6 +13,7 @@ const Session = model.Session;
 const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
 const win_session = @import("win_session.zig");
+const keybar = @import("keybar.zig");
 const win_into = @import("win_into.zig");
 const win_board = @import("win_board.zig");
 const win_move = @import("win_move.zig");
@@ -116,11 +117,15 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             }
             if (rect.contains(m.x, m.y)) {
                 // its frame is a cell narrower and a row taller than `rect`: the foot is inside it
-                const on_answer = if (win_session.foot_answer) |at| m.y == at.y and m.x >= at.x and m.x < at.x + at.w else false;
+                var foot_keys: [6]keybar.Key = undefined;
+                const foot_press = if (m.y == rect.y + rect.h - 1 and m.x >= rect.x + 3)
+                    win_session.foot(app, app.sessionCard(), &foot_keys).pressAt(m.x - (rect.x + 3))
+                else
+                    null;
                 if (m.y == rect.y + 2) {
                     if (app.normal) try app.paneColumnKey("\r");
-                } else if (on_answer) {
-                    try app.paneColumnKey("\r");
+                } else if (foot_press) |press| {
+                    try app.paneColumnKey(press);
                 } else if (m.y > rect.y + 2 and m.x > rect.x and m.x + 2 < rect.x + rect.w and !app.inSessionPanel(rect, m.x, m.y)) try app.paneColumnKey("i");
                 return true;
             }

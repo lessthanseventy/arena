@@ -10,6 +10,7 @@ const win_detail = @import("win_detail.zig");
 const modelName = draw.modelName;
 const ago = draw.ago;
 const feed = @import("feed.zig");
+const keybar = @import("keybar.zig");
 const color = @import("color.zig");
 const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
@@ -101,7 +102,8 @@ pub fn draftBox(app: *const App, w: *Writer) !void {
         const text = std.fmt.bufPrint(&row, "{s}{s}  {s}", .{ front, named, wait }) catch "";
         try draftLine(app, w, rect, @intCast(3 + i), text, if (i == view.draft_pick) .pick else .plain);
     }
-    try draftLine(app, w, rect, rect.h - 2, App.draft_foot, .dim);
+    var foot: [96]u8 = undefined;
+    try draftLine(app, w, rect, rect.h - 2, keybar.write(&foot, "", &App.draft_keys), .dim);
 }
 
 fn draftLine(app: *const App, w: *Writer, rect: App.ModalRect, row: u16, text: []const u8, tone: DraftTone) !void {

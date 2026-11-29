@@ -11,6 +11,7 @@ const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const draw = @import("draw.zig");
 const win_session = @import("win_session.zig");
+const keybar = @import("keybar.zig");
 const App = app_mod.App;
 const Window = model.Window;
 const Writer = std.Io.Writer;
@@ -422,7 +423,6 @@ pub var column_cursor: ?Cursor = null;
 /// its ticket's changes as text, and the mode and keys in the foot.
 fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     column_cursor = null;
-    win_session.foot_answer = null;
     const r = app.roles orelse bench.roles();
     const rect = app.columnRect() orelse return;
     const a = app.claudeColumn() orelse return;
@@ -494,23 +494,11 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
                 column_cursor = .{ .x = x0 + at.x, .y = @intCast(body_y + at.y - anchor) };
         };
     }
-    const panel_word = if (win_session.panelOf(card) == .steps) "steps" else "changes";
-    var hbuf: [96]u8 = undefined;
-    const hint = if (!app.normal)
-        " INSERT  ctrl+space normal "
-    else if (view.claude_diff and win_session.panelOf(card) == .diff)
-        " NORMAL  esc back   d pane   j k scroll "
-    else if (view.claude_diff)
-        " NORMAL  esc back   d pane "
-    else
-        std.fmt.bufPrint(&hbuf, " NORMAL  esc back   i type{s}{s}   PgUp PgDn scroll", .{
-            if (win_session.panelOf(card) != .none) "   d " else "",
-            if (win_session.panelOf(card) != .none) panel_word else "",
-        }) catch "";
-    var ask_buf: [112]u8 = undefined;
-    const full = if (app.normal and need.open) std.fmt.bufPrint(&ask_buf, "{s}   \u{23ce} answer ", .{hint}) catch hint else hint;
-    try bench.say(w, x0, foot, full, r.dim, r.panel, false);
-    win_session.foot_answer = if (full.ptr != hint.ptr) .{ .x = x0 + cellCount(hint) + 3, .y = foot, .w = 8 } else null;
+    var keys: [6]keybar.Key = undefined;
+    var hbuf: [160]u8 = undefined;
+    var line_buf: [164]u8 = undefined;
+    const shown = std.fmt.bufPrint(&line_buf, " {s} ", .{win_session.foot(app, card, &keys).text(&hbuf)}) catch "";
+    try bench.say(w, x0, foot, shown, r.dim, r.panel, false);
 }
 
 const goal_prompt = "what should be true when it's done? as rough as you like";

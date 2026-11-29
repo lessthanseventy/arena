@@ -5185,12 +5185,11 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     try eq(@as(?u32, null), app.home.?.claude);
 
     try app.openClaude(7);
-    const foot: u16 = rect.y + rect.h - 2;
-    win_session.foot_answer = .{ .x = rect.x + 20, .y = foot, .w = 8 };
-    defer win_session.foot_answer = null;
+    const foot: u16 = rect.y + rect.h - 1;
     try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 22, .y = foot, .release = false });
+    // `NORMAL  esc back`: the word `esc` starts eight cells into the foot's text, which starts at rect.x + 3
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 3 + 8, .y = foot, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
 }
 
@@ -5201,4 +5200,28 @@ test "a list's pick moves one row with j, k and the arrows and stops at both end
     try std.testing.expectEqual(@as(u8, 1), app_mod.movedPick(@as(u8, 2), 3, "k"));
     try std.testing.expectEqual(@as(usize, 0), app_mod.movedPick(@as(usize, 0), 0, "j"));
     try std.testing.expectEqual(@as(usize, 1), app_mod.movedPick(@as(usize, 1), 3, "x"));
+}
+
+test "every button the feed draws for an item is a key its act handles, and a click on it presses that key" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try sendbackApp(sent, false);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.clearReportSaid();
+    var f: feed.Feed = undefined;
+    try std.testing.expect(app.feedOf(&f));
+    var seen: usize = 0;
+    for (0..f.shown) |row| {
+        if (f.line(row).kind != .buttons) continue;
+        var chips = feed.chipsOf(f.line(row).text, true);
+        while (chips.next()) |chip| {
+            seen += 1;
+            try std.testing.expectEqualStrings(chip.press(), feed.pressAt(f.line(row).text, chip.at, true).?);
+            try std.testing.expect(try win_feed.act(&app, f.item(0).?, chip.press()));
+        }
+    }
+    try std.testing.expect(seen > 0);
 }

@@ -34,7 +34,7 @@ const planning_tab = App.planning_tab;
 const plan_title = App.plan_title;
 const orch_link = App.orch_link;
 const first_line = App.first_line;
-const draft_foot = App.draft_foot;
+const keybar = @import("keybar.zig");
 const max_repos = app_mod.max_repos;
 const anyKey = app_mod.anyKey;
 const movedPick = app_mod.movedPick;
@@ -1085,8 +1085,7 @@ pub fn draftClick(app: *App, m: keys.Mouse) !void {
     const epic = view.draft.?;
     // the foot's words are drawn in rect.w - 5 cells from rect.x + 2: a click on the frame past them is no key
     if (m.y == rect.y + rect.h - 2 and m.x >= rect.x + 2 and m.x < rect.x + rect.w - 3) {
-        const key = feed.chipKeyAt(draft_foot, m.x - (rect.x + 2) + 6, false) orelse return;
-        return draftKey(app, if (std.mem.eql(u8, key, "space")) " " else key);
+        return draftKey(app, keybar.pressAt("", &App.draft_keys, m.x - (rect.x + 2)) orelse return);
     }
     var steps: [draft_max]*const tickets.Card = undefined;
     const n = draftSteps(app, epic, &steps).len;

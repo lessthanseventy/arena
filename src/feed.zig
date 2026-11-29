@@ -491,11 +491,22 @@ fn age(buf: []u8, epoch: i64, since: ?i64) []const u8 {
 
 /// A chip of a buttons line: its key, its label, and the cells it takes from `at`, counted from
 /// the first cell after the row's margin, as the row is drawn.
-pub const Chip = struct { key: []const u8, label: []const u8, at: usize, w: usize };
+pub const Chip = struct {
+    key: []const u8,
+    label: []const u8,
+    at: usize,
+    w: usize,
+
+    /// The input the chip's key is: what a click on it sends to the feed's key handler.
+    pub fn press(chip: Chip) []const u8 {
+        return if (std.mem.eql(u8, chip.key, "⏎")) "\r" else if (std.mem.eql(u8, chip.key, "space")) " " else chip.key;
+    }
+};
 
 /// The chips of a buttons line, left to right, as draw.zig lays them: raised buttons of
 /// `key label` and five cells more with `raised`, else the text after a six-cell lead. Draw and
-/// click both read this, so a button cannot be drawn where it is not clicked.
+/// click both read this: draw lays the chips in this order and width, and stops at the first that
+/// does not fit, so a button is clicked where it is drawn.
 pub const Chips = struct {
     parts: std.mem.SplitIterator(u8, .sequence),
     cells: usize,
@@ -517,10 +528,10 @@ pub fn chipsOf(text: []const u8, raised: bool) Chips {
     return .{ .parts = std.mem.splitSequence(u8, text, "   "), .cells = if (raised) 2 else 6, .raised = raised };
 }
 
-/// The key of the chip of a buttons line drawn under cell `col` of the row's cells after its margin.
-pub fn chipKeyAt(text: []const u8, col: usize, raised: bool) ?[]const u8 {
+/// What a click under cell `col` of a buttons line's cells after its margin presses.
+pub fn pressAt(text: []const u8, col: usize, raised: bool) ?[]const u8 {
     var it = chipsOf(text, raised);
-    while (it.next()) |chip| if (col >= chip.at and col < chip.at + chip.w) return chip.key;
+    while (it.next()) |chip| if (col >= chip.at and col < chip.at + chip.w) return chip.press();
     return null;
 }
 
@@ -836,8 +847,8 @@ test "a stopped session whose pane shows Claude Code's question box lists its op
     buildPicked(&f, &b, &.{}, &.{}, &.{.{ .ticket = 915, .options = &.{ "Narrow", "Wide" } }}, true, 56, 80, now, 0);
     try std.testing.expectEqualStrings("stopped #915 29m", f.line(1).text);
     try std.testing.expectEqualStrings("1 Narrow   2 Wide", f.line(2).text);
-    try std.testing.expectEqualStrings("1", chipKeyAt(f.line(2).text, 4, true).?);
-    try std.testing.expectEqualStrings("2", chipKeyAt(f.line(2).text, 20, true).?);
+    try std.testing.expectEqualStrings("1", pressAt(f.line(2).text, 4, true).?);
+    try std.testing.expectEqualStrings("2", pressAt(f.line(2).text, 20, true).?);
     buildPicked(&f, &b, &.{}, &.{}, &.{}, true, 56, 80, now, 0);
     try std.testing.expectEqual(@as(usize, 0), kindsOf(&f, .buttons));
 }

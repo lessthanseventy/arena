@@ -3631,7 +3631,13 @@ pub const App = struct {
     pub const draft_asks_max = 3;
 
     /// The keys at the foot of a draft's modal, each a button a click presses.
-    pub const draft_foot = "y go   r reply with changes   e edit a step   space its ticket   q close";
+    pub const draft_keys = [_]@import("keybar.zig").Key{
+        .{ .key = "y", .label = "go", .press = "y" },
+        .{ .key = "r", .label = "reply with changes", .press = "r" },
+        .{ .key = "e", .label = "edit a step", .press = "e" },
+        .{ .key = "space", .label = "its ticket", .press = " " },
+        .{ .key = "q", .label = "close", .press = "q" },
+    };
 
     pub const GoalButton = struct { key: []const u8, label: []const u8, x: u16, w: u16 };
 

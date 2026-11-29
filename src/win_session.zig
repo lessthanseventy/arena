@@ -7,11 +7,62 @@ const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const draw = @import("draw.zig");
 const win_goals = @import("win_goals.zig");
+const keybar = @import("keybar.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 
-/// Where the foot's `⏎ answer` was drawn this frame, for a click on it.
-pub var foot_answer: ?struct { x: usize, y: usize, w: usize } = null;
+/// The foot of the session column: the mode and its keys, which draw writes and a click presses.
+pub const FootBar = struct {
+    lead: []const u8,
+    keys: []const keybar.Key,
+
+    /// The text of the foot between its one-cell margins.
+    pub fn text(bar: FootBar, buf: []u8) []const u8 {
+        return keybar.write(buf, bar.lead, bar.keys);
+    }
+
+    /// What a click on cell `x` of its text presses, from the session's key handler.
+    pub fn pressAt(bar: FootBar, x: usize) ?[]const u8 {
+        return keybar.pressAt(bar.lead, bar.keys, x);
+    }
+};
+
+/// The foot of the open session's column: its keys for the mode, the layout of its panel and an
+/// open ask, as `out` holds them.
+pub fn foot(app: *const App, card: ?*const tickets.Card, out: *[6]keybar.Key) FootBar {
+    const view = app.home.?;
+    if (!app.normal) {
+        out[0] = .{ .key = "ctrl+space", .label = "normal" };
+        return .{ .lead = "INSERT", .keys = out[0..1] };
+    }
+    const panel = panelOf(card);
+    var n: usize = 0;
+    out[n] = .{ .key = "esc", .label = "back", .press = "\x1b" };
+    n += 1;
+    if (view.claude_diff) {
+        out[n] = .{ .key = "d", .label = "pane", .press = "d" };
+        n += 1;
+        if (panel == .diff) {
+            out[n] = .{ .key = "j k", .label = "scroll" };
+            n += 1;
+        }
+    } else {
+        out[n] = .{ .key = "i", .label = "type", .press = "i" };
+        n += 1;
+        if (panel != .none) {
+            out[n] = .{ .key = "d", .label = if (panel == .steps) "steps" else "changes", .press = "d" };
+            n += 1;
+        }
+        out[n] = .{ .key = "PgUp PgDn", .label = "scroll" };
+        n += 1;
+    }
+    var buf: [8]u8 = undefined;
+    if (needs(card, &buf).open) {
+        out[n] = .{ .key = "\u{23ce}", .label = "answer", .press = "\r" };
+        n += 1;
+    }
+    return .{ .lead = "NORMAL", .keys = out[0..n] };
+}
 
 /// What the side panel shows: a build ticket's changes, a plan ticket's steps, nothing for a
 /// session with no ticket.
