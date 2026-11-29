@@ -1312,8 +1312,8 @@ test "Doing's board draws each row's #id in its repo's colour, and a goal's card
 
     // the `now` line first, then the two building rows, then next's
     const board_slot = app.planSlot(.board);
-    for ([_]usize{ 0, 1, 3 }, 2..) |hue, line| {
-        const id = try bench.probe(drawn, board_slot.x + 1 + win_board.id_x, board_slot.y + @as(u16, @intCast(line)));
+    for ([_]usize{ 0, 1, 3 }, [_]usize{ 3, 4, 7 }) |hue, line| {
+        const id = try bench.probe(drawn, board_slot.x + 1 + win_board.id_x + 2, board_slot.y + @as(u16, @intCast(line)));
         try eq(@as(u21, '#'), id.cp);
         try eq(r.repo[hue], id.fg);
     }
@@ -2013,8 +2013,8 @@ test "a state mark, an #id and a bar start on one column inside a window" {
     try eq(x0 + win_board.id_x, g.find(landed, x0, slot.x + slot.w, "#701").?);
     var flying = landed + 1;
     while (g.find(flying, x0, slot.x + slot.w, "#701") == null) flying += 1;
-    try eq(@as(u21, '◐'), g.cps[flying][x0 + 2]);
-    try eq(x0 + win_board.id_x, g.find(flying, x0, slot.x + slot.w, "#701").?);
+    try eq(@as(u21, '◐'), g.cps[flying][x0 + 4]);
+    try eq(x0 + win_board.id_x + 2, g.find(flying, x0, slot.x + slot.w, "#701").?);
     var planning = try planGridOn(&board, 100, .planning);
     defer planning.app.grab.deinit(std.testing.allocator);
     const no_goal = planning.app.planSlot(.no_goal);

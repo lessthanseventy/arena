@@ -599,7 +599,6 @@ check "in Workbench's look Doing's board has its title bar, with its tally" awai
 check "the board holds the ticket being built" see 'First buil'
 check "and the pipeline's, with its stage" see 'Second lan'
 check "and today's landing, a row to a ticket, above the now line" see '✓ landed +#703'
-check "next's row under the building ones, with what it waits for" see '· up next +#7 +Lights +tlon +ready'
 check "Doing's first window is titled needs you" see '◆ needs you'
 check "heading for says no goal is driven, and what to do" see 'heading for +nothing · pick a goal on planning'
 cp $tmp/run/babylon/board.json $tmp/board.plain
@@ -683,11 +682,14 @@ key Escape
 check "which Escape puts away, the row staying open" gone 'q close'
 key Tab
 key Tab
-check "Doing shown again, the pick is on the board's first row under the now line" see '▌ ◒ verifying +#702'
+check "Doing shown again, the pick is on the board's first row under the now line" see '▌ +◒ verifying +#702'
+check "the board's rows sit in groups under headings with their counts" see 'landing · 1'
+check "building" see 'building · 1'
+check "and up next" see 'up next · 1'
 key /
 key -l Light
 key Enter
-check "/ with part of a title keeps the rows that hold it, and the pick skips the rest, a Claude with no ticket too" await shows '▌ · up next +#7 +Lights'
+check "/ with part of a title keeps the rows that hold it, and the pick skips the rest, a Claude with no ticket too" await shows '▌ +· +#7 +Lights +tlon +ready'
 check "the rows that miss it stay, dimmed" see '#701 +First building'
 key Escape
 check "and Escape clears it" gone '/ Light'
@@ -699,6 +701,7 @@ check "the repo's rows are the ones left" see 'First building'
 key r
 key k
 key Enter
+key j
 check "and the dropdown's every shows every one again" await shows 'Lights'
 repeat 12 key k
 key '<'

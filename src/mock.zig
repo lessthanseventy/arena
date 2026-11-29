@@ -1519,21 +1519,76 @@ fn doing(sc: *Scene) void {
     }
     var shown: [8]usize = undefined;
     var shown_n: usize = 0;
-    for (plan.now) |item| {
-        if (by + 1 >= end) break;
-        if (stackHead(sc, plan, item.ticket, &shown, &shown_n, &by, end)) continue;
-        const stalled = item.stalled != null;
-        const state = item.stage orelse item.state;
-        ticketRow(sc, 2, by, w - 2, item.ticket, sc.fmt("{s} {s} {s}", .{ stateGlyph(state), if (stalled) "stuck" else state, sc.ago(item.since) }), if (stalled) s.failed else s.stateInk(state), false);
+    const group_names = [_][]const u8{ "landing", "building", "sent back", "up next" };
+    const group_ink = [_]RGB{ s.stateInk("verifying"), s.stateInk("building"), s.failed, s.dim };
+    for (0..group_names.len) |g| {
+        var count: usize = 0;
+        if (g < 3) {
+            for (plan.now) |item| count += @intFromBool(mockGroup(item) == g);
+        } else count = plan.next.len;
+        if (count == 0 or by + 2 >= end) continue;
+        if (g > 0) by += 1;
+        c.put(3, by, '▾', .{ .fg = s.dim });
+        const head = sc.fmt("{s}", .{group_names[g]});
+        _ = c.print(5, by, head, .{ .fg = group_ink[g] }, 12);
+        _ = c.print(5 + text_mod.cells(head), by, sc.fmt(" · {d}{s}", .{ count, if (g == 3 and sharedHold(plan)) " · cap full" else "" }), .{ .fg = s.dim }, 40);
         by += 1;
+        if (g < 3) {
+            for (plan.now) |item| {
+                if (by + 1 >= end) break;
+                if (mockGroup(item) != g) continue;
+                if (stackHead(sc, plan, item.ticket, &shown, &shown_n, &by, end)) continue;
+                const stalled = item.stalled != null;
+                const state = item.stage orelse item.state;
+                const word = if (g == 1) "◐" else sc.fmt("{s} {s}", .{ stateGlyph(state), if (stalled) "stuck" else state });
+                ticketRow(sc, 4, by, w - 4, item.ticket, sc.fmt("{s} {s}", .{ word, sc.ago(item.since) }), if (stalled) s.failed else s.stateInk(state), false);
+                by += 1;
+                by += mockWaiters(sc, plan, item.ticket, 1, by, end, w);
+            }
+        } else for (plan.next) |item| {
+            if (by + 1 >= end) break;
+            if (mockWaitsOn(plan, item) != null) continue;
+            if (stackHead(sc, plan, item.ticket, &shown, &shown_n, &by, end)) continue;
+            ticketRow(sc, 4, by, w - 4, item.ticket, if (sharedHold(plan)) "·" else if (item.waits_on.len > 0) "· up next" else "· ready", s.dim, false);
+            by += 1;
+            by += mockWaiters(sc, plan, item.ticket, 1, by, end, w);
+        }
     }
+}
+
+fn mockGroup(item: tickets.NowItem) usize {
+    if (std.mem.eql(u8, item.stage orelse "", "failed")) return 2;
+    return if (std.mem.eql(u8, item.state, "building")) 1 else 0;
+}
+
+fn sharedHold(plan: *const tickets.Plan) bool {
+    if (plan.next.len < 2) return false;
+    for (plan.next) |item| if (item.held == null or !std.mem.eql(u8, item.held.?.why, plan.next[0].held.?.why)) return false;
+    return true;
+}
+
+/// The ticket on the board a next item waits on, if any.
+fn mockWaitsOn(plan: *const tickets.Plan, item: tickets.Next) ?u32 {
+    for (item.waits_on) |wait| {
+        const t = wait.ticket orelse continue;
+        for (plan.now) |on| if (on.ticket == t) return t;
+        for (plan.next) |on| if (on.ticket == t) return t;
+    }
+    return null;
+}
+
+/// The next items waiting on `ticket`, nested under it with `↳`; how many rows were drawn.
+fn mockWaiters(sc: *Scene, plan: *const tickets.Plan, ticket: u32, depth: usize, y: usize, end: usize, w: usize) usize {
+    var rows: usize = 0;
     for (plan.next) |item| {
-        if (by + 1 >= end) break;
-        if (stackHead(sc, plan, item.ticket, &shown, &shown_n, &by, end)) continue;
-        const waits = item.waits_on.len > 0 and item.waits_on[0].ticket != null;
-        ticketRow(sc, 2, by, w - 2, item.ticket, if (waits) sc.fmt("· up next  after #{d}", .{item.waits_on[0].ticket.?}) else "· up next  ready", if (waits) s.dim else s.landed, false);
-        by += 1;
+        if (y + rows + 1 >= end or depth > 3) break;
+        if (mockWaitsOn(plan, item) != ticket) continue;
+        sc.c.put(2 + 2 * depth, y + rows, '↳', .{ .fg = sc.skin.dim });
+        ticketRow(sc, 2 + 2 * depth + 2, y + rows, w - 2 * depth - 4, item.ticket, "·", sc.skin.dim, false);
+        rows += 1;
+        rows += mockWaiters(sc, plan, item.ticket, depth + 1, y + rows, end, w);
     }
+    return rows;
 }
 
 /// A step of a stack drawn as the stack's one row with its steps under it, once; true when `id` is

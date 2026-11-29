@@ -29,7 +29,8 @@
       {"ticket": 588, "repo": "babylon", "title": "babylon start N: the seams' verb every start goes through", "state": "building", "since": "2026-11-24T04:12:00Z", "pane": "%1190", "stalled": "idle 9m"},
       {"ticket": 587, "repo": "arena", "title": "The seams: one session-state hook", "state": "verifying", "stage": "verifying", "since": "2026-11-24T04:42:00Z"},
       {"ticket": 591, "repo": "menard", "title": "zig test runs through menard's run test", "state": "reviewing", "stage": "reviewing", "since": "2026-11-24T04:51:00Z"},
-      {"ticket": 501, "repo": "tlon", "title": "_got bumps done_week when the id is not waiting", "state": "queued", "stage": "queued", "since": "2026-11-24T04:55:00Z"}
+      {"ticket": 501, "repo": "tlon", "title": "_got bumps done_week when the id is not waiting", "state": "queued", "stage": "queued", "since": "2026-11-24T04:55:00Z"},
+      {"ticket": 338, "repo": "arena", "title": "Board 5: the picked card is a box with its detail and action buttons", "state": "building", "stage": "failed", "since": "2026-11-24T04:39:27Z"}
     ],
     "next": [
       {"ticket": 761, "repo": "arena", "title": "arena crashes with integer overflow in feedRun", "why": "the crash leaves your shell full of mouse codes", "set_by": "human", "waits_on": [{"lane": "arena", "until": 757}]},

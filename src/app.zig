@@ -381,6 +381,8 @@ pub const App = struct {
     /// The stacks whose steps Doing folds under their row, for the session.
     stacks_shut: [16]u32 = @splat(0),
     stacks_shut_n: usize = 0,
+    /// The board's groups Doing folds to their heading, one bit each, for the session.
+    groups_shut: u8 = 0,
     /// The pick of the plan row the pointer is over, to light it and what answers it.
     plan_hover: ?usize = null,
     /// The ticket of the row at `plan_hover`, to light its step line on an open stack card.
@@ -4048,7 +4050,7 @@ pub const App = struct {
     pub fn planSee(app: *const App, out: *[max_repos][]const u8) sheets.See {
         for (0..app.fold_n) |i| out[i] = app.folds[i][0..app.fold_lens[i]];
         const screen: sheets.Screen = if (app.home) |view| view.screen else .doing;
-        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n] };
+        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n], .groups_shut = app.groups_shut };
     }
 
     /// No goal's chips where they are drawn and clicked, on the screen.
@@ -4367,6 +4369,7 @@ pub const App = struct {
         };
         if (is(key, &.{"z"})) if (sheet.picked(view.plan_pick)) |row| {
             if (row.kind == .stack) return win_board.fold(app, row.ticket.?);
+            if (row.grp > 0 and (row.kind == .now or row.kind == .next)) return win_board.foldGroup(app, row.grp - 1);
             if (row.kind == .goal or row.kind == .goal_ticket) return win_goals.fold(app, if (row.kind == .goal) row.ticket.? else app.board.?.plan().?.goals[row.item].epic);
         };
         if (is(key, &.{ "J", "K", "x", "e" })) {
@@ -4492,6 +4495,7 @@ pub const App = struct {
         const row = sheet.rows[at];
 
         if (row.kind == .buttons) return win_plan.planButtonClick(app, &sheet, at, m);
+        if (row.kind == .group) return win_board.foldGroup(app, row.grp - 1);
         const pick = row.pick orelse return;
         const picked = view.plan_pick == pick;
         view.plan_pick = pick;

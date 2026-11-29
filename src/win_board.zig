@@ -27,6 +27,8 @@ const name_x = id_x + 7;
 const repo_w = 10;
 /// How far a stack's steps are indented under its row.
 const step_indent = 2;
+/// How far a group's rows are indented under its heading.
+const group_indent = 2;
 /// What marks a stack wherever it is drawn.
 pub const stack_mark = "▣";
 const fix_chip = "fix";
@@ -113,7 +115,7 @@ fn facts(app: *const App, r: theme.Roles, row: sheets.Row, s: *Scratch) ?Facts {
             const state: []const u8, const lead: color.RGB = if (item.paused)
                 .{ "⏸ paused", r.queued }
             else if (back) |b|
-                (if (b.fixing) .{ "↺ fixing", r.building } else .{ "↺ sent back", r.failed })
+                (if (b.fixing) .{ "↺ fixing", r.building } else .{ if (row.grp > 0) "↺" else "↺ sent back", r.failed })
             else if (item.stalled != null)
                 .{ "◇ stuck", r.failed }
             else if (item.waiting_on) |on|
@@ -122,6 +124,8 @@ fn facts(app: *const App, r: theme.Roles, row: sheets.Row, s: *Scratch) ?Facts {
                 .{ if (item.place) |n| std.fmt.bufPrint(&s.state, "» queued {s}", .{sheets.place(n, &s.place)}) catch "» queued" else "» queued", r.queued }
             else if (eql(u8, item.state, "landing"))
                 .{ std.fmt.bufPrint(&s.state, "◒ {s}", .{stage}) catch stage, r.checking }
+            else if (row.grp > 0 and eql(u8, stage, "building"))
+                .{ "◐", r.building }
             else
                 .{ std.fmt.bufPrint(&s.state, "◐ {s}", .{stage}) catch stage, r.building };
             return .{
@@ -137,11 +141,12 @@ fn facts(app: *const App, r: theme.Roles, row: sheets.Row, s: *Scratch) ?Facts {
         },
         .next => {
             const item = given.next[row.item];
-            const word = win_next.nextLabel(item, &s.wait);
+            const more = sheets.Sheet.openBlockers(given, row.item);
+            const word = if (row.part == 1) "" else if (row.nest > 0) (if (more > 1) std.fmt.bufPrint(&s.wait, "+{d} more", .{more - 1}) catch "" else "") else win_next.nextLabel(item, &s.wait);
             const ready = item.held == null and tickets.Wait.first(item.waits_on) == null;
             return .{
                 .id = item.ticket,
-                .state = "· up next",
+                .state = if (row.grp > 0) "·" else "· up next",
                 .lead = r.dim,
                 .repo = item.repo,
                 .name = item.name(),
@@ -190,11 +195,18 @@ fn stepOf(given: *const tickets.Plan, epic: u32, id: ?u32) bool {
     return false;
 }
 
+/// Folds board group `g` to its heading, or opens it again.
+pub fn foldGroup(app: *App, g: usize) void {
+    app.groups_shut ^= @as(u8, 1) << @intCast(g);
+    app.dirty = true;
+}
+
 /// Whether the pointer's row lights `row`: itself, a stack's steps when it is the stack's row, and
 /// the stack's row when it is one of its steps.
 pub fn hoverLit(app: *const App, sheet: *const sheets.Sheet, row: sheets.Row) bool {
     if (app.card_hover != null and row.ticket == app.card_hover and app.home != null and app.home.?.detail != null) return true;
     const over = sheet.picked(app.plan_hover orelse return false) orelse return false;
+    if (over.chain != 0 and row.chain == over.chain) return true;
     if (row.pick != null and row.pick == over.pick) return true;
     const given = app.board.?.plan().?;
     if (over.kind == .focal) return (row.under != null and row.under == over.ticket) or stepOf(given, over.ticket.?, row.ticket);
@@ -228,6 +240,23 @@ fn paintStack(app: *App, w: *Writer, r: theme.Roles, row: sheets.Row, y: u16, x0
     if (repo_x + repo_w <= x0 + ww -| 1) try bench.say(w, repo_x, y, text_mod.cut(&rb, repo orelse "", repo_w - 1), repoHue(r, repo).hue, bg, false);
 }
 
+/// A group's heading: its fold glyph, name and count, and the reason the whole group shares.
+fn paintGroup(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, y: u16, x0: usize, ww: usize, bg: color.RGB) !void {
+    _ = app;
+    const lead = switch (row.grp) {
+        1 => r.checking,
+        2 => r.building,
+        3 => r.failed,
+        else => r.dim,
+    };
+    try bench.say(w, x0 + 1, y, if (row.part == 1) "▸" else "▾", r.dim, bg, false);
+    const name = sheets.group_names[row.grp - 1];
+    try bench.say(w, x0 + 3, y, name, lead, bg, false);
+    var buf: [96]u8 = undefined;
+    const rest = std.fmt.bufPrint(&buf, " · {d}{s}{s}", .{ row.count, if (row.text.len > 0) " · " else "", row.text }) catch "";
+    try draw.sayCut(w, x0 + 3 + cellCount(name), y, rest, ww -| 4 -| cellCount(name), r.dim, bg, false);
+}
+
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, at: usize, y: u16, x0_cell: usize, ww_cell: usize, lit: bool) !void {
     const row = sheet.rows[at];
     const picked = lit and app.planRowLit(row);
@@ -236,9 +265,11 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     try bench.fill(w, x0_cell, y, ww_cell, bg);
     if (picked) try bench.say(w, x0_cell, y, "▌", mark, bg, true);
     if (row.kind == .stack) return paintStack(app, w, r, row, y, x0_cell, ww_cell, bg);
-    const under: usize = if (row.under != null) step_indent else 0;
+    if (row.kind == .group) return paintGroup(app, w, r, row, y, x0_cell, ww_cell, bg);
+    const under: usize = @as(usize, if (row.under != null) step_indent else 0) + @as(usize, if (row.grp > 0) group_indent else 0) + 2 * @as(usize, row.nest);
     const x0 = x0_cell + under;
     const ww = ww_cell - under;
+    if (row.nest > 0) try bench.say(w, x0 - 2, y, "↳", r.dim, bg, false);
     if (row.kind == .now_line) {
         try draw.repeat(w, x0 + 1, y, "─", ww -| 2, r.dim, bg);
         if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
@@ -555,18 +586,18 @@ test "hovering a stack's row lights its steps, and hovering a step lights its st
     sheet.build(board.plan().?, &board, 100, 0, 0, false, true, .{ .screen = .doing });
     const mine = sheet.span(.board);
     const rows = sheet.rows[mine.start..][0..mine.len];
-    // now_line, stack, #11, #13, #20
-    app.plan_hover = rows[1].pick;
-    try std.testing.expect(hoverLit(&app, &sheet, rows[1]));
+    // now_line, building, stack, #11, #13, #20
+    app.plan_hover = rows[2].pick;
     try std.testing.expect(hoverLit(&app, &sheet, rows[2]));
     try std.testing.expect(hoverLit(&app, &sheet, rows[3]));
-    try std.testing.expect(!hoverLit(&app, &sheet, rows[4]));
-    app.plan_hover = rows[3].pick;
-    try std.testing.expect(hoverLit(&app, &sheet, rows[1]));
-    try std.testing.expect(hoverLit(&app, &sheet, rows[3]));
-    try std.testing.expect(!hoverLit(&app, &sheet, rows[2]));
+    try std.testing.expect(hoverLit(&app, &sheet, rows[4]));
+    try std.testing.expect(!hoverLit(&app, &sheet, rows[5]));
     app.plan_hover = rows[4].pick;
-    try std.testing.expect(!hoverLit(&app, &sheet, rows[1]));
+    try std.testing.expect(hoverLit(&app, &sheet, rows[2]));
+    try std.testing.expect(hoverLit(&app, &sheet, rows[4]));
+    try std.testing.expect(!hoverLit(&app, &sheet, rows[3]));
+    app.plan_hover = rows[5].pick;
+    try std.testing.expect(!hoverLit(&app, &sheet, rows[2]));
     fold(&app, 10);
     try std.testing.expectEqual(@as(usize, 1), app.stacks_shut_n);
     fold(&app, 10);
