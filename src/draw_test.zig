@@ -37,6 +37,7 @@ const lookBox = draw_popup.lookBox;
 const menuBox = draw_prompt.menuBox;
 const paintStyle = draw_mod.paintStyle;
 const planAutoSwitch = draw_plan.planAutoSwitch;
+const planHeadHit = draw_plan.planHeadHit;
 const planView = draw_plan.planView;
 const promptBox = draw_prompt.promptBox;
 const sideEmpty = draw_mod.sideEmpty;
@@ -1106,6 +1107,38 @@ test "auto is in Plan's head alone, with its tools; the orchestrator's column, t
     const at = planAutoSwitch(&app).?;
     const mark = try bench.probe(head_out.buffered(), at.x, 0);
     try std.testing.expectEqual(@as(u21, '◐'), mark.cp);
+}
+
+test "Plan's head always holds the machine chip once the load is read, in words and one width, and its hover names the gates driving it" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"auto":{"on":true,"cap":6,"working":1},
+        \\"plan":{"now":[{"ticket":1,"repo":"arena","stage":"verifying"},{"ticket":2,"repo":"menard","stage":"reviewing"}],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "machine") == null);
+    app.load = .{ .busy = 4, .cores = 20 };
+    var calm: [1 << 17]u8 = undefined;
+    out = .fixed(&calm);
+    try planView(&app, &out, app.home.?);
+    const calm_text = out.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, calm_text, "◔ machine ok  ") != null);
+    var x: u16 = 0;
+    while (x < 160 and planHeadHit(&app, x) != .machine) x += 1;
+    try std.testing.expect(x < 160);
+    app.load = .{ .busy = 46, .cores = 20 };
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◔ machine busy") != null);
+    try std.testing.expectEqual(@as(?@TypeOf(planHeadHit(&app, x).?), .machine), planHeadHit(&app, x));
 }
 
 test "paused, Plan's head says the pause in auto's place: what it waits on, then safe to stop" {

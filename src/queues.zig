@@ -204,12 +204,12 @@ fn inGate(item: tickets.NowItem) bool {
     return false;
 }
 
-/// The repos running a gate (verifying or landing), in `out`, each once.
+/// The repos running a gate (landing, reviewing or verifying; not just queued), in `out`, each once.
 pub fn gateRepos(given: *const tickets.Plan, out: [][]const u8) [][]const u8 {
     var n: usize = 0;
     for (given.now) |item| {
         const repo = item.repo orelse continue;
-        if (!eq(item.stage, "verifying") and !eq(item.stage, "landing")) continue;
+        if (!inGate(item) or eq(item.stage, "queued")) continue;
         if (n == out.len) break;
         if (hasName(out[0..n], repo)) continue;
         out[n] = repo;
@@ -271,6 +271,17 @@ test "a queue is a line of its tickets in order, and the load names the gates" {
     try std.testing.expectEqualStrings("gate arena  #1403 landing → #1361 building", say(&buf, &q));
     try std.testing.expectEqualStrings("load 46/20 · 2 gates: menard, arena", sayLoad(&buf, .{ .busy = 46.1, .cores = 20 }, &.{ "menard", "arena" }));
     try std.testing.expectEqualStrings("load 46/20", sayLoad(&buf, .{ .busy = 46.1, .cores = 20 }, &.{}));
+}
+
+test "a repo whose gate is reviewing is running a gate, one only queued is not" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":1,"repo":"arena","stage":"reviewing"},{"ticket":2,"repo":"menard","stage":"queued"},{"ticket":3,"repo":"arena","stage":"verifying"}]}}
+    );
+    defer b.deinit();
+    var out: [4][]const u8 = undefined;
+    const repos = gateRepos(b.plan().?, &out);
+    try std.testing.expectEqual(@as(usize, 1), repos.len);
+    try std.testing.expectEqualStrings("arena", repos[0]);
 }
 
 test "load is the first word of /proc/loadavg, and worth a line only over the cores" {

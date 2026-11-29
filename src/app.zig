@@ -1117,7 +1117,7 @@ pub const App = struct {
     }
 
     /// The peek's target is the ticket's card or the Claude's window.
-    pub const Look = union(enum) { ticket: u32, window: u32, commit: struct { repo: u8, row: u16 } };
+    pub const Look = union(enum) { ticket: u32, window: u32, commit: struct { repo: u8, row: u16 }, machine };
 
     /// What a peek holds: the ticket and the Claude, either of which may be missing.
     pub const Peek = struct { card: ?*const tickets.Card, win: ?*const Window };
@@ -1127,6 +1127,7 @@ pub const App = struct {
         if (app.menu != null or app.prompt != null or app.overview != null) return null;
         if (app.home) |view| if (view.repos) return win_repos.lookAt(app, x, y);
         if (app.home) |view| if (view.boxed()) return null;
+        if (y == 0 and app.planShown() and draw_plan.planHeadHit(app, x) == .machine) return .machine;
         if (app.feedUnder(x, y)) |look| return look;
         if (app.planShown()) {
             var sheet: sheets.Sheet = undefined;
@@ -1270,7 +1271,7 @@ pub const App = struct {
                 const card = app.ticketCard(id) orelse return null;
                 return .{ .card = card, .win = app.claudeOf(card) };
             },
-            .commit => return null,
+            .commit, .machine => return null,
             .window => |id| {
                 const a = app.agentById(id) orelse return null;
                 const card = if (std.fmt.parseInt(u32, branchTicket(a.win.text(.branch)) orelse "", 10)) |n| app.ticketCard(n) else |_| null;
@@ -3695,7 +3696,7 @@ pub const App = struct {
     pub fn planSee(app: *const App, out: *[max_repos][]const u8) sheets.See {
         for (0..app.fold_n) |i| out[i] = app.folds[i][0..app.fold_lens[i]];
         const screen: sheets.Screen = if (app.home) |view| view.screen else .doing;
-        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n], .groups_shut = app.groups_shut, .next_all = app.next_all, .chains_open = app.chains_open[0..app.chains_open_n], .room = if (app.workbench() and !app.oneColumn()) app.planSlot(.board).h -| 2 else 0, .load = app.load };
+        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n], .groups_shut = app.groups_shut, .next_all = app.next_all, .chains_open = app.chains_open[0..app.chains_open_n], .room = if (app.workbench() and !app.oneColumn()) app.planSlot(.board).h -| 2 else 0 };
     }
 
     /// No goal's chips where they are drawn and clicked, on the screen.
@@ -4119,6 +4120,7 @@ pub const App = struct {
                 .menu => app.openMenu(&menu.main),
                 .unpushed => try win_repos.open(app),
                 .claudes => try win_now.open(app),
+                .machine => {},
             };
             return;
         }

@@ -21,6 +21,7 @@ const put = draw.put;
 const agentGlyph = draw.agentGlyph;
 const rowHasText = draw.rowHasText;
 const win_repos = @import("win_repos.zig");
+const queues = @import("queues.zig");
 const draw_strip = @import("draw_strip.zig");
 
 const popup_keys = " j k scroll  / find  a ask  r reply  ⏎ go  q ";
@@ -186,6 +187,7 @@ pub const PeekRows = struct {
 pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
     var p: PeekRows = .{};
     if (look == .commit) return commitPeek(app, w, look.commit.repo, look.commit.row);
+    if (look == .machine) return machinePeek(app, w);
     const peek = app.peekOf(look) orelse return;
     var age_buf: [8]u8 = undefined;
     if (peek.card) |card| {
@@ -247,6 +249,23 @@ pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
         return peekBox(app, w, &p);
     };
     p.add(.head, "⏎ go   space open card   esc away", .{});
+    return peekBox(app, w, &p);
+}
+
+/// The peek of the machine chip: its load against its cores, and the gates running that drive it.
+fn machinePeek(app: *App, w: *Writer) !void {
+    const load = app.load orelse return;
+    const given = (app.board orelse return).plan() orelse return;
+    var p: PeekRows = .{};
+    var repos: [8][]const u8 = undefined;
+    const gates = queues.gateRepos(given, &repos);
+    var buf: [200]u8 = undefined;
+    p.add(.head, "the machine · {s}", .{if (load.over()) "busy" else "ok"});
+    p.add(.plain, "{s}", .{queues.sayLoad(&buf, load, gates)});
+    if (gates.len == 0) p.add(.dim, "no gate is running", .{});
+    p.add(.dim, "load is the last minute's average", .{});
+    p.add(.dim, "a gate is a ticket landing, reviewing or verifying", .{});
+    p.add(.head, "esc away", .{});
     return peekBox(app, w, &p);
 }
 

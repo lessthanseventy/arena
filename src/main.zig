@@ -284,15 +284,15 @@ fn refusalsWaiting(app: *App) bool {
     return false;
 }
 
-/// The machine's 1-minute load from the kernel, redrawn only when its whole number changes.
+/// The machine's 1-minute load from the kernel, redrawn only when it crosses its cores.
 fn readLoad(app: *App) void {
     const text = std.Io.Dir.cwd().readFileAlloc(app.io, "/proc/loadavg", app.gpa, .limited(128)) catch return;
     defer app.gpa.free(text);
     const cores: u32 = @intCast(std.Thread.getCpuCount() catch 1);
     const load = queues.parseLoad(text, cores) orelse return;
-    const was: f32 = if (app.load) |l| l.busy else -1;
+    const was = if (app.load) |l| l.over() else null;
     app.load = load;
-    if (@round(was) != @round(load.busy)) app.dirty = true;
+    if (was != load.over()) app.dirty = true;
 }
 
 fn takeRefusal(app: *App, id: []const u8) !void {

@@ -86,13 +86,21 @@ fn planFoot(app: *App, w: *Writer, sheet: *const sheets.Sheet, pick: usize) !voi
 const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, orch: [40]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
 
 /// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
-/// the Claudes, today, Your move, the orchestrator and the menu.
+/// the machine, the Claudes, today, Your move, the orchestrator and the menu.
 const head_chip_restart = 0;
 const head_chip_unpushed = 1;
 const head_auto = 2;
-const head_claudes = 3;
-const head_orch = 6;
-const head_menu = 7;
+const head_machine = 3;
+const head_claudes = 4;
+const head_orch = 7;
+const head_menu = 8;
+
+/// The machine in words, both of one width so nothing beside it moves as its load crosses its
+/// cores; empty until the load is read. The numbers and what drives it are its peek's.
+fn machinePiece(app: *const App) []const u8 {
+    const load = app.load orelse return "";
+    return if (load.over()) "◔ machine busy" else "◔ machine ok  ";
+}
 
 pub const auto_ask = "◐ turn off?";
 
@@ -122,8 +130,8 @@ fn pausePiece(buf: []u8, pause: tickets.Pause) []const u8 {
 /// words taking `left_w`; with less room it keeps auto and what needs the human, then auto alone.
 /// Auto says its tools slots when babylon gives them and the room is there.
 const PlanHead = struct {
-    pieces: [8]struct { text: []const u8, style: vt.Style },
-    keep: u8,
+    pieces: [9]struct { text: []const u8, style: vt.Style },
+    keep: u16,
     start: usize,
     left_w: usize,
     /// The cells the head's own words take, before the scope chip.
@@ -150,13 +158,13 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const dim = ink(app, "dim", 8);
     const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
     const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
-    var head: PlanHead = .{ .pieces = undefined, .keep = 0b11111111, .start = 0, .left_w = left_w, .lead_w = lead_w };
-    const tries = [_]struct { tools: bool, keep: u8 }{
-        .{ .tools = true, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
-        .{ .tools = false, .keep = if (app.oneColumn()) 0b10101111 else 0b11111111 },
-        .{ .tools = false, .keep = 0b10100111 },
-        .{ .tools = false, .keep = 0b10100100 },
-        .{ .tools = false, .keep = 0b10000100 },
+    var head: PlanHead = .{ .pieces = undefined, .keep = 0b1_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
+    const tries = [_]struct { tools: bool, keep: u16 }{
+        .{ .tools = true, .keep = if (app.oneColumn()) 0b1_0101_1111 else 0b1_1111_1111 },
+        .{ .tools = false, .keep = if (app.oneColumn()) 0b1_0101_1111 else 0b1_1111_1111 },
+        .{ .tools = false, .keep = 0b1_0100_0111 },
+        .{ .tools = false, .keep = 0b1_0100_0100 },
+        .{ .tools = false, .keep = 0b1_0000_0100 },
     };
     var agents: [64]App.Agent = undefined;
     const claudes_text: []const u8 = if (app.agents(&agents) > 0)
@@ -189,6 +197,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = restart_text, .style = dim },
             .{ .text = unpushed_text, .style = dim },
             .{ .text = auto, .style = if (pause != null) heading(app) else if (app.auto() != null) autoOn(app) else dim },
+            .{ .text = machinePiece(app), .style = if (app.load) |load| (if (load.over()) heading(app) else dim) else dim },
             .{ .text = claudes_text, .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) heading(app) else dim },
@@ -220,7 +229,7 @@ fn orchPiece(app: *const App, buf: []u8) []const u8 {
 }
 
 /// What Plan's head holds at column `x`: its orchestrator state or its `≡`.
-pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claudes } {
+pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claudes, machine } {
     var bufs: PlanHeadBufs = undefined;
     const head = planHead(app, &bufs);
     if (head.start <= head.left_w) return null;
@@ -231,6 +240,7 @@ pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claude
         if (x >= at and x < end) return switch (i) {
             head_chip_unpushed => .unpushed,
             head_claudes => .claudes,
+            head_machine => .machine,
             head_orch => .orch,
             head_menu => .menu,
             else => null,

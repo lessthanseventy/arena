@@ -467,8 +467,6 @@ pub const See = struct {
     chains_open: []const u32 = &.{},
     /// Rows the board's window holds; 0 when it has no height of its own.
     room: usize = 0,
-    /// The machine's load, when arena could read it.
-    load: ?queues.Load = null,
 };
 
 /// The groups of Doing's board under the `now` line, in order.
@@ -904,7 +902,7 @@ pub const Sheet = struct {
         }
         s.add(.{ .kind = .now_line, .pick = 0, .style = .dim });
         if (s.bench) {
-            s.queueRows(given, b, see);
+            s.queueRows(given, b);
             return s.groupedRows(given, width, epoch, see);
         }
         s.pipelineRows(given, width, epoch);
@@ -912,14 +910,9 @@ pub const Sheet = struct {
         s.nextRows(given, width);
     }
 
-    /// What the machine and the shared files make wait, a dim line each, so a row need not say it:
-    /// the load while it is over the cores, then each queue.
-    fn queueRows(s: *Sheet, given: *const tickets.Plan, b: *const tickets.Board, see: See) void {
+    /// What the shared files make wait, a dim line each, so a row need not say it.
+    fn queueRows(s: *Sheet, given: *const tickets.Plan, b: *const tickets.Board) void {
         var buf: [256]u8 = undefined;
-        if (see.load) |load| if (load.over()) {
-            var repos: [4][]const u8 = undefined;
-            s.add(.{ .kind = .note, .style = .dim, .text = s.print("{s}", .{queues.sayLoad(&buf, load, queues.gateRepos(given, &repos))}) });
-        };
         var out: [queues.max_queues]queues.Queue = undefined;
         var more: usize = 0;
         for (queues.find(given, b, &out, &more)) |*q| s.add(.{ .kind = .note, .style = .dim, .text = s.print("{s}", .{queues.say(&buf, q)}) });
@@ -1743,7 +1736,7 @@ test "landed is a row to each of today's tickets, the latest last" {
     try std.testing.expectEqualSlices(u32, &.{ 5, 6 }, &tickets_seen);
 }
 
-test "under the now line, the load while it is over the cores and each shared-file queue are one dim line each" {
+test "under the now line, each shared-file queue is one dim line" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":1,"repo":"arena","title":"a","status":"doing","overlaps":[{"ticket":2,"kind":"file","files":["src/app.zig"]},{"ticket":3,"kind":"file","files":["src/app.zig"]}]},
@@ -1756,14 +1749,10 @@ test "under the now line, the load while it is over the cores and each shared-fi
     );
     defer b.deinit();
     var s: Sheet = undefined;
-    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .load = .{ .busy = 46, .cores = 20 } });
-    const eq = std.testing.expectEqualStrings;
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{});
     const win = s.span(.board);
     try std.testing.expectEqual(Kind.note, s.rows[win.start + 1].kind);
-    try eq("load 46/20 · 1 gate: arena", s.rows[win.start + 1].text);
-    try eq("src/app.zig  #2 verifying → #1 building → #3 building", s.rows[win.start + 2].text);
-    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .load = .{ .busy = 4, .cores = 20 } });
-    try eq("src/app.zig  #2 verifying → #1 building → #3 building", s.rows[s.span(.board).start + 1].text);
+    try std.testing.expectEqualStrings("src/app.zig  #2 verifying → #1 building → #3 building", s.rows[win.start + 1].text);
 }
 
 test "the board orders landed, the now line, then landing, building and up next, each group under a heading with a blank row between" {
