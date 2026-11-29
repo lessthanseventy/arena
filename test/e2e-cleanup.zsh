@@ -30,10 +30,14 @@ check() {
   if "$@"; then print "ok    $name"; else print "FAIL  $name"; fails=$((fails + 1)); fi
 }
 
+servers_up() { local s=($socks/arena-e2e-out-*(N)); ((${#s} > 1)) }
+none_answer() { local s; for s in $socks/*(N); do answers ${s:t} && return 1; done; return 0 }
+
 dead=$(sh -c 'echo $$')
 tmux -L arena-e2e-in-$dead -f /dev/null new-session -d sleep 600
 tmux -L arena-e2e-out-$dead -f /dev/null new-session -d sleep 600
 
+export E2E_ONLY=strip
 zsh $root/test/e2e.zsh &>/dev/null &
 run=$!
 check "a run starts both of its servers" await answers arena-e2e-out-$run
@@ -54,5 +58,14 @@ kill -TERM -- -$run
 wait $run
 check "killed twice in a row, its inner server no longer answers" silent arena-e2e-in-$run
 check "nor its outer one" silent arena-e2e-out-$run
+
+# a whole run is a driver over a run per section: killed, it takes their servers down with it
+unset E2E_ONLY
+zsh $root/test/e2e.zsh &>/dev/null &
+run=$!
+await servers_up
+kill -TERM $run
+wait $run
+check "a whole run killed mid-run leaves no server answering" await none_answer
 
 exit $((fails > 0))

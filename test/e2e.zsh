@@ -4,6 +4,49 @@
 zmodload zsh/zselect zsh/datetime
 
 root=${0:A:h:h}
+
+# A whole run is one child per section, each a run of its own with E2E_ONLY set to that section, so
+# each has its own tmp and its own pair of tmux servers. At most half the cores run at once: a
+# section polls for ten seconds, and a busy machine would fail it for being slow. Each child's
+# output goes to a log, printed whole and in order as its turn comes.
+if [[ -z $E2E_ONLY ]]; then
+  names=()
+  for line in ${(f)"$(<$0)"}; do
+    [[ $line =~ '^if section ("([^"]+)"|[a-z]+)' ]] && names+=("${match[2]:-$match[1]}")
+  done
+  logs=$(mktemp -d)
+  pids=()
+  stop() {
+    trap '' HUP INT TERM
+    local p
+    for p in $pids; do pkill -TERM -P $p 2>/dev/null; kill $p 2>/dev/null; done
+    rm -rf $logs
+  }
+  trap stop EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  width=${E2E_JOBS:-$(( $(nproc) / 2 ))}
+  ((width > 0)) || width=1
+  launched=0 shown=0 fails=0
+  while ((shown < $#names)); do
+    done_rc=($logs/*.rc(N))
+    while ((launched < $#names && launched - $#done_rc < width)); do
+      launched=$((launched + 1))
+      { E2E_ONLY="^${names[launched]}\$" zsh $0 >$logs/$launched.log 2>&1; print $? >$logs/$launched.rc } &
+      pids+=($!)
+    done
+    if [[ -e $logs/$((shown + 1)).rc ]]; then
+      shown=$((shown + 1))
+      cat $logs/$shown.log
+      [[ $(<$logs/$shown.rc) == 0 ]] || fails=$((fails + 1))
+    else
+      zselect -t 20
+    fi
+  done
+  exit $((fails > 0))
+fi
+
 bin=$root/zig-out/bin/arena
 in=arena-e2e-in-$$
 out=arena-e2e-out-$$

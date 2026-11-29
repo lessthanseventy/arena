@@ -238,7 +238,8 @@ mise run check   # the unit tests, then test/e2e.zsh
 
 `test/e2e.zsh` runs arena inside one private tmux server, standing in for the terminal, against
 sessions in another, and reads the screen. It touches neither your tmux server nor your
-configuration.
+configuration. A whole run is one such pair per section, half as many sections at once as there are
+cores (`E2E_JOBS` sets it).
 
 arena keeps a copy of each pane's screen with
 [libghostty-vt](https://github.com/ghostty-org/ghostty), the terminal engine from Ghostty, and
