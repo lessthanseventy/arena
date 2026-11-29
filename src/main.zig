@@ -7,6 +7,7 @@ const keys = @import("keys.zig");
 const control = @import("control.zig");
 const tmux_sync = @import("tmux_sync.zig");
 const update = @import("update.zig");
+const queues = @import("queues.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
 const App = @import("app.zig").App;
@@ -281,6 +282,17 @@ fn refusalsWaiting(app: *App) bool {
         if (std.mem.startsWith(u8, entry.name, "refused-")) return true;
     }
     return false;
+}
+
+/// The machine's 1-minute load from the kernel, redrawn only when its whole number changes.
+fn readLoad(app: *App) void {
+    const text = std.Io.Dir.cwd().readFileAlloc(app.io, "/proc/loadavg", app.gpa, .limited(128)) catch return;
+    defer app.gpa.free(text);
+    const cores: u32 = @intCast(std.Thread.getCpuCount() catch 1);
+    const load = queues.parseLoad(text, cores) orelse return;
+    const was: f32 = if (app.load) |l| l.busy else -1;
+    app.load = load;
+    if (@round(was) != @round(load.busy)) app.dirty = true;
 }
 
 fn takeRefusal(app: *App, id: []const u8) !void {
@@ -839,6 +851,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             try board_file.check(&app);
             board_file.checkDetail(&app);
             try checkRefusals(&app);
+            readLoad(&app);
             if (watch) |w| if (w.changed(io) and app.quiet() and typed.items.len == 0 and now - typed_at >= update.settle_ms) {
                 kept.* = app.kept();
                 return .update;

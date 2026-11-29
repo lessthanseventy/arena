@@ -3,6 +3,7 @@
 const std = @import("std");
 const tickets = @import("board.zig");
 const text_mod = @import("text.zig");
+const queues = @import("queues.zig");
 
 pub const max_rows = 320;
 
@@ -466,6 +467,8 @@ pub const See = struct {
     chains_open: []const u32 = &.{},
     /// Rows the board's window holds; 0 when it has no height of its own.
     room: usize = 0,
+    /// The machine's load, when arena could read it.
+    load: ?queues.Load = null,
 };
 
 /// The groups of Doing's board under the `now` line, in order.
@@ -801,7 +804,7 @@ pub const Sheet = struct {
         }
         s.end("nothing · pick a goal on planning");
         s.begin(.board);
-        s.boardRows(given, width, epoch, see);
+        s.boardRows(given, b, width, epoch, see);
         s.stackRows(given, b, see);
     }
 
@@ -891,7 +894,7 @@ pub const Sheet = struct {
 
     /// The board, top to bottom: landed today with the latest last, the `now` line, the pipeline,
     /// what is being built, then next.
-    fn boardRows(s: *Sheet, given: *const tickets.Plan, width: usize, epoch: i64, see: See) void {
+    fn boardRows(s: *Sheet, given: *const tickets.Plan, b: *const tickets.Board, width: usize, epoch: i64, see: See) void {
         const newest = given.landed_today.newest;
         var at = newest.len;
         while (at > 0) {
@@ -900,10 +903,27 @@ pub const Sheet = struct {
             s.add(.{ .kind = .landed, .pick = 0, .ticket = newest[at], .item = at });
         }
         s.add(.{ .kind = .now_line, .pick = 0, .style = .dim });
-        if (s.bench) return s.groupedRows(given, width, epoch, see);
+        if (s.bench) {
+            s.queueRows(given, b, see);
+            return s.groupedRows(given, width, epoch, see);
+        }
         s.pipelineRows(given, width, epoch);
         s.buildingRows(given, width, epoch);
         s.nextRows(given, width);
+    }
+
+    /// What the machine and the shared files make wait, a dim line each, so a row need not say it:
+    /// the load while it is over the cores, then each queue.
+    fn queueRows(s: *Sheet, given: *const tickets.Plan, b: *const tickets.Board, see: See) void {
+        var buf: [256]u8 = undefined;
+        if (see.load) |load| if (load.over()) {
+            var repos: [4][]const u8 = undefined;
+            s.add(.{ .kind = .note, .style = .dim, .text = s.print("{s}", .{queues.sayLoad(&buf, load, queues.gateRepos(given, &repos))}) });
+        };
+        var out: [queues.max_queues]queues.Queue = undefined;
+        var more: usize = 0;
+        for (queues.find(given, b, &out, &more)) |*q| s.add(.{ .kind = .note, .style = .dim, .text = s.print("{s}", .{queues.say(&buf, q)}) });
+        if (more > 0) s.add(.{ .kind = .note, .style = .dim, .text = s.print("+{d} more shared files", .{more}) });
     }
 
     fn sentBackItem(item: tickets.NowItem) bool {
@@ -1721,6 +1741,29 @@ test "landed is a row to each of today's tickets, the latest last" {
     };
     try std.testing.expectEqual(@as(usize, 2), n);
     try std.testing.expectEqualSlices(u32, &.{ 5, 6 }, &tickets_seen);
+}
+
+test "under the now line, the load while it is over the cores and each shared-file queue are one dim line each" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"a","status":"doing","overlaps":[{"ticket":2,"kind":"file","files":["src/app.zig"]},{"ticket":3,"kind":"file","files":["src/app.zig"]}]},
+        \\{"id":2,"repo":"arena","title":"b","status":"review","overlaps":[{"ticket":1,"kind":"file","files":["src/app.zig"]},{"ticket":3,"kind":"file","files":["src/app.zig"]}]},
+        \\{"id":3,"repo":"arena","title":"c","status":"doing","overlaps":[{"ticket":1,"kind":"file","files":["src/app.zig"]},{"ticket":2,"kind":"file","files":["src/app.zig"]}]}],
+        \\"plan":{"now":[
+        \\{"ticket":1,"repo":"arena","title":"a","state":"building"},
+        \\{"ticket":2,"repo":"arena","title":"b","state":"landing","stage":"verifying"},
+        \\{"ticket":3,"repo":"arena","title":"c","state":"building"}]}}
+    );
+    defer b.deinit();
+    var s: Sheet = undefined;
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .load = .{ .busy = 46, .cores = 20 } });
+    const eq = std.testing.expectEqualStrings;
+    const win = s.span(.board);
+    try std.testing.expectEqual(Kind.note, s.rows[win.start + 1].kind);
+    try eq("load 46/20 · 1 gate: arena", s.rows[win.start + 1].text);
+    try eq("src/app.zig  #2 verifying → #1 building → #3 building", s.rows[win.start + 2].text);
+    s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .load = .{ .busy = 4, .cores = 20 } });
+    try eq("src/app.zig  #2 verifying → #1 building → #3 building", s.rows[s.span(.board).start + 1].text);
 }
 
 test "the board orders landed, the now line, then landing, building and up next, each group under a heading with a blank row between" {

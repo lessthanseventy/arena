@@ -2,6 +2,7 @@ const std = @import("std");
 const vt = @import("ghostty-vt");
 const control = @import("control.zig");
 const text_mod = @import("text.zig");
+const queues = @import("queues.zig");
 const layout = @import("layout.zig");
 const keys = @import("keys.zig");
 const menu = @import("menu.zig");
@@ -276,6 +277,8 @@ pub const App = struct {
     auto_armed_until: i64 = 0,
     /// Seconds since the epoch, set each turn of the loop.
     epoch: i64 = 0,
+    /// The machine's load, read from the kernel every few seconds; none until read.
+    load: ?queues.Load = null,
 
     /// babylon's refusals of what the feed ran for its items, said in their place.
     refusals: std.ArrayList(feed.Refusal) = .empty,
@@ -3692,7 +3695,7 @@ pub const App = struct {
     pub fn planSee(app: *const App, out: *[max_repos][]const u8) sheets.See {
         for (0..app.fold_n) |i| out[i] = app.folds[i][0..app.fold_lens[i]];
         const screen: sheets.Screen = if (app.home) |view| view.screen else .doing;
-        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n], .groups_shut = app.groups_shut, .next_all = app.next_all, .chains_open = app.chains_open[0..app.chains_open_n], .room = if (app.workbench() and !app.oneColumn()) app.planSlot(.board).h -| 2 else 0 };
+        return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n], .groups_shut = app.groups_shut, .next_all = app.next_all, .chains_open = app.chains_open[0..app.chains_open_n], .room = if (app.workbench() and !app.oneColumn()) app.planSlot(.board).h -| 2 else 0, .load = app.load };
     }
 
     /// No goal's chips where they are drawn and clicked, on the screen.
