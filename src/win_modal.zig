@@ -169,7 +169,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
             .plain, .options => .{},
             .sheet, .fold => .{},
             .heading => heading(app),
-            .mark => if (card.?.checks[head.of[at] - 1].result) |result| (if (std.mem.eql(u8, result, "ok")) .{} else ink(app, "emberdim", 1)) else dim,
+            .mark => if (card.?.checks[head.of[at] - 1].tried()) (if (std.mem.eql(u8, card.?.checks[head.of[at] - 1].result.?, "ok")) .{} else ink(app, "emberdim", 1)) else dim,
             .dim, .check, .shell => dim,
             .warn => ink(app, "amber", 4),
             .sub => if (at - head.subs.? + 1 == app.home.?.sub_pick) ink(app, "amber", 4) else .{},
@@ -337,7 +337,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             },
             .check => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
-                const settled = card.?.checks[head.of[at] - 1].result != null;
+                const settled = card.?.checks[head.of[at] - 1].tried();
                 const lit = !modal_ctl.onFold(app, card.?) and head.of[at] == @min(@max(app.home.?.check_pick, 1), card.?.checks.len);
                 var room = inner;
                 for (modal) |button| if (button.action == .pick and button.y == y) {
@@ -377,7 +377,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             },
             .mark => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
-                const ink_of = if (card.?.checks[head.of[at] - 1].result) |result| (if (std.mem.eql(u8, result, "ok")) r.landed else r.failed) else r.dim;
+                const ink_of = if (!card.?.checks[head.of[at] - 1].tried()) r.dim else if (std.mem.eql(u8, card.?.checks[head.of[at] - 1].result.?, "ok")) r.landed else r.failed;
                 try bench.say(w, x0, y, cut(line, inner), ink_of, bg, false);
             },
             .fold => for (modal) |button| if (button.action == .details) {

@@ -281,7 +281,7 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, s
 fn checkHead(card: *const tickets.Card, ask_first: bool, inner: usize, squeeze: ?CardHead.Fit, head: *CardHead) void {
     if (sheetShown(card, ask_first)) {
         var tried: usize = 0;
-        for (card.checks) |check| tried += @intFromBool(check.result != null);
+        for (card.checks) |check| tried += @intFromBool(check.tried());
         head.add(.warn, "▲ try it: {d} of {d} tried", .{ tried, card.checks.len });
         head.checks = head.n;
         head.checkLines(.check, card.checks, inner, squeeze);
@@ -549,7 +549,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
         for (shape.kinds[0..shape.n], 0..) |kind, line| {
             if (kind != .check or shape.more[line]) continue;
             const pos = shape.of[line];
-            if (card.checks[pos - 1].result != null) continue;
+            if (card.checks[pos - 1].tried()) continue;
             const y = rect.y + 1 + @as(u16, @intCast(line));
             if (y >= foot or n + 3 > out.len) break;
             const pos8: u8 = pos;
@@ -596,7 +596,7 @@ pub fn pickedCheck(card: *const tickets.Card, pick: u8) ?*const tickets.Check {
 pub fn openFrom(card: *const tickets.Card, from: usize, ahead: bool) ?u8 {
     var i = from;
     while (i >= 1 and i <= card.checks.len) : (i = if (ahead) i + 1 else i - 1) {
-        if (card.checks[i - 1].result == null) return @intCast(i);
+        if (!card.checks[i - 1].tried()) return @intCast(i);
     }
     return null;
 }
@@ -605,7 +605,7 @@ pub fn openFrom(card: *const tickets.Card, from: usize, ahead: bool) ?u8 {
 /// one; none once every check is tried.
 pub fn triedCheck(card: *const tickets.Card, pick: u8) ?*const tickets.Check {
     const picked = pickedCheck(card, pick) orelse return null;
-    if (picked.result == null) return picked;
+    if (!picked.tried()) return picked;
     const at = openFrom(card, 1, true) orelse return null;
     return &card.checks[at - 1];
 }

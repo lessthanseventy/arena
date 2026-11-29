@@ -129,6 +129,7 @@ pub fn build(b: *const tickets.Board, project: ?usize) Card {
             .{ .name = "cap", .s = set.cap },
             .{ .name = "hold", .s = set.hold },
             .{ .name = "model", .s = set.model },
+            .{ .name = "lead", .s = set.lead },
         };
         for (keys) |k| {
             const s = k.s orelse tickets.Setting{};
@@ -398,6 +399,7 @@ test "a project's card says where each value came from, in the words babylon's s
     try std.testing.expect(lineWith(&out, &.{ "cap", "4", "set here" }));
     try std.testing.expect(lineWith(&out, &.{ "hold", "off", "from global" }));
     try std.testing.expect(lineWith(&out, &.{ "model", "default" }));
+    try std.testing.expect(lineWith(&out, &.{ "lead", "—" }));
     try std.testing.expect(lineWith(&out, &.{ "x", "2", "set here", "sonnet", "from project" }));
 }
 

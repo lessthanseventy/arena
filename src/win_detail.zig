@@ -31,8 +31,8 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     if (row.claude.len > 0) lines.field(indent, "Claude", "{s}", .{row.claude});
     const c = card orelse return;
     for (c.checks, 0..) |check, i| {
-        const sign: []const u8 = if (check.result) |result| (if (std.mem.eql(u8, result, "ok")) "✓" else "✗") else "○";
-        lines.field(indent, if (i == 0) "checks" else "", "{s} {s}", .{ sign, check.text });
+        const sign: []const u8 = if (!check.tried()) "○" else if (std.mem.eql(u8, check.result.?, "ok")) "✓" else "✗";
+        lines.field(indent, if (i == 0) "checks" else "", "{s} {s}{s}", .{ sign, check.text, if (check.byLead()) " · " ++ tickets.Check.by_lead_said else "" });
     }
 }
 

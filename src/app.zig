@@ -3066,7 +3066,7 @@ pub const App = struct {
     /// Whether the human has no check left on ticket `id`'s landing: only then may it leave.
     fn checksSettled(app: *const App, id: u32) bool {
         const card = app.ticketCard(id) orelse return true;
-        for (card.checks) |check| if (check.result == null) return false;
+        for (card.checks) |check| if (!check.tried()) return false;
         return true;
     }
 
@@ -3792,7 +3792,7 @@ pub const App = struct {
             if (squeeze) |f| for (checks[0..@min(checks.len, cap)], 0..) |check, i| {
                 var lead: [16]u8 = undefined;
                 prefix[i] = cellCount(std.fmt.bufPrint(&lead, "x {d} ", .{check.n}) catch "");
-                const room = if (kind == .check) modal_ctl.checkRoom(f.rect_w, inner, check.result == null) else inner;
+                const room = if (kind == .check) modal_ctl.checkRoom(f.rect_w, inner, !check.tried()) else inner;
                 width[i] = room -| prefix[i];
                 var lines = DetailLines.init(check.text, @max(width[i], 1));
                 var n: usize = 0;
@@ -3820,10 +3820,11 @@ pub const App = struct {
                 }
             }
             for (checks, 0..) |check, i| {
-                const sign: []const u8 = if (check.result) |result| (if (std.mem.eql(u8, result, "ok")) "\u{2713}" else "\u{2717}") else "\u{25cb}";
+                const sign: []const u8 = if (!check.tried()) "\u{25cb}" else if (std.mem.eql(u8, check.result.?, "ok")) "\u{2713}" else "\u{2717}";
+                const tail: []const u8 = if (check.byLead()) " \u{b7} " ++ tickets.Check.by_lead_said else "";
                 const at = head.n;
                 if (i >= cap or granted[i] == 1) {
-                    head.add(kind, "{s} {d} {s}", .{ sign, check.n, check.text });
+                    head.add(kind, "{s} {d} {s}{s}", .{ sign, check.n, check.text, tail });
                     if (head.n > at) head.of[at] = @intCast(i + 1);
                     continue;
                 }
@@ -3833,7 +3834,7 @@ pub const App = struct {
                     if (row == granted[i]) break;
                     const line_at = head.n;
                     if (row == 0)
-                        head.add(kind, "{s} {d} {s}", .{ sign, check.n, piece })
+                        head.add(kind, "{s} {d} {s}{s}", .{ sign, check.n, piece, if (row == 0) tail else "" })
                     else
                         head.add(kind, "{s}{s}", .{ blanks[0..@min(prefix[i], blanks.len)], piece });
                     if (head.n > line_at) {

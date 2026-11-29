@@ -36,6 +36,19 @@ pub const Check = struct {
     n: u32,
     text: []const u8,
     result: ?[]const u8 = null,
+    said: []const u8 = "",
+
+    pub const by_lead_said = "passed by lead, untried";
+
+    /// Whether the orchestrator passed it for a project that leads: it stays the human's to try.
+    pub fn byLead(c: Check) bool {
+        return std.mem.eql(u8, c.said, by_lead_said);
+    }
+
+    /// Whether the human has answered it.
+    pub fn tried(c: Check) bool {
+        return c.result != null and !c.byLead();
+    }
 };
 
 /// What the builder wrote for the human to try a landed ticket: what changed, the steps, and what
@@ -568,7 +581,13 @@ pub const Project = struct {
 
     pub const RepoSettings = struct { cap: ?Setting = null, model: ?Setting = null };
 
-    pub const Settings = struct { auto: ?Setting = null, hold: ?Setting = null, cap: ?Setting = null, model: ?Setting = null };
+    pub const Settings = struct { auto: ?Setting = null, hold: ?Setting = null, cap: ?Setting = null, model: ?Setting = null, lead: ?Setting = null };
+
+    /// Whether the orchestrator decides for this project what it would ask the human.
+    pub fn leads(project: Project) bool {
+        const set = project.settings orelse return false;
+        return if (set.lead) |s| s.on() else false;
+    }
 
     /// `◐ auto`, `○ manual` or `‖ held`, as babylon's settings say; `fallback_auto` stands for an
     /// auto it does not say.
@@ -1307,6 +1326,20 @@ test "an epic is left out of a column only while it has a bar, and counted from 
     const progress = b.epicProgress(1).?;
     try std.testing.expectEqual(@as(u32, 1), progress.landed);
     try std.testing.expectEqual(@as(u32, 2), progress.total);
+}
+
+test "a check the lead passed stays untried for the human, and a project says whether it leads" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":3,"title":"f","status":"try","checks":[
+        \\{"n":1,"text":"a","result":"ok","said":"passed by lead, untried"},{"n":2,"text":"b","result":"ok"}]}],
+        \\"projects":[{"name":"A","repos":["a"],"settings":{"lead":{"value":true}}},{"name":"B","repos":["b"]}]}
+    );
+    defer b.deinit();
+    const checks = b.cards()[0].checks;
+    try std.testing.expect(checks[0].byLead() and !checks[0].tried());
+    try std.testing.expect(checks[1].tried());
+    try std.testing.expect(b.projects()[0].leads());
+    try std.testing.expect(!b.projects()[1].leads());
 }
 
 test "a try card parses its checks, counts as landed, and is first in the done column" {

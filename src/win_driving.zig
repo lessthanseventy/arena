@@ -128,6 +128,8 @@ fn movingWords(buf: []u8, b: *const tickets.Board, given: *const tickets.Plan, p
 const project_name_w = App.scope_label_w + 2;
 const moving_w = 24;
 const auto_w = 10;
+const lead_word = "◆ lead";
+const lead_w = 8;
 
 /// A project's row on all: its name, the goal it drives with its bar and count, its auto word and
 /// what is moving in it.
@@ -151,8 +153,10 @@ pub fn paintProject(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.
     const global = if (b.autoState()) |state| state.on else false;
     try bench.say(w, auto_x, y, project.autoWord(global), r.dim, bg, false);
     const goal = project.goal orelse return bench.say(w, x0 + 2 + project_name_w, y, "nothing driven", r.dim, bg, false);
+    const lead_x = auto_x -| lead_w;
+    if (project.leads()) try bench.say(w, lead_x, y, lead_word, r.accent, bg, false);
     const bar_room = bar_cells + 1 + 9;
-    const bar_x = auto_x -| (bar_room + 2);
+    const bar_x = (if (project.leads()) lead_x else auto_x) -| (bar_room + 2);
     try draw.goalBar(w, r, bar_x, y, bar_room, .{ .epic = goal.id, .title = goal.title, .landed = goal.landed, .total = goal.total }, r.building, bg, r.text, "", r.dim);
     var id_buf: [16]u8 = undefined;
     const id = std.fmt.bufPrint(&id_buf, "#{d}", .{goal.id}) catch "";
