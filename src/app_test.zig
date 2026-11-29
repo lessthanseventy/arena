@@ -3402,12 +3402,25 @@ test "a command started for the column is opened in it once listed, and its sess
     try eq(@as(?u32, 3), app.column_own);
     app.dropOwned();
     var got: [256]u8 = undefined;
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "set-option -t '$3' @arena_column 1") != null);
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "kill-session -t '$3'") != null);
 
     app.columnStarted(true, "%7 $3\n");
     try app.takeColumn();
     try eq(@as(?u32, null), app.column_own);
+}
+
+test "columnRun tags the session it makes @arena_column in the same command as new-session" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    app.home = .{ .focus = .orchestrator };
+    try app.columnRun(true, "claude");
+    var got: [512]u8 = undefined;
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "new-session -d") != null);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "claude \\; set-option @arena_column 1") != null);
 }
 
 test "a Claude opened in the column has its window sized to the column, and the wheel scrolls its history" {

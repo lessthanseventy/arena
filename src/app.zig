@@ -3388,12 +3388,12 @@ pub const App = struct {
     /// `tail`, a command, run in a detached session of its own sized to the middle column, whose
     /// pane the column then shows: no window is made on the strip. `keep` leaves it running when the
     /// column closes.
-    fn columnRun(app: *App, keep: bool, tail: []const u8) !void {
+    pub fn columnRun(app: *App, keep: bool, tail: []const u8) !void {
         if (app.home == null) try app.goHome();
         const rect = app.columnRect();
         const cols: u16 = if (rect) |r| r.w -| 4 else 80;
         const rows: u16 = if (rect) |r| r.h -| 2 else 24;
-        try app.send(if (keep) .column_keep else .column_kill, "new-session -d -P -F '#{{pane_id}} #{{session_id}}' -x {d} -y {d} -c '#{{pane_current_path}}' {s}", .{ @max(cols, 20), @max(rows, 5), tail });
+        try app.send(if (keep) .column_keep else .column_kill, "new-session -d -P -F '#{{pane_id}} #{{session_id}}' -x {d} -y {d} -c '#{{pane_current_path}}' {s} \\; set-option @arena_column 1", .{ @max(cols, 20), @max(rows, 5), tail });
     }
 
     /// The answer to `columnRun`: the pane and session it made, wanted in the column.
@@ -3417,7 +3417,6 @@ pub const App = struct {
         const taken = want.*;
         app.column_want = null;
         if (app.paneWindow(taken.pane)) |at| at.session.column = true;
-        app.send(.ignore, "set-option -t '${d}' @arena_column 1", .{taken.session}) catch {};
         try app.openClaude(taken.pane);
         app.column_own = if (taken.keep) null else taken.session;
     }
