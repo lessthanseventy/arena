@@ -37,6 +37,7 @@ const codepoints = draw.codepoints;
 const sessionGlyph = draw.sessionGlyph;
 const win_feed = @import("win_feed.zig");
 const win_foot = @import("win_foot.zig");
+const mouse = @import("mouse.zig");
 
 pub const Column = struct {
     app: *const App,
@@ -331,7 +332,7 @@ pub fn paneCell(app: *const App, pen: *Pen, w: *Writer, pane: *const Pane, px: u
 pub fn strip(app: *App, w: *Writer, s: *const Session, yoff: i32, what: What) !?Cursor {
     const ox = app.term_w - app.view_w;
     var cursor: ?Cursor = null;
-    const drop = app.dropAt();
+    const drop = mouse.dropAt(app);
 
     for (s.wins.items, 0..) |win, i| {
         const focused = i == s.focus and (app.home == null or app.sideFocused()) and app.popup == null;
@@ -483,7 +484,7 @@ fn thumb(app: *App, w: *Writer, s: *const Session, win: *const Window, number: u
 pub fn overview(app: *App, w: *Writer, spot: App.Spot) !void {
     const ox = app.term_w - app.view_w;
     // While a picture is held, what is lit is where it would go, not the one picked.
-    const drop = app.overviewDrop();
+    const drop = mouse.overviewDrop(app);
     var pen: Pen = .{};
     for (app.sessions.items, 0..) |s, si| {
         const row = app.overviewRow(si) orelse continue;

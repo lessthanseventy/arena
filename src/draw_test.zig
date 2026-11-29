@@ -18,6 +18,7 @@ const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const draw_popup = @import("draw_popup.zig");
 const draw_plan = @import("draw_plan.zig");
+const mouse = @import("mouse.zig");
 const App = app_mod.App;
 const Session = model.Session;
 const Window = model.Window;
@@ -892,10 +893,10 @@ fn dragOver(app: *App, from: []const u8) !void {
         if (std.mem.startsWith(u8, g.bytes.items[r.at..][0..r.len], from)) found = .{ .x = r.x, .y = r.y };
     }
     const at = found.?;
-    try std.testing.expect(!try app.grabMouse(.{ .code = 0, .x = at.x, .y = at.y, .release = false }));
-    try std.testing.expect(try app.grabMouse(.{ .code = 32, .x = at.x + 1, .y = at.y, .release = false }));
-    try std.testing.expect(try app.grabMouse(.{ .code = 32, .x = 900, .y = at.y, .release = false }));
-    _ = try app.grabMouse(.{ .code = 0, .x = 900, .y = at.y, .release = true });
+    try std.testing.expect(!try mouse.grabMouse(app, .{ .code = 0, .x = at.x, .y = at.y, .release = false }));
+    try std.testing.expect(try mouse.grabMouse(app, .{ .code = 32, .x = at.x + 1, .y = at.y, .release = false }));
+    try std.testing.expect(try mouse.grabMouse(app, .{ .code = 32, .x = 900, .y = at.y, .release = false }));
+    _ = try mouse.grabMouse(app, .{ .code = 0, .x = 900, .y = at.y, .release = true });
 }
 
 test "a drag over a next row and over a goal's title in the driving window each copy their text" {

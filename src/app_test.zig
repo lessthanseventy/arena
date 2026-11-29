@@ -22,6 +22,7 @@ const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const tmux_sync = @import("tmux_sync.zig");
 const win_session = @import("win_session.zig");
+const mouse = @import("mouse.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
 const Session = model.Session;
@@ -293,7 +294,7 @@ test "a card longer than the column scrolls with j and the wheel, and a page at 
 
     try app.homeKey("j");
     try std.testing.expectEqual(@as(usize, 1), view.detail_scroll);
-    try std.testing.expect(try app.homeMouse(.{ .code = 65, .x = 80, .y = 10, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = 80, .y = 10, .release = false }));
     try std.testing.expectEqual(@as(usize, 2), view.detail_scroll);
     try app.homeKey(" ");
     try std.testing.expectEqual(2 + app.pageRows(), view.detail_scroll);
@@ -937,7 +938,7 @@ test "a card opened over the repos view has clickable buttons, and its ✕ close
     const second = for (app.modalButtons(&buttons)) |b| {
         if (b.action == .option and std.mem.eql(u8, b.key, "2")) break b;
     } else return error.NoButton;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = second.x, .y = second.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = second.x, .y = second.y, .release = false }));
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -946,7 +947,7 @@ test "a card opened over the repos view has clickable buttons, and its ✕ close
 
     app.home.?.detail = 4;
     const card = app.modalRect().?;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = card.x + card.w - 3, .y = card.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = card.x + card.w - 3, .y = card.y, .release = false }));
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     try std.testing.expect(app.home.?.repos);
 }
@@ -1172,14 +1173,14 @@ test "in Workbench's look a click on a popup's option answers the ask and one on
     const second = for (app.modalButtons(&buttons)) |b| {
         if (b.action == .option and b.action.option == 2) break b;
     } else return error.NoOption;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = second.x + 1, .y = second.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = second.x + 1, .y = second.y, .release = false }));
     try eq(@as(?u32, null), app.home.?.detail);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon answer 9 2") != null);
 
     app.home.?.detail = 4;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + rect.w - 4, .y = rect.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 4, .y = rect.y, .release = false }));
     try eq(@as(?u32, null), app.home.?.detail);
 }
 
@@ -1618,27 +1619,27 @@ test "a ticket row dragged onto a goal moves into it, onto no goal moves out, an
     const next = app.planRect(.next);
 
     app.drag = .{ .ticket_row = .{ .id = 760, .moved = true } };
-    try app.dragTo(.{ .code = 0, .x = goals.x + 5, .y = goals.y + 3, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = goals.x + 5, .y = goals.y + 3, .release = true });
     try expectSent(sent, &got, "'babylon' 'update' '760' '--epic' '500'");
 
     app.drag = .{ .ticket_row = .{ .id = 2, .moved = true } };
-    try app.dragTo(.{ .code = 0, .x = goals.x + 5, .y = goals.y + 2, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = goals.x + 5, .y = goals.y + 2, .release = true });
     try expectSent(sent, &got, "'babylon' 'update' '2' '--epic' '326'");
 
     app.drag = .{ .ticket_row = .{ .id = 9, .moved = true } };
-    try app.dragTo(.{ .code = 0, .x = no_goal.x + 5, .y = no_goal.y + 1, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = no_goal.x + 5, .y = no_goal.y + 1, .release = true });
     try expectSent(sent, &got, "'babylon' 'update' '9' '--epic' 'none'");
 
     app.drag = .{ .ticket_row = .{ .id = 760, .moved = true } };
-    try app.dragTo(.{ .code = 0, .x = next.x + 3, .y = next.y + 1, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = next.x + 3, .y = next.y + 1, .release = true });
     try expectSent(sent, &got, "'babylon' 'next' '760' '--at' '1'");
 
     app.drag = .{ .next_row = .{ .from = 0, .opens = true, .moved = true } };
-    try app.dragTo(.{ .code = 0, .x = goals.x + 5, .y = goals.y + 1, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = goals.x + 5, .y = goals.y + 1, .release = true });
     try expectSent(sent, &got, "'babylon' 'update' '2' '--epic' '326'");
 
     app.drag = .{ .ticket_row = .{ .id = 760, .moved = true } };
-    try app.dragTo(.{ .code = 0, .x = goals.x + 5, .y = goals.y + 2, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = goals.x + 5, .y = goals.y + 2, .release = true });
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &got), "'--epic' '326'"));
 }
 
@@ -1664,7 +1665,7 @@ test "next is reordered on Planning only: on Doing J, x and a press on its row d
         const hit = win_plan.planHit(&app, &sheet, board.x + 3, @intCast(y)) orelse continue;
         if (hit.row) |at| if (sheet.rows[at].kind == .next and sheet.rows[at].ticket == 2) break @intCast(y);
     } else return error.TestUnexpectedResult;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = board.x + 3, .y = y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = board.x + 3, .y = y, .release = false }));
     try std.testing.expect(app.drag == .none);
 
     app.showScreen(.planning);
@@ -1837,20 +1838,20 @@ test "a click on a draft's modal: a step picks it, y go runs adopt once, off it 
 
     app.openDraft(830);
     const rect = app.draftRect().?;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + 4, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + 4, .release = false }));
     try eq(@as(?u32, 830), view.draft);
     try eq(@as(usize, 1), view.draft_pick);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + 1, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + 1, .release = false }));
     try eq(@as(?u32, 830), view.draft);
 
     // a click on the frame past the foot's words presses nothing
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + rect.h - 2, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + rect.h - 2, .release = false }));
     try eq(@as(?u32, 830), view.draft);
 
     // babylon's refusal is written where the draft's Needs you item reads it
     app.board_dir = "/tmp/arena-board";
     defer app.board_dir = null;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 3, .y = rect.y + rect.h - 2, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = rect.x + 3, .y = rect.y + rect.h - 2, .release = false }));
     try eq(@as(?u32, null), view.draft);
     var got: [2048]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -1858,7 +1859,7 @@ test "a click on a draft's modal: a step picks it, y go runs adopt once, off it 
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "/refused-ask:61") != null);
 
     app.openDraft(830);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = rect.x + 4, .y = rect.y + rect.h + 2, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + rect.h + 2, .release = false }));
     try eq(@as(?u32, null), view.draft);
 }
 
@@ -2184,7 +2185,7 @@ test "an item of any kind runs its action's argv: ⏎ on a digest with no ticket
     while (f.line(row).kind != .buttons) row += 1;
     // `o open   ⏎ seen`, after the lead of six: seen starts nine cells in
     const x: u16 = app.term_w - app.view_w + 2 + 6 + 10;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = row + 1, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = row + 1, .release = false }));
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(len > before);
     try std.testing.expect(std.mem.indexOf(u8, got[before..len], "'babylon' 'digest' 'ok'") != null);
@@ -2221,10 +2222,10 @@ test "a row of next dragged onto another takes its place" {
     };
     try eq(@as(usize, 2), n);
     const x = 3;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = ys[1], .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = ys[1], .release = false }));
     try eq(@as(usize, 1), app.drag.next_row.from);
-    try app.dragTo(.{ .code = 32, .x = x, .y = ys[0], .release = false });
-    try app.dragTo(.{ .code = 0, .x = x, .y = ys[0], .release = true });
+    try mouse.dragTo(&app, .{ .code = 32, .x = x, .y = ys[0], .release = false });
+    try mouse.dragTo(&app, .{ .code = 0, .x = x, .y = ys[0], .release = true });
     try eq(@as(@TypeOf(app.drag), .none), app.drag);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -2410,12 +2411,12 @@ test "a drag over a wrapped line of the modal copies it as one line, inside the 
 
     // from the first cell of the row before the wrap to a cell of the one after, and then far
     // past the window's edge
-    try std.testing.expect(try app.grabMouse(.{ .code = 0, .x = first.x, .y = first.y, .release = false }) == false);
-    try std.testing.expect(try app.grabMouse(.{ .code = 32, .x = second.x + 3, .y = second.y, .release = false }));
+    try std.testing.expect(try mouse.grabMouse(&app, .{ .code = 0, .x = first.x, .y = first.y, .release = false }) == false);
+    try std.testing.expect(try mouse.grabMouse(&app, .{ .code = 32, .x = second.x + 3, .y = second.y, .release = false }));
     try std.testing.expect(app.grab.dragging);
-    try std.testing.expect(try app.grabMouse(.{ .code = 32, .x = 900, .y = second.y, .release = false }));
+    try std.testing.expect(try mouse.grabMouse(&app, .{ .code = 32, .x = 900, .y = second.y, .release = false }));
     try std.testing.expectEqual(area.x + area.w - 1, app.grab.sel.?.to.x);
-    _ = try app.grabMouse(.{ .code = 0, .x = 900, .y = second.y, .release = true });
+    _ = try mouse.grabMouse(&app, .{ .code = 0, .x = 900, .y = second.y, .release = true });
     try std.testing.expect(!app.grab.dragging);
     try std.testing.expect(std.mem.indexOf(u8, app.out.items, "\x1b]52;c;") != null);
     const text = try app.grab.read(std.testing.allocator, app.grab.sel.?);
@@ -2448,9 +2449,9 @@ fn pickModalText(app: *App) !void {
     };
     const second = app.grab.rows.items[wrapped.?];
     const first = app.grab.rows.items[wrapped.? - 1];
-    _ = try app.grabMouse(.{ .code = 0, .x = first.x, .y = first.y, .release = false });
-    _ = try app.grabMouse(.{ .code = 32, .x = second.x + 3, .y = second.y, .release = false });
-    _ = try app.grabMouse(.{ .code = 0, .x = second.x + 3, .y = second.y, .release = true });
+    _ = try mouse.grabMouse(app, .{ .code = 0, .x = first.x, .y = first.y, .release = false });
+    _ = try mouse.grabMouse(app, .{ .code = 32, .x = second.x + 3, .y = second.y, .release = false });
+    _ = try mouse.grabMouse(app, .{ .code = 0, .x = second.x + 3, .y = second.y, .release = true });
     try std.testing.expect(app.grab.sel != null);
 }
 
@@ -2627,38 +2628,38 @@ test "a click on a to-try tile picks a check, settles it with ✓, fails it with
     // a click on a check's row picks it
     view.pick = 0;
     try std.testing.expect(app.feedOf(&f));
-    try std.testing.expect(try app.homeMouse(feedPoint(&app, rowOf(&f, .try_step, 2), 8)));
+    try std.testing.expect(try mouse.homeMouse(&app, feedPoint(&app, rowOf(&f, .try_step, 2), 8)));
     try std.testing.expect(app.feedOf(&f));
     try eq(@as(?usize, 2), app.feedPick(&f).?.step);
 
     // its buttons show under it; a click on ✓ is y
     const buttons = rowOf(&f, .try_buttons, 2);
-    try std.testing.expect(try app.homeMouse(feedPoint(&app, buttons, 3)));
+    try std.testing.expect(try mouse.homeMouse(&app, feedPoint(&app, buttons, 3)));
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'babylon' 'tried' '825' '3' 'ok'") != null);
 
     // a click on ✗ is n: the modal for the words opens, a click outside its buttons does nothing to it
-    try std.testing.expect(try app.homeMouse(feedPoint(&app, buttons, 10)));
+    try std.testing.expect(try mouse.homeMouse(&app, feedPoint(&app, buttons, 10)));
     try std.testing.expect(App.stepWords(app.prompt.?));
     for ("late") |byte| _ = app.prompt.?.press(&.{byte});
-    try app.onMouse(feedPoint(&app, 3, 10));
+    try mouse.onMouse(&app, feedPoint(&app, 3, 10));
     try std.testing.expect(app.prompt != null);
 
     // and one on `send it back` sends it with the words
     var modal_buttons: [2]App.ModalButton = undefined;
     const send = app.wordsButtons(app.prompt.?, &modal_buttons)[0];
-    try app.onMouse(.{ .code = 0, .x = send.x + 2, .y = send.y, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = send.x + 2, .y = send.y, .release = false });
     try std.testing.expect(app.prompt == null);
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'babylon' 'tried' '825' '3' 'no' 'late'") != null);
 
     // the number and the title open the ticket's modal
     try std.testing.expect(app.feedOf(&f));
-    try std.testing.expect(try app.homeMouse(feedPoint(&app, rowOf(&f, .try_title, null), 12)));
+    try std.testing.expect(try mouse.homeMouse(&app, feedPoint(&app, rowOf(&f, .try_title, null), 12)));
     try eq(@as(?u32, 825), view.detail);
     view.detail = null;
 
     try std.testing.expect(app.feedOf(&f));
     const machine = rowOf(&f, .try_machine, null);
-    try std.testing.expect(try app.homeMouse(feedPoint(&app, machine, 50)));
+    try std.testing.expect(try mouse.homeMouse(&app, feedPoint(&app, machine, 50)));
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'skip'") == null);
 }
 
@@ -3095,7 +3096,7 @@ test "J K on a todo row move it in its repo, W adds it to next, + opens the new 
 
     app.drag = .{ .ticket_row = .{ .id = 3, .moved = true } };
     const next = app.planRect(.next);
-    try app.dragTo(.{ .code = 0, .x = next.x + 3, .y = next.y + 1, .release = true });
+    try mouse.dragTo(&app, .{ .code = 0, .x = next.x + 3, .y = next.y + 1, .release = true });
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'next' '3' '--at' '1'") != null);
 
@@ -3134,7 +3135,7 @@ test "a click on not planned's + new button opens the new ticket window, and a w
     app.home = .{ .focus = .plan, .screen = .planning };
     app.side_folded = true;
     const head = app.newHead().?;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = head.x + 1, .y = head.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = head.x + 1, .y = head.y, .release = false }));
     var got: [1024]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon new") != null);
@@ -3462,7 +3463,7 @@ test "a Claude opened in the column has its window sized to the column, and the 
     pane.term.scrollViewport(.bottom);
     try std.testing.expect(App.following(pane));
     const rect = app.columnRect().?;
-    _ = try app.homeMouse(.{ .code = 64, .x = rect.x + 3, .y = rect.y + 3, .release = false });
+    _ = try mouse.homeMouse(&app, .{ .code = 64, .x = rect.x + 3, .y = rect.y + 3, .release = false });
     try std.testing.expect(!App.following(pane));
 
     pane.term.scrollViewport(.bottom);
@@ -3601,11 +3602,11 @@ test "a to-try item in Your move opens in the middle column by click and by spac
     try eq(@as(?u32, null), view.detail);
 
     // a click opens it, the same click closes it, and another opens it again
-    try std.testing.expect(try app.homeMouse(item));
+    try std.testing.expect(try mouse.homeMouse(&app, item));
     try eq(@as(?u32, 1105), view.detail);
-    try std.testing.expect(try app.homeMouse(item));
+    try std.testing.expect(try mouse.homeMouse(&app, item));
     try eq(@as(?u32, null), view.detail);
-    try std.testing.expect(try app.homeMouse(item));
+    try std.testing.expect(try mouse.homeMouse(&app, item));
     try eq(@as(?u32, 1105), view.detail);
     try std.testing.expect(app.planSheet(&sheet));
     try eq(@as(usize, 2), sheet.span(.move).len);
@@ -3662,26 +3663,26 @@ test "a click on a Your move row opens that row's item, with nothing open, a car
     const view = &app.home.?;
     const eq = std.testing.expectEqual;
 
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 3)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 3)));
     try eq(@as(?u32, 1203), view.detail);
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 6)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 6)));
     try eq(@as(?u32, 1205), view.detail);
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 1)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
     try eq(@as(?u32, 1202), view.detail);
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 3)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 3)));
     try eq(@as(?u32, 1203), view.detail);
 
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 1)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
     try eq(@as(?u32, 1202), view.detail);
 
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 0)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 0)));
     try eq(@as(?u32, 1201), view.detail);
 
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 2)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 2)));
     try eq(@as(?u32, null), view.detail);
     try eq(@as(?usize, 2), app.itemNeed());
 
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 1)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
     try eq(@as(?u32, 1202), view.detail);
     try eq(@as(?usize, null), app.itemNeed());
 }
@@ -3722,13 +3723,13 @@ test "with a draft, an ask, two tries and arena's own stuck row, each Your move 
     try std.testing.expectEqualStrings("stuck", app.board.?.needsYou()[4].kind);
 
     // by click: the draft, then the ask, each in the other's place
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 0)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 0)));
     try eq(@as(?u32, 1427), view.draft);
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 1)));
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 1)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
     try eq(@as(?u32, null), view.draft);
     try eq(@as(?u32, 1437), view.detail);
-    try std.testing.expect(try app.homeMouse(try movePoint(&app, 0)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 0)));
     try eq(@as(?u32, 1427), view.draft);
     try eq(@as(?u32, null), view.detail);
     try app.homeKey("\x1b");
@@ -3855,11 +3856,11 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try std.testing.expect(app.normal);
 
     const rect = app.columnRect().?;
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + 4, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 2, .y = rect.y + 4, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y + 4, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w / 2, .y = rect.y + 4, .release = false });
     try std.testing.expect(!app.normal and app.typing());
     try app.toggleMode();
 
@@ -4120,14 +4121,14 @@ test "a click on the scope chip opens its dropdown, a click on a row narrows to 
     app.home = .{ .alone = false, .focus = .plan };
     const view = &app.home.?;
     const chip = win_scope.chipAt(&app);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = chip.x + 1, .y = 0, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = chip.x + 1, .y = 0, .release = false }));
     try std.testing.expect(view.scope_open);
     const box = win_scope.rect(&app).?;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = box.x + 4, .y = box.y + 3, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = box.x + 4, .y = box.y + 3, .release = false }));
     try std.testing.expect(!view.scope_open);
     try std.testing.expectEqualStrings("asterion", app.scopeLabel(view.plan_repo));
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = chip.x + 1, .y = 0, .release = false }));
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = box.x + box.w + 2, .y = 20, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = chip.x + 1, .y = 0, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = box.x + box.w + 2, .y = 20, .release = false }));
     try std.testing.expect(!view.scope_open);
     try std.testing.expectEqual(@as(usize, 2), view.plan_repo);
 }
@@ -4455,7 +4456,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
 
     var x: u16 = 0;
     while (x < 200 and draw_plan.planHeadHit(&app, x) != .unpushed) x += 1;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = 0, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = 0, .release = false }));
     try std.testing.expect(view.repos);
     try std.testing.expect(has(u8, try sentText(sent, &got), "git worktree list --porcelain") != null);
     try std.testing.expect(has(u8, try sentText(sent, &got), "git log -n 200") != null);
@@ -4467,25 +4468,25 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     }
 
     const list_at = win_repos.listAt(&app).?;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = @intCast(list_at.x), .y = @intCast(list_at.y + 2), .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(list_at.x), .y = @intCast(list_at.y + 2), .release = false }));
     try std.testing.expectEqual(@as(usize, 2), view.repos_pick);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = @intCast(list_at.x), .y = @intCast(list_at.y), .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(list_at.x), .y = @intCast(list_at.y), .release = false }));
     try std.testing.expectEqual(@as(usize, 0), view.repos_pick);
 
     const commits = win_repos.boxAt(&app, 2).?;
     try std.testing.expect(!view.repos_in);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = @intCast(commits.x + 4), .y = @intCast(commits.y), .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(commits.x + 4), .y = @intCast(commits.y), .release = false }));
     try std.testing.expect(view.repos_in and view.repos_section == 2);
     try std.testing.expect(!view.repos_diff);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = @intCast(commits.x + 4), .y = @intCast(commits.y + 2), .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(commits.x + 4), .y = @intCast(commits.y + 2), .release = false }));
     try std.testing.expect(view.repos_diff);
     try std.testing.expect(has(u8, try sentText(sent, &got), "show --stat --patch a1b2c3d") != null);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = @intCast(win_repos.footColumn(&app, "\x1b").?), .y = @intCast(app.columnRect().?.y + app.columnRect().?.h - 1), .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(win_repos.footColumn(&app, "\x1b").?), .y = @intCast(app.columnRect().?.y + app.columnRect().?.h - 1), .release = false }));
     try std.testing.expect(!view.repos_diff);
     try std.testing.expect(view.repos_in);
     view.repos_in = false;
     app.status_out_n = 0;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = @intCast(win_repos.footColumn(&app, "f").?), .y = @intCast(app.columnRect().?.y + app.columnRect().?.h - 1), .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(win_repos.footColumn(&app, "f").?), .y = @intCast(app.columnRect().?.y + app.columnRect().?.h - 1), .release = false }));
     try std.testing.expect(has(u8, try sentText(sent, &got), "git fetch -q origin main") != null);
     defer {
         for (app.commit_files.items) |c| if (c.text) |text| std.testing.allocator.free(text);
@@ -4494,27 +4495,27 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
 
     app.dirty = false;
     const over: keys.Mouse = .{ .code = 35, .x = @intCast(list_at.x), .y = @intCast(list_at.y + 1), .release = false };
-    try app.onMouse(over);
+    try mouse.onMouse(&app, over);
     try std.testing.expect(app.dirty);
     shot.clearRetainingCapacity();
     try draw.frame(&app, &shot.writer, .all);
     const lit = try std.testing.allocator.dupe(u8, shot.written());
     defer std.testing.allocator.free(lit);
     app.dirty = false;
-    try app.onMouse(over);
+    try mouse.onMouse(&app, over);
     try std.testing.expect(!app.dirty);
-    try app.onMouse(.{ .code = 35, .x = 0, .y = 0, .release = false });
+    try mouse.onMouse(&app, .{ .code = 35, .x = 0, .y = 0, .release = false });
     try std.testing.expect(app.dirty);
     shot.clearRetainingCapacity();
     try draw.frame(&app, &shot.writer, .all);
     try std.testing.expect(!std.mem.eql(u8, lit, shot.written()));
 
     const cell_y: u16 = @intCast(commits.y + 4);
-    try app.onMouse(.{ .code = 0, .x = @intCast(commits.x + 6), .y = @intCast(commits.y), .release = false });
-    try app.onMouse(.{ .code = 0, .x = @intCast(commits.x + 6), .y = cell_y, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = @intCast(commits.x + 6), .y = @intCast(commits.y), .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = @intCast(commits.x + 6), .y = cell_y, .release = false });
     try std.testing.expectEqual(@as(usize, 1), view.repos_commit);
     try std.testing.expect(!view.repos_diff);
-    try app.onMouse(.{ .code = 0, .x = @intCast(commits.x + 6), .y = cell_y, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = @intCast(commits.x + 6), .y = cell_y, .release = false });
     try std.testing.expect(view.repos_diff);
     try std.testing.expect(has(u8, try sentText(sent, &got), "show --stat --patch e4f5a6b") != null);
     try app.homeKey("\x1b");
@@ -4561,7 +4562,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     try std.testing.expectEqual(@as(?u32, 42), view.detail);
     try std.testing.expect(view.repos);
     const card = app.modalRect().?;
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = card.x + card.w - 3, .y = card.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = card.x + card.w - 3, .y = card.y, .release = false }));
     try std.testing.expectEqual(@as(?u32, null), view.detail);
     try std.testing.expect(view.repos);
     try app.homeKey("\r");
@@ -5015,7 +5016,7 @@ test "a click on the board's count opens the repos view on Commits" {
     var x: u16 = rect.x;
     while (x < rect.x + rect.w and !win_board.countHit(&app, x, rect.y)) x += 1;
     try std.testing.expect(x < rect.x + rect.w);
-    try std.testing.expect(try app.homeMouse(.{ .code = 0, .x = x, .y = rect.y, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = x, .y = rect.y, .release = false }));
     try std.testing.expect(app.home.?.repos_in);
     try std.testing.expectEqual(@as(usize, 2), app.home.?.repos_section);
 }
@@ -5170,23 +5171,23 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
 
     try app.openClaude(7);
     const rect = app.columnRect().?;
-    try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 1, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 10, .y = rect.y + 1, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
     try std.testing.expect(app.normal);
-    try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 4, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 10, .y = rect.y + 4, .release = false });
     try std.testing.expect(!app.normal);
     try app.toggleMode();
     try std.testing.expect(app.normal);
-    try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 2, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 10, .y = rect.y + 2, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
 
     try app.openClaude(7);
     const foot: u16 = rect.y + rect.h - 2;
     win_session.foot_answer = .{ .x = rect.x + 20, .y = foot, .w = 8 };
     defer win_session.foot_answer = null;
-    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    try app.onMouse(.{ .code = 0, .x = rect.x + 22, .y = foot, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 22, .y = foot, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
 }

@@ -47,6 +47,7 @@ const win_scope = @import("win_scope.zig");
 const win_unplanned = @import("win_unplanned.zig");
 const win_backlog = @import("win_backlog.zig");
 const build_options = @import("build_options");
+const mouse = @import("mouse.zig");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 
@@ -72,14 +73,6 @@ const pick_key_ms = 150;
 const pick_downs = 3;
 pub const max_tabs = 32;
 pub const tab_name = 16;
-/// Wheel and swipe steps that move between windows or sessions are taken this far apart.
-const nav_gap_ms = 150;
-
-/// A sideways swipe steps once it has gone this many wheel events one way.
-const swipe_events = 3;
-
-/// Two clicks on a name this close together ask to rename it.
-const double_click_ms = 400;
 
 /// The least and the most of the view a window's column is given, in hundredths, and how much
 /// one press of narrower or wider changes it.
@@ -1163,7 +1156,7 @@ pub const App = struct {
 
     /// The pointer moved with no button held: what it rests on starts its pause, and leaving
     /// what a peek is of closes it.
-    fn hoverLook(app: *App, m: keys.Mouse) void {
+    pub fn hoverLook(app: *App, m: keys.Mouse) void {
         app.key_typed = false;
         if (app.home) |view| if (view.repos) {
             const on = win_repos.hovered(app, m.x, m.y);
@@ -1218,7 +1211,7 @@ pub const App = struct {
 
     /// Puts the peek away, and keeps what it was of from coming back until the pointer or the
     /// pick has been elsewhere.
-    fn lookAway(app: *App) void {
+    pub fn lookAway(app: *App) void {
         if (app.look) |was| {
             app.look_off = was;
             app.look = null;
@@ -1646,7 +1639,7 @@ pub const App = struct {
 
     /// A click with the words modal open: send and cancel are its buttons; nothing else in it or
     /// behind it answers, so a stray click does not lose what was written.
-    fn wordsClick(app: *App, prompt: menu.Prompt, m: keys.Mouse) !void {
+    pub fn wordsClick(app: *App, prompt: menu.Prompt, m: keys.Mouse) !void {
         var buttons: [2]ModalButton = undefined;
         for (app.wordsButtons(prompt, &buttons)) |button| {
             if (!button.hit(m.x, m.y)) continue;
@@ -2455,7 +2448,7 @@ pub const App = struct {
 
     /// A step along the strip of the session arena is bound for: typed while a switch is
     /// unanswered, it is not lost, nor made in the session being left.
-    fn focusBy(app: *App, delta: i32) !void {
+    pub fn focusBy(app: *App, delta: i32) !void {
         const s = app.sessionById(app.bound()) orelse return;
         const next = @as(i32, @intCast(s.focus)) + delta;
         if (next < 0 or next >= s.wins.items.len) return;
@@ -2463,7 +2456,7 @@ pub const App = struct {
     }
 
     /// To a window of the session shown, which is where a click's index is from.
-    fn focusTo(app: *App, index: usize) !void {
+    pub fn focusTo(app: *App, index: usize) !void {
         const s = app.cur() orelse return;
         try app.focusIn(s, index);
     }
@@ -2476,14 +2469,11 @@ pub const App = struct {
         app.dirty = true;
     }
 
-    const Name = union(enum) { window: u32, pane: u32 };
-
-    /// What ends a word picked by two clicks.
-    const word_ends = [_]u21{ ' ', '\t', '\'', '"', '`', '|', '│', ':', ';', ',', '(', ')', '[', ']', '{', '}', '<', '>', '$' };
+    pub const Name = union(enum) { window: u32, pane: u32 };
 
     /// Puts the pane's selected text on the system clipboard and the primary selection, through
     /// the terminal.
-    fn copy(app: *App, pane: *Pane) !void {
+    pub fn copy(app: *App, pane: *Pane) !void {
         const screen = pane.term.screens.active;
         const sel = screen.selection orelse return;
         const text = try screen.selectionString(app.gpa, .{ .sel = sel, .trim = true });
@@ -2619,7 +2609,7 @@ pub const App = struct {
 
     /// A key in the overview: h, j, k, l and the arrows move, Enter goes to the window picked,
     /// Escape and q close.
-    fn overviewKey(app: *App, key: []const u8) !void {
+    pub fn overviewKey(app: *App, key: []const u8) !void {
         app.dirty = true;
         const count = app.listedSessions();
         if (count == 0) {
@@ -2639,7 +2629,7 @@ pub const App = struct {
         if (is(key, &.{"\r"}) and s.wins.items.len > 0) {
             const win = spot.win;
             app.overview = null;
-            try app.jumpTo(s, win);
+            try mouse.jumpTo(app, s, win);
         }
     }
 
@@ -3117,7 +3107,7 @@ pub const App = struct {
 
     /// A press on a button of the open item's card: close, or one of the item's actions, run as
     /// on its row, which leaves the card.
-    fn pressItem(app: *App, action: ModalAction) !void {
+    pub fn pressItem(app: *App, action: ModalAction) !void {
         const view = &app.home.?;
         const at = app.itemNeed() orelse {
             view.item_open = false;
@@ -3445,13 +3435,13 @@ pub const App = struct {
     }
 
     /// Whether a cell is in the side panel beside the pane, which takes no typing.
-    fn inSessionPanel(app: *const App, rect: ModalRect, x: u16, y: u16) bool {
+    pub fn inSessionPanel(app: *const App, rect: ModalRect, x: u16, y: u16) bool {
         const lay = app.sessionLayout();
         return y < rect.y + rect.h - 1 and lay.panel > 0 and x >= rect.x + 2 + lay.pane + @as(u16, if (lay.pane > 0) 1 else 0);
     }
 
     /// A click on the path in the column's title: the part under it opens its rung.
-    fn sessionPathClick(app: *App, rect: ModalRect, x: u16) !void {
+    pub fn sessionPathClick(app: *App, rect: ModalRect, x: u16) !void {
         const a = app.claudeColumn() orelse return;
         var buf: [192]u8 = undefined;
         const found = win_session.pathOf(app, app.sessionCard(), a.win.label(), &buf);
@@ -4190,7 +4180,7 @@ pub const App = struct {
     /// The held todo row moved to `m`, or let go: over next it joins next at the place it is let
     /// go on, `babylon next N --at K`, or at the bottom over the window's empty rows; let go where
     /// it was pressed it opens in place, as a click does.
-    fn dragTicketRow(app: *App, m: keys.Mouse) !void {
+    pub fn dragTicketRow(app: *App, m: keys.Mouse) !void {
         const held = &app.drag.ticket_row;
         app.dirty = true;
         if (!m.release and m.motion() and !m.hover()) {
@@ -4225,7 +4215,7 @@ pub const App = struct {
     /// The held button moved to `m`, or let go, with a row of next in it: let go on another row
     /// of next it takes that place, through babylon as the human; let go where it was pressed it
     /// goes, as a click on the picked row does.
-    fn dragNextRow(app: *App, m: keys.Mouse) !void {
+    pub fn dragNextRow(app: *App, m: keys.Mouse) !void {
         const held = &app.drag.next_row;
         app.dirty = true;
         if (!m.release and m.motion() and !m.hover()) {
@@ -4557,7 +4547,7 @@ pub const App = struct {
     }
 
     /// A click in the settings card: a row picks, the row picked turns, and outside it closes.
-    fn settingsClick(app: *App, m: keys.Mouse) !void {
+    pub fn settingsClick(app: *App, m: keys.Mouse) !void {
         const view = &app.home.?;
         const rect = app.settingsRect() orelse return app.closeSettings();
         const close = m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w;
@@ -4650,7 +4640,7 @@ pub const App = struct {
 
     /// A click on a draft's modal: a word of its foot does its key, a step's row picks it, the
     /// `×` or a click off it closes it.
-    fn draftClick(app: *App, m: keys.Mouse) !void {
+    pub fn draftClick(app: *App, m: keys.Mouse) !void {
         const rect = app.draftRect() orelse return app.closeDraft();
         const close = app.workbench() and m.y == rect.y and m.x + 5 >= rect.x + rect.w and m.x + 3 <= rect.x + rect.w;
         if (close or !rect.contains(m.x, m.y)) return app.closeDraft();
@@ -4788,7 +4778,7 @@ pub const App = struct {
     }
 
     /// A click in the `+ goal` modal: a button is its key, and outside it, or its ✕, cancels.
-    fn goalClick(app: *App, m: keys.Mouse) !void {
+    pub fn goalClick(app: *App, m: keys.Mouse) !void {
         const view = &app.home.?;
         const rect = app.goalRect() orelse {
             view.goal_open = false;
@@ -5944,145 +5934,6 @@ pub const App = struct {
         view.giving = null;
     }
 
-    /// The mouse at home: a box over the plan takes the click, as a key would; on the drawer a click
-    /// focuses it, as one on any window out of focus, and the wheel, or anything once it is
-    /// focused, is the drawer's; else it is the plan's.
-    pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
-        // a drag's let go that never came: a new press ends that drag unseen
-        if ((app.drag == .next_row or app.drag == .ticket_row) and m.leftPress()) app.drag = .none;
-        if (app.drag != .none) return false;
-        if (app.board == null) return true;
-
-        const view = &app.home.?;
-        if (m.x >= app.term_w - app.view_w and app.sided() and !view.boxed()) {
-            if (m.y >= app.view_h) return true;
-            if (m.leftPress() and try win_foot.click(app, m)) return true;
-            if (m.leftPress() and try win_feed.click(app, m)) return true;
-
-            if (app.sideShown() and (app.sideFocused() or m.wheel())) return false;
-            if (m.leftPress()) {
-                view.focus = .orchestrator;
-                app.drag = .focus;
-                app.dirty = true;
-            }
-            return true;
-        }
-        if (m.leftPress()) view.focus = .plan;
-        if (m.wheel()) {
-            const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;
-            if (view.claude != null and !view.claude_diff and !m.sideways() and over) {
-                if (app.paneById(view.claude.?)) |pane| {
-                    pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
-                    app.dirty = true;
-                }
-                return true;
-            }
-            if (app.navStep()) try app.homeKey(if (m.code & 1 == 0) "k" else "j");
-            return true;
-        }
-        if (view.scope_open and m.hover()) app.dirty = true;
-        if (!m.leftPress()) return true;
-        app.dirty = true;
-        if (view.scope_open) {
-            win_scope.click(app, m);
-            return true;
-        }
-        const open = &app.home.?;
-        // a box over the plan takes the click, so nothing hidden under it is pressed
-        if (open.boxed()) {
-            if (open.goal_open) {
-                try app.goalClick(m);
-                return true;
-            }
-            if (open.into != null) {
-                try win_into.click(app, m);
-                return true;
-            }
-            if (open.draft != null) {
-                try app.draftClick(m);
-                return true;
-            }
-            if (open.settings_pick != null) {
-                try app.settingsClick(m);
-                return true;
-            }
-            if (open.claude != null) if (app.columnRect()) |rect| {
-                if (m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w) {
-                    app.closeClaude();
-                } else if (m.y == rect.y and m.x >= rect.x + 5) {
-                    try app.sessionPathClick(rect, m.x);
-                    return true;
-                }
-                if (rect.contains(m.x, m.y)) {
-                    // its frame is a cell narrower and a row taller than `rect`: the foot is inside it
-                    const on_answer = if (win_session.foot_answer) |at| m.y == at.y and m.x >= at.x and m.x < at.x + at.w else false;
-                    if (m.y == rect.y + 2) {
-                        if (app.normal) try app.paneColumnKey("\r");
-                    } else if (on_answer) {
-                        try app.paneColumnKey("\r");
-                    } else if (m.y > rect.y + 2 and m.x > rect.x and m.x + 2 < rect.x + rect.w and !app.inSessionPanel(rect, m.x, m.y)) try app.paneColumnKey("i");
-                    return true;
-                }
-            };
-            if ((open.repos and open.detail == null) or open.claudes) if (app.columnRect()) |rect| {
-                if (rect.contains(m.x, m.y)) {
-                    if (open.repos) try win_repos.click(app, m);
-                    return true;
-                }
-            };
-            if (open.item_open) if (app.columnRect()) |rect| {
-                var items: [16]ModalButton = undefined;
-                for (app.itemButtons(&items)) |button| if (button.hit(m.x, m.y)) {
-                    try app.pressItem(button.action);
-                    return true;
-                };
-                if (rect.contains(m.x, m.y)) return true;
-            };
-            if (app.modalRect()) |rect| {
-                var modal: [48]ModalButton = undefined;
-                for (app.modalButtons(&modal)) |button| if (button.hit(m.x, m.y)) {
-                    try app.pressModal(button.action);
-                    return true;
-                };
-                if (app.workbench() and !open.gate and m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w) {
-                    open.detail = null;
-                    return true;
-                }
-                if (rect.contains(m.x, m.y)) return true;
-            }
-            if (open.whole != null and open.detail == null and !open.help and open.giving == null) {
-                try app.planClick(m);
-                return true;
-            }
-            // the row is found in the layout drawn, with the column open: closing it widens the plan
-            const reopens = open.detail != null or app.itemNeed() != null;
-            var sheet: sheets.Sheet = undefined;
-            const under: ?sheets.Row = if (m.y >= 2 and app.planSheet(&sheet)) if (app.planRowAt(&sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
-            const other = if (under) |row| row.kind == .need and !win_move.isOpen(app, row) else false;
-            open.help = false;
-            open.detail = null;
-            open.item_open = false;
-            open.repos = false;
-            open.claudes = false;
-            if (open.claude != null) app.dropOwned();
-            open.claude = null;
-            open.giving = null;
-            // a click on another Your move item opens it in the closed one's place
-            if (reopens and other) {
-                const row = under.?;
-                open.plan_pick = row.pick orelse return true;
-                try win_move.open(app, &row);
-            }
-            return true;
-        }
-        if (win_board.countHit(app, m.x, m.y)) {
-            try win_repos.openCommits(app);
-            return true;
-        }
-        try app.planClick(m);
-        return true;
-    }
-
     /// The card with ticket `id`, on the board or in the backlog.
     pub fn cardById(app: *const App, id: u32) ?*const tickets.Card {
         const b = if (app.board) |*b| b else return null;
@@ -6091,74 +5942,9 @@ pub const App = struct {
         return null;
     }
 
-    /// The mouse in the overview: a click on a picture goes to its window; a picture dragged
-    /// onto another takes its place, in whichever session, and onto the rest of a session's
-    /// row goes to that session's end; a click anywhere else closes the overview; and the
-    /// wheel moves between sessions.
-    fn overviewMouse(app: *App, m: keys.Mouse) !void {
-        if (m.wheel()) {
-            if (app.navStep()) try app.overviewKey(if (m.code & 1 == 0) "k" else "j");
-            return;
-        }
-        if (app.drag == .thumb) {
-            app.dirty = true;
-            if (m.motion() and !m.hover()) return;
-            const id = app.drag.thumb;
-            const drop = app.overviewDrop();
-            app.drag = .none;
-            if (m.release) try app.dropThumb(id, drop orelse return);
-            return;
-        }
-        if (!m.leftPress() and !m.rightPress()) return;
-        app.dirty = true;
-        if (m.leftPress()) if (app.thumbUnder(m.x, m.y)) |spot| {
-            app.drag = .{ .thumb = app.sessions.items[spot.session].wins.items[spot.win].id };
-            return;
-        };
-        app.overview = null;
-    }
-
-    /// The window whose picture in the overview is at (`x`, `y`) of the terminal.
-    fn thumbUnder(app: *const App, x: u16, y: u16) ?Spot {
-        for (app.sessions.items, 0..) |s, si| for (s.wins.items, 0..) |_, wi| {
-            const at = app.thumbAt(.{ .session = si, .win = wi }) orelse continue;
-            if (x >= at.x and x < at.x + thumb_w and y >= at.y and y < at.y + thumb_h) return .{ .session = si, .win = wi };
-        };
-        return null;
-    }
-
     /// Where a window held by its picture would go, let go now: the place of the window whose
     /// picture is under the pointer, or with no `win` the end of the session whose row it is.
     pub const ThumbDrop = struct { session: usize, win: ?usize };
-
-    pub fn overviewDrop(app: *const App) ?ThumbDrop {
-        if (app.drag != .thumb) return null;
-        const at = app.pointer;
-        if (app.thumbUnder(at.x, at.y)) |spot| return .{ .session = spot.session, .win = spot.win };
-        if (at.x < app.term_w - app.view_w) return null;
-        for (app.sessions.items, 0..) |_, si| {
-            const row = app.overviewRow(si) orelse continue;
-            if (at.y >= row and at.y <= row + thumb_h) return .{ .session = si, .win = null };
-        }
-        return null;
-    }
-
-    /// The window `id`, held by its picture, was let go on `drop`: on its own picture that
-    /// was a click, and goes to it.
-    fn dropThumb(app: *App, id: u32, drop: ThumbDrop) !void {
-        const to = app.sessions.items[drop.session];
-        for (app.sessions.items) |s| for (s.wins.items, 0..) |win, from| {
-            if (win.id != id) continue;
-            const onto = drop.win orelse {
-                if (s != to) try app.sendWin(s, from, to, null);
-                return;
-            };
-            if (s != to) return app.sendWin(s, from, to, to.wins.items[onto].id);
-            if (onto != from) return app.moveWin(s, from, onto);
-            app.overview = null;
-            return app.jumpTo(s, from);
-        };
-    }
 
     pub const Hit = union(enum) { window: struct { session: *Session, index: usize }, ticket: *const tickets.Card };
 
@@ -6194,7 +5980,7 @@ pub const App = struct {
     /// Goes where a jump hit is: a window of any session, or a ticket's card, its modal open.
     fn jumpHit(app: *App, hit: Hit) !void {
         switch (hit) {
-            .window => |at| try app.jumpTo(at.session, at.index),
+            .window => |at| try mouse.jumpTo(app, at.session, at.index),
             .ticket => |card| {
                 app.normal = false;
                 try app.showPlan(card.id);
@@ -6289,7 +6075,7 @@ pub const App = struct {
     }
 
     /// Opens the switcher over any view.
-    fn openSwitcher(app: *App) void {
+    pub fn openSwitcher(app: *App) void {
         app.menu = null;
         app.prompt = .{ .what = .jump };
         app.dirty = true;
@@ -6341,135 +6127,9 @@ pub const App = struct {
         return true;
     }
 
-    /// Whether the pointer at cell `cx` of the foot row is on its windows, which then show their
-    /// names: on a tab once they are shown, else anywhere but a button.
-    fn overDots(app: *const App, cx: usize) bool {
-        const s = app.cur() orelse return false;
-        var widths: [max_tabs]usize = undefined;
-        const tabs = tabWidths(s, &widths);
-        if (app.over_dots and tabs.len > 0 and layout.tabAt(app.view_w, tabs, cx) != null) return true;
-        return switch (app.footPart(cx) orelse layout.FootHit{ .window = 0 }) {
-            .home, .go, .menu => false,
-            .window => true,
-        };
-    }
-
-    /// What of the foot row is at its cell `cx`: a button, or a window's dot.
-    fn footPart(app: *const App, cx: usize) ?layout.FootHit {
-        const s = app.cur() orelse return null;
-        return layout.footAt(app.view_w, s.wins.items.len, cx);
-    }
-
-    /// Goes to a window of any session.
-    fn jumpTo(app: *App, s: *Session, index: usize) !void {
-        if (s.id == app.current) return app.focusTo(index);
-        s.focus = index;
-        try app.send(.ignore, "select-window -t @{d}", .{s.wins.items[index].id});
-        try app.sessionTo(app.sessionIndex(s.id) orelse return);
-    }
-
-    /// Whether this click on a name is the second of a pair.
-    fn doubleClick(app: *App, name: Name) bool {
-        const again = std.meta.eql(app.clicked, @as(?Name, name)) and app.now - app.clicked_at < double_click_ms;
-        app.clicked = if (again) null else name;
-        app.clicked_at = app.now;
-        return again;
-    }
-
-    /// The held button moved to `m`, or let go, wherever the pointer is by then.
-    pub fn dragTo(app: *App, m: keys.Mouse) !void {
-        if (app.drag == .next_row) return app.dragNextRow(m);
-        if (app.drag == .ticket_row) return app.dragTicketRow(m);
-        const s = app.cur() orelse {
-            app.drag = .none;
-            return;
-        };
-        if (m.release or !m.motion() or m.hover()) {
-            const held = app.drag;
-            const drop = app.dropAt();
-            app.drag = .none;
-            app.dirty = true;
-            switch (held) {
-                .select => |from| if (app.paneById(from.pane)) |pane| try app.copy(pane),
-                .title => |id| if (m.release) try app.dropWindow(s, id, drop),
-                else => {},
-            }
-            return;
-        }
-        const ox: i32 = app.term_w - app.view_w;
-        switch (app.drag) {
-            .none, .thumb, .focus => {},
-            .next_row, .ticket_row => {},
-            // Past the pane's top or bottom the history scrolls under the pointer.
-            .select => |from| {
-                const pane = app.paneById(from.pane) orelse return;
-                const screen = pane.term.screens.active;
-                const left = ox + app.colX(s, s.focus) - s.scroll + 1 + pane.x;
-                const x = std.math.clamp(m.x - left, 0, pane.term.cols - 1);
-                var y = @as(i32, m.y) - app.winTop(s, s.focus) - pane.y;
-                if (y < 0 or y >= pane.term.rows) pane.term.scrollViewport(.{ .delta = if (y < 0) -1 else 1 });
-                y = std.math.clamp(y, 0, pane.term.rows - 1);
-                const end = screen.pages.pin(.{ .viewport = .{ .x = @intCast(x), .y = @intCast(y) } }) orelse return;
-                const start = if (screen.selection) |sel|
-                    sel.start()
-                else
-                    screen.pages.pin(.{ .viewport = .{ .x = from.x, .y = from.y } }) orelse return;
-                try screen.select(vt.Selection.init(start, end, false));
-                app.dirty = true;
-            },
-            .divider => |*line| {
-                const win = s.focused() orelse return;
-                const pane = for (win.panes.items) |pane| {
-                    if (pane.id == line.pane) break pane;
-                } else {
-                    app.drag = .none;
-                    return;
-                };
-                const inside = ox + app.colX(s, s.focus) - s.scroll + 1;
-                const want: i32 = if (line.upright) m.x - inside - pane.x else @as(i32, m.y) - app.winTop(s, s.focus) - pane.y;
-                if (want < 1 or want == line.asked) return;
-                line.asked = want;
-                const axis: u8 = if (line.upright) 'x' else 'y';
-                try app.send(.ignore, "resize-pane -t %{d} -{c} {d}", .{ pane.id, axis, want });
-            },
-            // Nothing moves until it is let go: where it would go is drawn.
-            .title => app.dirty = true,
-        }
-    }
-
-    /// Card `id` let go on the way back to the plan: a todo card joins next at its bottom, and
-    /// its why is asked at the foot, as `n` does; one already there is moved to the bottom.
-    fn dropOnNext(app: *App, id: u32) !void {
-        const card = app.cardById(id) orelse return;
-        if (card.status != .todo) return app.reportAnswered("no only a todo card goes in next");
-        const queue = app.board.?.next();
-        var at = queue.len + 1;
-        for (queue) |item| if (item.ticket == id) {
-            at = queue.len;
-            break;
-        };
-        var number: [12]u8 = undefined;
-        var place: [12]u8 = undefined;
-        var said: [24]u8 = undefined;
-        const ticket = std.fmt.bufPrint(&number, "{d}", .{id}) catch return;
-        const here = std.fmt.bufPrint(&place, "{d}", .{at}) catch return;
-        const refusal = std.fmt.bufPrint(&said, "next:{d}", .{id}) catch return;
-        _ = try app.runNeed(refusal, &.{ "babylon", "next", ticket, "--at", here });
-        if (at > queue.len) _ = app.openWhy(id, "");
-    }
-
     /// Where a window held by its title would go, let go now: the place of the column under
     /// the pointer.
     pub const Drop = union(enum) { none, column: usize };
-
-    pub fn dropAt(app: *const App) Drop {
-        if (app.drag != .title) return .none;
-        const s = app.cur() orelse return .none;
-        const ox = app.term_w - app.view_w;
-        if (app.pointer.x < ox) return .none;
-        const hit = app.colAt(s, @as(i32, app.pointer.x) - ox + s.scroll) orelse return .none;
-        return if (s.wins.items[hit.index].id == app.drag.title) .none else .{ .column = hit.index };
-    }
 
     /// The sessions the switcher and the overview list: all but babylon's, which sorts last.
     pub fn listedSessions(app: *const App) usize {
@@ -6500,21 +6160,9 @@ pub const App = struct {
         return if (app.board) |*b| b.projectOf(repo) else null;
     }
 
-    fn dropWindow(app: *App, s: *Session, id: u32, drop: Drop) !void {
-        const from = for (s.wins.items, 0..) |win, index| {
-            if (win.id == id) break index;
-        } else return;
-        // a press that moved a window was not the first of two on its name
-        if (drop != .none) app.clicked = null;
-        switch (drop) {
-            .none => {},
-            .column => |to| try app.moveWin(s, from, to),
-        }
-    }
-
     /// Moves a window of `s` to another's place, the ones between shifting along: tmux swaps
     /// two at a time.
-    fn moveWin(app: *App, s: *const Session, from: usize, to: usize) !void {
+    pub fn moveWin(app: *App, s: *const Session, from: usize, to: usize) !void {
         const id = s.wins.items[from].id;
         var at = from;
         while (at != to) {
@@ -6527,7 +6175,7 @@ pub const App = struct {
     /// Moves a window of `s` to another session: in front of its window `before`, or to its
     /// end. A session's last window takes the session with it, and tmux would detach arena
     /// from a session that ends, so arena goes with the window.
-    fn sendWin(app: *App, s: *const Session, from: usize, to: *const Session, before: ?u32) !void {
+    pub fn sendWin(app: *App, s: *const Session, from: usize, to: *const Session, before: ?u32) !void {
         if (s.id == app.current and s.wins.items.len == 1) {
             try app.sessionTo(app.sessionIndex(to.id) orelse return);
         }
@@ -6568,336 +6216,6 @@ pub const App = struct {
     /// The line after a pane of the focused window, which is taken hold of to resize the pane.
     pub const Line = struct { pane: u32, upright: bool };
 
-    pub fn lineAt(app: *const App, x: u16, y: u16) ?Line {
-        const s = app.cur() orelse return null;
-        const ox = app.term_w - app.view_w;
-        if (x < ox or y == 0 or y + 1 >= app.view_h or app.yoff != 0) return null;
-        const hit = app.colAt(s, @as(i32, x) - ox + s.scroll) orelse return null;
-        const win = s.wins.items[hit.index];
-        if (hit.index != s.focus or hit.cx == 0 or hit.cx == app.colW(s, win) - 1) return null;
-        const tx = hit.cx - 1;
-        const top = app.winTop(s, hit.index);
-        if (y < top) return null;
-        const ty = y - top;
-        if (win.paneAt(tx, ty) != null) return null;
-        if (tx > 0) if (win.paneAt(tx - 1, ty)) |before| return .{ .pane = before.id, .upright = true };
-        if (ty > 0) if (win.paneAt(tx, ty - 1)) |above| return .{ .pane = above.id, .upright = false };
-        return null;
-    }
-
-    /// Has the terminal show the pointer as what it is over, or holds, can be dragged: by
-    /// name, as OSC 22 takes them.
-    fn pointAs(app: *App, m: keys.Mouse) !void {
-        const upright: ?bool = switch (app.drag) {
-            .divider => |line| line.upright,
-            .none => if (app.overlay()) null else if (app.lineAt(m.x, m.y)) |line| line.upright else null,
-            else => null,
-        };
-        const shape: []const u8 = if (upright) |is| (if (is) "ew-resize" else "ns-resize") else "default";
-        if (shape.ptr == app.shape.ptr) return;
-        app.shape = shape;
-        app.shape_due = true;
-        app.dirty = true;
-    }
-
-    /// True when a wheel or swipe step may move between windows or sessions: they come in
-    /// bursts, and each burst is one step.
-    fn navStep(app: *App) bool {
-        if (app.now - app.nav_at < nav_gap_ms) return false;
-        app.nav_at = app.now;
-        return true;
-    }
-
-    /// A sideways swipe steps one window, once it has gone `swipe_events` one way with no up or
-    /// down among them, and no more however long its momentum runs.
-    fn swipe(app: *App, by: i32) !void {
-        if (app.now - app.sideways_at >= nav_gap_ms) {
-            app.sideways_run = 0;
-            app.swiped = false;
-        }
-        app.sideways_at = app.now;
-        // A trackpad's swipe up or down drifts, and the sideways events among its own are not steps.
-        if (app.now - app.vertical_at < nav_gap_ms) {
-            app.sideways_run = 0;
-            return;
-        }
-        if (app.sideways_run * by < 0) app.sideways_run = 0;
-        app.sideways_run += by;
-        if (app.swiped or @abs(app.sideways_run) < swipe_events) return;
-        app.swiped = true;
-        try app.focusBy(by);
-    }
-
-    /// The mouse over the text of the window drawn over the rest: a drag selects, and copies on
-    /// let go; in a modal a second press on the same cell picks its word, a third its line (in
-    /// Plan's windows a repeated press is a repeated click). A first press is still the press of
-    /// what is under it. Whether the event was the selection's.
-    pub fn grabMouse(app: *App, m: keys.Mouse) !bool {
-        const g = &app.grab;
-        if (g.n_areas == 0 or (!g.modal and (app.menu != null or app.prompt != null or app.popup != null))) {
-            g.pressed = null;
-            g.dragging = false;
-            return false;
-        }
-        const at: grab_mod.Point = .{ .x = m.x, .y = m.y };
-        if (m.leftPress()) g.active = g.paneAt(at) orelse g.active;
-        const area = g.areas[g.active];
-        if (g.dragging) {
-            if (m.release or m.hover()) {
-                g.dragging = false;
-                try app.copyPicked();
-            } else if (m.motion()) {
-                g.sel.?.to = area.clamp(at);
-            }
-            app.dirty = true;
-            return true;
-        }
-        if (m.leftPress()) {
-            g.pressed = null;
-            if (g.sel != null) {
-                g.sel = null;
-                app.dirty = true;
-            }
-            if (g.paneAt(at) == null) return false;
-            const clicks = g.press(app.now, at);
-            if (clicks == 1 or !g.modal or win_repos.hovered(app, at.x, at.y) != 0) {
-                g.pressed = at;
-                return false;
-            }
-            g.sel = (if (clicks == 2) g.word(at) else g.wholeLine(at)) orelse return false;
-            g.held_valid = false;
-            try app.copyPicked();
-            app.dirty = true;
-            return true;
-        }
-        if (g.pressed) |from| {
-            if (m.release) g.pressed = null else if (m.motion() and !m.hover() and !m.wheel() and app.drag == .none and (at.x != from.x or at.y != from.y)) {
-                g.dragging = true;
-                g.pressed = null;
-                g.sel = .{ .from = from, .to = area.clamp(at) };
-                g.held_valid = false;
-                app.dirty = true;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    fn copyPicked(app: *App) !void {
-        const text = try app.grab.read(app.gpa, app.grab.sel orelse return);
-        defer app.gpa.free(text);
-        try app.copyText(text);
-    }
-
-    /// A right click nothing else took opens the menu; with the menu open, a click picks from it
-    /// or, outside it, closes it.
-    pub fn onMouse(app: *App, m: keys.Mouse) !void {
-        app.pointer = .{ .x = m.x, .y = m.y };
-        if (try app.grabMouse(m)) return;
-        if (m.leftPress() and app.menu == null and app.prompt == null and app.overview == null) {
-            // with the board open, where a click puts the keys is the board's to say: a click on
-            // its chrome must not leave the focused column in normal mode, drawn as insert
-            if (app.paneClick(m)) {
-                app.normal = false;
-            } else if (app.home == null) app.normal = true;
-            app.dirty = true;
-        }
-        try app.pointAs(m);
-        if (m.hover()) {
-            app.hoverLook(m);
-        } else if (m.leftPress() or m.rightPress()) {
-            app.lookAway();
-            app.key_typed = false;
-        }
-        const over_dots = m.y == app.view_h and m.x >= app.term_w - app.view_w and app.overDots(m.x - (app.term_w - app.view_w));
-        if (over_dots != app.over_dots) {
-            app.over_dots = over_dots;
-            app.dirty = true;
-        }
-        if (app.overview != null) return app.overviewMouse(m);
-        if (app.prompt) |prompt| if (prompt.multiline()) {
-            if (m.leftPress()) try app.wordsClick(prompt, m);
-            return;
-        };
-        if (app.home != null) if (try app.homeMouse(m)) return;
-        if (app.prompt) |*prompt| {
-            if (!m.leftPress() and !m.rightPress()) return;
-            app.dirty = true;
-            const at = app.box(prompt.height());
-            const first = at.y + menu.Prompt.list_row;
-            const wide = app.switcherW();
-            const listed = prompt.what == .jump and m.leftPress() and m.x > at.x and m.x + 1 < at.x + wide and
-                m.y >= first and m.y < first + menu.jump_rows;
-            if (!listed) {
-                if (prompt.what == .words or prompt.what == .why or prompt.what == .tried or prompt.what == .setting) app.endWords() else {
-                    app.prompt = null;
-                }
-                return;
-            }
-            prompt.selected = prompt.top() + m.y - first;
-            return app.commit();
-        }
-        if (app.menu) |picked| {
-            if (!m.leftPress() and !m.rightPress()) return;
-            const open = app.menuFit(picked);
-            const at = app.box(open.height());
-            const inside = m.x >= at.x and m.x < at.x + open.boxWidth() and m.y >= at.y and m.y < at.y + open.height();
-            try app.menuResult(if (inside and m.leftPress()) open.click(m.x - at.x, m.y - at.y) else .close);
-            return;
-        }
-        if (!try app.mouseHit(m) and m.rightPress()) app.openMenu(&menu.main);
-    }
-
-    /// Whether the mouse event was for something. On the strip: a click goes to that window, dot
-    /// or pane; a title is dragged onto another column, clicked twice to
-    /// rename its window, middle clicked to close it; the line between panes is dragged to
-    /// resize them; a sideways wheel steps through windows; and anything inside a pane is its
-    /// program's or scrolls it, but for a shift drag, which selects, a middle click, which
-    /// pastes the primary selection, and a hover.
-    fn mouseHit(app: *App, m: keys.Mouse) !bool {
-        const ox = app.term_w - app.view_w;
-        if (m.wheel() and !m.sideways()) app.vertical_at = app.now;
-        if (app.drag != .none and !m.wheel()) {
-            try app.dragTo(m);
-            return true;
-        }
-        if (m.x < ox) return m.wheel() or m.leftPress();
-        const s = app.cur() orelse return false;
-        if (app.yoff != 0) return false;
-        if (m.y == app.view_h) {
-            if (m.wheel() and !m.sideways()) {
-                if (app.navStep()) try app.focusBy(if (m.code & 1 == 0) -1 else 1);
-                return true;
-            }
-            var widths: [max_tabs]usize = undefined;
-            const tabs = tabWidths(s, &widths);
-            const tab = if (app.over_dots and tabs.len > 0) layout.tabAt(app.view_w, tabs, m.x - ox) else null;
-            const part = if (tab) |at| layout.FootHit{ .window = at } else app.footPart(m.x - ox) orelse return false;
-            if (!m.leftPress()) return false;
-            switch (part) {
-                .home => try app.goHome(),
-                .go => app.openSwitcher(),
-                .menu => app.openMenu(&menu.main),
-                .window => |at| try app.focusTo(at),
-            }
-            return true;
-        }
-        if (m.sideways()) {
-            try app.swipe(if (m.code & 1 == 0) -1 else 1);
-            return true;
-        }
-        if (m.leftPress()) if (app.lineAt(m.x, m.y)) |line| {
-            app.drag = .{ .divider = .{ .pane = line.pane, .upright = line.upright } };
-            return true;
-        };
-        const hit = app.colAt(s, @as(i32, m.x) - ox + s.scroll) orelse return false;
-        const index = hit.index;
-        const cx = hit.cx;
-        const win = s.wins.items[index];
-        const col_w = app.colW(s, win);
-        const focused = index == s.focus;
-        if (m.y == 0 and m.middlePress()) {
-            try app.focusTo(index);
-            app.openMenu(&menu.confirm);
-            return true;
-        }
-        if (m.y == 0 and m.leftPress()) {
-            if (!focused) try app.focusTo(index);
-            if (app.doubleClick(.{ .window = win.id })) {
-                app.prompt = .{ .what = .window };
-                app.dirty = true;
-            } else app.drag = .{ .title = win.id };
-            return true;
-        }
-        if (!focused and !m.wheel()) {
-            if (!m.leftPress()) return false;
-            try app.focusTo(index);
-            app.drag = .focus;
-            return true;
-        }
-        const top = app.winTop(s, index);
-        if (cx == 0 or cx == col_w - 1 or m.y < top) return false;
-        const pane = win.paneAt(cx - 1, m.y - top) orelse return false;
-        if (focused) {
-            if (m.leftPress() and pane != win.activePane()) {
-                win.active = std.mem.indexOfScalar(*Pane, win.panes.items, pane).?;
-                try app.send(.ignore, "select-pane -t %{d}", .{pane.id});
-                app.dirty = true;
-            }
-            const px: u16 = @intCast(cx - 1 - pane.x);
-            const py: u16 = @intCast(m.y - top - pane.y);
-            if (m.code & (3 | 32 | 64) == 1) {
-                if (!m.release) try app.send(.ignore, "run-shell -b \"(wl-paste -p -n | tmux load-buffer -b arena-primary - && tmux paste-buffer -p -d -b arena-primary -t %{d}) >/dev/null 2>&1\"", .{pane.id});
-                return true;
-            }
-            const shift = m.code & 4 != 0 and !m.wheel();
-            if (!shift and try app.mouseToPane(win, pane, m, px, py)) return true;
-            // The program takes no mouse, or shift is held: the button selects text, which is
-            // copied when it is let go, and two clicks pick a word.
-            if (m.leftPress()) {
-                const screen = pane.term.screens.active;
-                screen.clearSelection();
-                app.dirty = true;
-                if (!app.doubleClick(.{ .pane = pane.id })) {
-                    app.drag = .{ .select = .{ .pane = pane.id, .x = px, .y = py } };
-                    return true;
-                }
-                const pin = screen.pages.pin(.{ .viewport = .{ .x = px, .y = py } }) orelse return true;
-                try screen.select(screen.selectWord(pin, &word_ends) orelse return true);
-                try app.copy(pane);
-                return true;
-            }
-        }
-        if (!m.wheel()) return false;
-        const up = m.code & 1 == 0;
-        // A full-screen program with no mouse of its own has no history to scroll: the wheel is
-        // its arrow keys, as terminals do.
-        if (focused and pane.term.screens.active_key == .alternate) {
-            const app_keys = pane.term.modes.get(.cursor_keys);
-            const arrow: []const u8 = if (app_keys) (if (up) "\x1bOA" else "\x1bOB") else if (up) "\x1b[A" else "\x1b[B";
-            for (0..3) |_| try app.sendKeys(pane, arrow);
-            return true;
-        }
-        pane.term.scrollViewport(.{ .delta = if (up) -3 else 3 });
-        app.dirty = true;
-        return true;
-    }
-
-    /// Reports the mouse to the pane's program in the mode and format it asked tmux for; false
-    /// when it asked for none.
-    fn mouseToPane(app: *App, win: *const Window, pane: *Pane, m: keys.Mouse, x: usize, y: usize) !bool {
-        const mode = pane.term.flags.mouse_event;
-        if (mode == .none) return false;
-        if (m.motion() and mode != .button and mode != .any) return true;
-        if (m.hover()) return true;
-        if (m.release and mode == .x10) return true;
-        var buf: [32]u8 = undefined;
-        switch (pane.term.flags.mouse_format) {
-            .sgr => {
-                const end: u8 = if (m.release) 'm' else 'M';
-                try app.sendKeys(pane, try std.fmt.bufPrint(&buf, "\x1b[<{d};{d};{d}{c}", .{ m.code, x + 1, y + 1, end }));
-            },
-            .sgr_pixels => {
-                // the middle of the cell, in the pixels tmux tells the program its cells are
-                const end: u8 = if (m.release) 'm' else 'M';
-                const px = x * win.cell_w + win.cell_w / 2;
-                const py = y * win.cell_h + win.cell_h / 2;
-                try app.sendKeys(pane, try std.fmt.bufPrint(&buf, "\x1b[<{d};{d};{d}{c}", .{ m.code, px, py, end }));
-            },
-            else => {
-                // one byte a coordinate, offset by 32: cells past 222 cannot be said
-                if (x > 222 or y > 222) return true;
-                const code = if (m.release) m.code | 3 else m.code;
-                buf[0..3].* = "\x1b[M".*;
-                buf[3] = @intCast(code + 32);
-                buf[4] = @intCast(x + 33);
-                buf[5] = @intCast(y + 33);
-                try app.sendKeys(pane, buf[0..6]);
-            },
-        }
-        return true;
-    }
-
     /// `open` laid out for the view's width.
     pub fn menuFit(app: *const App, open: menu.Menu) menu.Menu {
         var laid = open;
@@ -6905,7 +6223,7 @@ pub const App = struct {
         return laid;
     }
 
-    fn openMenu(app: *App, items: []const menu.Item) void {
+    pub fn openMenu(app: *App, items: []const menu.Item) void {
         app.menu = .{ .items = items };
         app.dirty = true;
     }
@@ -7150,7 +6468,7 @@ pub const App = struct {
         try app.send(.ignore, "kill-pane -t %{d}", .{pane.id});
     }
 
-    fn menuResult(app: *App, result: menu.Menu.Result) !void {
+    pub fn menuResult(app: *App, result: menu.Menu.Result) !void {
         app.dirty = true;
         switch (result) {
             .none => {},
@@ -7225,7 +6543,7 @@ pub const App = struct {
         if (app.prompt != null) return w.writeAll("a prompt");
         if (app.menu != null) return w.writeAll("a menu");
         if (app.overview != null) {
-            const spot = app.thumbUnder(p.x, p.y) orelse return w.writeAll("the overview");
+            const spot = mouse.thumbUnder(app, p.x, p.y) orelse return w.writeAll("the overview");
             const s = app.sessions.items[spot.session];
             return w.print("the overview's picture of window {s} of session {s}", .{ s.wins.items[spot.win].name, s.name });
         }
@@ -7455,7 +6773,7 @@ pub const App = struct {
             switch (part.event orelse return part.held.len) {
                 .mouse => |m| {
                     app.trail.push(app.now, .{ .mouse = m });
-                    try app.onMouse(m);
+                    try mouse.onMouse(app, m);
                 },
                 .chord => |letter| {
                     app.trail.push(app.now, .{ .chord = letter });
@@ -7545,7 +6863,7 @@ pub const App = struct {
         };
     }
 
-    fn sendKeys(app: *App, pane: *const Pane, bytes: []const u8) !void {
+    pub fn sendKeys(app: *App, pane: *const Pane, bytes: []const u8) !void {
         var cmd: Writer.Allocating = .init(app.gpa);
         defer cmd.deinit();
         // A pane left in a mode, by tmux's own output or the human's, takes the keys itself. Not
