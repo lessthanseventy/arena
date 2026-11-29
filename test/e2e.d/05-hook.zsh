@@ -187,7 +187,7 @@ check "Alt+N goes back" await shows 'doing › three'
 key M-n
 await shows 'doing › one'
 claude alpha:one end
-await hides 'doing › one'
+await hides 'one · waiting'
 key M-n
 check "from a Claude not listed, Alt+n goes to the first" await shows 'doing › three'
 key Escape

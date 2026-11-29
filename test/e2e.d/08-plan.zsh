@@ -271,7 +271,7 @@ check "i types into it" await shows 'INSERT  ctrl\+space normal'
 key C-Space
 await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 shut=(${=$(spot ' × ')})
-click $(( shut[1] - 12 )) $(( shut[2] + 3 ))
+click 10 $(( shut[2] + 3 ))
 check "a click inside the Claude's pane in the middle column types into it, as i does" await shows 'INSERT  ctrl\+space normal'
 key -l zxqclick
 check "and what is typed after it shows in the Claude's prompt" await shows 'zxqclick'

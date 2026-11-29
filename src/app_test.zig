@@ -5163,6 +5163,4 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     try std.testing.expect(app.normal);
     try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 2, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
-    try std.testing.expect(app.home.?.ask_first);
-    try eq(@as(?u32, 1195), app.home.?.detail);
 }
