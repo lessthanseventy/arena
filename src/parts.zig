@@ -244,7 +244,7 @@ pub fn probe(frame: []const u8, x: usize, y: usize) !Cell {
     };
 }
 
-const palette =
+pub const palette =
     \\PALETTE_AMBER=#FFB000
     \\PALETTE_BG=#000000
     \\PALETTE_CYAN=#33C7FF

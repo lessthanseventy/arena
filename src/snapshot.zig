@@ -1,0 +1,79 @@
+//! `arena snapshot`: a screen of home as plain text, drawn by the same code as the window.
+const std = @import("std");
+const vt = @import("ghostty-vt");
+const App = @import("app.zig").App;
+const draw = @import("draw.zig");
+const tickets = @import("board.zig");
+const Theme = @import("theme.zig").Theme;
+const Roles = @import("theme.zig").Roles;
+
+pub const Screen = enum { doing, planning, needs };
+
+pub fn parseScreen(name: []const u8) ?Screen {
+    return std.meta.stringToEnum(Screen, name);
+}
+
+/// The view `screen` shows for the board in `board_text`, on a terminal `cols` by `rows`, as one
+/// text row per line with no trailing spaces. `palette` is the machine palette's text, which
+/// gives Workbench's look: without it the plan is drawn in its older look. `epoch` is the second
+/// its ages are counted from. The caller frees the answer.
+pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palette: ?[]const u8, screen: Screen, cols: u16, rows: u16, epoch: i64) ![]u8 {
+    var board = try tickets.Board.parse(gpa, board_text);
+    var app: App = .{ .gpa = gpa, .io = io, .tmux_in = undefined };
+    defer app.deinit();
+    app.board = board;
+    board = undefined;
+    if (palette) |text| {
+        app.theme = Theme.parse(text);
+        app.roles = Roles.parse(text);
+    }
+    app.epoch = epoch;
+    app.term_w = cols;
+    app.view_h = rows;
+    switch (screen) {
+        .doing, .planning => {
+            app.home = .{ .screen = if (screen == .doing) .doing else .planning, .alone = false };
+            app.side_folded = true;
+            if (screen == .doing) app.enterBoard();
+        },
+        // the orchestrator's column alone, which is where the feed holds Your move
+        .needs => app.home = .{ .alone = true },
+    }
+    app.fit();
+
+    var frame: std.Io.Writer.Allocating = .init(gpa);
+    defer frame.deinit();
+    try draw.frame(&app, &frame.writer, .all);
+
+    var term: vt.Terminal = try .init(io, gpa, .{ .cols = cols, .rows = rows, .max_scrollback_bytes = 0 });
+    defer term.deinit(gpa);
+    var stream = term.vtStream();
+    defer stream.deinit();
+    stream.nextSlice(frame.written());
+    const text = try term.plainString(gpa);
+    defer gpa.free(text);
+
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    errdefer out.deinit();
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    while (lines.next()) |line| try out.writer.print("{s}\n", .{std.mem.trimEnd(u8, line, " ")});
+    return out.toOwnedSlice();
+}
+
+const parts = @import("parts.zig");
+
+test "a snapshot of the fixture board matches its golden file at each screen" {
+    const gpa = std.testing.allocator;
+    const board = @embedFile("fixtures/board.json");
+    const asking = @embedFile("fixtures/snapshot-needs-board.json");
+    const golden = .{
+        .{ Screen.doing, board, @embedFile("fixtures/snapshot-doing.txt") },
+        .{ Screen.planning, board, @embedFile("fixtures/snapshot-planning.txt") },
+        .{ Screen.needs, asking, @embedFile("fixtures/snapshot-needs.txt") },
+    };
+    inline for (golden) |case| {
+        const got = try render(gpa, std.testing.io, case[1], parts.palette, case[0], 140, 40, 1_795_000_000);
+        defer gpa.free(got);
+        try std.testing.expectEqualStrings(case[2], got);
+    }
+}

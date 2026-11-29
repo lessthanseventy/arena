@@ -7,6 +7,7 @@ const keys = @import("keys.zig");
 const control = @import("control.zig");
 const tmux_sync = @import("tmux_sync.zig");
 const update = @import("update.zig");
+const snap = @import("snapshot.zig");
 const queues = @import("queues.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
@@ -364,6 +365,8 @@ const usage =
     \\       arena [-L socket] show --project <name>  the plan narrowed to that project
     \\       arena [-L socket] inbox                  home, with what needs you
     \\       arena [-L socket] claudes                home, with every Claude listed
+    \\       arena snapshot doing|planning|needs [--width N] [--height M]
+    \\                                                that screen as text, from babylon's board
     \\
     \\plan, board, planning, show, inbox and claudes tell the arena that is running; with none, plan
     \\and planning start one, and show, inbox and claudes exit 3.
@@ -626,6 +629,10 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     defer argv.deinit(gpa);
     try argv.append(gpa, "tmux");
     const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len > 1 and std.mem.eql(u8, args[1], "snapshot")) {
+        try snapshot(init, args[2..]);
+        return .shown;
+    }
     var session: ?[]const u8 = null;
     var card: ?u32 = null;
     var planning = false;
@@ -754,6 +761,51 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
             if (try hasSession(init, tmux, target)) try argv.appendSlice(gpa, &.{ "-t", target });
         };
     }
+}
+
+const snapshot_usage = "usage: arena snapshot doing|planning|needs [--width N] [--height M]\n";
+
+/// `arena snapshot`: one screen of home drawn from the board file, as text on stdout. It needs no
+/// tmux and no running arena.
+fn snapshot(init: std.process.Init, args: []const []const u8) !void {
+    const gpa = init.gpa;
+    const io = init.io;
+    var screen: ?snap.Screen = null;
+    var cols: u16 = 120;
+    var rows: u16 = 40;
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        const dim: ?*u16 = if (std.mem.eql(u8, args[i], "--width")) &cols else if (std.mem.eql(u8, args[i], "--height")) &rows else null;
+        if (dim) |at| {
+            const given = if (i + 1 < args.len) std.fmt.parseInt(u16, args[i + 1], 10) catch 0 else 0;
+            if (given == 0) return snapshotRefused(io, snapshot_usage);
+            at.* = given;
+            i += 1;
+        } else if (screen == null) {
+            screen = snap.parseScreen(args[i]) orelse return snapshotRefused(io, snapshot_usage);
+        } else return snapshotRefused(io, snapshot_usage);
+    }
+    const path = try boardPath(gpa, init.environ_map) orelse return snapshotRefused(io, "arena snapshot: no home to find babylon's board in\n");
+    defer gpa.free(path);
+    const text = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(1 << 26)) catch |err| {
+        var said: [512]u8 = undefined;
+        return snapshotRefused(io, std.fmt.bufPrint(&said, "arena snapshot: cannot read {s}: {t}\n", .{ path, err }) catch "arena snapshot: cannot read the board\n");
+    };
+    defer gpa.free(text);
+    const palette = if (init.environ_map.get("HOME")) |home| pal: {
+        const file = try std.fs.path.join(gpa, &.{ home, ".config/ficciones/theme/palette.sh" });
+        defer gpa.free(file);
+        break :pal std.Io.Dir.cwd().readFileAlloc(io, file, gpa, .limited(1 << 16)) catch null;
+    } else null;
+    defer if (palette) |p| gpa.free(p);
+    const shown = try snap.render(gpa, io, text, palette, screen orelse return snapshotRefused(io, snapshot_usage), cols, rows, std.Io.Timestamp.now(io, .real).toSeconds());
+    defer gpa.free(shown);
+    try std.Io.File.stdout().writeStreamingAll(io, shown);
+}
+
+fn snapshotRefused(io: std.Io, message: []const u8) noreturn {
+    std.Io.File.stderr().writeStreamingAll(io, message) catch {};
+    std.process.exit(2);
 }
 
 fn ticketId(arg: []const u8) ?u32 {
@@ -965,6 +1017,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
 
 test {
     _ = @import("app.zig");
+    _ = @import("snapshot.zig");
     _ = @import("draw.zig");
     _ = @import("app_test.zig");
     _ = @import("draw_test.zig");

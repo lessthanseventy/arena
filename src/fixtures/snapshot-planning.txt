@@ -1,0 +1,40 @@
+ ◆  doing   planning    ◆ every ▾                                       ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 0   ◆ orch restarting   ≡
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ┌─ ◆ goals │ 3 ────────────────────────────────────────────────────── + goal ───┐ ┌─ ◆ next │ 4 ────────────────────────────────────────┐
+ │▌ ▾ ◆ #1110 Doing and Planning: Plan…   ◆ driving  ████████         5/10  50%  │ │ ▌1  #1144 One page: what arena is…         ▎ready  │
+ │                                                                               │ │ ▌2  #1129 A to-try card's y/n answer the…  ▎ready  │
+ │                                                                               │ │ ▌3  #1137 Nothing moves you off Plan on…   ▎ready  │
+ │                                                                               │ │ ▌4  #1460 stack fix                ▎ waits #1443  │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │  ▾ #1135 The orchestrator's drawer has a foot of… █████▋            1/3  33%  │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │  ▾ ▣ #1441 one session stacks first-class                            0/3  0%  │ │                                                     │
+ │  │ ▌  #1434  1/3 doing row                                        ◐ building │ │                                                     │
+ │  │ ▌  #1443  2/3 planning block                                    ◒ landing │ │                                                     │
+ │  └ ▌  #1460  3/3 fix stack fix                                     ○ ← #1443 │ │                                                     │
+ │                                                                               │ └─────────────────────────────────────────────────────┘
+ │                                                                               │
+ │                                                                               │ ┌─ ◆ backlog │ 2 ─────────────────────────────────────┐
+ │                                                                               │ │ ▌ #323 Idea: the board as a window of its own… now │
+ │                                                                               │ │ ▌ #846 Idea: reach the Claude sessions from…   now │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ └───────────────────────────────────────────────────────────────────────────────┘ │                                                     │
+                                                                                   │                                                     │
+ ┌─ ◆ no goal │ 12 ─────────────────────────────────────────────────── + new ────┐ │                                                     │
+ │  ▎ arena 8  ▎ asterion 1  ▎ babylon 1  ▎ ficciones 2       · 1 follow-ups │ │                                                     │
+ │  nothing to do in the open repos                                              │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+ │                                                                               │ │                                                     │
+
