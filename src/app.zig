@@ -1047,7 +1047,7 @@ pub const App = struct {
         const page: isize = @max(1, pane.term.rows / 2);
         if (pop.mode == .answer) return app.answerPopupKey(pane, key);
         if (pop.mode == .reply) return app.replyPopupKey(pane, key);
-        if (anyKey(key, &.{ "q", "\x1b" })) {
+        if (isBack(key)) {
             app.closePopup();
         } else if (isOpen(key)) {
             const entry = pop.entry;

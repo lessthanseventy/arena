@@ -11,6 +11,7 @@ const app_mod = @import("app.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
+const movedPick = app_mod.movedPick;
 const isOpen = app_mod.isOpen;
 const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
@@ -611,10 +612,10 @@ pub fn key(app: *App, pressed: []const u8) !void {
             if (down) view.detail_scroll += 1 else view.detail_scroll -|= 1;
         } else if (view.repos_in) {
             const row = rowOf(view, s);
-            if (down) row.* = @min(row.* + 1, rowCount(text, s) -| 1) else row.* -|= 1;
+            row.* = movedPick(row.*, rowCount(text, s), pressed);
         } else {
             const was = view.repos_pick;
-            if (down) view.repos_pick = @min(was + 1, repos.len -| 1) else view.repos_pick -|= 1;
+            view.repos_pick = movedPick(was, repos.len, pressed);
             if (view.repos_pick != was) pickRows(view, 0, 0, 0);
         }
         return;
