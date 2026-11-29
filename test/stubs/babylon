@@ -3,5 +3,5 @@
 # verb to its own script in babylon.d. E2E_TMP is the run's directory.
 echo "$@" >>"$E2E_TMP/babylon"
 verb="$(dirname "$0")/babylon.d/$1"
-[ -x "$verb" ] && exec "$verb" "$@"
+[ -f "$verb" ] && [ -x "$verb" ] && exec "$verb" "$@"
 exit 0
