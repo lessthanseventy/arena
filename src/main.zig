@@ -922,8 +922,8 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         if (app.listed and open_wanted != .as_is) {
             switch (open_wanted) {
                 .as_is => {},
-                .card => |id| try plan_ctl.showPlan(app, id),
-                .planning => |id| try plan_ctl.showPlanning(app, id),
+                .card => |id| try plan_ctl.showPlan(&app, id),
+                .planning => |id| try plan_ctl.showPlanning(&app, id),
                 .home => try app.goHome(),
                 .kept => |was| try app.restore(was),
             }
