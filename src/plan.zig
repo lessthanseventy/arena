@@ -429,12 +429,6 @@ fn drivenTitle(b: *const tickets.Board, need: *const tickets.Need, epic: u32) []
     return need.text;
 }
 
-/// Whether a step is moving, next, or sent back, as opposed to landed or still waiting.
-pub fn inFlight(step: tickets.Step) bool {
-    const mark = Sheet.stepMark(step.state);
-    return !std.mem.eql(u8, mark, "✓") and !std.mem.eql(u8, mark, "○");
-}
-
 /// How many of a goal's steps have landed and wait on the human to try.
 pub fn goalTrying(goal: tickets.Goal) usize {
     var n: usize = 0;
