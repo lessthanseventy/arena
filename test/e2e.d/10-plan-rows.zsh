@@ -13,8 +13,6 @@ plan_at 7
 key Enter
 check "⏎ on a no goal row babylon refuses to start says why on the foot, Plan still open" see 'babylon: ticke'
 rm $tmp/refuse-start
-inner new-session -d -s drill -n d -x 150 -y 30 sh
-cp $tmp/run/babylon/board.json $tmp/board.noauto
 : >$tmp/babylon
 key Enter
 check "⏎ on a free todo row runs babylon start on it" await last 'start 7'
@@ -66,8 +64,6 @@ cp $tmp/board.noauto $tmp/run/babylon/board.json
 print -r -- "${$(<$tmp/board.kept)%\}}"',"proposals":[{"id":4,"action":"start","ticket_id":7,"what":"Start #7","why":"Next in line"}],"needs_you":[{"id":"proposal:4","kind":"proposal","ticket":7,"repo":"tlon","text":"P4 Start #7: Next in line","actions":[{"key":"⏎","label":"go","argv":["babylon","go","4"]},{"key":"x","label":"no","argv":["babylon","no","4"]}]}]}' >$tmp/run/babylon/board.json
 check "Plan's head counts what needs you" see ' ▲ 1'
 plan_at 7
-inner new-session -d -s drill -n d -x 150 -y 30 sh
-cp $tmp/run/babylon/board.json $tmp/board.noauto
 : >$tmp/babylon
 key Enter
 check "⏎ on a row with an open proposal answers it through babylon, not a Claude started" await last 'go 4'
@@ -77,8 +73,6 @@ check "and x on it says no to it" await last 'no 4'
 cp $tmp/board.kept $tmp/run/babylon/board.json
 gone ' ▲ 1'
 plan_at 7
-inner new-session -d -s drill -n d -x 150 -y 30 sh
-cp $tmp/run/babylon/board.json $tmp/board.noauto
 : >$tmp/babylon
 key '>'
 check "> on a no goal row closes a ticket still to do" await last 'update 7 --status done'

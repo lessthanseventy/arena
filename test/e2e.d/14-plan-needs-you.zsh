@@ -241,5 +241,4 @@ check "and y is still the human's to press" shows 'y ✓'
 for s in $(inner list-sessions -F '#{session_id}'); [[ $sessions_before == *$s* ]] || inner kill-session -t $s
 key M-b
 cp $tmp/board.nolook $tmp/run/babylon/board.json
-# home takes the plan as it opens, so arena must have read it back before b
 leave "plan needs you"
