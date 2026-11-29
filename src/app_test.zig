@@ -3293,12 +3293,12 @@ test "tab switches between Doing and Planning, each keeping its pick, and the he
     try std.testing.expect(planning.x >= doing.x + doing.w);
 }
 
-test "only a Claude come to wait or stall is a notice" {
+test "only a Claude come to wait is a notice" {
     try std.testing.expect(!App.notifies(.working, .done));
     try std.testing.expect(!App.notifies(.done, .working));
     try std.testing.expect(!App.notifies(.working, .background));
     try std.testing.expect(App.notifies(.working, .waiting));
-    try std.testing.expect(App.notifies(.done, .stalled));
+    try std.testing.expect(!App.notifies(.done, .stalled));
     try std.testing.expect(!App.notifies(.waiting, .waiting));
 }
 

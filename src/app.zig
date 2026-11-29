@@ -2733,13 +2733,14 @@ pub const App = struct {
         app.dirty = true;
     }
 
-    /// Whether a Claude's change of state is a notice: it came to wait on the human's answer or
-    /// to stall. A finished turn is not, nor is a worker on its own background shell.
+    /// Whether a Claude's change of state is a notice: it came to wait on the human's answer. A
+    /// finished turn is not, nor is a worker on its own background shell, nor a stalled one, which
+    /// babylon settles.
     pub fn notifies(was: Mark, now: Mark) bool {
-        return now != was and (now == .waiting or now == .stalled);
+        return now != was and now == .waiting;
     }
 
-    /// A desktop notification for each Claude come to wait on an answer or stall since the list
+    /// A desktop notification for each Claude come to wait on an answer since the list
     /// before, other than the one in view: notify-send, where there is one, run by tmux, which
     /// quotes the hook's text for the shell itself. One notice a pane: a later one replaces it.
     fn notify(app: *App) !void {

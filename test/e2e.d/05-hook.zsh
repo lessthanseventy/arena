@@ -150,10 +150,8 @@ done
 check "a Claude cycling between working and done is no notice" [ $(wc -l <$tmp/notified) -eq $told ]
 claude alpha:three stopfailure '{"error": "rate_limit", "error_details": "$(touch '$tmp'/ran) \"q\" `x` #{pane_id}"}'
 await dots '○●✖'
-hostile='$(touch '$tmp'/ran) "q" x #{pane_id}'
-stall_notice() { [[ $(tail -1 $tmp/notified) == "-a|arena|--hint=string:x-canonical-private-synchronous:arena-%"*"|--|three|$hostile|" ]] }
-check "a Claude out of view come to stall is a notice, its words as they are" await stall_notice
-check "run by no shell, nor by tmux" [ ! -e $tmp/ran ]
+check "a Claude out of view come to stall is no notice" [ $(wc -l <$tmp/notified) -eq $told ]
+check "and its words are run by no shell" [ ! -e $tmp/ran ]
 claude alpha:three prompt
 await dots '○●◐'
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'
