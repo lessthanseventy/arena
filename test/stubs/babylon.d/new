@@ -1,0 +1,5 @@
+#!/bin/sh
+# stays up as the editor it opens does: one that ended at once would be gone before arena lists its
+# pane on a quiet machine and in the column on a busy one
+echo "editing: $*"
+read -r _

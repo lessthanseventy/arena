@@ -1,0 +1,6 @@
+#!/bin/sh
+[ -e "$E2E_TMP/chatty" ] && {
+	echo "babylon: auto chatter"
+	echo "babylon: auto chatter on stderr" >&2
+}
+exit 0

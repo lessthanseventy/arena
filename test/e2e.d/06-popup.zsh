@@ -30,9 +30,10 @@ key Escape
 check "Esc closes it too" gone '╰─ j k scroll'
 
 # answering and replying from the popup, without going there
-mkdir -p $tmp/run/babylon
-print -r -- '{"tickets":[{"id":324,"repo":"arena","title":"Lights","kind":"ticket","status":"doing","priority":"med","claimed_by":"%99",'\
-'"claimed_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","blocked_by":[],"ask":{"id":7,"question":"Keep it?","options":["yes","no"]}}]}' >$tmp/run/babylon/board.json
+board_json <<BOARD
+{"tickets":[{"id":324,"repo":"arena","title":"Lights","kind":"ticket","status":"doing","priority":"med","claimed_by":"%99",
+"claimed_at":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","blocked_by":[],"ask":{"id":7,"question":"Keep it?","options":["yes","no"]}}]}
+BOARD
 inner set -p -t beta:solo @arena_claude_branch t324-lights
 claude beta:solo prompt
 zselect -t 300

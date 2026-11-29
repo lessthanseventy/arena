@@ -1,0 +1,3 @@
+#!/bin/sh
+[ -e "$E2E_TMP/slow" ] && sleep 2
+exit 0

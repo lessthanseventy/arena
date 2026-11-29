@@ -4,7 +4,9 @@ next_board
 cp $tmp/run/babylon/board.json $tmp/board.slots
 inner new-session -d -s orchestrator -n orch sh
 mkdir -p $tmp/run/babylon
-print -r -- '{"tickets":[{"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},{"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}' >$tmp/run/babylon/board.json
+board_json <<'BOARD'
+{"tickets":[{"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},{"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
+BOARD
 normal
 key b
 see '◆ needs you'
@@ -71,7 +73,7 @@ key M-b
 see 'in flight [0-9]'
 cp $tmp/run/babylon/board.json $tmp/board.nolook
 planless='"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}'
-addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" >$tmp/run/babylon/board.json }
+addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" | board_json }
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":null,"actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
 key ']'
 see '#307  asks: Which\?'

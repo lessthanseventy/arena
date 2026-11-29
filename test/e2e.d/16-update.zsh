@@ -1,8 +1,10 @@
 # a new build installed under a running arena: it runs again in place, where it was
-mkdir -p $tmp/run/babylon $tmp/run/arena
-print -r -- '{"tickets":[{"id":7,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},'\
-'{"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"backlog":[],"plan":{"now":[],"next":[{"ticket":9,"repo":"arena","title":"Doors","why":"","set_by":"orchestrator","waits_on":[]}],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' \
-  >$tmp/run/babylon/board.json
+mkdir -p $tmp/run/arena
+board_json <<BOARD
+{"tickets":[{"id":7,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+{"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"backlog":[],
+"plan":{"now":[],"next":[{"ticket":9,"repo":"arena","title":"Doors","why":"","set_by":"orchestrator","waits_on":[]}],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+BOARD
 cp $bin $tmp/arena-copy
 install_build() { cp $bin $tmp/arena-next && mv $tmp/arena-next $tmp/arena-copy }
 outer kill-session -t o

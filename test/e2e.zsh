@@ -21,11 +21,6 @@ print -r -- $'#!/bin/sh\necho "$TMUX_PANE" >'$tmp$'/asked-pane\ncat >'$tmp$'/ask
 chmod +x $tmp/bin/claude
 print -r -- $'#!/bin/sh\nprintf "%s|" "$@" >>'$tmp$'/notified\necho >>'$tmp$'/notified' >$tmp/bin/notify-send
 chmod +x $tmp/bin/notify-send
-# stands in for babylon's command line: it says what the board answered. new and edit stay up as
-# the editor they open does: one that ended at once would be gone before arena lists its pane on a
-# quiet machine and in the column on a busy one
-print -r -- $'#!/bin/sh\necho "$@" >>'$tmp$'/babylon\n[ "$1" = answer ] && [ -e '$tmp$'/refuse ] && { echo "babylon: no session to answer" >&2; exit 1; }\n[ "$1" = give ] && [ -e '$tmp$'/refuse ] && { echo "babylon: the Claude in $3 is mid-turn" >&2; exit 1; }\n[ "$1" = start ] && [ -e '$tmp$'/refuse-start ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = next ] && [ -e '$tmp$'/refuse-next ] && { echo "babylon: ticket #$2 is claimed by pane %1010" >&2; exit 1; }\n[ "$1" = land ] && [ -e '$tmp$'/slow ] && sleep 2\n[ "$1" = detail ] && printf \'#%s Lights\\n\\nthe whole of it\\n\' "$2"\n[ "$1" = gate ] && printf \'run submitted 2026-11-24T05:00:00Z\\n  rebase: ok (2026-11-24T05:00:01Z to 2026-11-24T05:00:05Z)\\n  gate: failed (2026-11-24T05:00:05Z to 2026-11-24T05:02:03Z)\\n    expected 1, found 0\\n\'\n[ "$1" = auto ] && [ -e '$tmp$'/chatty ] && { echo "babylon: auto chatter"; echo "babylon: auto chatter on stderr" >&2; }\n{ [ "$1" = new ] || [ "$1" = edit ]; } && { echo "editing: $*"; read _; }\nexit 0' >$tmp/bin/babylon
-chmod +x $tmp/bin/babylon
 # stands in for meatcheck: it records what it was asked, stays up until the test lets it go, as the
 # human's review does, and prints the comments it was given. One that ended at once would race
 # arena's opening of its column pane against the next keys.
@@ -34,7 +29,9 @@ chmod +x $tmp/bin/meatcheck
 print -r -- $'#!/bin/sh\n[ "$1" = diff ] || exec '${commands[git]}$' "$@"\necho "$@" >>'$tmp$'/git' >$tmp/bin/git
 chmod +x $tmp/bin/git
 mkdir -p $tmp/projects/arena
-export PATH=$tmp/bin:$PATH
+export E2E_TMP=$tmp
+# test/stubs/babylon is babylon's command line: it records what it was asked, then hands the verb to its script in babylon.d
+export PATH=$root/test/stubs:$tmp/bin:$PATH
 
 inner() { tmux -L $in -f /dev/null "$@" }
 outer() { tmux -L $out -f /dev/null "$@" }
@@ -201,30 +198,34 @@ look() {
   for name in AMBER VIOLET AMBERDIM EMBERDIM INK DIM GREY SURFACE0 SURFACE2 SURFACE3 SURFACE4 BG CYAN MOSS PINK RED; do print -r -- "PALETTE_$name=#808080"; done >$tmp/.config/ficciones/theme/palette.sh
 }
 plain() { mkdir -p $tmp/.config/ficciones/theme; print -r -- '' >$tmp/.config/ficciones/theme/palette.sh }
+# the board babylon answers: its JSON on stdin
+board_json() { mkdir -p $tmp/run/babylon; cat >$tmp/run/babylon/board.json }
 base_board() {
   one=$(inner display -p -t alpha:one '#{pane_id}')
-  mkdir -p $tmp/run/babylon
-  print -r -- '{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"stage":"failed",'\
-'"stage_note":"the review sent it back: the first reason runs long enough to need a second row in the box, and\nthe last words of it are never cut off",'\
-'"ask":{"id":5,"question":"Which colour?","options":["red","blue"]}},'\
-'{"id":8,"repo":"arena","title":"Board of the lanes","kind":"ticket","status":"doing","priority":"high","claimed_by":"'$one'",'\
-'"claimed_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","blocked_by":[7]},'\
-'{"id":11,"repo":"arena","title":"Handed in","kind":"ticket","status":"review","priority":"med","claimed_by":"'$one'",'\
-'"claimed_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","blocked_by":[],"stage":"queued"}],'\
-'"backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],'\
-'"plan":{"now":[{"ticket":8,"repo":"arena","title":"Board of the lanes","state":"building","since":"2026-11-24T10:00:00Z","pane":"'$one'"},'\
-'{"ticket":11,"repo":"arena","title":"Handed in","state":"landing","stage":"queued","place":1,"since":"2026-11-24T10:00:00Z"}],'\
-'"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"tlon":1}}}}' \
-    >$tmp/run/babylon/board.json
+  board_json <<BOARD
+{"tickets":[
+{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"stage":"failed",
+"stage_note":"the review sent it back: the first reason runs long enough to need a second row in the box, and\nthe last words of it are never cut off",
+"ask":{"id":5,"question":"Which colour?","options":["red","blue"]}},
+{"id":8,"repo":"arena","title":"Board of the lanes","kind":"ticket","status":"doing","priority":"high","claimed_by":"$one",
+"claimed_at":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","blocked_by":[7]},
+{"id":11,"repo":"arena","title":"Handed in","kind":"ticket","status":"review","priority":"med","claimed_by":"$one",
+"claimed_at":"$(date -u +%Y-%m-%dT%H:%M:%SZ)","blocked_by":[],"stage":"queued"}],
+"backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],
+"plan":{"now":[{"ticket":8,"repo":"arena","title":"Board of the lanes","state":"building","since":"2026-11-24T10:00:00Z","pane":"$one"},
+{"ticket":11,"repo":"arena","title":"Handed in","state":"landing","stage":"queued","place":1,"since":"2026-11-24T10:00:00Z"}],
+"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"tlon":1}}}}
+BOARD
   cp $tmp/run/babylon/board.json $tmp/board.kept
 }
 # one next row with its why, and an open ask on its ticket
 next_board() {
-  mkdir -p $tmp/run/babylon
-  print -r -- '{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],'\
-'"ask":{"id":5,"question":"Which colour?","options":["red","blue"]}}],'\
-'"plan":{"now":[],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]}],'\
-'"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' >$tmp/run/babylon/board.json
+  board_json <<BOARD
+{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],
+"ask":{"id":5,"question":"Which colour?","options":["red","blue"]}}],
+"plan":{"now":[],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]}],
+"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+BOARD
 }
 # a section ends on arena's own exit
 leave() {
@@ -246,8 +247,9 @@ fresh() {
   [[ -n $inner_pid ]] && kill $inner_pid 2>/dev/null
   inner kill-server 2>/dev/null
   [[ -n $sizer ]] && exec {sizer}>&-
-  rm -rf $tmp/run $tmp/raw $tmp/err $tmp/babylon $tmp/notified $tmp/refuse $tmp/refuse-start \
-    $tmp/refuse-next $tmp/slow $tmp/chatty $tmp/comments $tmp/meatcheck $tmp/meatcheck-go $tmp/git $tmp/asked $tmp/asked-pane $tmp/sizer $tmp/.config $tmp/.local
+  # the world is all of $tmp but the stubs and the projects dir
+  setopt local_options extended_glob
+  rm -rf $tmp/^(bin|projects)(ND)
   start_world
 }
 section() {

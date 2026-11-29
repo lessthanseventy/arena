@@ -1,0 +1,7 @@
+#!/bin/sh
+# arena's e2e stands in for babylon's command line: it records what it was asked, then hands the
+# verb to its own script in babylon.d. E2E_TMP is the run's directory.
+echo "$@" >>"$E2E_TMP/babylon"
+verb="$(dirname "$0")/babylon.d/$1"
+[ -x "$verb" ] && exec "$verb" "$@"
+exit 0

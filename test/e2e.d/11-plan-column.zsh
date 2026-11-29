@@ -6,7 +6,7 @@ inner new-session -d -s orchestrator -n orch sh
 # arena misses a board rewritten within the second of the one before it
 zselect -t 1100
 cp $tmp/board.kept $tmp/board.two
-print -r -- "${$(<$tmp/board.two)%\}}"',"orchestrator":{"on":true,"running":true}}' >$tmp/run/babylon/board.json
+print -r -- "${$(<$tmp/board.two)%\}}"',"orchestrator":{"on":true,"running":true}}' | board_json
 : >$tmp/babylon
 $bin -L $in plan 8
 see "$plan_up"
@@ -19,7 +19,7 @@ key 'echo side' Enter
 check "what is typed then reaches its pane" see '│side +│'
 in_mode() { [[ -n $(inner display -p -t orchestrator:orch '#{pane_mode}') ]] }
 cp $tmp/run/babylon/board.json $tmp/board.chatty
-print -r -- "${$(<$tmp/board.chatty)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' >$tmp/run/babylon/board.json
+print -r -- "${$(<$tmp/board.chatty)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' | board_json
 touch $tmp/chatty
 offs=$(grep -cx 'auto off' $tmp/babylon)
 click 10 20

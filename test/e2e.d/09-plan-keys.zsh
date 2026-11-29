@@ -95,7 +95,7 @@ key Enter
 check "⏎ on the auto row turns babylon's auto mode on" await last 'set auto on'
 key Escape
 check "and esc closes the card" gone 'settings · all'
-print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' >$tmp/run/babylon/board.json
+print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' | board_json
 check "on, Plan's head says how many work of the cap" see ' ◐ auto 1/2( |$)'
 key ','
 key Enter
@@ -110,9 +110,9 @@ key j
 key Enter
 check "⏎ on the pause row pauses babylon" await last 'pause'
 key Escape
-print -r -- "${$(<$tmp/board.noauto)%\}}"',"pause":{"on":true,"safe":false,"left":["1 gate(s) running"],"tickets":[]}}' >$tmp/run/babylon/board.json
+print -r -- "${$(<$tmp/board.noauto)%\}}"',"pause":{"on":true,"safe":false,"left":["1 gate(s) running"],"tickets":[]}}' | board_json
 check "pausing, Plan's head says what the pause waits on" see '⏸ pausing: waits on 1 gate\(s\) running'
-print -r -- "${$(<$tmp/board.noauto)%\}}"',"pause":{"on":true,"safe":true,"left":[],"tickets":[]}}' >$tmp/run/babylon/board.json
+print -r -- "${$(<$tmp/board.noauto)%\}}"',"pause":{"on":true,"safe":true,"left":[],"tickets":[]}}' | board_json
 check "and once nothing is left, that it is safe to stop" see '⏸ paused: safe to stop'
 key ','
 key j
@@ -125,7 +125,7 @@ key Escape
 cp $tmp/board.noauto $tmp/run/babylon/board.json
 check "resumed, the head's pause is gone" gone '⏸'
 check "with nothing of the orchestrator in babylon's file, Plan's head has no button for it" hides ' ● orch '
-print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":4,"working":4,"tools":{"working":1,"cap":1}}}' >$tmp/run/babylon/board.json
+print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":4,"working":4,"tools":{"working":1,"cap":1}}}' | board_json
 check "with room, Plan's head says the tools slots when babylon's file gives them" see ' ◐ auto 4/4 · tools 1/1( |$)'
 outer resize-window -t o -x 78
 check "and with less room, without the tools slots" see ' ◐ auto 4/4 +▲ 0 +≡'

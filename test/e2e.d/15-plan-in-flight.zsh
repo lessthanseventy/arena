@@ -12,7 +12,12 @@ key Escape
 g6=$(inner display -p -t gamma:g6 '#{pane_id}')
 print -r -- '' >$tmp/.config/ficciones/theme/palette.sh
 outer resize-window -t o -x 121 -y 24
-nowplan() { print -r -- '{"tickets":[{"id":920,"repo":"arena","title":"Peek me","kind":"ticket","status":"doing","priority":"med","claimed_by":"'$g6'","claimed_at":"'$1'","blocked_by":[]'"$2"'}],"plan":{"now":[{"ticket":920,"repo":"arena","title":"Peek me","state":"building","since":"'$1'","pane":"'$g6'"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' >$tmp/run/babylon/board.json }
+nowplan() {
+  board_json <<BOARD
+{"tickets":[{"id":920,"repo":"arena","title":"Peek me","kind":"ticket","status":"doing","priority":"med","claimed_by":"$g6","claimed_at":"$1","blocked_by":[]$2}],
+"plan":{"now":[{"ticket":920,"repo":"arena","title":"Peek me","state":"building","since":"$1","pane":"$g6"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+BOARD
+}
 nowplan $(date -u -d '2 days ago' +%Y-%m-%dT%H:%M:%SZ)
 zselect -t 200
 $bin -L $in plan 920
@@ -27,7 +32,10 @@ key H
 sent() { [[ $(inner capture-pane -J -p -t gamma:g6) == *'hand #920 off: commit what is uncommitted as a WIP commit, then call handoff.'* ]] }
 check "H in it types the ask into the Claude holding it, as babylon's own does" await sent
 key Escape
-print -r -- '{"tickets":[{"id":930,"repo":"arena","title":"Held for a migration","kind":"ticket","status":"review","priority":"med","blocked_by":[],"stage":"held","stage_note":"held for you: a migration"}],"plan":{"now":[{"ticket":930,"repo":"arena","title":"Held for a migration","state":"landing","stage":"held","since":"2026-11-24T10:00:00Z"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' >$tmp/run/babylon/board.json
+board_json <<BOARD
+{"tickets":[{"id":930,"repo":"arena","title":"Held for a migration","kind":"ticket","status":"review","priority":"med","blocked_by":[],"stage":"held","stage_note":"held for you: a migration"}],
+"plan":{"now":[{"ticket":930,"repo":"arena","title":"Held for a migration","state":"landing","stage":"held","since":"2026-11-24T10:00:00Z"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+BOARD
 zselect -t 150
 plan_at 930
 : >$tmp/babylon
@@ -47,7 +55,10 @@ mkdir -p $tmp/.config/ficciones/theme
 for name in AMBER VIOLET AMBERDIM EMBERDIM INK DIM GREY SURFACE0 SURFACE2 SURFACE3 SURFACE4 BG CYAN MOSS PINK RED; do print -r -- "PALETTE_$name=#808080"; done >$tmp/.config/ficciones/theme/palette.sh
 outer resize-window -t o -x 200 -y 40
 asking() { print -r -- '{"id":'$1',"repo":"arena","title":"'$2'","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"ask":{"id":'$3',"question":"Which one?","options":["alpha","beta","gamma"]}}' }
-print -r -- '{"tickets":['"$(asking 920 'Peek me' 6)"','"$(asking 921 'Second' 7)"','"$(asking 922 'Third' 8)"'],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":3,"follow_ups":0,"by_repo":{"arena":3}}}}' >$tmp/run/babylon/board.json
+board_json <<BOARD
+{"tickets":[$(asking 920 'Peek me' 6),$(asking 921 'Second' 7),$(asking 922 'Third' 8)],
+"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":3,"follow_ups":0,"by_repo":{"arena":3}}}}
+BOARD
 zselect -t 300
 $bin -L $in plan 920
 see '#922 Third'
@@ -74,8 +85,11 @@ await shows '3 gamma'
 key Enter
 check "and ⏎ answers the lit one, which its label said" await last 'answer 8 1'
 key Escape
-print -r -- '{"tickets":[{"id":930,"repo":"arena","title":"Lights","kind":"ticket","status":"try","stage":"landed","priority":"med","blocked_by":[],'\
-'"checks":[{"n":1,"text":"it is told","result":null},{"n":2,"text":"it has buttons","result":null}]}],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' >$tmp/run/babylon/board.json
+board_json <<BOARD
+{"tickets":[{"id":930,"repo":"arena","title":"Lights","kind":"ticket","status":"try","stage":"landed","priority":"med","blocked_by":[],
+"checks":[{"n":1,"text":"it is told","result":null},{"n":2,"text":"it has buttons","result":null}]}],
+"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+BOARD
 zselect -t 300
 $bin -L $in plan 930
 check "a ticket to try, opened from Plan, has a modal listing its checks, a row each" await shows '○ 2 it has buttons'

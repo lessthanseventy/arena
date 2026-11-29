@@ -1,0 +1,6 @@
+#!/bin/sh
+[ -e "$E2E_TMP/refuse" ] && {
+	echo "babylon: no session to answer" >&2
+	exit 1
+}
+exit 0

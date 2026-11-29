@@ -1,0 +1,6 @@
+#!/bin/sh
+[ -e "$E2E_TMP/refuse-next" ] && {
+	echo "babylon: ticket #$2 is claimed by pane %1010" >&2
+	exit 1
+}
+exit 0
