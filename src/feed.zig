@@ -489,19 +489,38 @@ fn age(buf: []u8, epoch: i64, since: ?i64) []const u8 {
         std.fmt.bufPrint(buf, "{d}d", .{@min(99, @divFloor(s, 86400))})) catch "";
 }
 
-/// The key of the chip of a buttons line drawn under cell `col` of the row's cells after its
-/// margin: as draw.zig lays them, as raised buttons of `key label` and five cells more with
-/// `raised`, else as the text after a six-cell lead.
-pub fn chipKeyAt(text: []const u8, col: usize, raised: bool) ?[]const u8 {
-    var cells: usize = if (raised) 2 else 6;
-    var parts = std.mem.splitSequence(u8, text, "   ");
-    while (parts.next()) |chip| {
+/// A chip of a buttons line: its key, its label, and the cells it takes from `at`, counted from
+/// the first cell after the row's margin, as the row is drawn.
+pub const Chip = struct { key: []const u8, label: []const u8, at: usize, w: usize };
+
+/// The chips of a buttons line, left to right, as draw.zig lays them: raised buttons of
+/// `key label` and five cells more with `raised`, else the text after a six-cell lead. Draw and
+/// click both read this, so a button cannot be drawn where it is not clicked.
+pub const Chips = struct {
+    parts: std.mem.SplitIterator(u8, .sequence),
+    cells: usize,
+    raised: bool,
+
+    pub fn next(it: *Chips) ?Chip {
+        const chip = it.parts.next() orelse return null;
         const space = std.mem.indexOfScalar(u8, chip, ' ') orelse chip.len;
         const key = chip[0..space];
-        const w = if (raised) cellCount(key) + cellCount(std.mem.trimStart(u8, chip[space..], " ")) + 5 else cellCount(chip);
-        if (col >= cells and col < cells + w) return key;
-        cells += w + if (raised) 0 else @as(usize, 3);
+        const label = std.mem.trimStart(u8, chip[space..], " ");
+        const w = if (it.raised) cellCount(key) + cellCount(label) + 5 else cellCount(chip);
+        const at = it.cells;
+        it.cells += w + if (it.raised) 0 else @as(usize, 3);
+        return .{ .key = key, .label = label, .at = at, .w = w };
     }
+};
+
+pub fn chipsOf(text: []const u8, raised: bool) Chips {
+    return .{ .parts = std.mem.splitSequence(u8, text, "   "), .cells = if (raised) 2 else 6, .raised = raised };
+}
+
+/// The key of the chip of a buttons line drawn under cell `col` of the row's cells after its margin.
+pub fn chipKeyAt(text: []const u8, col: usize, raised: bool) ?[]const u8 {
+    var it = chipsOf(text, raised);
+    while (it.next()) |chip| if (col >= chip.at and col < chip.at + chip.w) return chip.key;
     return null;
 }
 

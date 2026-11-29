@@ -349,13 +349,11 @@ fn benchFeedRow(app: *const App, w: *Writer, pen: *draw.Pen, r: theme.Roles, f: 
         .buttons => {
             try o.say(if (strong) r.accent else r.dim, true, if (lit) "▌ " else "  ");
             var primary = true;
-            var pieces = std.mem.splitSequence(u8, line.text, "   ");
-            while (pieces.next()) |piece| {
-                const space = std.mem.indexOfScalar(u8, piece, ' ') orelse piece.len;
-                const key = piece[0..space];
-                const mine = primary and std.mem.eql(u8, key, "⏎");
+            var chips = feed.chipsOf(line.text, true);
+            while (chips.next()) |chip| {
+                const mine = primary and std.mem.eql(u8, chip.key, "⏎");
                 if (mine) primary = false;
-                try o.button(r, key, std.mem.trimStart(u8, piece[space..], " "), mine);
+                try o.button(r, chip.key, chip.label, mine);
             }
         },
         .refused => {
@@ -425,10 +423,9 @@ fn benchTryRow(app: *const App, w: *Writer, pen: *draw.Pen, r: theme.Roles, f: *
             } else {
                 try o.say(r.text, false, "  ");
                 var primary = true;
-                var pieces = std.mem.splitSequence(u8, line.text, "   ");
-                while (pieces.next()) |piece| {
-                    const space = std.mem.indexOfScalar(u8, piece, ' ') orelse piece.len;
-                    try o.button(r, piece[0..space], std.mem.trimStart(u8, piece[space..], " "), primary and strong);
+                var chips = feed.chipsOf(line.text, true);
+                while (chips.next()) |chip| {
+                    try o.button(r, chip.key, chip.label, primary and strong);
                     primary = false;
                 }
             }
