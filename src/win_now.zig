@@ -14,6 +14,8 @@ const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
+const isDown = app_mod.isDown;
+const isUp = app_mod.isUp;
 const cellCount = draw.cellCount;
 const repoHue = draw.repoHue;
 
@@ -67,11 +69,11 @@ pub fn key(app: *App, pressed: []const u8) !void {
         view.claudes = false;
         return;
     }
-    if (anyKey(pressed, &.{ "j", "\x1b[B", "\x1bOB" })) {
+    if (isDown(pressed)) {
         view.claudes_pick = @min(view.claudes_pick + 1, total -| 1);
         return;
     }
-    if (anyKey(pressed, &.{ "k", "\x1b[A", "\x1bOA" })) {
+    if (isUp(pressed)) {
         view.claudes_pick -|= 1;
         return;
     }

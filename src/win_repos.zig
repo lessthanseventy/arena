@@ -11,6 +11,8 @@ const app_mod = @import("app.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
+const isDown = app_mod.isDown;
+const isUp = app_mod.isUp;
 
 const Repos = [app_mod.max_repos]tickets.RepoState;
 const CommitFiles = app_mod.CommitFiles;
@@ -599,8 +601,8 @@ pub fn key(app: *App, pressed: []const u8) !void {
         nextRequest(app);
         return;
     }
-    const down = anyKey(pressed, &.{ "j", "\x1b[B", "\x1bOB" });
-    const up = anyKey(pressed, &.{ "k", "\x1b[A", "\x1bOA" });
+    const down = isDown(pressed);
+    const up = isUp(pressed);
     if (down or up) {
         const s = view.repos_section;
         if (view.repos_diff) {

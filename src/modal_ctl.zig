@@ -30,6 +30,8 @@ const runcheck = @import("runcheck.zig");
 const CardAction = App.CardAction;
 const ModalRect = App.ModalRect;
 const anyKey = app_mod.anyKey;
+const isDown = app_mod.isDown;
+const isUp = app_mod.isUp;
 const captured = app_mod.captured;
 
 const Writer = std.Io.Writer;
@@ -782,13 +784,13 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     if (!view.gate) if (modalCard(app)) |card| if (sheeted(app, card)) {
         const top = card.checks.len + @intFromBool(card.@"try" != null);
         const on_fold = onFold(app, card);
-        if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
+        if (isDown(key)) {
             if (on_fold and view.details) {
                 if (view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
             } else if (!on_fold) view.check_pick = openFrom(card, view.check_pick + 1, true) orelse if (card.@"try" != null) @intCast(top) else view.check_pick;
             return;
         }
-        if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
+        if (isUp(key)) {
             if (on_fold and view.detail_scroll > 0) view.detail_scroll -= 1 else if (on_fold) {
                 view.check_pick = openFrom(card, card.checks.len, false) orelse view.check_pick;
             } else view.check_pick = openFrom(card, view.check_pick -| 1, false) orelse view.check_pick;
@@ -812,8 +814,8 @@ pub fn modalKey(app: *App, key: []const u8) !void {
         app.checkCancel();
         if (is(key, &.{"\r"})) return;
     };
-    if (is(key, &.{ "j", "\x1b[B", "\x1bOB" }) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
-    if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.detail_scroll -|= 1;
+    if (isDown(key) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
+    if (isUp(key)) view.detail_scroll -|= 1;
     if (view.gate) {
         if (is(key, &.{"L"})) return pressModal(app, .whole_log);
         if (is(key, &.{"t"})) return pressModal(app, .ticket);
@@ -890,8 +892,8 @@ pub fn giveKey(app: *App, key: []const u8) !void {
         app.normal = true;
     };
     if (anyKey(key, &.{ "\x1b", "q" })) view.giving = null;
-    if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" }) and picked + 1 < n) view.giving = picked + 1;
-    if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.giving = picked -| 1;
+    if (isDown(key) and picked + 1 < n) view.giving = picked + 1;
+    if (isUp(key)) view.giving = picked -| 1;
     const to = if (anyKey(key, &.{"\r"})) picked else if (key.len == 1 and key[0] >= '1' and key[0] <= '9') key[0] - '1' else return;
     if (to >= n) return;
     // babylon's refusal (that Claude is mid-turn, the card was claimed meanwhile) is said

@@ -37,6 +37,8 @@ const first_line = App.first_line;
 const draft_foot = App.draft_foot;
 const max_repos = app_mod.max_repos;
 const anyKey = app_mod.anyKey;
+const isDown = app_mod.isDown;
+const isUp = app_mod.isUp;
 const branchTicket = app_mod.branchTicket;
 const captured = app_mod.captured;
 const cellCount = app_mod.cellCount;
@@ -573,12 +575,12 @@ pub fn planKey(app: *App, key: []const u8) !void {
     const last = if (range) |r| r.first + r.n - 1 else sheet.picks -| 1;
     view.plan_pick = std.math.clamp(view.plan_pick, first, last);
     const from_board = if (sheet.picked(view.plan_pick)) |row| row.win == .board else false;
-    if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
+    if (isDown(key)) {
         view.plan_pick = @min(view.plan_pick + 1, last);
         const into = if (sheet.picked(view.plan_pick)) |row| row.win == .board else false;
         if (into and !from_board and view.whole == null) view.plan_pick = sheet.boardEntry() orelse view.plan_pick;
     }
-    if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.plan_pick = @max(view.plan_pick -| 1, first);
+    if (isUp(key)) view.plan_pick = @max(view.plan_pick -| 1, first);
     if (is(key, &.{ "j", "\x1b[B", "\x1bOB", "k", "\x1b[A", "\x1bOA" })) try app.toSide();
     if (is(key, &.{"?"})) view.help = true;
     if (view.whole == null and is(key, &.{ "\t", "\x1b[Z" })) return showScreen(app, if (view.screen == .doing) .planning else .doing);
@@ -917,8 +919,8 @@ pub fn settingsKey(app: *App, key: []const u8) !void {
     if (card.n == 0) return;
     const pick = &view.settings_pick.?;
     pick.* = @min(pick.*, card.n - 1);
-    if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) pick.* = @min(pick.* + 1, card.n - 1);
-    if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) pick.* -|= 1;
+    if (isDown(key)) pick.* = @min(pick.* + 1, card.n - 1);
+    if (isUp(key)) pick.* -|= 1;
     const row = card.rows[pick.*];
     if (is(key, &.{"x"}) and (row.kind == .repo or row.resettable)) try setSetting(app, &card, row, "cap", "inherit");
     if (is(key, &.{"m"}) and row.kind == .repo) try openSetting(app, null, row.name, "model", row.model);
@@ -1111,8 +1113,8 @@ pub fn draftKey(app: *App, key: []const u8) !void {
     var steps: [draft_max]*const tickets.Card = undefined;
     const list = draftSteps(app, epic, &steps);
     if (is(key, &.{ "\x1b", "q" })) return closeDraft(app);
-    if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) view.draft_pick = @min(view.draft_pick + 1, list.len -| 1);
-    if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.draft_pick -|= 1;
+    if (isDown(key)) view.draft_pick = @min(view.draft_pick + 1, list.len -| 1);
+    if (isUp(key)) view.draft_pick -|= 1;
     if (is(key, &.{"y"})) {
         var number: [12]u8 = undefined;
         var named: [16]u8 = undefined;

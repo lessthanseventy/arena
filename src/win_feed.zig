@@ -8,6 +8,8 @@ const win_goals = @import("win_goals.zig");
 const win_board = @import("win_board.zig");
 const App = app_mod.App;
 const anyKey = app_mod.anyKey;
+const isDown = app_mod.isDown;
+const isUp = app_mod.isUp;
 const cellCount = draw.cellCount;
 const clip = draw.clip;
 const repoHue = draw.repoHue;
@@ -29,9 +31,9 @@ pub fn press(app: *App, key: []const u8) !bool {
     view.pick = @min(view.pick, n - 1);
     const moves = f.items_shown;
     const was = view.pick;
-    if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
+    if (isDown(key)) {
         view.pick = @min(view.pick + 1, n - 1);
-    } else if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
+    } else if (isUp(key)) {
         view.pick -|= 1;
     } else if (anyKey(key, &.{"]"})) {
         if (moves > 0) view.pick = nextTile(&f, view.pick, moves);

@@ -113,6 +113,22 @@ pub fn anyKey(pressed: []const u8, names: []const []const u8) bool {
     return false;
 }
 
+/// The keys that move a list's pick one row, whichever screen it is on.
+pub fn isDown(key: []const u8) bool {
+    return anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" });
+}
+
+pub fn isUp(key: []const u8) bool {
+    return anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" });
+}
+
+/// `pick` after `key`, held inside a list of `len` rows.
+pub fn movedPick(pick: anytype, len: usize, key: []const u8) @TypeOf(pick) {
+    if (isDown(key)) return @intCast(@min(@as(usize, pick) + 1, len -| 1));
+    if (isUp(key)) return pick -| 1;
+    return pick;
+}
+
 /// A repos-view git request: its detail file's id and the hash of the repo it asked about.
 pub const RepoAsk = struct { id: u32, repo: u64, dropped: bool = false };
 pub const RepoGit = struct { name: [48]u8, len: u8, text: []u8, bad: bool = false };
@@ -1030,9 +1046,9 @@ pub const App = struct {
             app.closePopup();
             app.normal = false;
             if (app.agentById(entry)) |a| try app.openClaude(a.win.agent_pane);
-        } else if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
+        } else if (isDown(key)) {
             pane.term.scrollViewport(.{ .delta = 1 });
-        } else if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
+        } else if (isUp(key)) {
             pane.term.scrollViewport(.{ .delta = -1 });
         } else if (anyKey(key, &.{"\x04"})) {
             pane.term.scrollViewport(.{ .delta = page });
@@ -1091,9 +1107,9 @@ pub const App = struct {
     /// goes into insert. Whether the key was one of them.
     fn sessionKey(app: *App, key: []const u8) !bool {
         if (app.home != null) return false;
-        if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
+        if (isDown(key)) {
             try app.sessionBy(1);
-        } else if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
+        } else if (isUp(key)) {
             try app.sessionBy(-1);
         } else if (anyKey(key, &.{ "]", "[" })) {
             try app.stepAgent(if (key[0] == ']') 1 else -1);
@@ -2619,8 +2635,8 @@ pub const App = struct {
         const is = anyKey;
         if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) spot.win -|= 1;
         if (is(key, &.{ "l", "\x1b[C", "\x1bOC" })) spot.win += 1;
-        if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) spot.session -|= 1;
-        if (is(key, &.{ "j", "\x1b[B", "\x1bOB" }) and spot.session + 1 < count) spot.session += 1;
+        if (isUp(key)) spot.session -|= 1;
+        if (isDown(key) and spot.session + 1 < count) spot.session += 1;
         const s = app.sessions.items[spot.session];
         spot.win = @min(spot.win, s.wins.items.len -| 1);
         if (is(key, &.{ "\x1b", "q" })) app.overview = null;
@@ -2892,8 +2908,8 @@ pub const App = struct {
             view.item_open = false;
             return;
         }
-        if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" }) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
-        if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.detail_scroll -|= 1;
+        if (isDown(key) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
+        if (isUp(key)) view.detail_scroll -|= 1;
         const named: []const u8 = if (std.mem.eql(u8, key, "\r")) "⏎" else key;
         for (app.board.?.needsYou()[at].actions, 0..) |action, i| {
             if (std.mem.eql(u8, action.key, named)) return app.pressItem(.{ .need = @intCast(i) });
@@ -3315,11 +3331,11 @@ pub const App = struct {
                 const page: isize = @max(1, @as(isize, pane.term.rows) - 1);
                 pane.term.scrollViewport(.{ .delta = if (key[2] == '5') -page else page });
             }
-        } else if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
+        } else if (isDown(key)) {
             if (view.claude_diff) {
                 if (win_session.panelOf(app.sessionCard()) == .diff and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
             } else pane.term.scrollViewport(.{ .delta = 1 });
-        } else if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
+        } else if (isUp(key)) {
             if (view.claude_diff) view.detail_scroll -|= 1 else pane.term.scrollViewport(.{ .delta = -1 });
         }
     }
