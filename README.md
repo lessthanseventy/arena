@@ -81,10 +81,11 @@ always did; arena draws them and leaves them running when it quits.
     and the last of its gate's log.
   - While babylon's auto mode
     is on, babylon starts a Claude on each free ticket, from the top of next, up to its cap of
-    Claudes working, and the head says `auto 1/2`. `A`, or a click on the head's `auto`,
-    opens its settings: auto and hold as switches, and each repo's cap as `[-] 2 [+]`, 0 pausing
-    it (`j` `k` pick, `+` `-` step, `a` `H` switch, `esc` closes). A change shows at once and
-    babylon is told the last value; a click on the switch itself still turns auto on or off.
+    Claudes working, and the head says `auto 1/2`. `,` opens the settings card in the middle
+    column: every setting of the scope picked in the head with where its value comes from, and a
+    project's repos with their cap (`j` `k` pick, `⏎` turns a switch or opens a field, `x` sets it
+    back to inherit, `esc` closes). Each change goes through `babylon set` and shows with the next
+    board read; a click on the head's switch itself still turns auto on or off.
 - **A switcher**: `s` from any view lists every Claude, those that wait first, then every session
   with its window count and `+ new session`, before anything is typed; typing filters them, and
   windows and tickets too, as `/` finds. `j` `k` move, `⏎` goes, `space` opens a Claude's card,

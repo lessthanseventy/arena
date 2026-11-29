@@ -184,7 +184,7 @@ pub fn promptBox(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Curso
     const was: []const u8 = switch (prompt.what) {
         .window => if (session) |s| (if (s.focused()) |win| win.name else "") else "",
         .session => if (session) |s| s.name else "",
-        .jump, .search, .report, .words, .why, .find, .tried => "",
+        .jump, .search, .report, .words, .why, .find, .tried, .setting => "",
     };
 
     try b.edge("╭", "╮");
@@ -197,7 +197,7 @@ pub fn promptBox(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Curso
             .jump => "  → Go to",
             .search => "  / Search history",
             .report => "  ! What's wrong?",
-            .words, .why, .find, .tried => "",
+            .words, .why, .find, .tried, .setting => "",
         },
         dim,
         std.fmt.bufPrint(&buf, "{s}  ", .{clipMark(&cb, was, 12)}) catch "",

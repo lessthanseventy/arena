@@ -145,8 +145,8 @@ column focused:
 | `⏎` | the picked item's first action: `go` on a proposal, `start` on a free send-back, and go to its Claude on a landing or building item |
 | `x` | `no` on a proposal, `close` on a free send-back |
 | `J` `K` | on a ticket of next, move it down or up; `p` pins it where it is, `x` drops it. Each goes through `babylon next` as the human, so the orchestrator moves a pinned one only with a proposal |
-| `A` | auto's settings over the board: auto and hold as switches, each repo's cap as a stepper (`babylon auto --repo-cap REPO=N`, 0 pausing it). `j` `k` pick a row, `+` `-` step a cap, `a` `H` switch, `esc` closes; the keys come back to the column after |
 | `G` | give the picked free send-back to a running Claude, as on the board. With no Claude idle to take it, give is left off the item and its card, `⏎ start` is what they offer, and `G` says so in the foot |
+| `,` | the settings card for the scope picked in the head, in the middle column: every key with its source (`set here`, `from project`, `from global`, `default`), a project's repos with their cap and model. `j` `k` pick a row, `⏎` turns it or opens its field, `x` sets it back to inherit, `esc` closes it; its `pause` row is `babylon pause` and `resume`. Each change is `babylon set [--project P] [--repo R] KEY VALUE` |
 | `c` | answer the picked ask in words, in a line at the column's foot |
 | `o` `⏎` `y` | on a look at: open its doc (a repo file in a window of its own, in `glow` else `less`; a link by `xdg-open`), then say it looks good |
 | `space` | the picked item's modal: the ask's or proposal's ([normal mode](normal-mode.md#an-asks-or-a-proposals-modal)), or the card's |

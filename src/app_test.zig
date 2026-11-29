@@ -3,7 +3,6 @@ const keys = @import("keys.zig");
 const menu = @import("menu.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
-const autos = @import("auto.zig");
 const sheets = @import("plan.zig");
 const capture = @import("report.zig");
 const draw = @import("draw.zig");
@@ -314,45 +313,7 @@ test "two reports in one second keep two captures" {
     try std.testing.expect(std.mem.endsWith(u8, second, "/1000-1.txt"));
 }
 
-test "auto's modal shows a step at once, and a cap babylon refused is back at its own" {
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    app.term_w = 140;
-    app.view_w = 56;
-    app.view_h = 24;
-    app.board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"auto":{"on":true,"cap":4,"working":1,"repo_caps":{"arena":2,"tlon":0}}}
-    );
-    defer app.board.?.deinit();
-    defer app.auto_wants.deinit(std.testing.allocator);
-    app.home = .{ .focus = .orchestrator };
-    try app.homeKey("A");
-    try std.testing.expectEqual(@as(?usize, 0), app.home.?.auto_pick);
-    try std.testing.expect(app.home.?.focus == .plan);
-    try app.homeKey("j");
-    try app.homeKey("j");
-    try app.homeKey("j");
-    try app.homeKey("+");
-    try app.homeKey("+");
-    try std.testing.expectEqual(@as(u32, 4), app.autoRepo(0).?.cap);
-    try std.testing.expectEqual(@as(usize, 1), app.auto_wants.list.items.len);
-    try app.homeKey("j");
-    try app.homeKey("-");
-    try std.testing.expectEqual(@as(u32, 0), app.autoRepo(1).?.cap);
-    try app.homeKey("H");
-    try std.testing.expect(app.holding());
-    try app.homeKey("a");
-    try std.testing.expect(app.auto() == null);
-
-    app.auto_wants.list.items[0].due = 0;
-    try app.autoRefused("auto:cap:arena", "babylon: no such repo\nmore");
-    try std.testing.expectEqual(@as(u32, 2), app.autoRepo(0).?.cap);
-    try std.testing.expectEqualStrings("babylon: no such repo", app.auto_wants.refused.?);
-
-    try app.homeKey("\x1b");
-    try std.testing.expectEqual(@as(?usize, null), app.home.?.auto_pick);
-}
-
-test "p in auto's modal pauses babylon, shown at once; a click on the head's pause opens the modal, where p resumes" {
+test "`,` opens the settings card in the middle column, esc closes it, and a click on the head's pause opens it too" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 140;
     app.view_w = 56;
@@ -361,28 +322,19 @@ test "p in auto's modal pauses babylon, shown at once; a click on the head's pau
         \\{"tickets":[],"auto":{"on":true,"cap":4,"working":1}}
     );
     defer app.board.?.deinit();
-    defer app.auto_wants.deinit(std.testing.allocator);
     app.home = .{ .focus = .orchestrator };
-    try app.homeKey("A");
-    try std.testing.expect(app.pausing() == null);
-    try app.homeKey("p");
-    try std.testing.expect(app.pausing() != null);
-    try std.testing.expect(!app.pausing().?.safe);
-    try std.testing.expectEqual(autos.Kind.pause, app.auto_wants.list.items[0].kind);
-    try std.testing.expectEqual(@as(u32, 1), app.auto_wants.list.items[0].value);
+    try app.homeKey(",");
+    try std.testing.expectEqual(@as(?usize, 0), app.home.?.settings_pick);
+    try std.testing.expect(app.home.?.focus == .plan);
+    try app.homeKey("j");
+    try std.testing.expectEqual(@as(?usize, 1), app.home.?.settings_pick);
     try app.homeKey("\x1b");
+    try std.testing.expectEqual(@as(?usize, null), app.home.?.settings_pick);
+    try std.testing.expect(app.home.?.focus == .orchestrator);
 
-    app.auto_wants.deinit(std.testing.allocator);
-    app.auto_wants = .{};
     app.board.?.parsed.value.pause = .{ .on = true, .safe = true };
     try app.planAutoClick();
-    try std.testing.expect(app.home.?.auto_pick != null);
-    try std.testing.expect(app.auto() != null);
-    try app.homeKey("j");
-    try app.homeKey("j");
-    try app.homeKey("\r");
-    try std.testing.expect(app.pausing() == null);
-    try std.testing.expectEqual(@as(u32, 0), app.auto_wants.list.items[0].value);
+    try std.testing.expect(app.home.?.settings_pick != null);
 }
 
 test "⏎ on a card's peek is left to home, not sent to a Claude's pane" {

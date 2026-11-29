@@ -460,7 +460,7 @@ const plan_keys = [_][2][]const u8{
     .{ "B, b", "the board, and back to the plan" },
     .{ "] [  r", "needs you, first or last; r opens the scope: all or one project" },
     .{ "l, h", "the orchestrator's column, and back" },
-    .{ "c g o A u", "the Claudes list, the gate, the orchestrator, babylon's auto mode, the repos and what they have to push" },
+    .{ "c g o , u", "the Claudes list, the gate, the orchestrator, the settings card (a, p on a project's row: its auto, its hold), the repos" },
     .{ "`", "fold the orchestrator's column, or unfold" },
     .{ "esc, q", "close home" },
     .{ "◐ ◒ » ◇ ↺ –", "building, in the pipeline, queued, stalled, sent back (fixing while its Claude works), closed" },
@@ -655,7 +655,7 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
         cursor = null;
     }
     if (app.prompt) |*prompt| {
-        cursor = if (prompt.multiline()) try draw_prompt.wordsModal(app, w, prompt) else if (prompt.what == .why) try draw_prompt.wordsLine(app, w, prompt) else if (prompt.what == .find) try draw_prompt.findLine(app, w) else try draw_prompt.promptBox(app, w, prompt);
+        cursor = if (prompt.multiline()) try draw_prompt.wordsModal(app, w, prompt) else if (prompt.what == .why or prompt.what == .setting) try draw_prompt.wordsLine(app, w, prompt) else if (prompt.what == .find) try draw_prompt.findLine(app, w) else try draw_prompt.promptBox(app, w, prompt);
     } else if (app.menu) |open| {
         try draw_prompt.menuBox(app, w, open);
         cursor = null;

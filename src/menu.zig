@@ -180,7 +180,7 @@ pub const Prompt = struct {
     /// Of the switcher: the keys type into the filter even while it is empty.
     filtering: bool = false,
 
-    pub const What = enum { window, session, jump, search, report, words, why, find, tried };
+    pub const What = enum { window, session, jump, search, report, words, why, find, tried, setting };
     pub const Result = enum { none, cancel, commit, up, down };
 
     /// Rows the box takes; the first of a jump prompt's windows is on row `list_row`.

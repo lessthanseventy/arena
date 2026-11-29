@@ -338,8 +338,8 @@ pub const HomeView = struct {
     withdrawing: bool = false,
     /// `<` on a done card's modal has asked whether to reopen it.
     reopening: bool = false,
-    /// Auto's settings shown over the board, and the row picked: auto, hold, then each repo.
-    auto_pick: ?usize = null,
+    /// The settings card shown over the board, and the row picked.
+    settings_pick: ?usize = null,
     /// The `+ goal` modal is over the plan; what it holds is `App.goal`.
     goal_open: bool = false,
     /// A draft's modal is over the board: its epic, the step picked, and whether the keys were in
@@ -348,8 +348,8 @@ pub const HomeView = struct {
     draft_pick: usize = 0,
     draft_from_column: bool = false,
     /// The keys were in the orchestrator's column when it opened, and go back there.
-    auto_from_column: bool = false,
-    auto_normal: bool = false,
+    settings_from_column: bool = false,
+    settings_normal: bool = false,
     /// The board's keys shown over it, until the next key.
     help: bool = false,
     /// The feed's pick, by its place: Your move's items, then next's and auto's line, then
@@ -377,11 +377,11 @@ pub const HomeView = struct {
 
     /// Whether a box sits in the middle column, beside Plan rather than over it.
     pub fn columnOpen(view: HomeView) bool {
-        return view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.auto_pick != null or view.goal_open or view.draft != null;
+        return view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
     }
 
     /// Whether a box lies over the board, the keys its own.
     pub fn boxed(view: HomeView) bool {
-        return view.help or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.auto_pick != null or view.goal_open or view.draft != null or view.whole != null;
+        return view.help or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null or view.whole != null;
     }
 };

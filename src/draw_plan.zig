@@ -31,6 +31,7 @@ const helpBox = draw.helpBox;
 const autoOn = draw.autoOn;
 const win_scope = @import("win_scope.zig");
 const win_modal = @import("win_modal.zig");
+const win_settings = @import("win_settings.zig");
 const win_plan = @import("win_plan.zig");
 const win_repos = @import("win_repos.zig");
 const win_now = @import("win_now.zig");
@@ -56,7 +57,7 @@ fn planFoot(app: *App, w: *Writer, sheet: *const sheets.Sheet, pick: usize) !voi
     var text: []const u8 = "";
     if (row) |r| if (r.kind == .project) {
         const narrowed = app.home.?.plan_repo == r.item + 1;
-        text = std.fmt.bufPrint(&buf, " {s}  ⏎ {s}   space its goal", .{ app.board.?.projects()[r.item].name, if (narrowed) "back to all" else "narrow to it" }) catch "";
+        text = std.fmt.bufPrint(&buf, " {s}  ⏎ {s}   space its goal   a auto   p hold   , settings", .{ app.board.?.projects()[r.item].name, if (narrowed) "back to all" else "narrow to it" }) catch "";
     };
     if (row) |r| if (r.kind == .now_line) {
         text = " ⏎ today's commits";
@@ -367,7 +368,7 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
 fn columnOpen(app: *const App, view: model.HomeView) bool {
     const words = if (app.prompt) |prompt| prompt.multiline() else false;
     return words or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
-        app.autoRect() != null or app.draftRect() != null;
+        app.settingsRect() != null or app.draftRect() != null;
 }
 
 /// The boxes opened from Plan, over it or, where it has no room beside them, in its place.
@@ -385,8 +386,10 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
     if (view.item_open) try win_modal.itemBox(app, w, view.detail_scroll);
     if (view.claudes) try win_now.paint(app, w);
     if (view.claude != null) try claudeBox(app, w, view);
-    if (app.autoRect() != null) app.grab.cover();
-    try win_modal.autoBox(app, w);
+    if (app.settingsRect() != null) {
+        app.grab.cover();
+        try win_settings.paint(app, w);
+    }
     if (view.goal_open) {
         app.grab.cover();
         try goalBox(app, w);

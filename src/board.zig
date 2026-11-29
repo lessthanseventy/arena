@@ -535,8 +535,16 @@ pub const Plan = struct {
     not_planned: NotPlanned = .{},
 };
 
-/// A project's setting babylon says the value of.
-const Setting = struct { value: bool = false };
+/// A project's setting babylon says the value of, and the layer it came from (`project`, `global`
+/// or `default`).
+pub const Setting = struct {
+    value: std.json.Value = .null,
+    source: []const u8 = "",
+
+    pub fn on(s: Setting) bool {
+        return s.value == .bool and s.value.bool;
+    }
+};
 
 /// The goal a project is driving: its epic's title and how far it has got.
 pub const ProjectGoal = struct { id: u32, title: []const u8 = "", total: u32 = 0, landed: u32 = 0 };
@@ -548,14 +556,20 @@ pub const Project = struct {
     repos: []const []const u8 = &.{},
     driving: ?u32 = null,
     goal: ?ProjectGoal = null,
-    settings: ?struct { auto: ?Setting = null, hold: ?Setting = null } = null,
+    settings: ?Settings = null,
+    /// Each repo's own cap and model with where each came from, when babylon says.
+    repo_settings: ?std.json.ArrayHashMap(RepoSettings) = null,
+
+    pub const RepoSettings = struct { cap: ?Setting = null, model: ?Setting = null };
+
+    pub const Settings = struct { auto: ?Setting = null, hold: ?Setting = null, cap: ?Setting = null, model: ?Setting = null };
 
     /// `◐ auto`, `○ manual` or `‖ held`, as babylon's settings say; `fallback_auto` stands for an
     /// auto it does not say.
     pub fn autoWord(project: Project, fallback_auto: bool) []const u8 {
         const set = project.settings;
-        if (set) |s| if (s.hold) |hold| if (hold.value) return "‖ held";
-        const auto = if (set) |s| if (s.auto) |a| a.value else fallback_auto else fallback_auto;
+        if (set) |s| if (s.hold) |hold| if (hold.on()) return "‖ held";
+        const auto = if (set) |s| if (s.auto) |a| a.on() else fallback_auto else fallback_auto;
         return if (auto) "◐ auto" else "○ manual";
     }
 };
@@ -567,6 +581,7 @@ const File = struct {
     auto: ?Auto = null,
     hold: bool = false,
     pause: Pause = .{},
+    settings: ?std.json.ArrayHashMap(Setting) = null,
     orchestrator: ?Orchestrator = null,
     proposals: []Proposal = &.{},
     needs_you: []Need = &.{},
@@ -978,6 +993,11 @@ pub const Board = struct {
     /// Whether babylon holds its pipeline.
     pub fn hold(b: *const Board) bool {
         return b.parsed.value.hold;
+    }
+
+    /// The machine's settings with their sources, key by key, when babylon's file carries them.
+    pub fn globalSettings(b: *const Board) ?std.json.ArrayHashMap(Setting) {
+        return b.parsed.value.settings;
     }
 
     /// babylon's pause, off when its file says none.

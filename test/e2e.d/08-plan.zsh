@@ -197,32 +197,38 @@ cp $tmp/run/babylon/board.json $tmp/board.noauto
 $bin -L $in plan 7
 zselect -t 200
 check "with no auto in babylon's file, Plan's head says nothing of it" hides 'auto [0-9]'
-key A
-check "A opens auto's settings over Plan" see 'working [0-9]+ of [0-9]+'
-key a
-check "a in them turns babylon's auto mode on" await last 'auto on'
+key ','
+check "comma opens the settings card over Plan, in place of auto's modal" see 'settings · all'
+key Enter
+check "⏎ on the auto row turns babylon's auto mode on" await last 'set auto on'
 key Escape
-check "and esc closes them" gone 'working [0-9]+ of [0-9]+'
+check "and esc closes the card" gone 'settings · all'
 print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' >$tmp/run/babylon/board.json
 check "on, Plan's head says how many work of the cap" see ' ◐ auto 1/2( |$)'
-key A
-key a
-check "and a turns it off" await last 'auto off'
+key ','
+key Enter
+check "and ⏎ on the auto row turns it off" await last 'set auto off'
 key Escape
 cp $tmp/board.noauto $tmp/run/babylon/board.json
 check "off, the state is gone" gone 'auto [0-9]'
-key A
-key p
-check "p in auto's settings pauses babylon" await last 'pause'
+key ','
+key j
+key j
+key j
+key Enter
+check "⏎ on the pause row pauses babylon" await last 'pause'
 key Escape
 print -r -- "${$(<$tmp/board.noauto)%\}}"',"pause":{"on":true,"safe":false,"left":["1 gate(s) running"],"tickets":[]}}' >$tmp/run/babylon/board.json
 check "pausing, Plan's head says what the pause waits on" see '⏸ pausing: waits on 1 gate\(s\) running'
 print -r -- "${$(<$tmp/board.noauto)%\}}"',"pause":{"on":true,"safe":true,"left":[],"tickets":[]}}' >$tmp/run/babylon/board.json
 check "and once nothing is left, that it is safe to stop" see '⏸ paused: safe to stop'
-key A
-check "auto's settings say it beside the pause switch" see 'pause .* on +paused: safe to stop'
-key p
-check "and p there resumes it" await last 'resume'
+key ','
+key j
+key j
+key j
+check "the settings card shows the pause row on" see 'pause .* on'
+key Enter
+check "and ⏎ there resumes it" await last 'resume'
 key Escape
 cp $tmp/board.noauto $tmp/run/babylon/board.json
 check "resumed, the head's pause is gone" gone '⏸'

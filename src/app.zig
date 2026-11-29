@@ -11,7 +11,6 @@ const Roles = @import("theme.zig").Roles;
 const Pass = @import("pass.zig").Pass;
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
-const autos = @import("auto.zig");
 const goal_modal = @import("goal.zig");
 const sheets = @import("plan.zig");
 const grab_mod = @import("grab.zig");
@@ -30,6 +29,7 @@ const draw = @import("draw.zig");
 const draw_plan = @import("draw_plan.zig");
 const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
+const win_settings = @import("win_settings.zig");
 const win_driving = @import("win_driving.zig");
 const win_goals = @import("win_goals.zig");
 const win_into = @import("win_into.zig");
@@ -273,8 +273,6 @@ pub const App = struct {
     now: i64 = 0,
     /// Until when a click on the auto switch, which has asked "turn off?", is answered by a second.
     auto_armed_until: i64 = 0,
-    /// What the human asked of auto in its modal that babylon's file does not yet say.
-    auto_wants: autos.Wants = .{},
     /// Seconds since the epoch, set each turn of the loop.
     epoch: i64 = 0,
 
@@ -430,7 +428,6 @@ pub const App = struct {
             app.gpa.free(r.text);
         }
         app.refusals.deinit(app.gpa);
-        app.auto_wants.deinit(app.gpa);
         if (app.start_refused) |text| app.gpa.free(text);
         if (app.report_said) |text| app.gpa.free(text);
         if (app.report_text.len > 0) app.gpa.free(app.report_text);
@@ -2736,7 +2733,6 @@ pub const App = struct {
         try app.syncWaiting();
         if (picked_need) |id| app.pickNeed(id);
         try app.frameSync();
-        app.settleAuto();
         // the feed's height may change, and the orchestrator's window with it
         app.want_list = true;
         // the pick stays at its place: the item after one that left takes its place, or the last
@@ -3927,7 +3923,7 @@ pub const App = struct {
         if (view.whole != null and is(key, &.{ "\x1b", "q" })) return app.closeWhole();
         if (view.whole != null and !is(key, &.{ "J", "K", "x", "e", "\r", " ", "t", "o", "p", ">", "<", "G", "w", "W", "H" })) return;
         if (app.workbench()) if (sheet.picked(view.plan_pick)) |row| {
-            if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "f", "/", "r", "?", "q", "\x1b", "`", "g", "u", "A", "]", "[", " ", "o", "O", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
+            if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "f", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
             if (row.kind == .chips and try win_unplanned.chipKey(app, key)) return;
             if (is(key, &.{"f"})) return app.openWhole(row.win);
         };
@@ -3939,6 +3935,7 @@ pub const App = struct {
             }
             return app.openGoal();
         }
+        if (is(key, &.{ "a", "p" })) if (sheet.picked(view.plan_pick)) |row| if (row.kind == .project) return app.toggleProject(row.item, is(key, &.{"a"}));
         if (is(key, &.{"a"}) and view.screen == .planning) if (sheet.picked(view.plan_pick)) |row| {
             if (row.kind == .goal_ticket or row.kind == .todo or row.kind == .next) if (row.ticket) |id| return win_into.open(app, id);
         };
@@ -4005,7 +4002,7 @@ pub const App = struct {
         if (is(key, &.{"c"})) return win_now.open(app);
         if (is(key, &.{"o"})) return app.openDrawer();
         if (is(key, &.{"O"})) return app.openOverview();
-        if (is(key, &.{"A"})) return app.openAuto();
+        if (is(key, &.{","})) return app.openSettings();
         if (is(key, &.{ "]", "[" })) return app.toFeed(key, null);
         if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and app.sided()) {
             view.focus = .orchestrator;
@@ -4110,10 +4107,10 @@ pub const App = struct {
     }
 
     /// A click on Plan's auto switch: off turns it on; on asks to turn it off, and a second click
-    /// within a few seconds does. While babylon is paused it says the pause, and opens auto's
-    /// settings, where resume is.
+    /// within a few seconds does. While babylon is paused it says the pause, and opens the
+    /// settings card, where resume is.
     pub fn planAutoClick(app: *App) !void {
-        if (app.pausing() != null) return app.openAuto();
+        if (app.pausing() != null) return app.openSettings();
         if (app.auto() != null and app.now >= app.auto_armed_until) {
             app.auto_armed_until = app.now + auto_confirm_ms;
             app.dirty = true;
@@ -4241,7 +4238,7 @@ pub const App = struct {
         const view = &app.home.?;
         if (anyKey(key, &.{ "h", "\x1b[D", "\x1bOD" })) view.focus = .plan;
         if (anyKey(key, &.{"q"})) return app.closeBoard();
-        if (anyKey(key, &.{"A"})) return app.openAuto();
+        if (anyKey(key, &.{","})) return app.openSettings();
         if (anyKey(key, &.{"\r"}) and app.orchestratorState() == .off) {
             return app.send(.ignore, captured("babylon orchestrator"), .{});
         }
@@ -4297,7 +4294,7 @@ pub const App = struct {
         const view = &app.home.?;
         if (view.goal_open) return app.goalKey(key);
         if (view.draft != null) return app.draftKey(key);
-        if (view.auto_pick != null) return app.autoKey(key);
+        if (view.settings_pick != null) return app.settingsKey(key);
         if (view.giving != null) return app.giveKey(key);
         if (view.into != null) return win_into.key(app, key);
         if (view.help) {
@@ -4357,72 +4354,159 @@ pub const App = struct {
         return if (app.board) |*b| b.orchestrator() else null;
     }
 
-    /// babylon's auto mode, while it is on, or as the human just asked it to be.
+    /// babylon's auto mode, while it is on.
     pub fn auto(app: *const App) ?tickets.Auto {
         const b = if (app.board) |*b| b else return null;
-        var state = b.autoState() orelse return null;
-        if (app.auto_wants.get(.on, "")) |on| state.on = on != 0;
+        const state = b.autoState() orelse return null;
         return if (state.on) state else null;
     }
 
-    /// Whether babylon holds its pipeline, or as the human just asked it to.
+    /// Whether babylon holds its pipeline.
     pub fn holding(app: *const App) bool {
         const b = if (app.board) |*b| b else return false;
-        return if (app.auto_wants.get(.hold, "")) |on| on != 0 else b.hold();
+        return b.hold();
     }
 
-    /// babylon's pause, on as the human just asked it to be.
+    /// babylon's pause, as its last board says it.
     pub fn pausing(app: *const App) ?tickets.Pause {
         const b = if (app.board) |*b| b else return null;
-        var state = b.pause();
-        if (app.auto_wants.get(.pause, "")) |on| {
-            if (on != 0 and !state.on) state = .{ .on = true };
-            if (on == 0) state.on = false;
-        }
+        const state = b.pause();
         return if (state.on) state else null;
     }
 
-    /// How many repos have a cap of their own in auto's modal.
-    pub fn autoRepos(app: *const App) usize {
-        const b = if (app.board) |*b| b else return 0;
-        return (b.autoState() orelse return 0).repo_caps.map.count();
-    }
-
-    /// Repo `i` of auto's caps and its cap, as the human just asked it to be.
-    pub fn autoRepo(app: *const App, i: usize) ?struct { name: []const u8, cap: u32 } {
-        const b = if (app.board) |*b| b else return null;
-        const caps = (b.autoState() orelse return null).repo_caps.map;
-        if (i >= caps.count()) return null;
-        const name = caps.keys()[i];
-        return .{ .name = name, .cap = app.auto_wants.get(.cap, name) orelse caps.values()[i] };
-    }
-
-    /// Auto's modal: a window over the board with a row for auto, its count, hold, pause, a blank
-    /// row, a row for each repo, a blank one and the foot. Its rows are `autoRows`.
-    pub fn autoRect(app: *const App) ?ModalRect {
+    /// The settings card: a window over the board's middle the height of its lines, and the foot.
+    pub fn settingsRect(app: *const App) ?ModalRect {
         const view = app.home orelse return null;
-        if (view.auto_pick == null) return null;
+        if (view.settings_pick == null) return null;
+        const b = if (app.board) |*b| b else return null;
         const col = app.columnRect() orelse return null;
         const bottom = app.view_h -| 2;
-        if (col.w < 30 or bottom < first_line + auto_repo_row + 2) return null;
-        const h: u16 = @intCast(@min(auto_repo_row + 2 + app.autoRepos(), bottom - first_line + 1));
-        return .{ .x = col.x, .y = first_line, .w = col.w, .h = h };
+        if (col.w < 30 or bottom < first_line + 7) return null;
+        const want = win_settings.lineCount(&win_settings.build(b, app.planProject())) + 3;
+        return .{ .x = col.x, .y = first_line, .w = col.w, .h = @intCast(@min(want, bottom - first_line + 1)) };
     }
 
-    /// The row of auto's modal its first repo is on, under auto, its count, hold, pause and a blank.
-    pub const auto_repo_row = 6;
-
-    /// How many repo rows auto's modal has room for.
-    pub fn autoRoom(rect: ModalRect) usize {
-        return rect.h - auto_repo_row - 2;
+    /// Opens the settings card for the scope picked in the head, with the keys on the board.
+    fn openSettings(app: *App) !void {
+        const view = &app.home.?;
+        if (app.board == null) return;
+        view.settings_pick = 0;
+        // too small a screen for the window: no box that takes the keys unseen
+        if (app.settingsRect() == null) {
+            view.settings_pick = null;
+            return;
+        }
+        view.settings_from_column = view.focus == .orchestrator;
+        view.settings_normal = app.normal;
+        view.focus = .plan;
+        app.dirty = true;
     }
 
-    /// Where auto's modal puts a repo row's `[-]` and its `[+]`: the name's cells, then the stepper.
-    pub fn autoStepper(app: *const App, rect: ModalRect) struct { minus: u16, plus: u16 } {
-        var name_w: usize = 4;
-        for (0..app.autoRepos()) |i| name_w = @max(name_w, cellCount((app.autoRepo(i) orelse continue).name));
-        const minus = rect.x + 2 + @as(u16, @intCast(name_w)) + 2;
-        return .{ .minus = minus, .plus = minus + 6 };
+    fn closeSettings(app: *App) void {
+        const view = &app.home.?;
+        view.settings_pick = null;
+        if (view.settings_from_column) {
+            view.focus = .orchestrator;
+            app.normal = view.settings_normal;
+        }
+        app.dirty = true;
+    }
+
+    /// A key in the settings card: `j` `k` pick a row, `⏎` turns it or opens its field, `x` sets it
+    /// back to inherit, `m` opens a repo's model, and Escape closes it.
+    fn settingsKey(app: *App, key: []const u8) !void {
+        const view = &app.home.?;
+        const is = anyKey;
+        app.dirty = true;
+        if (is(key, &.{ "\x1b", "q" })) return app.closeSettings();
+        const b = if (app.board) |*b| b else return;
+        const card = win_settings.build(b, app.planProject());
+        if (card.n == 0) return;
+        const pick = &view.settings_pick.?;
+        pick.* = @min(pick.*, card.n - 1);
+        if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) pick.* = @min(pick.* + 1, card.n - 1);
+        if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) pick.* -|= 1;
+        const row = card.rows[pick.*];
+        if (is(key, &.{"x"}) and (row.kind == .repo or row.resettable)) try app.setSetting(&card, row, "cap", "inherit");
+        if (is(key, &.{"m"}) and row.kind == .repo) try app.openSetting(null, row.name, "model", row.model);
+        if (is(key, &.{ "\r", " " })) try app.turnSetting(&card, row);
+    }
+
+    /// `⏎` on a row: a switch is turned, a number or a model opens its field, and a project's row
+    /// on all opens that project's card.
+    fn turnSetting(app: *App, card: *const win_settings.Card, row: win_settings.Row) !void {
+        const view = &app.home.?;
+        switch (row.kind) {
+            .project => {
+                view.plan_repo = App.scopeFind(&app.board.?, row.name);
+                view.plan_pick = 0;
+                view.settings_pick = 0;
+            },
+            .repo => try app.openSetting(null, row.name, "cap", row.value),
+            .key => if (row.switch_)
+                try app.setSetting(card, row, "", if (std.mem.eql(u8, row.value, "on")) "off" else "on")
+            else
+                try app.openSetting(card.project, null, row.name, row.value),
+        }
+    }
+
+    /// `babylon set` for `row` of the card, `value` for its key (a repo's row is its cap).
+    fn setSetting(app: *App, card: *const win_settings.Card, row: win_settings.Row, cap: []const u8, value: []const u8) !void {
+        if (row.kind == .key and card.project == null and std.mem.eql(u8, row.name, "pause")) {
+            _ = try app.runNeed("settings", &.{ "babylon", if (std.mem.eql(u8, value, "on")) "pause" else "resume" });
+            return;
+        }
+        var argv: [7][]const u8 = undefined;
+        const repo: ?[]const u8 = if (row.kind == .repo) row.name else null;
+        const key = if (row.kind == .repo) cap else row.name;
+        _ = try app.runNeed("settings", win_settings.setArgv(&argv, if (repo == null) card.project else null, repo, key, value));
+    }
+
+    /// A line at the board's foot for `key` of a project's or a repo's layer, `was` in it to edit.
+    fn openSetting(app: *App, project: ?[]const u8, repo: ?[]const u8, key: []const u8, was: []const u8) !void {
+        var prompt: menu.Prompt = .{ .what = .setting };
+        const set = std.fmt.bufPrint(&prompt.target, "{s}|{s}|{s}", .{ project orelse "", repo orelse "", key }) catch return;
+        prompt.target_len = set.len;
+        if (!std.mem.eql(u8, was, "—") and was.len < prompt.buf.len) {
+            @memcpy(prompt.buf[0..was.len], was);
+            prompt.len = was.len;
+        }
+        app.prompt = prompt;
+        app.normal = false;
+        app.dirty = true;
+    }
+
+    /// Enter on a setting's line: `babylon set` with what is typed. Nothing typed runs nothing.
+    fn sendSetting(app: *App, prompt: menu.Prompt) !void {
+        app.endWords();
+        if (prompt.len == 0) return;
+        var parts = std.mem.splitScalar(u8, prompt.item(), '|');
+        const project = parts.next() orelse return;
+        const repo = parts.next() orelse return;
+        const key = parts.next() orelse return;
+        var argv: [7][]const u8 = undefined;
+        _ = try app.runNeed("settings", win_settings.setArgv(&argv, if (project.len > 0) project else null, if (repo.len > 0) repo else null, key, prompt.text()));
+    }
+
+    /// `a` and `p` on a project's row: its auto or its hold turned the other way, as babylon's
+    /// last board says it is. The row's word changes with the next board read.
+    fn toggleProject(app: *App, i: usize, auto_key: bool) !void {
+        const b = if (app.board) |*b| b else return;
+        var argv: [7][]const u8 = undefined;
+        _ = try app.runNeed("settings", win_settings.toggleArgv(&argv, b, i, auto_key));
+    }
+
+    /// A click in the settings card: a row picks, the row picked turns, and outside it closes.
+    fn settingsClick(app: *App, m: keys.Mouse) !void {
+        const view = &app.home.?;
+        const rect = app.settingsRect() orelse return app.closeSettings();
+        const close = m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w;
+        if (close or !rect.contains(m.x, m.y)) return app.closeSettings();
+        if (m.y <= rect.y) return;
+        const card = win_settings.build(&app.board.?, app.planProject());
+        const at = win_settings.pickAt(&card, m.y - rect.y - 1) orelse return;
+        if (view.settings_pick.? == at) return app.turnSetting(&card, card.rows[at]);
+        view.settings_pick = at;
     }
 
     /// The most steps a draft's modal lists.
@@ -4571,52 +4655,6 @@ pub const App = struct {
         }
     }
 
-    /// Opens auto's modal, with the keys on the board.
-    fn openAuto(app: *App) !void {
-        const view = &app.home.?;
-        view.auto_pick = 0;
-        // too small a screen for the window: no box that takes the keys unseen
-        if (app.autoRect() == null) {
-            view.auto_pick = null;
-            return;
-        }
-        view.auto_from_column = view.focus == .orchestrator;
-        view.auto_normal = app.normal;
-        view.focus = .plan;
-        app.dirty = true;
-    }
-
-    fn closeAuto(app: *App) void {
-        const view = &app.home.?;
-        view.auto_pick = null;
-        if (view.auto_from_column) {
-            view.focus = .orchestrator;
-            app.normal = view.auto_normal;
-        }
-        app.dirty = true;
-    }
-
-    /// A key in auto's modal: `j` `k` pick a row, `+` `-` step the cap of a repo, `a`, `H` and `p`
-    /// turn auto, hold and pause on or off, and Escape closes it.
-    fn autoKey(app: *App, key: []const u8) !void {
-        const view = &app.home.?;
-        const is = anyKey;
-        const pick = &view.auto_pick.?;
-        app.dirty = true;
-        if (is(key, &.{ "\x1b", "q" })) return app.closeAuto();
-        const switches = [_]autos.Kind{ .on, .hold, .pause };
-        const last = app.autoRepos() + switches.len - 1;
-        if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) pick.* = @min(pick.* + 1, last);
-        if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) pick.* -|= 1;
-        if (is(key, &.{"a"})) try app.autoToggle(.on);
-        if (is(key, &.{"H"})) try app.autoToggle(.hold);
-        if (is(key, &.{"p"})) try app.autoToggle(.pause);
-        if (is(key, &.{ "\r", " " }) and pick.* < switches.len) try app.autoToggle(switches[pick.*]);
-        if (pick.* < switches.len) return;
-        if (is(key, &.{ "+", "=" })) try app.autoStep(pick.* - switches.len, true);
-        if (is(key, &.{"-"})) try app.autoStep(pick.* - switches.len, false);
-    }
-
     /// The `+ goal` modal over Plan's middle: a title bar, a prompt, a field of four lines, the
     /// buttons with a line under them, and the foot. None where the screen is too small for it.
     pub fn goalRect(app: *const App) ?ModalRect {
@@ -4708,105 +4746,6 @@ pub const App = struct {
         }
         if (m.y != rect.y + 8) return;
         for (goalButtons(rect)) |button| if (m.x >= button.x and m.x < button.x + button.w) return app.goalKey(button.key);
-    }
-
-    /// Turns auto, hold or pause the other way, shown at once and sent once the presses stop.
-    fn autoToggle(app: *App, kind: autos.Kind) !void {
-        const now_on = switch (kind) {
-            .on => app.auto() != null,
-            .hold => app.holding(),
-            .pause => app.pausing() != null,
-            .cap => unreachable,
-        };
-        try app.auto_wants.set(app.gpa, kind, "", @intFromBool(!now_on), app.now);
-    }
-
-    /// Raises or lowers repo `i`'s cap by one, never under 0, which pauses it.
-    fn autoStep(app: *App, i: usize, up: bool) !void {
-        const repo = app.autoRepo(i) orelse return;
-        if (!up and repo.cap == 0) return;
-        try app.auto_wants.set(app.gpa, .cap, repo.name, if (up) repo.cap + 1 else repo.cap - 1, app.now);
-    }
-
-    /// A click in auto's modal: a switch, a stepper button, a row to pick, or outside it to close.
-    fn autoClick(app: *App, m: keys.Mouse) !void {
-        const view = &app.home.?;
-        const rect = app.autoRect() orelse return app.closeAuto();
-        const close = app.workbench() and m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w;
-        if (close or !rect.contains(m.x, m.y)) return app.closeAuto();
-        if (m.y == rect.y + 1) {
-            view.auto_pick = 0;
-            try app.autoToggle(.on);
-        } else if (m.y == rect.y + 3) {
-            view.auto_pick = 1;
-            try app.autoToggle(.hold);
-        } else if (m.y == rect.y + 4) {
-            view.auto_pick = 2;
-            try app.autoToggle(.pause);
-        } else if (m.y >= rect.y + auto_repo_row and m.y - rect.y - auto_repo_row < @min(app.autoRepos(), autoRoom(rect))) {
-            const i = m.y - rect.y - auto_repo_row;
-            view.auto_pick = 3 + i;
-            const stepper = app.autoStepper(rect);
-            if (m.x >= stepper.minus and m.x < stepper.minus + 3) try app.autoStep(i, false);
-            if (m.x >= stepper.plus and m.x < stepper.plus + 3) try app.autoStep(i, true);
-        }
-    }
-
-    /// Sends each value asked of auto whose presses have stopped, the last one only: babylon runs
-    /// in the background. Returns how long until the next is due.
-    pub fn sendAuto(app: *App) !i64 {
-        const never = std.math.maxInt(i64);
-        app.settleAuto();
-        var i: usize = 0;
-        while (i < app.auto_wants.list.items.len) : (i += 1) {
-            const want = app.auto_wants.list.items[i];
-            if (want.due == 0 or app.now < want.due) continue;
-            var id: [96]u8 = undefined;
-            var arg: [96]u8 = undefined;
-            const word: []const u8 = if (want.value != 0) "on" else "off";
-            const argv: []const []const u8 = switch (want.kind) {
-                .on => &.{ "babylon", "auto", word },
-                .hold => &.{ "babylon", "hold", word },
-                .pause => &.{ "babylon", if (want.value != 0) "pause" else "resume" },
-                .cap => &.{ "babylon", "auto", "--repo-cap", std.fmt.bufPrint(&arg, "{s}={d}", .{ want.repo, want.value }) catch continue },
-            };
-            _ = try app.runNeed(want.id(&id), argv);
-            app.auto_wants.list.items[i].due = 0;
-            app.auto_wants.list.items[i].sent_at = app.now;
-        }
-        return app.auto_wants.nextDue(app.now) orelse never;
-    }
-
-    /// Drops what the human asked of auto that babylon's file now says, or has said nothing of
-    /// since it was sent, and what is back at the value the file has before it was sent.
-    pub fn settleAuto(app: *App) void {
-        const b = if (app.board) |*b| b else return;
-        const state = b.autoState() orelse tickets.Auto{};
-        var i = app.auto_wants.list.items.len;
-        while (i > 0) {
-            i -= 1;
-            const want = app.auto_wants.list.items[i];
-            const has: ?u32 = switch (want.kind) {
-                .on => @intFromBool(state.on),
-                .hold => @intFromBool(b.hold()),
-                .pause => @intFromBool(b.pause().on),
-                .cap => state.repo_caps.map.get(want.repo),
-            };
-            const said = (want.due == 0 or want.sent_at == 0) and (if (has) |value| value == want.value else false);
-            const stale = want.due == 0 and app.now - want.sent_at >= autos.trust_ms;
-            if (said or stale) app.auto_wants.drop(app.gpa, i);
-        }
-    }
-
-    /// babylon refused what was sent for `id`: the board's value shows again, and why is said.
-    pub fn autoRefused(app: *App, id: []const u8, text: []const u8) !void {
-        const line = std.mem.trim(u8, text, " \n");
-        const first = line[0 .. std.mem.indexOfScalar(u8, line, '\n') orelse line.len];
-        var clean: std.ArrayList(u8) = .empty;
-        defer clean.deinit(app.gpa);
-        try @import("text.zig").appendClean(&clean, app.gpa, first);
-        try app.auto_wants.refuse(app.gpa, id, clean.items);
-        app.dirty = true;
     }
 
     fn toggleAuto(app: *App) !void {
@@ -6003,8 +5942,8 @@ pub const App = struct {
                 try app.draftClick(m);
                 return true;
             }
-            if (open.auto_pick != null) {
-                try app.autoClick(m);
+            if (open.settings_pick != null) {
+                try app.settingsClick(m);
                 return true;
             }
             if (open.claude != null) if (app.columnRect()) |rect| {
@@ -6720,7 +6659,7 @@ pub const App = struct {
             const listed = prompt.what == .jump and m.leftPress() and m.x > at.x and m.x + 1 < at.x + wide and
                 m.y >= first and m.y < first + menu.jump_rows;
             if (!listed) {
-                if (prompt.what == .words or prompt.what == .why or prompt.what == .tried) app.endWords() else {
+                if (prompt.what == .words or prompt.what == .why or prompt.what == .tried or prompt.what == .setting) app.endWords() else {
                     app.prompt = null;
                 }
                 return;
@@ -7084,7 +7023,7 @@ pub const App = struct {
                 if (try app.switcherKey(prompt, key)) continue;
                 switch (prompt.press(key)) {
                     .none => if (prompt.what == .find) app.refind(),
-                    .cancel => if (prompt.what == .find) app.clearFind() else if (prompt.what == .words or prompt.what == .why or prompt.what == .tried) app.endWords() else {
+                    .cancel => if (prompt.what == .find) app.clearFind() else if (prompt.what == .words or prompt.what == .why or prompt.what == .tried or prompt.what == .setting) app.endWords() else {
                         app.prompt = null;
                     },
                     .commit => try app.commit(),
@@ -7105,6 +7044,7 @@ pub const App = struct {
         if (prompt.what == .search) return app.searchNext();
         if (prompt.what == .words) return app.sendWords(prompt);
         if (prompt.what == .why) return app.sendWhy(prompt);
+        if (prompt.what == .setting) return app.sendSetting(prompt);
         if (prompt.what == .tried) return app.sendTried(prompt);
         if (prompt.what == .find) return app.keepFind(prompt);
         app.prompt = null;
@@ -7119,7 +7059,7 @@ pub const App = struct {
                 if (prompt.selected < n) try app.goRow(rows[prompt.selected]);
                 return;
             },
-            .search, .report, .words, .why, .find, .tried => return,
+            .search, .report, .words, .why, .find, .tried, .setting => return,
             .window => try cmd.writer.print("rename-window -t @{d} -- '", .{(s.focused() orelse return).id}),
             .session => try cmd.writer.print("rename-session -t '${d}' -- '", .{s.id}),
         }
