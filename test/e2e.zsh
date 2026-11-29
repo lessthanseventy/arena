@@ -280,8 +280,9 @@ leave() {
   done
   check "$1 ends on Alt+q" see 'EXIT 0'
 }
-# E2E_ONLY=<regex> runs the sections whose name matches. A section runs on the world a whole run
-# leaves it, so one that follows a section left out starts on a fresh one.
+# E2E_ONLY=<regex> runs the sections whose name matches, in one run. A section runs on the world
+# the one before it in that run leaves it, so one that follows a section left out starts on a fresh
+# one. A whole run (no E2E_ONLY) is a run per section, above, so each starts on a fresh world.
 sections_run=0
 prev_ran=0
 fresh() {

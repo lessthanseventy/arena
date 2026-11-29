@@ -61,7 +61,8 @@ check "nor its outer one" silent arena-e2e-out-$run
 
 # a whole run is a driver over a run per section: killed, it takes their servers down with it
 unset E2E_ONLY
-zsh $root/test/e2e.zsh &>/dev/null &
+# two at once whatever the cores: servers_up waits for two sections' servers
+E2E_JOBS=2 zsh $root/test/e2e.zsh &>/dev/null &
 run=$!
 await servers_up
 kill -TERM $run
