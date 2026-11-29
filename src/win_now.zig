@@ -10,6 +10,7 @@ const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
 const win_board = @import("win_board.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const anyKey = app_mod.anyKey;
@@ -81,7 +82,7 @@ pub fn key(app: *App, pressed: []const u8) !void {
         .ticket => |at| {
             const item = app.board.?.plan().?.now[at];
             if (anyKey(pressed, &.{"H"})) {
-                if (app.cardById(item.ticket)) |card| try app.askHandoff(card);
+                if (app.cardById(item.ticket)) |card| try modal_ctl.askHandoff(app, card);
                 return;
             }
             if (!enter and !space) return;

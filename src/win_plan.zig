@@ -18,6 +18,7 @@ const win_goals = @import("win_goals.zig");
 const win_unplanned = @import("win_unplanned.zig");
 const win_backlog = @import("win_backlog.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const Writer = std.Io.Writer;
 const clip = draw.clip;
 const repoHue = draw.repoHue;
@@ -44,7 +45,7 @@ pub fn planButtons(app: *const App, sheet: *const sheets.Sheet, at: usize, out: 
     if (line < top or line >= top + body -| pin) return out[0..0];
     const y = rect.y + 1 + @as(u16, @intCast(pin + line - top));
     var have: [12]CardAction = undefined;
-    const actions = App.cardActions(card, &have);
+    const actions = modal_ctl.cardActions(card, &have);
     const order = [_]CardAction{ .go, .open, .gate, .give, .handoff, .edit, .priority, .close, .reopen, .to_todo, .to_next, .goal };
     var x = rect.x + 3;
     const right = rect.x + rect.w -| 3;
@@ -117,7 +118,7 @@ pub fn planButtonClick(app: *App, sheet: *const sheets.Sheet, at: usize, m: keys
         while (sheet.rows[from].kind == .detail) from -= 1;
         const owner = sheet.rows[from];
         app.home.?.plan_pick = owner.pick orelse return;
-        return app.act(button.action);
+        return modal_ctl.act(app, button.action);
     }
 }
 

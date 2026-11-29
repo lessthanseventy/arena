@@ -20,6 +20,7 @@ const win_foot = @import("win_foot.zig");
 const win_scope = @import("win_scope.zig");
 const app_mod = @import("app.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Spot = App.Spot;
 const ThumbDrop = App.ThumbDrop;
@@ -138,10 +139,10 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             };
             if (rect.contains(m.x, m.y)) return true;
         };
-        if (app.modalRect()) |rect| {
+        if (modal_ctl.modalRect(app)) |rect| {
             var modal: [48]ModalButton = undefined;
-            for (app.modalButtons(&modal)) |button| if (button.hit(m.x, m.y)) {
-                try app.pressModal(button.action);
+            for (modal_ctl.modalButtons(app, &modal)) |button| if (button.hit(m.x, m.y)) {
+                try modal_ctl.pressModal(app, button.action);
                 return true;
             };
             if (app.workbench() and !open.gate and m.y == rect.y and m.x + 4 >= rect.x + rect.w and m.x + 2 <= rect.x + rect.w) {

@@ -30,7 +30,6 @@ const draw = @import("draw.zig");
 const draw_plan = @import("draw_plan.zig");
 const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
-const win_driving = @import("win_driving.zig");
 const win_session = @import("win_session.zig");
 const win_into = @import("win_into.zig");
 const win_board = @import("win_board.zig");
@@ -46,6 +45,7 @@ const win_backlog = @import("win_backlog.zig");
 const build_options = @import("build_options");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 
@@ -94,7 +94,7 @@ pub const Pending = union(enum) {
 
 /// The cards a column of the board can hold, and the repos it can be narrowed to.
 pub const max_cards = 256;
-const max_ask_options = 9;
+pub const max_ask_options = 9;
 /// The Claudes a card can be given to, each picked by its number.
 pub const give_rows = 9;
 pub const max_repos = 32;
@@ -774,7 +774,7 @@ pub const App = struct {
     const Pick = struct { pane: u32, name: [320]u8 = undefined, len: usize, until: i64, sent_at: i64 = 0, downs: u8 = 0 };
 
     /// Opens a subagent's Claude in the column and asks it to show the subagent.
-    fn goSub(app: *App, sub: Sub) !void {
+    pub fn goSub(app: *App, sub: Sub) !void {
         try app.openClaude(sub.agent.win.agent_pane);
         const name = sub.agent.win.sub(sub.index);
         var pick: Pick = .{ .pane = sub.agent.win.agent_pane, .len = @min(name.len, 320), .until = app.now + pick_ms };
@@ -917,7 +917,7 @@ pub const App = struct {
     }
 
     /// Answers babylon's ask `id` with option `choice`; its refusal is said.
-    fn answerAsk(app: *App, id: u32, choice: u8) !void {
+    pub fn answerAsk(app: *App, id: u32, choice: u8) !void {
         try app.send(.ignore, "run-shell -b \"out=\\$(babylon answer {d} {d} 2>&1) || " ++
             "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}\"", .{ id, choice });
     }
@@ -1196,9 +1196,9 @@ pub const App = struct {
     /// The step line of an open stack card under (`x`, `y`) is what hover lights on the plan behind it.
     fn hoverCard(app: *App, x: u16, y: u16) void {
         var over: ?u32 = null;
-        if (app.home) |view| if (view.detail != null and !view.gate) if (app.modalCard()) |card| {
+        if (app.home) |view| if (view.detail != null and !view.gate) if (modal_ctl.modalCard(app)) |card| {
             var buttons: [48]ModalButton = undefined;
-            for (app.modalButtons(&buttons)) |button| if (button.action == .step and button.hit(x, y)) {
+            for (modal_ctl.modalButtons(app, &buttons)) |button| if (button.action == .step and button.hit(x, y)) {
                 over = win_detail.stepTicket(app, card, button.action.step);
             };
         };
@@ -1260,7 +1260,7 @@ pub const App = struct {
         switch (look) {
             .ticket => |id| {
                 const card = app.ticketCard(id) orelse return null;
-                return .{ .card = card, .win = app.claudeOf(card) };
+                return .{ .card = card, .win = modal_ctl.claudeOf(app, card) };
             },
             .commit, .machine => return null,
             .window => |id| {
@@ -1836,7 +1836,7 @@ pub const App = struct {
     }
 
     /// The doc the needs-you item of ticket `id` names, opened as the inbox's `o` opens it.
-    fn openAskDoc(app: *App, id: u32) !void {
+    pub fn openAskDoc(app: *App, id: u32) !void {
         const b = if (app.board) |*b| b else return;
         for (b.needsYou()) |need| if (need.ticket == id and need.doc != null) {
             _ = try app.openDoc(need);
@@ -2026,7 +2026,7 @@ pub const App = struct {
     }
 
     /// Where the command of an unanswered action of `id` says it has ended.
-    fn donePath(app: *const App, id: []const u8, buf: []u8) ?[]const u8 {
+    pub fn donePath(app: *const App, id: []const u8, buf: []u8) ?[]const u8 {
         const dir = app.board_dir orelse return null;
         return std.fmt.bufPrint(buf, "{s}/done-{s}", .{ dir, id }) catch null;
     }
@@ -2056,7 +2056,7 @@ pub const App = struct {
     }
 
     /// `runWith`, the command saying it has ended for the unanswered action `flight`.
-    fn runMarked(app: *App, id: []const u8, argv: []const []const u8, report: bool, flight: ?[]const u8) !bool {
+    pub fn runMarked(app: *App, id: []const u8, argv: []const []const u8, report: bool, flight: ?[]const u8) !bool {
         // a refusal under a next row stays only until the next key of either
         if (std.mem.startsWith(u8, id, "next:")) {
             var i: usize = app.refusals.items.len;
@@ -2702,7 +2702,7 @@ pub const App = struct {
         view.body_open = false;
         view.ask_first = false;
         view.ask_pick = 1;
-        view.check_pick = if (app.ticketCard(id)) |card| openFrom(card, 1, true) orelse 1 else 1;
+        view.check_pick = if (app.ticketCard(id)) |card| modal_ctl.openFrom(card, 1, true) orelse 1 else 1;
         view.details = false;
         view.sub_pick = 0;
         view.gate = gate;
@@ -2753,13 +2753,13 @@ pub const App = struct {
     pub fn detailRows(app: *const App) usize {
         const inner = detailWidth(app.columnRoom()).inner;
         if (app.home) |view| if (view.gate) return gateOutputRows(gateOutput(gateLastRun(app.detail.items)), inner);
-        if (app.modalCard()) |card| if (app.bodyHidden(card)) return 0;
+        if (modal_ctl.modalCard(app)) |card| if (modal_ctl.bodyHidden(app, card)) return 0;
         var n: usize = 0;
-        const body_folded = if (app.modalCard()) |card| card.status == .done and !app.home.?.body_open else false;
+        const body_folded = if (modal_ctl.modalCard(app)) |card| card.status == .done and !app.home.?.body_open else false;
         const body = if (body_folded) "\n" ++ "details \u{25b8}" else if (app.detail.items.len > 0) app.detail.items else "…";
         var lines = DetailLines.init(body, inner);
         while (lines.next()) |_| n += 1;
-        if (app.modalCard()) |card| if (card.stage_note.len > 0) {
+        if (modal_ctl.modalCard(app)) |card| if (card.stage_note.len > 0) {
             var note_buf: [4096]u8 = undefined;
             var note = DetailLines.init(text_mod.landed(&note_buf, card.stage_note, card.landing), inner);
             while (note.next()) |_| n += 1;
@@ -2776,7 +2776,7 @@ pub const App = struct {
     }
 
     /// The column's text scrolled a page down; false when its last rows are already in view.
-    fn pageDown(app: *App) bool {
+    pub fn pageDown(app: *App) bool {
         const view = &app.home.?;
         const page = app.pageRows();
         if (view.detail_scroll + page >= app.detailRows()) return false;
@@ -3138,7 +3138,7 @@ pub const App = struct {
     /// `tail`, a command, run in a detached session of its own sized to the middle column, whose
     /// pane the column then shows: no window is made on the strip. `keep` leaves it running when the
     /// column closes.
-    fn columnRun(app: *App, keep: bool, tail: []const u8) !void {
+    pub fn columnRun(app: *App, keep: bool, tail: []const u8) !void {
         if (app.home == null) try app.goHome();
         const rect = app.columnRect();
         const cols: u16 = if (rect) |r| r.w -| 4 else 80;
@@ -3522,7 +3522,7 @@ pub const App = struct {
         if (view.goal_open) return plan_ctl.goalKey(app, key);
         if (view.draft != null) return plan_ctl.draftKey(app, key);
         if (view.settings_pick != null) return plan_ctl.settingsKey(app, key);
-        if (view.giving != null) return app.giveKey(key);
+        if (view.giving != null) return modal_ctl.giveKey(app, key);
         if (view.into != null) return win_into.key(app, key);
         if (view.help) {
             view.help = false;
@@ -3531,7 +3531,7 @@ pub const App = struct {
         if (view.claudes) return win_now.key(app, key);
         if (view.repos and view.detail == null) return win_repos.key(app, key);
         if (view.item_open) return app.itemKey(key);
-        if (view.detail != null) return app.modalKey(key);
+        if (view.detail != null) return modal_ctl.modalKey(app, key);
         if (view.scope_open) return win_scope.key(app, key);
         if (anyKey(key, &.{"s"})) return app.openSwitcher();
         if (app.columnFocused()) return app.columnKey(key);
@@ -3612,11 +3612,6 @@ pub const App = struct {
 
     pub const GoalButton = struct { key: []const u8, label: []const u8, x: u16, w: u16 };
 
-    /// Whether babylon holds `card` in its pipeline for the human to land or send back.
-    fn heldCard(card: *const tickets.Card) bool {
-        return if (card.stage) |stage| std.mem.eql(u8, stage, "held") else false;
-    }
-
     /// What can be done to a card from the board, by its key or its chip.
     pub const CardAction = enum {
         go,
@@ -3689,129 +3684,8 @@ pub const App = struct {
         }
     };
 
-    /// The actions `card` has: go while a proposal is open on it, a Claude holds it or it can be
-    /// started, no beside a proposal, give while it is free to claim, close while still to do or
-    /// in the backlog and reopen once done, to todo while in the backlog, and edit and priority
-    /// until it is tried or done (a backlog ticket has no priority). A ticket to try or done keeps
-    /// only what its state can use.
-    pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction {
-        var n: usize = 0;
-        const open = card.status != .@"try" and card.status != .done;
-        const held = heldCard(card);
-        const all = [_]struct { CardAction, bool }{
-            .{ .land, held },                                                                     .{ .send_back, held },
-            .{ .go, open and (card.proposal != null or card.holder() != null or givable(card)) }, .{ .no, card.proposal != null },
-            .{ .handoff, card.status == .doing and card.holder() != null },                       .{ .give, givable(card) },
-            .{ .edit, open },                                                                     .{ .priority, open and card.status != .backlog },
-            .{ .close, card.status == .todo or card.status == .backlog },                         .{ .reopen, card.status == .done },
-            .{ .to_todo, card.status == .backlog },                                               .{ .to_next, card.status == .todo },
-            .{ .goal, open and !card.isEpic() },                                                  .{ .drive, open and card.isEpic() and card.status != .backlog },
-            .{ .new_ticket, open and card.isEpic() and card.status != .backlog },                 .{ .gate, card.status == .review },
-        };
-        for (all) |pair| if (pair[1]) {
-            out[n] = pair[0];
-            n += 1;
-        };
-        return out[0..n];
-    }
-
-    /// Edit opens $EDITOR in a window of its own; priority goes from low up to high and round;
-    /// close and reopen move a ticket between to do and done, the columns between being a claim's
-    /// and the pipeline's. Each through babylon's command line. An action the picked card has not
-    /// does nothing.
-    pub fn act(app: *App, action: CardAction) !void {
-        const view = if (app.home) |*open| open else return;
-        const card = (if (action == .drive or action == .new_ticket) app.modalCard() else null) orelse plan_ctl.pickedCard(app) orelse app.modalCard() orelse return;
-        if (action == .open) {
-            _ = try app.openDetail(card.id);
-            return;
-        }
-        var have: [12]CardAction = undefined;
-        if (std.mem.indexOfScalar(CardAction, cardActions(card, &have), action) == null) return;
-        switch (action) {
-            .go => if (card.proposal) |proposal| try app.settleProposal("go", proposal.id, card.id) else try app.goCard(card),
-            .no => if (card.proposal) |proposal| try app.settleProposal("no", proposal.id, card.id),
-            .give => try app.openGive(card.id),
-            .edit => try app.ticketWindow("babylon edit {d}", .{card.id}),
-            .priority => {
-                const eql = std.mem.eql;
-                const next = if (eql(u8, card.priority, "low")) "med" else if (eql(u8, card.priority, "med")) "high" else "low";
-                try app.send(.ignore, captured("babylon update {d} --priority {s}"), .{ card.id, next });
-            },
-            .close => if (card.status == .backlog) win_backlog.openClose(app, card.id) else try app.send(.ignore, captured("babylon update {d} --status done"), .{card.id}),
-            .to_next => try plan_ctl.toNext(app, card.id, false),
-            .goal => {
-                view.detail = null;
-                win_into.open(app, card.id);
-            },
-            .drive => try win_driving.drive(app, card.id),
-            .new_ticket => try plan_ctl.newTicketIn(app, card.id),
-            .handoff => try app.askHandoff(card),
-            .gate => try app.openGate(card.id),
-            .land => try app.settleProposal("land", card.id, card.id),
-            .send_back => try app.settleProposal("back", card.id, card.id),
-            .reopen, .to_todo => try app.send(.ignore, captured("babylon update {d} --status todo"), .{card.id}),
-            .open => unreachable,
-        }
-    }
-
-    /// Goes to the Claude holding the card picked, closing home; with none, starts one on a free
-    /// card, babylon refusing what it will not start and saying why.
-    pub fn goCard(app: *App, card: *const tickets.Card) !void {
-        const pane = card.holder() orelse {
-            if (!givable(card)) return;
-            var id_buf: [12]u8 = undefined;
-            var key_buf: [24]u8 = undefined;
-            const key = std.fmt.bufPrint(&key_buf, "card:{d}", .{card.id}) catch unreachable;
-            if (!app.takeOff(key, card.id, "start")) return;
-            _ = try app.runMarked("start", &.{ "babylon", "start", std.fmt.bufPrint(&id_buf, "{d}", .{card.id}) catch return }, true, key);
-            return;
-        };
-        try app.openClaude(pane);
-    }
-
-    /// The session holding `card` asked to hand it off, in the words babylon's own handoff
-    /// proposal types: it commits what is uncommitted, then calls handoff.
-    pub fn askHandoff(app: *App, card: *const tickets.Card) !void {
-        const pane = card.holder() orelse return;
-        try app.send(.ignore, "send-keys -t %{d} -l 'Your human asks you to hand #{d} off: commit what is uncommitted as a WIP commit, then call handoff.'", .{ pane, card.id });
-        try app.send(.ignore, "send-keys -t %{d} Enter", .{pane});
-    }
-
     /// What a modal button does when pressed.
     pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, words, claude, whole_log, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
-
-    const blank: [200]u8 = @splat(' ');
-
-    /// The cells of an untried check's `y` and `n` buttons and the gap between them.
-    fn pairWidth() usize {
-        const ok: ModalButton = .{ .action = .{ .row_ok = 0 }, .key = "y", .label = "", .x = 0, .y = 0 };
-        return ok.width() + 1 + ok.width();
-    }
-
-    /// The cells of a check's first row the pick button leaves for its text, in a modal `rect_w` wide.
-    fn pickRoom(rect_w: usize) usize {
-        return rect_w -| 4 -| pairWidth() -| 4;
-    }
-
-    /// The cells a check's rows are drawn in, the `▸` of the lit one counted: the pick button's text
-    /// room while it has `y`/`n` after it, else the whole `inner`.
-    pub fn checkRoom(rect_w: usize, inner: usize, untried: bool) usize {
-        return (if (untried) pickRoom(rect_w) else inner) -| 1;
-    }
-
-    /// A card's `its Claude:` line, unwrapped: its state, how long ago and its last words.
-    pub fn claudeSaid(app: *const App, buf: []u8, win: *const Window) []const u8 {
-        var ago_buf: [8]u8 = undefined;
-        const state = if (win.claude == .none) "" else @tagName(win.claude);
-        return std.fmt.bufPrint(buf, "its Claude: {s} {s} \u{b7} {s}", .{ state, draw.ago(&ago_buf, app.epoch, win.since), win.detail() }) catch "its Claude";
-    }
-
-    /// The rows of the card's foot an `its Claude:` line may take: what the head and the note leave
-    /// of `total`, bar one for the body.
-    pub fn claudeLeft(total: usize, note_rows: usize, head_n: usize) usize {
-        return @min(3, total -| note_rows -| head_n -| 1);
-    }
 
     /// A button of the modal frame, where it is drawn and clicked: 0-based. It reads ` key label `.
     pub const ModalButton = struct {
@@ -3841,12 +3715,6 @@ pub const App = struct {
             return x >= rect.x and x < rect.x + rect.w and y >= rect.y and y < rect.y + rect.h;
         }
     };
-
-    /// The frame of the modal open over the board, centred over it, when there is room for one.
-    pub fn modalRect(app: *const App) ?ModalRect {
-        if ((app.home orelse return null).detail == null) return null;
-        return app.columnRect();
-    }
 
     /// What a card's modal says of it above its body, a line each.
     pub const CardHead = struct {
@@ -3889,7 +3757,7 @@ pub const App = struct {
             if (squeeze) |f| for (checks[0..@min(checks.len, cap)], 0..) |check, i| {
                 var lead: [16]u8 = undefined;
                 prefix[i] = cellCount(std.fmt.bufPrint(&lead, "x {d} ", .{check.n}) catch "");
-                const room = if (kind == .check) App.checkRoom(f.rect_w, inner, check.result == null) else inner;
+                const room = if (kind == .check) modal_ctl.checkRoom(f.rect_w, inner, check.result == null) else inner;
                 width[i] = room -| prefix[i];
                 var lines = DetailLines.init(check.text, @max(width[i], 1));
                 var n: usize = 0;
@@ -3951,14 +3819,14 @@ pub const App = struct {
         }
 
         /// `fmt` run on over lines of `inner` cells, up to `rows` of them.
-        fn wrapped(head: *CardHead, kind: Kind, inner: usize, rows: usize, comptime fmt: []const u8, args: anytype) void {
+        pub fn wrapped(head: *CardHead, kind: Kind, inner: usize, rows: usize, comptime fmt: []const u8, args: anytype) void {
             const text = std.fmt.bufPrint(head.buf[head.used..], fmt, args) catch return;
             head.used += text.len;
             head.wrap(kind, text, inner, rows);
         }
 
         /// `text` run on over lines of `inner` cells, up to `rows` of them.
-        fn wrap(head: *CardHead, kind: Kind, text: []const u8, inner: usize, rows: usize) void {
+        pub fn wrap(head: *CardHead, kind: Kind, text: []const u8, inner: usize, rows: usize) void {
             var it = DetailLines.init(text, inner);
             var n: usize = 0;
             while (it.next()) |line| : (n += 1) {
@@ -3980,747 +3848,12 @@ pub const App = struct {
         }
     };
 
-    /// The card the open modal shows: the one its buttons act on.
-    pub fn modalCard(app: *const App) ?*const tickets.Card {
-        const view = app.home orelse return null;
-        return app.cardById(view.detail orelse return null);
-    }
-
-    /// Fills `head` with the card's title whole, its repo, priority, stage, holder and age, what blocks
-    /// it, the question it asks with its options, and what it was sent back for.
-    pub fn cardHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, head: *CardHead) void {
-        cardHeadOpen(card, inner, epoch, words, true, false, null, head);
-    }
-
-    /// Whether `card` shows its try sheet and checks: it is to try, and its ask was not the item
-    /// picked.
-    pub fn sheetShown(card: *const tickets.Card, ask_first: bool) bool {
-        return card.status == .@"try" and card.checks.len > 0 and !(ask_first and card.ask != null);
-    }
-
-    /// `sheetShown` for the open modal.
-    pub fn sheeted(app: *const App, card: *const tickets.Card) bool {
-        const view = app.home orelse return false;
-        return sheetShown(card, view.ask_first);
-    }
-
-    /// Whether the open modal shows the ask of ticket `id`'s card.
-    pub fn showsAsk(app: *const App, id: u32) bool {
-        const view = app.home orelse return false;
-        const card = app.cardById(id) orelse return false;
-        return card.ask != null and !sheetShown(card, view.ask_first);
-    }
-
-    /// `cardHead`; a to-try card with a try sheet leads with it and its checks, and `details` says
-    /// whether the facts it folds under its `details` row are in.
-    fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, head: *CardHead) void {
-        head.* = .{};
-        if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
-            sheetHead(card, sheet, inner, head);
-            checkHead(card, ask_first, inner, squeeze, head);
-            head.fold = head.n;
-            head.add(.fold, "", .{});
-            if (details) factsHead(card, inner, epoch, words, squeeze, head);
-            return;
-        };
-        factsHead(card, inner, epoch, words, squeeze, head);
-        checkHead(card, ask_first, inner, squeeze, head);
-    }
-
-    fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, head: *CardHead) void {
-        head.wrapped(.sheet, inner, 2, "TRY IT \u{b7} #{d} {s}", .{ card.id, card.title });
-        if (sheet.changed.len > 0) {
-            head.add(.sheet, "What changed for you:", .{});
-            head.wrapped(.sheet, inner, 4, "{s}", .{sheet.changed});
-        }
-        for (sheet.steps, 1..) |step, n| head.wrapped(.sheet, inner, 3, "{d}. {s}", .{ n, step });
-        if (sheet.right.len > 0) head.wrapped(.sheet, inner, 3, "\u{2713} right: {s}", .{sheet.right});
-        if (sheet.wrong.len > 0) head.wrapped(.sheet, inner, 3, "\u{2717} wrong: {s}", .{sheet.wrong});
-    }
-
-    fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, head: *CardHead) void {
-        head.wrap(.plain, card.title, inner, head.lines.len);
-        var meta: [256]u8 = undefined;
-        var wr: Writer = .fixed(&meta);
-        wr.print("{s} · {s} · {s}", .{ card.repo orelse "no repo", card.priority, @tagName(card.status) }) catch {};
-        if (card.stage) |stage| wr.print(" · {s}", .{stage}) catch {};
-        if (card.heldBy()) |pane| wr.print(" · held by {s}", .{pane}) catch {};
-        if (tickets.epochOf(card.inserted_at)) |at| {
-            var age: [8]u8 = undefined;
-            wr.print(" · filed {s}", .{waited(&age, epoch - at)}) catch {};
-        }
-        head.add(.dim, "{s}", .{wr.buffered()});
-        if (card.handed_off_from) |pane| head.add(.dim, "handed off from {s}", .{pane});
-        if (card.blocked_by.len > 0) {
-            wr = .fixed(&meta);
-            wr.writeAll("blocked by") catch {};
-            for (card.blocked_by) |id| wr.print(" #{d}", .{id}) catch {};
-            head.add(.dim, "{s}", .{wr.buffered()});
-        }
-        if (card.clash) |said| head.add(.warn, "◷ {s}", .{said});
-        for (card.overlaps) |overlap| {
-            wr = .fixed(&meta);
-            for (overlap.files, 0..) |file, i| wr.print("{s}{s}", .{ if (i > 0) ", " else "", file }) catch {};
-            if (overlap.worse())
-                head.add(.warn, "⚠ overlaps #{d}: {s} · lines, a conflict is likely", .{ overlap.ticket, wr.buffered() })
-            else
-                head.add(.dim, "overlaps #{d}: {s} · file", .{ overlap.ticket, wr.buffered() });
-        }
-        if (card.proposal) |proposal| head.add(.warn, "▲ proposed: {s}", .{proposal.why});
-        if (card.ask) |ask| {
-            head.add(.warn, "▲ asks: {s}", .{ask.question});
-            if (tickets.epochOf(ask.asked_at)) |at| {
-                var age: [8]u8 = undefined;
-                head.add(.dim, "waiting {s}", .{waited(&age, epoch - at)});
-            }
-            head.options = head.n;
-            for (0..@min(ask.options.len, max_ask_options) + @intFromBool(words)) |_| head.add(.options, "", .{});
-        }
-        if (card.status == .done) {
-            head.add(.dim, "", .{});
-            head.add(.heading, "What changed for you", .{});
-            const changed = if (card.@"try") |sheet| sheet.changed else "";
-            head.wrap(.sheet, if (changed.len > 0) changed else card.name(), inner, 4);
-            if (card.checks.len > 0) {
-                head.add(.dim, "", .{});
-                head.add(.heading, "Checks", .{});
-            }
-            head.checkLines(.mark, card.checks, inner, if (squeeze) |f| .{ .rows = f.rows, .pick = null, .rect_w = f.rect_w } else null);
-        }
-    }
-
-    fn checkHead(card: *const tickets.Card, ask_first: bool, inner: usize, squeeze: ?CardHead.Fit, head: *CardHead) void {
-        if (sheetShown(card, ask_first)) {
-            var tried: usize = 0;
-            for (card.checks) |check| tried += @intFromBool(check.result != null);
-            head.add(.warn, "▲ try it: {d} of {d} tried", .{ tried, card.checks.len });
-            head.checks = head.n;
-            head.checkLines(.check, card.checks, inner, squeeze);
-        }
-    }
-
-    /// `cardHead` for the open modal: a to-try card's rows end with what arena says of the check
-    /// it ran, or asks to run.
-    pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words: bool, head: *CardHead) void {
-        var squeeze: ?CardHead.Fit = null;
-        if (app.modalRect()) |rect| {
-            const pick: ?usize = if (app.home) |view| (if (card.checks.len > 0) @min(@max(view.check_pick, 1), card.checks.len) - 1 else null) else null;
-            var note_rows: usize = 0;
-            if (card.status == .done) {
-                var lines = DetailLines.init(card.session_note, inner);
-                while (lines.next()) |_| note_rows += 1;
-            }
-            const ask_first = if (app.home) |view| view.ask_first else false;
-            var after: usize = @intFromBool(sheetShown(card, ask_first) and card.@"try" != null);
-            if (sheetShown(card, ask_first)) {
-                var id: [24]u8 = undefined;
-                const refusal = app.refusalOf(std.fmt.bufPrint(&id, "try:{d}", .{card.id}) catch "") orelse "";
-                if (refusal.len > 0) after += std.mem.count(u8, refusal, "\n") + 1;
-            }
-            var claude: usize = 0;
-            if (app.claudeOf(card)) |win| {
-                var said: [320]u8 = undefined;
-                var lines = DetailLines.init(app.claudeSaid(&said, win), inner);
-                while (lines.next()) |_| claude += 1;
-                claude = @min(claude, 3);
-                after += @min(win.subs(), max_sub_rows) + @intFromBool(win.text(.background).len > 0);
-            }
-            squeeze = .{ .rows = rect.h -| 4 -| claude -| note_rows -| after -| 1, .pick = pick, .rect_w = rect.w };
-        }
-        cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, head);
-        win_detail.stackHead(app, card, head);
-        var close_id: [24]u8 = undefined;
-        if (app.refusalOf(std.fmt.bufPrint(&close_id, "close:{d}", .{card.id}) catch "")) |said| {
-            if (!std.mem.eql(u8, said, "ok")) head.add(.warn, "✗ not closed: {s}", .{said}) else if (card.status == .done) head.add(.plain, "✓ closed", .{});
-        }
-        var flight_id: [24]u8 = undefined;
-        if (card.holder() == null) if (app.refusalOf(std.fmt.bufPrint(&flight_id, "card:{d}", .{card.id}) catch "")) |said| head.add(.warn, "✗ {s}", .{said});
-        if (!app.sheeted(card)) return;
-        var id: [24]u8 = undefined;
-        const note = app.refusalOf(std.fmt.bufPrint(&id, "try:{d}", .{card.id}) catch return) orelse return;
-        var rows = std.mem.splitScalar(u8, note, '\n');
-        // under a sheet the first dim row is not the facts' chips, so these say themselves as a shell's do
-        const kind: CardHead.Kind = if (head.fold != null) .shell else .dim;
-        while (rows.next()) |row| head.add(kind, "{s}", .{row});
-    }
-
-    /// Whether the pick of a to-try card with a sheet is on its `details` row, past its checks.
-    pub fn onFold(app: *const App, card: *const tickets.Card) bool {
-        const view = app.home orelse return false;
-        return app.sheeted(card) and card.@"try" != null and view.check_pick > card.checks.len;
-    }
-
-    /// Whether the card's body is folded away under its `details` row.
-    pub fn bodyHidden(app: *const App, card: *const tickets.Card) bool {
-        const view = app.home orelse return false;
-        return app.sheeted(card) and card.@"try" != null and !view.details;
-    }
-
-    /// Check `n` of ticket `id` as its Your move item gives it, with the doc or range it opens.
-    fn stepOf(app: *const App, id: u32, n: u32) ?struct { need: tickets.Need, step: tickets.TryStep } {
-        const b = if (app.board) |*b| b else return null;
-        for (b.needsYou()) |need| if (need.ticket == id and std.mem.eql(u8, need.kind, "try")) {
-            for (need.steps) |step| if (step.n == n) return .{ .need = need, .step = step };
-        };
-        return null;
-    }
-
     /// The most subagents a Claude's rows list, in its card and its modal.
     pub const max_sub_rows = 4;
-
-    /// Adds to `head` a line for each of `win`'s subagents, then one for its shell.
-    pub fn claudeHead(win: *const Window, head: *CardHead) void {
-        head.subs = head.n;
-        head.subs_n = @min(win.subs(), max_sub_rows);
-        for (0..head.subs_n) |i| head.add(.sub, "◔ {s}", .{win.sub(i)});
-        if (win.text(.background).len > 0) head.add(.shell, "◔ {s}", .{win.text(.background)});
-    }
-
-    /// The buttons of the open modal, in the order they are drawn: the open ask's options, then
-    /// in its foot the card's actions that apply, its Claude's popup and close. Only close for
-    /// a ticket the board's pick is not on.
-    pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
-        const rect = app.modalRect() orelse return out[0..0];
-        const foot = rect.y + rect.h - 1;
-        const right = rect.x + rect.w -| 2;
-        var n: usize = 0;
-        var x = rect.x + 2;
-        var subs: ?struct { win: *const Window, line: usize, n: usize } = null;
-        if (app.home.?.gate) {
-            const all = [_]ModalButton{
-                .{ .action = .whole_log, .key = "L", .label = "whole log", .x = 0, .y = foot },
-                .{ .action = .ticket, .key = "t", .label = "ticket", .x = 0, .y = foot },
-                .{ .action = .bump, .key = "u", .label = "bump", .x = 0, .y = foot },
-                .{ .action = .withdraw, .key = "W", .label = "withdraw", .x = 0, .y = foot },
-                .{ .action = .close, .key = "q", .label = "close", .x = 0, .y = foot },
-            };
-            for (all) |item| {
-                var button = item;
-                button.x = x;
-                if (x + button.width() > right or n == out.len) break;
-                out[n] = button;
-                n += 1;
-                x += button.width() + 1;
-            }
-            return out[0..n];
-        }
-        if (app.modalCard()) |card| {
-            if (app.home.?.reopening) {
-                const yes: ModalButton = .{ .action = .{ .card = .reopen }, .key = "y", .label = "reopen", .x = x, .y = foot };
-                out[0] = yes;
-                out[1] = .{ .action = .reopen_no, .key = "n", .label = "keep done", .x = x + yes.width() + 1, .y = foot };
-                return out[0..2];
-            }
-            var head: App.CardHead = undefined;
-            const words = app.askWords(card);
-            app.modalHead(card, detailWidth(app.columnRoom()).inner, words != null, &head);
-            if (app.claudeOf(card)) |win| {
-                claudeHead(win, &head);
-                if (head.subs_n > 0) subs = .{ .win = win, .line = head.subs.?, .n = head.subs_n };
-            }
-            var shown: usize = 0;
-            if (head.options) |line| if (card.ask) |ask| {
-                shown = @min(ask.options.len, max_ask_options);
-                for (ask.options[0..shown], 1..) |option, number| {
-                    const y = rect.y + 1 + @as(u16, @intCast(line + number - 1));
-                    if (y >= foot or n == out.len) break;
-                    out[n] = .{ .action = .{ .option = @intCast(number) }, .key = "123456789"[number - 1 ..][0..1], .label = option, .x = x, .y = y };
-                    n += 1;
-                }
-                if (words) |w| {
-                    const y = rect.y + 1 + @as(u16, @intCast(line + shown));
-                    if (y < foot and n < out.len) {
-                        out[n] = .{ .action = .words, .key = w.action.key, .label = w.action.label, .x = x, .y = y };
-                        n += 1;
-                    }
-                }
-            };
-            if (head.fold) |line| if (n < out.len) {
-                const y = rect.y + 1 + @as(u16, @intCast(line));
-                if (y < foot) {
-                    out[n] = .{ .action = .details, .key = "\u{23ce}", .label = if (app.home.?.details) "details \u{25be}" else "details \u{25b8}", .x = rect.x + 2, .y = y };
-                    n += 1;
-                }
-            };
-            x = rect.x + 2;
-            if (shown > 0 and n < out.len) {
-                const pick = @min(@max(app.home.?.ask_pick, 1), shown);
-                const button: ModalButton = .{ .action = .{ .option = pick }, .key = "⏎", .label = answers[pick - 1], .x = x, .y = foot };
-                out[n] = button;
-                n += 1;
-                x += button.width() + 1;
-            }
-            if (app.sheeted(card) and !app.onFold(card)) {
-                if (pickedCheck(card, app.home.?.check_pick)) |check| if (app.stepOf(card.id, check.n)) |found| {
-                    // a look with no doc opens its diff on `o`; with both, the diff is on `d`
-                    const both = found.step.doc != null and feed.isLook(found.step);
-                    const opens = [_]ModalButton{
-                        .{ .action = .open_check, .key = "o", .label = "open", .x = x, .y = foot },
-                        .{ .action = .diff_check, .key = "d", .label = "diff", .x = x, .y = foot },
-                    };
-                    for (opens, 0..) |item, i| {
-                        if (!feed.opens(found.step) or (i == 1 and !both)) continue;
-                        var button = item;
-                        button.x = x;
-                        if (x + button.width() > right or n == out.len) break;
-                        out[n] = button;
-                        n += 1;
-                        x += button.width() + 1;
-                    }
-                };
-                const tries = [_]ModalButton{
-                    .{ .action = .tried_ok, .key = "y", .label = "✓ it works", .x = x, .y = foot },
-                    .{ .action = .tried_no, .key = "n", .label = "✗ it failed", .x = x, .y = foot },
-                    .{ .action = .run_check, .key = "r", .label = "run", .x = x, .y = foot },
-                    .{ .action = .copy_check, .key = "Y", .label = "copy", .x = x, .y = foot },
-                };
-                var found: [512]u8 = undefined;
-                const runs = if (pickedCheck(card, app.home.?.check_pick)) |check| runcheck.find(check.text, &found).len > 0 else false;
-                const can_answer = triedCheck(card, app.home.?.check_pick) != null;
-                for (tries) |item| {
-                    if (item.action == .run_check and !runs) continue;
-                    if ((item.action == .tried_ok or item.action == .tried_no) and !can_answer) continue;
-                    var button = item;
-                    button.x = x;
-                    if (x + button.width() > right or n == out.len) break;
-                    out[n] = button;
-                    n += 1;
-                    x += button.width() + 1;
-                }
-            }
-            var have: [12]CardAction = undefined;
-            for (cardActions(card, &have)) |action| {
-                if ((action == .go and shown > 0) or action == .reopen or (action == .give and app.takers() == 0)) continue;
-                const key: []const u8 = switch (action) {
-                    .go => "⏎",
-                    .no => "x",
-                    .give => "G",
-                    .handoff => "H",
-                    .edit => "e",
-                    .priority => "p",
-                    .close => if (card.status == .backlog) "x" else ">",
-                    .reopen => "<",
-                    .to_todo => "t",
-                    .goal => "a",
-                    .drive => "d",
-                    .new_ticket => "+",
-                    .land => "y",
-                    .send_back => "s",
-                    else => continue,
-                };
-                const label = if (action == .close and card.status == .backlog) (if (card.isEpic()) "close idea…" else "close ticket…") else app.buttonLabel("", card.id, action.label());
-                const button: ModalButton = .{ .action = .{ .card = action }, .key = key, .label = label, .x = x, .y = foot };
-                if (x + button.width() > right or n == out.len) break;
-                out[n] = button;
-                n += 1;
-                x += button.width() + 1;
-            }
-            if (card.status == .done and n < out.len) {
-                const button: ModalButton = .{ .action = .copy_check, .key = "Y", .label = "copy", .x = x, .y = foot };
-                if (x + button.width() <= right) {
-                    out[n] = button;
-                    n += 1;
-                    x += button.width() + 1;
-                }
-            }
-            if (card.status != .@"try" and app.claudeOf(card) != null and n < out.len) {
-                const button: ModalButton = .{ .action = .claude, .key = app.claudeKey(card), .label = "its Claude", .x = x, .y = foot };
-                if (x + button.width() <= right) {
-                    out[n] = button;
-                    n += 1;
-                    x += button.width() + 1;
-                }
-            }
-            if (win_move.needOf(app, card.id)) |at| for (app.board.?.needsYou()[at].actions, 0..) |action, i| {
-                const taken = for (out[0..n]) |had| {
-                    if (std.mem.eql(u8, had.key, action.key)) break true;
-                } else false;
-                if (taken or !app.offered(action)) continue;
-                const button: ModalButton = .{ .action = .{ .need = @intCast(i) }, .key = action.key, .label = app.buttonLabel(app.board.?.needsYou()[at].id, card.id, action.label), .x = x, .y = foot };
-                if (x + button.width() > right or n == out.len) break;
-                out[n] = button;
-                n += 1;
-                x += button.width() + 1;
-            };
-        }
-        const close: ModalButton = .{ .action = .close, .key = "q", .label = "close", .x = x, .y = foot };
-        if (n < out.len and x + close.width() <= right) {
-            out[n] = close;
-            n += 1;
-            x += close.width() + 1;
-        }
-        if (app.modalCard()) |card| if (card.status == .done and n < out.len) {
-            const button: ModalButton = .{ .action = .{ .card = .reopen }, .key = "<", .label = "reopen", .x = x, .y = foot };
-            if (x + button.width() <= right) {
-                out[n] = button;
-                n += 1;
-            }
-        };
-        if (app.modalCard()) |card| if (app.sheeted(card)) {
-            const room = rect.w -| 4;
-            var shape: CardHead = undefined;
-            app.modalHead(card, detailWidth(app.columnRoom()).inner, app.askWords(card) != null, &shape);
-            for (shape.kinds[0..shape.n], 0..) |kind, line| {
-                if (kind != .check or shape.more[line]) continue;
-                const pos = shape.of[line];
-                if (card.checks[pos - 1].result != null) continue;
-                const y = rect.y + 1 + @as(u16, @intCast(line));
-                if (y >= foot or n + 3 > out.len) break;
-                const pos8: u8 = pos;
-                const ok: ModalButton = .{ .action = .{ .row_ok = pos8 }, .key = "y", .label = "", .x = 0, .y = y };
-                const no: ModalButton = .{ .action = .{ .row_no = pos8 }, .key = "n", .label = "", .x = 0, .y = y };
-                const pair = ok.width() + 1 + no.width();
-                if (room < pair + 8) break;
-                const left = rect.x + 2 + @as(u16, @intCast(room)) - pair;
-                out[n] = .{ .action = .{ .pick = pos8 }, .key = "", .label = blank[0..pickRoom(rect.w)], .x = rect.x + 2, .y = y };
-                out[n + 1] = ok;
-                out[n + 1].x = left;
-                out[n + 2] = no;
-                out[n + 2].x = left + ok.width() + 1;
-                n += 3;
-            }
-        };
-        if (app.modalCard()) |card| if (app.board != null and app.board.?.plan() != null and win_detail.stackGoal(app.board.?.plan().?, card) != null) {
-            var shape: CardHead = undefined;
-            app.modalHead(card, detailWidth(app.columnRoom()).inner, app.askWords(card) != null, &shape);
-            for (shape.kinds[0..shape.n], 0..) |kind, line| {
-                if (kind != .step) continue;
-                const y = rect.y + 1 + @as(u16, @intCast(line));
-                if (y >= foot or n == out.len) break;
-                out[n] = .{ .action = .{ .step = shape.of[line] }, .key = "", .label = blank[0..detailWidth(app.columnRoom()).inner], .x = rect.x + 2, .y = y };
-                n += 1;
-            }
-        };
-        if (subs) |s| for (0..s.n) |i| {
-            const y = rect.y + 1 + @as(u16, @intCast(s.line + i));
-            if (y >= foot or n == out.len) break;
-            out[n] = .{ .action = .{ .sub = @intCast(i) }, .key = "◔", .label = @import("text.zig").clip(s.win.sub(i), 60), .x = rect.x + 2, .y = y };
-            n += 1;
-        };
-        return out[0..n];
-    }
-
-    /// Check number `pick` (from 1) of a to-try card, held to the ones it has.
-    pub fn pickedCheck(card: *const tickets.Card, pick: u8) ?*const tickets.Check {
-        if (card.checks.len == 0) return null;
-        return &card.checks[@min(@max(pick, 1), card.checks.len) - 1];
-    }
-
-    /// The position (from 1) of the first untried check of `card` from `from` on, going forward or back.
-    pub fn openFrom(card: *const tickets.Card, from: usize, ahead: bool) ?u8 {
-        var i = from;
-        while (i >= 1 and i <= card.checks.len) : (i = if (ahead) i + 1 else i - 1) {
-            if (card.checks[i - 1].result == null) return @intCast(i);
-        }
-        return null;
-    }
-
-    /// The check `y` and `n` answer: the picked one while it is untried, else the first untried
-    /// one; none once every check is tried.
-    pub fn triedCheck(card: *const tickets.Card, pick: u8) ?*const tickets.Check {
-        const picked = pickedCheck(card, pick) orelse return null;
-        if (picked.result == null) return picked;
-        const at = openFrom(card, 1, true) orelse return null;
-        return &card.checks[at - 1];
-    }
-
-    /// Enter on a tried prompt: `babylon tried N n no WORDS`, the check failed and the ticket sent
-    /// back. Nothing typed runs nothing.
-    fn sendTried(app: *App, prompt: menu.Prompt) !void {
-        app.endWords();
-        if (prompt.len == 0) return;
-        const item = prompt.item();
-        const colon = std.mem.indexOfScalar(u8, item, ':') orelse return;
-        var refusal: [24]u8 = undefined;
-        const key = std.fmt.bufPrint(&refusal, "try:{s}", .{item[0..colon]}) catch return;
-        _ = try app.runNeed(key, &.{ "babylon", "tried", item[0..colon], item[colon + 1 ..], "no", prompt.text() });
-    }
-
-    /// The words action of `card`'s open ask, as babylon's Your move item gives it.
-    pub fn askWords(app: *const App, card: *const tickets.Card) ?struct { need: []const u8, action: tickets.Action } {
-        if (card.ask == null) return null;
-        const b = if (app.board) |*b| b else return null;
-        const need = b.askNeed(card.id) orelse return null;
-        for (need.actions) |action| {
-            const needs = action.needs orelse continue;
-            if (std.mem.eql(u8, needs, "words")) return .{ .need = need.id, .action = action };
-        }
-        return null;
-    }
-
-    const answers = [max_ask_options][]const u8{ "answer 1", "answer 2", "answer 3", "answer 4", "answer 5", "answer 6", "answer 7", "answer 8", "answer 9" };
-
-    /// The window of the Claude holding `card`, when there is one.
-    pub fn claudeOf(app: *const App, card: *const tickets.Card) ?*const Window {
-        const at = app.paneWindow(card.holder() orelse return null) orelse return null;
-        return at.session.wins.items[at.index];
-    }
-
-    /// The key of the modal's its Claude: `c`, unless the open ask's words action has it.
-    fn claudeKey(app: *const App, card: *const tickets.Card) []const u8 {
-        const w = app.askWords(card) orelse return "c";
-        return if (std.mem.eql(u8, w.action.key, "c")) "C" else "c";
-    }
-
-    /// What a press on a modal button does.
-    pub fn pressModal(app: *App, action: ModalAction) !void {
-        const view = &app.home.?;
-        switch (action) {
-            .close => {
-                view.detail = null;
-                app.checkCancel();
-            },
-            .need => |i| try win_move.press(app, i),
-            .run_check => {
-                const card = app.modalCard() orelse return;
-                const check = pickedCheck(card, view.check_pick) orelse return;
-                _ = try app.checkOffer(card.id, check.n, check.text);
-            },
-            .card => |card| if (card == .reopen and !view.reopening) {
-                view.reopening = true;
-            } else {
-                view.reopening = false;
-                try app.act(card);
-            },
-            .reopen_no => view.reopening = false,
-            .option => |choice| {
-                const ask = (app.modalCard() orelse return).ask orelse return;
-                if (choice > ask.options.len) return;
-                try app.answerAsk(ask.id, choice);
-                view.detail = null;
-            },
-            .words => {
-                const w = app.askWords(app.modalCard() orelse return) orelse return;
-                view.detail = null;
-                _ = app.openWords(w.need);
-            },
-            .details => view.details = !view.details,
-            .open_check => {
-                const card = app.modalCard() orelse return;
-                const check = pickedCheck(card, view.check_pick) orelse return;
-                const found = app.stepOf(card.id, check.n) orelse return;
-                if (found.step.doc) |doc| {
-                    var of_step = found.need;
-                    of_step.doc = doc;
-                    _ = try app.openDoc(of_step);
-                } else if (feed.isLook(found.step)) _ = try app.lookAtDiff(found.need, found.step);
-            },
-            .diff_check => {
-                const card = app.modalCard() orelse return;
-                const check = pickedCheck(card, view.check_pick) orelse return;
-                const found = app.stepOf(card.id, check.n) orelse return;
-                if (feed.isLook(found.step)) _ = try app.lookAtDiff(found.need, found.step);
-            },
-            .tried_ok => {
-                const card = app.modalCard() orelse return;
-                const check = triedCheck(card, view.check_pick) orelse return;
-                var ticket: [12]u8 = undefined;
-                var step: [12]u8 = undefined;
-                var refusal: [24]u8 = undefined;
-                const id = std.fmt.bufPrint(&ticket, "{d}", .{card.id}) catch return;
-                const n = std.fmt.bufPrint(&step, "{d}", .{check.n}) catch return;
-                const key = std.fmt.bufPrint(&refusal, "try:{d}", .{card.id}) catch return;
-                _ = try app.runNeed(key, &.{ "babylon", "tried", id, n, "ok" });
-                const at = (@intFromPtr(check) - @intFromPtr(card.checks.ptr)) / @sizeOf(tickets.Check) + 1;
-                if (openFrom(card, at + 1, true) orelse openFrom(card, 1, true)) |next| {
-                    view.check_pick = if (next == at) {
-                        view.detail = null;
-                        return;
-                    } else next;
-                }
-            },
-            .pick => |at| view.check_pick = at,
-            .row_ok => |at| {
-                view.check_pick = at;
-                try app.pressModal(.tried_ok);
-            },
-            .row_no => |at| {
-                view.check_pick = at;
-                try app.pressModal(.tried_no);
-            },
-            .copy_check => {
-                const card = app.modalCard() orelse return;
-                if (card.status == .done) return app.copyText(app.detail.items);
-                try app.copyText((pickedCheck(card, view.check_pick) orelse return).text);
-            },
-            .tried_no => {
-                const card = app.modalCard() orelse return;
-                const check = triedCheck(card, view.check_pick) orelse return;
-                var prompt: menu.Prompt = .{ .what = .tried };
-                const item = std.fmt.bufPrint(&prompt.target, "{d}:{d}", .{ card.id, check.n }) catch return;
-                prompt.target_len = item.len;
-                app.prompt = prompt;
-                app.normal = false;
-                app.dirty = true;
-            },
-            .whole_log => try app.ticketWindow("babylon gate {d} | less", .{view.detail orelse return}),
-            .ticket => _ = try app.openDetail(view.detail orelse return),
-            .bump => try app.send(.ignore, captured("babylon bump {d}"), .{view.detail orelse return}),
-            .withdraw => if (view.withdrawing) {
-                try app.send(.ignore, captured("babylon withdraw {d}"), .{view.detail orelse return});
-                view.detail = null;
-            } else {
-                view.withdrawing = true;
-            },
-            .step => |of| {
-                const ticket = win_detail.stepTicket(app, app.modalCard() orelse return, of) orelse return;
-                app.card_hover = null;
-                _ = try app.openDetail(ticket);
-            },
-            .sub => |i| {
-                const win = app.claudeOf(app.modalCard() orelse return) orelse return;
-                const a = app.agentById(win.id) orelse return;
-                try app.goSub(.{ .agent = a, .index = i });
-            },
-            .claude => {
-                const win = app.claudeOf(app.modalCard() orelse return) orelse return;
-                try app.closeBoard();
-                app.normal = true;
-                app.openPopup(win.id);
-            },
-        }
-    }
-
-    /// A key in the open modal: the keys of its buttons, `j` `k` to scroll and `q` to close.
-    pub fn modalKey(app: *App, key: []const u8) !void {
-        const view = &app.home.?;
-        const is = anyKey;
-        const was_withdrawing = view.withdrawing;
-        view.withdrawing = false;
-        if (view.reopening) return app.pressModal(if (is(key, &.{"y"})) .{ .card = .reopen } else .reopen_no);
-        if (!view.gate and is(key, &.{" "})) if (app.modalCard()) |card| if (card.status == .done) {
-            view.body_open = !view.body_open;
-            view.detail_scroll = 0;
-            return;
-        };
-        if (is(key, &.{"b"})) view.detail_scroll -|= app.pageRows();
-        if (is(key, &.{" "}) and app.pageDown()) return;
-        if (is(key, &.{ "\x1b", "q", " " })) return app.pressModal(.close);
-        if (!view.gate and is(key, &.{"Y"})) if (app.modalCard()) |card| if (card.status == .done) return app.pressModal(.copy_check);
-        if (!view.gate) if (app.modalCard()) |card| if (app.sheeted(card)) {
-            const top = card.checks.len + @intFromBool(card.@"try" != null);
-            const on_fold = app.onFold(card);
-            if (is(key, &.{ "j", "\x1b[B", "\x1bOB" })) {
-                if (on_fold and view.details) {
-                    if (view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
-                } else if (!on_fold) view.check_pick = openFrom(card, view.check_pick + 1, true) orelse if (card.@"try" != null) @intCast(top) else view.check_pick;
-                return;
-            }
-            if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) {
-                if (on_fold and view.detail_scroll > 0) view.detail_scroll -= 1 else if (on_fold) {
-                    view.check_pick = openFrom(card, card.checks.len, false) orelse view.check_pick;
-                } else view.check_pick = openFrom(card, view.check_pick -| 1, false) orelse view.check_pick;
-                return;
-            }
-            if (on_fold) {
-                if (is(key, &.{"\r"})) return app.pressModal(.details);
-                if (is(key, &.{ "y", "n", "Y", "r", "o" })) return;
-            } else {
-                if (is(key, &.{"o"})) return app.pressModal(.open_check);
-                if (is(key, &.{"d"})) if (pickedCheck(card, view.check_pick)) |check| if (app.stepOf(card.id, check.n)) |found| if (feed.isLook(found.step)) return app.pressModal(.diff_check);
-            }
-            if (is(key, &.{"y"})) return app.pressModal(.tried_ok);
-            if (is(key, &.{"n"})) return app.pressModal(.tried_no);
-            if (is(key, &.{"Y"})) return app.pressModal(.copy_check);
-            if (is(key, &.{"r"})) return app.pressModal(.run_check);
-            if (is(key, &.{"\r"})) if (pickedCheck(card, view.check_pick)) |check| {
-                if (app.check_ask) |ask| if (ask.ticket == card.id and ask.n == check.n) return app.checkStart();
-                if (app.checkRunOf(card.id, check.n)) |run| if (run.pane) |pane| return app.openClaude(pane);
-            };
-            app.checkCancel();
-            if (is(key, &.{"\r"})) return;
-        };
-        if (is(key, &.{ "j", "\x1b[B", "\x1bOB" }) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
-        if (is(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.detail_scroll -|= 1;
-        if (view.gate) {
-            if (is(key, &.{"L"})) return app.pressModal(.whole_log);
-            if (is(key, &.{"t"})) return app.pressModal(.ticket);
-            if (is(key, &.{"u"})) return app.pressModal(.bump);
-            if (is(key, &.{"W"})) {
-                view.withdrawing = was_withdrawing;
-                return app.pressModal(.withdraw);
-            }
-            return;
-        }
-        if (app.modalCard()) |open| {
-            var have: [12]CardAction = undefined;
-            const wanted: ?CardAction = if (is(key, &.{"a"})) .goal else if (is(key, &.{"d"})) .drive else if (is(key, &.{"+"})) .new_ticket else null;
-            if (wanted) |action| if (std.mem.indexOfScalar(CardAction, cardActions(open, &have), action) != null) return app.pressModal(.{ .card = action });
-        }
-        if (is(key, &.{"g"})) return app.openGate(view.detail orelse return);
-        if (is(key, &.{"d"})) return app.openAskDoc(view.detail orelse return);
-        if (is(key, &.{"x"})) if (app.modalCard()) |open| {
-            if (open.proposal != null) return app.pressModal(.{ .card = .no });
-            if (open.status == .backlog) return app.pressModal(.{ .card = .close });
-        };
-        const card = app.modalCard() orelse return;
-        if (key.len == 1 and key[0] >= '1' and key[0] <= '9' and app.showsAsk(card.id)) return app.pressModal(.{ .option = key[0] - '0' });
-        if (card.ask == null or card.ask.?.options.len == 0) if (app.claudeOf(card)) |win| if (win.subs() > 0) {
-            const n: u8 = @intCast(@min(win.subs(), max_sub_rows));
-            if (is(key, &.{"\t"})) view.sub_pick = if (view.sub_pick < n) view.sub_pick + 1 else 0;
-            if (is(key, &.{"\r"}) and view.sub_pick > 0) return app.pressModal(.{ .sub = view.sub_pick - 1 });
-        };
-        if (card.ask) |ask| if (ask.options.len > 0) {
-            if (is(key, &.{"\t"})) view.ask_pick = if (view.ask_pick < @min(ask.options.len, max_ask_options)) view.ask_pick + 1 else 1;
-            if (is(key, &.{"\r"})) return app.pressModal(.{ .option = @min(view.ask_pick, @as(u8, @intCast(@min(ask.options.len, max_ask_options)))) });
-        };
-        if (app.askWords(card)) |w| if (is(key, &.{w.action.key})) return app.pressModal(.words);
-        const claude_key = app.claudeKey(card);
-        const action: ?ModalAction = if (is(key, &.{"\r"})) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{">"})) .{ .card = .close } else if (is(key, &.{"<"})) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{claude_key}) and card.status != .@"try" and app.claudeOf(card) != null) .claude else null;
-        if (action) |pressed| return app.pressModal(pressed);
-        var buttons: [48]ModalButton = undefined;
-        for (app.modalButtons(&buttons)) |button| if (button.action == .need and is(key, &.{button.key})) return app.pressModal(button.action);
-    }
 
     /// Rows the board's head takes: its title bar, then its tabs. The columns' top edge is the next, and their lines start under it.
     pub const head_rows: u16 = 2;
     pub const first_line: u16 = head_rows + 1;
-
-    /// A command over a ticket that wants the terminal, as $EDITOR does: in a window by the
-    /// focused one, kept open on a refusal to be read.
-    pub fn ticketWindow(app: *App, comptime cmd: []const u8, args: anytype) !void {
-        var line: Writer.Allocating = .init(app.gpa);
-        defer line.deinit();
-        try line.writer.print("\"" ++ cmd ++ " || read _\"", args);
-        try app.columnRun(false, line.written());
-    }
-
-    /// `babylon WORD ID` (go or no on a proposal, land or back on a held ticket), which only a
-    /// human's own command line may run; its refusal is said. It is of ticket `ticket`'s card, and
-    /// dropped while babylon has not answered another of that card.
-    fn settleProposal(app: *App, comptime word: []const u8, id: u32, ticket: u32) !void {
-        var key_buf: [24]u8 = undefined;
-        const key = std.fmt.bufPrint(&key_buf, "card:{d}", .{ticket}) catch unreachable;
-        const label = comptime if (std.mem.eql(u8, word, "back")) "send back" else word;
-        if (!app.takeOff(key, ticket, label)) return;
-        var done_buf: [std.fs.max_path_bytes]u8 = undefined;
-        const done = app.donePath(key, &done_buf) orelse "/dev/null";
-        try app.send(.ignore, "run-shell -b \"out=\\$(babylon " ++ word ++ " {d} 2>&1) || " ++
-            "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}; : >'{s}'\"", .{ id, done });
-    }
-
-    /// A key while the Claudes the picked card can be given to are shown: j and k pick one, and
-    /// Enter or its number gives it the card through babylon, which types the claim into its pane
-    /// as its human's word; Esc puts them away.
-    fn giveKey(app: *App, key: []const u8) !void {
-        const view = &app.home.?;
-        var found: [give_rows]Agent = undefined;
-        const n = app.agents(&found);
-        const picked = view.giving.?;
-        // opened from the feed, it gives the feed back its keys
-        defer if (view.giving == null and view.focus == .orchestrator and app.sideDue()) {
-            app.normal = true;
-        };
-        if (anyKey(key, &.{ "\x1b", "q" })) view.giving = null;
-        if (anyKey(key, &.{ "j", "\x1b[B", "\x1bOB" }) and picked + 1 < n) view.giving = picked + 1;
-        if (anyKey(key, &.{ "k", "\x1b[A", "\x1bOA" })) view.giving = picked -| 1;
-        const to = if (anyKey(key, &.{"\r"})) picked else if (key.len == 1 and key[0] >= '1' and key[0] <= '9') key[0] - '1' else return;
-        if (to >= n) return;
-        // babylon's refusal (that Claude is mid-turn, the card was claimed meanwhile) is said
-        try app.send(.ignore, "run-shell -b \"out=\\$(babylon give {d} %{d} 2>&1) || " ++
-            "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}\"", .{ view.giving_ticket, found[to].win.agent_pane });
-        view.giving = null;
-    }
 
     /// The card with ticket `id`, on the board or in the backlog.
     pub fn cardById(app: *const App, id: u32) ?*const tickets.Card {
@@ -5221,7 +4354,7 @@ pub const App = struct {
         if (prompt.what == .words) return app.sendWords(prompt);
         if (prompt.what == .why) return app.sendWhy(prompt);
         if (prompt.what == .setting) return plan_ctl.sendSetting(app, prompt);
-        if (prompt.what == .tried) return app.sendTried(prompt);
+        if (prompt.what == .tried) return modal_ctl.sendTried(app, prompt);
         if (prompt.what == .find) return app.keepFind(prompt);
         app.prompt = null;
         if (prompt.what == .report) return app.fileReport(prompt.text());

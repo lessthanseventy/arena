@@ -24,6 +24,7 @@ const tmux_sync = @import("tmux_sync.zig");
 const win_session = @import("win_session.zig");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
 const Session = model.Session;
@@ -81,22 +82,22 @@ test shellQuote {
 test "hand off is a doing card's action while a Claude holds it, and no other card's" {
     var have: [12]App.CardAction = undefined;
     var c: tickets.Card = .{ .id = 1, .title = "a", .status = .doing, .claimed_by = "%3" };
-    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, App.cardActions(&c, &have), .handoff) != null);
+    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, modal_ctl.cardActions(&c, &have), .handoff) != null);
     c.claimed_by = null;
-    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, App.cardActions(&c, &have), .handoff) == null);
+    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, modal_ctl.cardActions(&c, &have), .handoff) == null);
     c.claimed_by = "%3";
     c.status = .todo;
-    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, App.cardActions(&c, &have), .handoff) == null);
+    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, modal_ctl.cardActions(&c, &have), .handoff) == null);
 }
 
 test "land and send back are the actions of a card whose stage is held, and no other card's" {
     var have: [12]App.CardAction = undefined;
     var c: tickets.Card = .{ .id = 1, .title = "a", .status = .review, .stage = "held" };
-    const held = App.cardActions(&c, &have);
+    const held = modal_ctl.cardActions(&c, &have);
     try std.testing.expect(std.mem.indexOfScalar(App.CardAction, held, .land) != null);
     try std.testing.expect(std.mem.indexOfScalar(App.CardAction, held, .send_back) != null);
     c.stage = "queued";
-    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, App.cardActions(&c, &have), .land) == null);
+    try std.testing.expect(std.mem.indexOfScalar(App.CardAction, modal_ctl.cardActions(&c, &have), .land) == null);
 }
 
 test "a card is given only while it is free to claim, whatever its repo" {
@@ -708,7 +709,7 @@ test "a card's modal runs a long title on over as many lines as it takes, none o
         .status = .doing,
     };
     var head: App.CardHead = undefined;
-    App.cardHead(&card, 40, 0, false, &head);
+    modal_ctl.cardHead(&card, 40, 0, false, &head);
     var rows: usize = 0;
     var last: []const u8 = "";
     for (head.lines[0..head.n], head.kinds[0..head.n]) |line, kind| if (kind == .plain) {
@@ -735,7 +736,7 @@ test "a card's facts line is its repo, priority, state, holder and age, and a do
         .checks = &checks,
     };
     var head: App.CardHead = undefined;
-    App.cardHead(&card, 80, 7200, false, &head);
+    modal_ctl.cardHead(&card, 80, 7200, false, &head);
     try std.testing.expectEqualStrings("arena · high · done · landed · held by %3 · filed 2h", head.lines[1]);
     var seen: usize = 0;
     for (head.lines[0..head.n], head.kinds[0..head.n]) |line, kind| {
@@ -848,7 +849,7 @@ test "a card's modal says its overlaps, lines marked worse than file, and a todo
     };
     const doing: tickets.Card = .{ .id = 1, .title = "A", .status = .doing, .overlaps = &overlaps };
     var head: App.CardHead = undefined;
-    App.cardHead(&doing, 80, 0, false, &head);
+    modal_ctl.cardHead(&doing, 80, 0, false, &head);
     var seen: usize = 0;
     for (head.lines[0..head.n], head.kinds[0..head.n]) |line, kind| {
         if (std.mem.indexOf(u8, line, "overlaps #7: src/draw.zig") != null) {
@@ -862,7 +863,7 @@ test "a card's modal says its overlaps, lines marked worse than file, and a todo
     }
     try std.testing.expectEqual(@as(usize, 2), seen);
     const todo: tickets.Card = .{ .id = 2, .title = "B", .status = .todo, .clash = "waiting for #7: src/a.zig" };
-    App.cardHead(&todo, 80, 0, false, &head);
+    modal_ctl.cardHead(&todo, 80, 0, false, &head);
     var clash = false;
     for (head.lines[0..head.n]) |line| clash = clash or std.mem.indexOf(u8, line, "waiting for #7: src/a.zig") != null;
     try std.testing.expect(clash);
@@ -891,7 +892,7 @@ test "a card's modal lists every option of its ask and its words, and ⏎ answer
     var rows: [4]u16 = undefined;
     var seen: usize = 0;
     var answer: []const u8 = "";
-    for (app.modalButtons(&buttons)) |b| switch (b.action) {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| switch (b.action) {
         .option => {
             if (std.mem.eql(u8, b.key, "⏎")) {
                 answer = b.label;
@@ -910,8 +911,8 @@ test "a card's modal lists every option of its ask and its words, and ⏎ answer
     try std.testing.expectEqual(@as(usize, 3), seen);
     try std.testing.expect(rows[0] < rows[1] and rows[1] < rows[2] and rows[2] < rows[3]);
 
-    try app.modalKey("\t");
-    try app.modalKey("\r");
+    try modal_ctl.modalKey(&app, "\t");
+    try modal_ctl.modalKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -936,7 +937,7 @@ test "a card opened over the repos view has clickable buttons, and its ✕ close
     defer app.board.?.deinit();
     app.home = .{ .detail = 4, .repos = true };
     var buttons: [16]App.ModalButton = undefined;
-    const second = for (app.modalButtons(&buttons)) |b| {
+    const second = for (modal_ctl.modalButtons(&app, &buttons)) |b| {
         if (b.action == .option and std.mem.eql(u8, b.key, "2")) break b;
     } else return error.NoButton;
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = second.x, .y = second.y, .release = false }));
@@ -947,7 +948,7 @@ test "a card opened over the repos view has clickable buttons, and its ✕ close
     try std.testing.expect(app.home.?.repos);
 
     app.home.?.detail = 4;
-    const card = app.modalRect().?;
+    const card = modal_ctl.modalRect(&app).?;
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = card.x + card.w - 3, .y = card.y, .release = false }));
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     try std.testing.expect(app.home.?.repos);
@@ -979,7 +980,7 @@ test "an idea's card: q closes the card, x close idea… asks why and closes the
     var buttons: [16]App.ModalButton = undefined;
     var labels: [16][]const u8 = undefined;
     var n: usize = 0;
-    for (app.modalButtons(&buttons)) |b| if (b.action == .close or (b.action == .card and b.action.card == .close)) {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| if (b.action == .close or (b.action == .card and b.action.card == .close)) {
         labels[n] = b.label;
         n += 1;
         try std.testing.expectEqualStrings(if (b.action == .close) "q" else "x", b.key);
@@ -988,7 +989,7 @@ test "an idea's card: q closes the card, x close idea… asks why and closes the
     try std.testing.expectEqualStrings("close idea…", labels[0]);
     try std.testing.expectEqualStrings("close", labels[1]);
 
-    try app.modalKey("x");
+    try modal_ctl.modalKey(&app, "x");
     try std.testing.expectEqual(@as(?u32, 1201), app.home.?.detail);
     try std.testing.expect(app.prompt.?.what == .why);
     try std.testing.expectEqualStrings("close:1201", app.prompt.?.item());
@@ -1004,7 +1005,7 @@ test "an idea's card: q closes the card, x close idea… asks why and closes the
 
     var head: App.CardHead = undefined;
     try app.refuse("close:1201", "babylon: #1201 has open steps: #5\n");
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try std.testing.expect(for (head.lines[0..head.n]) |line| {
         if (std.mem.eql(u8, line, "✗ not closed: babylon: #1201 has open steps: #5")) break true;
     } else false);
@@ -1015,7 +1016,7 @@ test "an idea's card: q closes the card, x close idea… asks why and closes the
     );
     defer app.board.?.deinit();
     try app.refuse("close:1201", "ok");
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try std.testing.expect(for (head.lines[0..head.n]) |line| {
         if (std.mem.eql(u8, line, "✓ closed")) break true;
     } else false);
@@ -1045,10 +1046,10 @@ test "a backlog ticket's card with an open ask lists its options, and 1 answers 
 
     var buttons: [16]App.ModalButton = undefined;
     var seen: usize = 0;
-    for (app.modalButtons(&buttons)) |b| seen += @intFromBool(b.action == .option and !std.mem.eql(u8, b.key, "⏎"));
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| seen += @intFromBool(b.action == .option and !std.mem.eql(u8, b.key, "⏎"));
     try std.testing.expectEqual(@as(usize, 3), seen);
 
-    try app.modalKey("1");
+    try modal_ctl.modalKey(&app, "1");
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -1085,17 +1086,17 @@ test "a ticket with an open ask and a try sheet: the ask's row shows the ask and
     try std.testing.expect(win_move.isOpen(&app, try_row));
     var tried: usize = 0;
     var options: usize = 0;
-    for (app.modalButtons(&buttons)) |b| {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| {
         tried += @intFromBool(b.action == .tried_ok);
         options += @intFromBool(b.action == .option);
     }
     try eq(@as(usize, 1), tried);
     try eq(@as(usize, 0), options);
 
-    try app.modalKey("1");
+    try modal_ctl.modalKey(&app, "1");
     var unsent: [64]u8 = undefined;
     try eq(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &unsent, 0));
-    try app.modalKey("\r");
+    try modal_ctl.modalKey(&app, "\r");
     try eq(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &unsent, 0));
 
     app.home = .{ .detail = 7, .ask_first = true };
@@ -1103,14 +1104,14 @@ test "a ticket with an open ask and a try sheet: the ask's row shows the ask and
     try std.testing.expect(!win_move.isOpen(&app, try_row));
     tried = 0;
     options = 0;
-    for (app.modalButtons(&buttons)) |b| {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| {
         tried += @intFromBool(b.action == .tried_ok);
         options += @intFromBool(b.action == .option and !std.mem.eql(u8, b.key, "⏎"));
     }
     try eq(@as(usize, 0), tried);
     try eq(@as(usize, 2), options);
 
-    try app.modalKey("1");
+    try modal_ctl.modalKey(&app, "1");
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon answer 9 1") != null);
@@ -1168,10 +1169,10 @@ test "in Workbench's look a click on a popup's option answers the ask and one on
     defer app.board.?.deinit();
     app.home = .{ .detail = 4 };
     const eq = std.testing.expectEqual;
-    const rect = app.modalRect().?;
+    const rect = modal_ctl.modalRect(&app).?;
 
     var buttons: [16]App.ModalButton = undefined;
-    const second = for (app.modalButtons(&buttons)) |b| {
+    const second = for (modal_ctl.modalButtons(&app, &buttons)) |b| {
         if (b.action == .option and b.action.option == 2) break b;
     } else return error.NoOption;
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = second.x + 1, .y = second.y, .release = false }));
@@ -1719,16 +1720,16 @@ test "a goal's card has drive and a new ticket, a ticket's card has goal…, eac
     var have: [12]App.CardAction = undefined;
     const has = std.mem.indexOfScalar;
     const epic = app.cardById(326).?;
-    try std.testing.expect(has(App.CardAction, App.cardActions(epic, &have), .drive) != null);
-    try std.testing.expect(has(App.CardAction, App.cardActions(epic, &have), .new_ticket) != null);
-    try std.testing.expect(has(App.CardAction, App.cardActions(epic, &have), .goal) == null);
-    try std.testing.expect(has(App.CardAction, App.cardActions(app.cardById(760).?, &have), .goal) != null);
-    try std.testing.expect(has(App.CardAction, App.cardActions(app.cardById(760).?, &have), .drive) == null);
+    try std.testing.expect(has(App.CardAction, modal_ctl.cardActions(epic, &have), .drive) != null);
+    try std.testing.expect(has(App.CardAction, modal_ctl.cardActions(epic, &have), .new_ticket) != null);
+    try std.testing.expect(has(App.CardAction, modal_ctl.cardActions(epic, &have), .goal) == null);
+    try std.testing.expect(has(App.CardAction, modal_ctl.cardActions(app.cardById(760).?, &have), .goal) != null);
+    try std.testing.expect(has(App.CardAction, modal_ctl.cardActions(app.cardById(760).?, &have), .drive) == null);
 
     app.home.?.detail = 326;
     var buttons: [48]App.ModalButton = undefined;
     var labels: usize = 0;
-    for (app.modalButtons(&buttons)) |button| labels += @intFromBool(std.mem.eql(u8, button.label, "drive") or std.mem.eql(u8, button.label, "ticket"));
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| labels += @intFromBool(std.mem.eql(u8, button.label, "drive") or std.mem.eql(u8, button.label, "ticket"));
     try std.testing.expectEqual(@as(usize, 2), labels);
     try app.homeKey("d");
     try expectSent(sent, &got, "babylon drive 326");
@@ -2043,18 +2044,18 @@ test "a card's start that babylon never answers says so on the card, past a boar
     defer app.board.?.deinit();
     app.home = .{ .detail = 12 };
 
-    try app.goCard(app.modalCard().?);
+    try modal_ctl.goCard(&app, modal_ctl.modalCard(&app).?);
     try std.testing.expectEqualStrings("starting…", app.buttonLabel("", 12, "start"));
     app.now += App.flight_ms;
     app.landFlights();
     var head: App.CardHead = undefined;
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try std.testing.expectEqualStrings("✗ no answer from babylon", head.lines[head.n - 1]);
 
     try plan_ctl.setBoard(&app,
         \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"todo"}],"needs_you":[]}
     );
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try std.testing.expectEqualStrings("✗ no answer from babylon", head.lines[head.n - 1]);
 
     // babylon answers late: a Claude holds the card and lets go of it, and the note does not come back
@@ -2069,12 +2070,12 @@ test "a card's start that babylon never answers says so on the card, past a boar
     try plan_ctl.setBoard(&app,
         \\{"tickets":[{"id":12,"repo":"arena","title":"Lights","status":"todo"}],"needs_you":[]}
     );
-    try app.goCard(app.modalCard().?);
+    try modal_ctl.goCard(&app, modal_ctl.modalCard(&app).?);
     app.now += App.flight_ms * 2;
     app.landFlights();
     try std.testing.expect(app.refusalOf("card:12") != null);
 
-    try app.goCard(app.modalCard().?);
+    try modal_ctl.goCard(&app, modal_ctl.modalCard(&app).?);
     try std.testing.expect(app.refusalOf("card:12") == null);
 }
 
@@ -2090,9 +2091,9 @@ test "a held card's land pressed twice runs babylon land once, and its Your move
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.home.?.detail = 5;
-    try app.act(.land);
-    try app.act(.land);
-    try app.act(.send_back);
+    try modal_ctl.act(&app, .land);
+    try modal_ctl.act(&app, .land);
+    try modal_ctl.act(&app, .send_back);
     var got: [4096]u8 = undefined;
     const text = try sentText(sent, &got);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, "babylon land 5"));
@@ -2142,11 +2143,11 @@ test "the card a sent-back item opens starts its ticket on ⏎ and gives it on G
     try std.testing.expectEqualStrings("no idle Claude to give #12 to: ⏎ starts one", app.report_said.?);
     app.clearReportSaid();
     var buttons: [16]App.ModalButton = undefined;
-    for (app.modalButtons(&buttons)) |button| try std.testing.expect(!std.mem.eql(u8, button.key, "G"));
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| try std.testing.expect(!std.mem.eql(u8, button.key, "G"));
 
     oneIdleClaude(&app);
     var given = false;
-    for (app.modalButtons(&buttons)) |button| given = given or std.mem.eql(u8, button.key, "G");
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| given = given or std.mem.eql(u8, button.key, "G");
     try std.testing.expect(given);
     try app.homeKey("G");
     try std.testing.expectEqual(@as(?usize, 0), app.home.?.giving);
@@ -2252,9 +2253,9 @@ test "a to-try card's modal lists its checks, j and k pick one, y says it works 
     const eql = std.testing.expectEqualStrings;
 
     app.home = .{ .detail = 7 };
-    const card = app.modalCard().?;
+    const card = modal_ctl.modalCard(&app).?;
     var head: App.CardHead = undefined;
-    App.cardHead(card, 60, 0, false, &head);
+    modal_ctl.cardHead(card, 60, 0, false, &head);
     var first: ?usize = null;
     for (head.kinds[0..head.n], 0..) |kind, at| if (kind == .check and first == null) {
         first = at;
@@ -2267,25 +2268,25 @@ test "a to-try card's modal lists its checks, j and k pick one, y says it works 
     var buttons: [16]App.ModalButton = undefined;
     var pressed: [3][]const u8 = undefined;
     var found: usize = 0;
-    for (app.modalButtons(&buttons)) |button| if (button.action == .tried_ok or button.action == .tried_no) {
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| if (button.action == .tried_ok or button.action == .tried_no) {
         pressed[found] = button.key;
         found += 1;
     };
     try eq(@as(usize, 2), found);
     try eql("y", pressed[0]);
 
-    try app.modalKey("j");
+    try modal_ctl.modalKey(&app, "j");
     try eq(@as(u8, 2), app.home.?.check_pick);
-    try app.modalKey("j");
-    try app.modalKey("j");
+    try modal_ctl.modalKey(&app, "j");
+    try modal_ctl.modalKey(&app, "j");
     try eq(@as(u8, 3), app.home.?.check_pick);
-    try app.modalKey("k");
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "k");
+    try modal_ctl.modalKey(&app, "y");
     var got: [1024]u8 = undefined;
     var len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'tried' '7' '2' 'ok'") != null);
 
-    try app.modalKey("n");
+    try modal_ctl.modalKey(&app, "n");
     try eq(menu.Prompt.What.tried, app.prompt.?.what);
     try eql("7:3", app.prompt.?.item());
     for ("late") |byte| _ = app.prompt.?.press(&.{byte});
@@ -2312,9 +2313,9 @@ test "after y on a check, the pick goes on to the next untried one, and round to
     defer app.board.?.deinit();
 
     app.home = .{ .detail = 7, .check_pick = 2 };
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "y");
     try std.testing.expectEqual(@as(u8, 3), app.home.?.check_pick);
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "y");
     try std.testing.expectEqual(@as(u8, 1), app.home.?.check_pick);
 }
 
@@ -2338,7 +2339,7 @@ test "a to-try card's y answers the first untried check when the pick is on a tr
     const eql = std.testing.expectEqualStrings;
 
     app.home = .{ .detail = 7 };
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "y");
     var got: [1024]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'tried' '7' '2' 'ok'") != null);
@@ -2347,7 +2348,7 @@ test "a to-try card's y answers the first untried check when the pick is on a tr
 
     var buttons: [48]App.ModalButton = undefined;
     var rows: usize = 0;
-    for (app.modalButtons(&buttons)) |button| rows += @intFromBool(button.action == .row_ok or button.action == .pick);
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| rows += @intFromBool(button.action == .row_ok or button.action == .pick);
     try eq(@as(usize, 2), rows);
 
     app.board.?.deinit();
@@ -2356,7 +2357,7 @@ test "a to-try card's y answers the first untried check when the pick is on a tr
         \\"checks":[{"n":1,"text":"it is told","result":"ok"},{"n":2,"text":"it has buttons","result":"ok"}]}]}
     );
     var drawn: usize = 0;
-    for (app.modalButtons(&buttons)) |button| drawn += @intFromBool(button.action == .tried_ok or button.action == .tried_no or button.action == .row_ok);
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| drawn += @intFromBool(button.action == .tried_ok or button.action == .tried_no or button.action == .row_ok);
     try eq(@as(usize, 0), drawn);
 
     try app.refusals.append(app.gpa, .{ .id = try app.gpa.dupe(u8, "try:7"), .text = try app.gpa.dupe(u8, "babylon: step 1 is settled already") });
@@ -2365,7 +2366,7 @@ test "a to-try card's y answers the first untried check when the pick is on a tr
         app.gpa.free(app.refusals.items[0].text);
     }
     var head: App.CardHead = undefined;
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try eql("babylon: step 1 is settled already", head.lines[head.n - 1]);
 }
 
@@ -2432,7 +2433,7 @@ test "a drag over a wrapped line of the modal copies it as one line, inside the 
     // Y: the picked check, whole, though the modal cut it
     app.out.clearRetainingCapacity();
     app.home.?.check_pick = 2;
-    try app.modalKey("Y");
+    try modal_ctl.modalKey(&app, "Y");
     var want: [256]u8 = undefined;
     const encoded = std.base64.standard.Encoder.encode(&want, long_check);
     try std.testing.expect(std.mem.indexOf(u8, app.out.items, encoded) != null);
@@ -2495,7 +2496,7 @@ test "a selection in the modal drops on the j key, and when j scrolls the text u
     try draw.frame(&app, &shot.writer, .all);
     try std.testing.expect(app.grab.sel != null);
     const scrolled = app.home.?.detail_scroll;
-    try app.modalKey("j");
+    try modal_ctl.modalKey(&app, "j");
     try std.testing.expectEqual(scrolled + 1, app.home.?.detail_scroll);
     try std.testing.expect(app.grab.sel != null);
     try draw.frame(&app, &shot.writer, .all);
@@ -2762,7 +2763,7 @@ test "a to-try card with a sheet draws it first and the facts only under details
 
     app.home = .{ .detail = 7 };
     var head: App.CardHead = undefined;
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try eql("TRY IT \u{b7} #7 Lights", head.lines[0]);
     try eql("What changed for you:", head.lines[1]);
     try eql("The lights come on.", head.lines[2]);
@@ -2774,17 +2775,17 @@ test "a to-try card with a sheet draws it first and the facts only under details
     try eq(@as(usize, 0), App.detailRows(&app) -| 0);
 
     // ⏎ on the details row opens it: the facts come in under it and the body is shown
-    try app.modalKey("j");
-    try app.modalKey("j");
+    try modal_ctl.modalKey(&app, "j");
+    try modal_ctl.modalKey(&app, "j");
     try eq(@as(u8, 3), app.home.?.check_pick);
-    try app.modalKey("\r");
+    try modal_ctl.modalKey(&app, "\r");
     try std.testing.expect(app.home.?.details);
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try eql("Lights", head.lines[head.fold.? + 1]);
     try std.testing.expect(app.detailRows() > 0);
 
     app.home = .{ .detail = 8 };
-    app.modalHead(app.modalCard().?, 60, false, &head);
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     try eql("Plain", head.lines[0]);
     try eq(@as(?usize, null), head.fold);
 }
@@ -2840,13 +2841,13 @@ test "a check with a doc and a range shows o open and d diff; o opens the doc an
     app.home = .{ .detail = 935 };
     var buttons: [16]App.ModalButton = undefined;
     var keys_seen: [2]bool = .{ false, false };
-    for (app.modalButtons(&buttons)) |button| {
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| {
         if (button.action == .open_check) keys_seen[0] = true;
         if (button.action == .diff_check) keys_seen[1] = true;
     }
     try std.testing.expect(keys_seen[0] and keys_seen[1]);
 
-    try app.pressModal(.open_check);
+    try modal_ctl.pressModal(&app, .open_check);
     try std.testing.expect(app.home.?.item_open);
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     try std.testing.expect(std.mem.indexOf(u8, app.detail.items, "second thing") != null);
@@ -2961,7 +2962,7 @@ test "the picked Plan ticket row opens in place with the card's own actions as i
     try eq(@as(u32, 1), sheet.rows[at].ticket.?);
     var buttons: [12]win_plan.PlanButton = undefined;
     var have: [12]App.CardAction = undefined;
-    const actions = App.cardActions(plan_ctl.pickedCard(&app).?, &have);
+    const actions = modal_ctl.cardActions(plan_ctl.pickedCard(&app).?, &have);
     const shown = win_plan.planButtons(&app, &sheet, at, &buttons);
     try std.testing.expect(shown.len >= 2);
     for (shown) |button| {
@@ -3312,16 +3313,16 @@ test "⏎ on a subagent row in a card's modal shows that subagent, as a click on
     var buttons: [16]App.ModalButton = undefined;
     var rows: [2]u16 = undefined;
     var seen: usize = 0;
-    for (app.modalButtons(&buttons)) |b| if (b.action == .sub) {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| if (b.action == .sub) {
         rows[seen] = b.y;
         seen += 1;
     };
     try std.testing.expectEqual(@as(usize, 2), seen);
     try std.testing.expectEqual(rows[0] + 1, rows[1]);
 
-    try app.modalKey("\t");
-    try app.modalKey("\t");
-    try app.modalKey("\r");
+    try modal_ctl.modalKey(&app, "\t");
+    try modal_ctl.modalKey(&app, "\t");
+    try modal_ctl.modalKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, 12), app.home.?.claude);
     var log: [256]u8 = undefined;
     const n = try sent.readPositionalAll(std.testing.io, &log, 0);
@@ -3366,17 +3367,17 @@ test "a try card's foot has no its Claude, though its Claude is still there, and
 
     var buttons: [16]App.ModalButton = undefined;
     app.home = .{ .detail = 5 };
-    try std.testing.expect(app.claudeOf(app.modalCard().?) != null);
+    try std.testing.expect(modal_ctl.claudeOf(&app, modal_ctl.modalCard(&app).?) != null);
     var claude = false;
-    for (app.modalButtons(&buttons)) |b| claude = claude or b.action == .claude;
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| claude = claude or b.action == .claude;
     try std.testing.expect(claude);
 
     app.home = .{ .detail = 4 };
-    try std.testing.expect(app.claudeOf(app.modalCard().?) != null);
+    try std.testing.expect(modal_ctl.claudeOf(&app, modal_ctl.modalCard(&app).?) != null);
     claude = false;
-    for (app.modalButtons(&buttons)) |b| claude = claude or b.action == .claude;
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| claude = claude or b.action == .claude;
     try std.testing.expect(!claude);
-    try app.modalKey("c");
+    try modal_ctl.modalKey(&app, "c");
     try std.testing.expect(app.home != null);
 }
 
@@ -3580,26 +3581,26 @@ test "a to-try item in Your move opens in the middle column by click and by spac
     // the card has the checks and their y and n, and no close untried
     var buttons: [16]App.ModalButton = undefined;
     var keyed: usize = 0;
-    for (app.modalButtons(&buttons)) |button| {
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| {
         try std.testing.expect(!std.mem.eql(u8, button.label, "close untried"));
         keyed += @intFromBool(button.action == .tried_ok or button.action == .tried_no);
     }
     try eq(@as(usize, 2), keyed);
-    try app.modalKey("x");
+    try modal_ctl.modalKey(&app, "x");
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'skip'") == null);
 
     // y in the card answers check 1
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "y");
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'babylon' 'tried' '1105' '1' 'ok'") != null);
 
     // space again closes it, the pick still on the item's row; space opens it again
-    try app.modalKey(" ");
+    try modal_ctl.modalKey(&app, " ");
     try eq(@as(?u32, null), view.detail);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(@as(?u32, 1105), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, " ");
     try eq(@as(?u32, 1105), view.detail);
-    try app.modalKey("\x1b");
+    try modal_ctl.modalKey(&app, "\x1b");
     try eq(@as(?u32, null), view.detail);
 
     // a click opens it, the same click closes it, and another opens it again
@@ -3614,7 +3615,7 @@ test "a to-try item in Your move opens in the middle column by click and by spac
     try eq(@as(?u32, 1105), sheet.picked(view.plan_pick).?.ticket);
 
     // x on the item's own row closes nothing untried
-    try app.modalKey("\x1b");
+    try modal_ctl.modalKey(&app, "\x1b");
     try plan_ctl.planKey(&app, "x");
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'skip'") == null);
 }
@@ -4240,13 +4241,13 @@ test "every box opened from Plan is the one column left of the orchestrator, and
     app.view_w = 56;
     app.view_h = 30;
     app.home = .{ .detail = 7 };
-    const card = app.modalRect().?;
+    const card = modal_ctl.modalRect(&app).?;
     try std.testing.expect(card.x + card.w <= app.term_w - app.view_w);
     try std.testing.expectEqual(card, app.wordsRect());
     const words = app.wordsRect();
     try std.testing.expect(words.x + words.w <= app.term_w - app.view_w);
     app.home.?.gate = true;
-    try std.testing.expectEqual(card, app.modalRect().?);
+    try std.testing.expectEqual(card, modal_ctl.modalRect(&app).?);
     app.home = .{ .goal_open = true };
     try std.testing.expect(plan_ctl.goalRect(&app).?.x + plan_ctl.goalRect(&app).?.w <= app.term_w - app.view_w);
     try std.testing.expectEqual(card.x, plan_ctl.goalRect(&app).?.x);
@@ -4562,7 +4563,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     try app.homeKey("\r");
     try std.testing.expectEqual(@as(?u32, 42), view.detail);
     try std.testing.expect(view.repos);
-    const card = app.modalRect().?;
+    const card = modal_ctl.modalRect(&app).?;
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = card.x + card.w - 3, .y = card.y, .release = false }));
     try std.testing.expectEqual(@as(?u32, null), view.detail);
     try std.testing.expect(view.repos);
@@ -4696,22 +4697,22 @@ test "< on a done card's modal asks before reopening, n keeps it done and y reop
     app.home = .{ .detail = 7 };
 
     var buttons: [16]App.ModalButton = undefined;
-    const shown = app.modalButtons(&buttons);
+    const shown = modal_ctl.modalButtons(&app, &buttons);
     try eq(App.ModalAction{ .card = .reopen }, shown[shown.len - 1].action);
     try std.testing.expect(!std.meta.eql(shown[0].action, App.ModalAction{ .card = .reopen }));
 
-    try app.modalKey("<");
+    try modal_ctl.modalKey(&app, "<");
     try std.testing.expect(app.home.?.reopening);
     var got: [512]u8 = undefined;
     try eq(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &got, 0));
 
-    try app.modalKey("n");
+    try modal_ctl.modalKey(&app, "n");
     try std.testing.expect(!app.home.?.reopening);
     try std.testing.expect(app.home.?.detail != null);
     try eq(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &got, 0));
 
-    try app.modalKey("<");
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "<");
+    try modal_ctl.modalKey(&app, "y");
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon update 7 --status todo") != null);
 }
@@ -4738,7 +4739,7 @@ test "y on a to-try card's last open check closes the card and Your move's pick 
     const eq = std.testing.expectEqual;
     app.home = .{ .detail = 7, .check_pick = 2, .pick = 0 };
 
-    try app.modalKey("y");
+    try modal_ctl.modalKey(&app, "y");
     try eq(@as(?u32, null), app.home.?.detail);
     try std.testing.expect(!app.home.?.item_open);
     try eq(@as(usize, 0), app.home.?.pick);
@@ -4776,7 +4777,7 @@ test "a check longer than the card is wide wraps to its whole text, its continua
     try std.testing.expectEqual(@as(usize, 21), words);
     // each row fits the room it is drawn in, the pick's `▸` counted
     for (head.lines[0..head.n], head.of[0..head.n]) |line, of| if (of == 1) {
-        try std.testing.expect(cellCount(line) <= App.checkRoom(44, 40, true));
+        try std.testing.expect(cellCount(line) <= modal_ctl.checkRoom(44, 40, true));
     };
 }
 
@@ -4802,10 +4803,10 @@ test "a card with no room for every wrapped check keeps the picked one whole and
 }
 
 test "an its Claude line leaves the head's rows and one of the body" {
-    try std.testing.expectEqual(@as(usize, 3), App.claudeLeft(20, 0, 10));
-    try std.testing.expectEqual(@as(usize, 1), App.claudeLeft(12, 0, 10));
-    try std.testing.expectEqual(@as(usize, 0), App.claudeLeft(11, 0, 10));
-    try std.testing.expectEqual(@as(usize, 0), App.claudeLeft(12, 2, 10));
+    try std.testing.expectEqual(@as(usize, 3), modal_ctl.claudeLeft(20, 0, 10));
+    try std.testing.expectEqual(@as(usize, 1), modal_ctl.claudeLeft(12, 0, 10));
+    try std.testing.expectEqual(@as(usize, 0), modal_ctl.claudeLeft(11, 0, 10));
+    try std.testing.expectEqual(@as(usize, 0), modal_ctl.claudeLeft(12, 2, 10));
 }
 
 test "on a full to-try card the squeezed checks leave its Claude's long line its three rows, the details row and a body row" {
@@ -4841,11 +4842,11 @@ test "on a full to-try card the squeezed checks leave its Claude's long line its
     app.current = 1;
     app.home = .{ .detail = 4, .check_pick = 3 };
 
-    const card = app.modalCard().?;
+    const card = modal_ctl.modalCard(&app).?;
     const inner = detailWidth(app.columnRoom()).inner;
     var head: App.CardHead = undefined;
-    app.modalHead(card, inner, false, &head);
-    App.claudeHead(app.claudeOf(card).?, &head);
+    modal_ctl.modalHead(&app, card, inner, false, &head);
+    modal_ctl.claudeHead(modal_ctl.claudeOf(&app, card).?, &head);
     var per = [5]usize{ 0, 0, 0, 0, 0 };
     for (head.kinds[0..head.n], head.of[0..head.n]) |kind, of| if (kind == .check) {
         per[of - 1] += 1;
@@ -4853,8 +4854,8 @@ test "on a full to-try card the squeezed checks leave its Claude's long line its
     try std.testing.expect(per[2] > 2);
     try std.testing.expectEqual(@as(usize, 1), per[0]);
     try std.testing.expect(head.fold != null);
-    const rect = app.modalRect().?;
-    try std.testing.expectEqual(@as(usize, 3), App.claudeLeft(rect.h - 4, 0, head.n));
+    const rect = modal_ctl.modalRect(&app).?;
+    try std.testing.expectEqual(@as(usize, 3), modal_ctl.claudeLeft(rect.h - 4, 0, head.n));
 }
 
 test "a wrapped untried check's pick, y and n buttons sit on its first row and none on the rows it runs on to" {
@@ -4870,9 +4871,9 @@ test "a wrapped untried check's pick, y and n buttons sit on its first row and n
     defer app.board.?.deinit();
     app.home = .{ .detail = 4, .check_pick = 2 };
 
-    const card = app.modalCard().?;
+    const card = modal_ctl.modalCard(&app).?;
     var head: App.CardHead = undefined;
-    app.modalHead(card, detailWidth(app.columnRoom()).inner, false, &head);
+    modal_ctl.modalHead(&app, card, detailWidth(app.columnRoom()).inner, false, &head);
     var first: ?usize = null;
     var rows: usize = 0;
     for (head.of[0..head.n], head.more[0..head.n], 0..) |of, more, line| if (of == 2) {
@@ -4880,10 +4881,10 @@ test "a wrapped untried check's pick, y and n buttons sit on its first row and n
         if (!more and first == null) first = line;
     };
     try std.testing.expect(rows > 1);
-    const y = app.modalRect().?.y + 1 + @as(u16, @intCast(first.?));
+    const y = modal_ctl.modalRect(&app).?.y + 1 + @as(u16, @intCast(first.?));
     var buttons: [48]App.ModalButton = undefined;
     var seen: usize = 0;
-    for (app.modalButtons(&buttons)) |b| switch (b.action) {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| switch (b.action) {
         .pick, .row_ok, .row_no => |pos| if (pos == 2) {
             try std.testing.expectEqual(y, b.y);
             seen += 1;

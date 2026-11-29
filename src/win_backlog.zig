@@ -9,6 +9,7 @@ const draw_test = @import("draw_test.zig");
 const menu = @import("menu.zig");
 const win_detail = @import("win_detail.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const anyKey = app_mod.anyKey;
 const captured = app_mod.captured;
 const App = app_mod.App;
@@ -99,7 +100,7 @@ pub fn act(app: *App, row: *const sheets.Row) !void {
 pub fn ideaKey(app: *App, row: *const sheets.Row, key: []const u8) !void {
     const idea = app.board.?.plan().?.ideas[row.item];
     if (sheets.Sheet.ideaState(idea) != .idea) return;
-    if (anyKey(key, &.{"e"})) return app.ticketWindow("babylon edit {d}", .{idea.epic});
+    if (anyKey(key, &.{"e"})) return modal_ctl.ticketWindow(app, "babylon edit {d}", .{idea.epic});
     if (anyKey(key, &.{"x"})) try app.send(.ignore, captured("babylon withdraw {d}"), .{idea.epic});
 }
 

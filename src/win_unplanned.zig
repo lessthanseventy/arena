@@ -10,6 +10,7 @@ const draw_test = @import("draw_test.zig");
 const keys = @import("keys.zig");
 const win_detail = @import("win_detail.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const anyKey = app_mod.anyKey;
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -109,7 +110,7 @@ pub fn act(app: *App, row: *const sheets.Row) !void {
     const view = &app.home.?;
     switch (row.kind) {
         .chips => try toggleChip(app, view.plan_chip),
-        .todo => try app.act(.go),
+        .todo => try modal_ctl.act(app, .go),
         else => {},
     }
 }

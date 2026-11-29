@@ -22,6 +22,7 @@ const win_scope = @import("win_scope.zig");
 const win_unplanned = @import("win_unplanned.zig");
 const win_backlog = @import("win_backlog.zig");
 const app_mod = @import("app.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const Opener = App.Opener;
@@ -627,7 +628,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
         if (row.kind == .todo and is(key, &.{ "J", "K" })) return win_unplanned.moveTodo(app, &sheet, row, is(key, &.{"J"}));
         if (row.kind == .backlog and is(key, &.{"x"})) return win_backlog.openClose(app, row.ticket orelse return);
         if (row.kind != .next) {
-            if (is(key, &.{"e"})) try app.act(.edit);
+            if (is(key, &.{"e"})) try modal_ctl.act(app, .edit);
             return;
         }
         const b = &app.board.?;
@@ -645,7 +646,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
         .{ "p", .priority }, .{ ">", .close },   .{ "<", .reopen },  .{ "t", .to_todo },
         .{ "G", .give },     .{ "w", .to_next }, .{ "H", .handoff },
     };
-    for (keyed) |pair| if (std.mem.eql(u8, key, pair[0])) return app.act(pair[1]);
+    for (keyed) |pair| if (std.mem.eql(u8, key, pair[0])) return modal_ctl.act(app, pair[1]);
     if (is(key, &.{ "\r", " " })) {
         const row = sheet.picked(view.plan_pick) orelse return;
         if (row.kind == .need) return win_move.open(app, row);
@@ -1134,7 +1135,7 @@ pub fn draftKey(app: *App, key: []const u8) !void {
         _ = try app.openDetail(step.id);
     } else if (is(key, &.{"e"})) {
         closeDraft(app);
-        try app.ticketWindow("babylon edit {d}", .{step.id});
+        try modal_ctl.ticketWindow(app, "babylon edit {d}", .{step.id});
     }
 }
 
@@ -1245,12 +1246,12 @@ pub fn toNext(app: *App, id: u32, top: bool) !void {
 pub fn newTicket(app: *App) !void {
     var buf: [80]u8 = undefined;
     const narrowed = if (planRepo(app)) |r| (if (plainName(r)) std.fmt.bufPrint(&buf, " --repo {s}", .{r}) catch "" else "") else "";
-    try app.ticketWindow("babylon new{s}", .{narrowed});
+    try modal_ctl.ticketWindow(app, "babylon new{s}", .{narrowed});
 }
 
 /// `babylon new --epic M`: a new ticket in goal `epic`, in the repo the plan is narrowed to.
 pub fn newTicketIn(app: *App, epic: u32) !void {
     var buf: [80]u8 = undefined;
     const narrowed = if (planRepo(app)) |r| (if (plainName(r)) std.fmt.bufPrint(&buf, " --repo {s}", .{r}) catch "" else "") else "";
-    try app.ticketWindow("babylon new --epic {d}{s}", .{ epic, narrowed });
+    try modal_ctl.ticketWindow(app, "babylon new --epic {d}{s}", .{ epic, narrowed });
 }

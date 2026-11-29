@@ -20,6 +20,7 @@ const draw_popup = @import("draw_popup.zig");
 const draw_plan = @import("draw_plan.zig");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Session = model.Session;
 const Window = model.Window;
@@ -350,7 +351,7 @@ test "a check's words prompt leaves the orchestrator's cells as they were, and t
     defer gate.deinit();
     try frame(&app, &gate.writer, .all);
     try expectSameFrom(shut.written(), gate.written(), app.term_w, app.view_h, left);
-    const rect = app.modalRect().?;
+    const rect = modal_ctl.modalRect(&app).?;
     try std.testing.expect(rect.x + rect.w <= left);
 }
 
@@ -622,7 +623,7 @@ test "a card's popup in Workbench's look: a window with its ✕, the title whole
     try planView(&app, &out, app.home.?);
     const drawn = out.buffered();
     const eq = std.testing.expectEqual;
-    const rect = app.modalRect().?;
+    const rect = modal_ctl.modalRect(&app).?;
 
     // the title in the top border with its × at the right, the face below it the panel, a side border beside
     try eq(@as(u21, '◆'), (try bench.probe(drawn, rect.x + 3, rect.y)).cp);
@@ -644,7 +645,7 @@ test "a card's popup in Workbench's look: a window with its ✕, the title whole
     var buttons: [48]App.ModalButton = undefined;
     var options: [2]App.ModalButton = undefined;
     var n: usize = 0;
-    for (app.modalButtons(&buttons)) |b| if (b.action == .option and b.y < rect.y + rect.h - 1) {
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| if (b.action == .option and b.y < rect.y + rect.h - 1) {
         options[n] = b;
         n += 1;
     };
@@ -1680,7 +1681,7 @@ test "with a Your move item's card open, every Your move row is drawn beside it,
     try std.testing.expect(std.mem.indexOf(u8, first, "▸▲ #1105  to try") != null);
     const second = try screenRow(out.buffered(), app.term_w, slot.y + 2, &line);
     try std.testing.expect(std.mem.indexOf(u8, second, "arena: 2 unpushed") != null);
-    try std.testing.expectEqual(slot.y, app.modalRect().?.y);
+    try std.testing.expectEqual(slot.y, modal_ctl.modalRect(&app).?.y);
     var y_seen = false;
     for (slot.y..app.view_h) |y| {
         const row = try screenRow(out.buffered(), app.term_w, y, &line);
@@ -2133,10 +2134,10 @@ const empty_plan =
 /// The labels of the buttons in the foot of ticket `id`'s open card, `key label` each.
 fn cardFoot(app: *App, id: u32, out: [][]const u8, store: *[8][32]u8) ![][]const u8 {
     app.home = .{ .focus = .plan, .detail = id };
-    const rect = app.modalRect().?;
+    const rect = modal_ctl.modalRect(app).?;
     var buttons: [48]App.ModalButton = undefined;
     var n: usize = 0;
-    for (app.modalButtons(&buttons)) |b| {
+    for (modal_ctl.modalButtons(app, &buttons)) |b| {
         if (b.y != rect.y + rect.h - 1) continue;
         out[n] = try std.fmt.bufPrint(&store[n], "{s} {s}", .{ b.key, b.label });
         n += 1;
@@ -2315,7 +2316,7 @@ test "a done card's modal has a blank row between its sections, its fixes and fo
     var out: Writer = .fixed(&buf);
     try planView(&app, &out, app.home.?);
     var line: [1024]u8 = undefined;
-    const rect = app.modalRect().?;
+    const rect = modal_ctl.modalRect(&app).?;
     var rows: [40][]const u8 = undefined;
     var copy: [40][160]u8 = undefined;
     for (0..40) |i| {

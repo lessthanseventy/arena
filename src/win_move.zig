@@ -10,6 +10,7 @@ const draw_test = @import("draw_test.zig");
 const win_feed = @import("win_feed.zig");
 const win_goals = @import("win_goals.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const clip = draw.clip;
@@ -93,7 +94,7 @@ pub fn isOpen(app: *const App, row: sheets.Row) bool {
     const view = app.home orelse return false;
     const id = row.ticket orelse return row.kind == .need and app.itemNeed() == row.item;
     if (view.detail != id or view.gate) return false;
-    const shown = app.showsAsk(id);
+    const shown = modal_ctl.showsAsk(app, id);
     if (!std.mem.eql(u8, app.board.?.needsYou()[row.item].kind, "ask")) return !(view.ask_first and shown);
     return shown or app.cardById(id) == null;
 }

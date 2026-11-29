@@ -13,6 +13,7 @@ const feed = @import("feed.zig");
 const color = @import("color.zig");
 const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const boxLine = draw.boxLine;
 const benchState = draw.benchState;
 const fitted = draw.fitted;
@@ -128,7 +129,7 @@ fn draftLine(app: *const App, w: *Writer, rect: App.ModalRect, row: u16, text: [
 /// and run on under one another, scrolled `scroll` rows down.
 pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     if (app.home.?.gate) return gateBox(app, w, id, scroll);
-    const rect = app.modalRect() orelse return;
+    const rect = modal_ctl.modalRect(app) orelse return;
     if (app.roles) |r| return benchDetail(app, w, r, id, rect, scroll);
     const inner = app_mod.detailWidth(app.columnRoom()).inner;
     app.grab.window(.{ .x = rect.x + 2, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
@@ -148,14 +149,14 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     if (note.len > 0) while (counted.next()) |_| {
         if (note_rows < bottom - top - 2) note_rows += 1;
     };
-    const card = app.modalCard();
+    const card = modal_ctl.modalCard(app);
     var head: App.CardHead = .{};
-    if (card) |it| app.modalHead(it, inner, app.askWords(it) != null, &head);
-    const win = if (card) |it| app.claudeOf(it) else null;
-    if (win) |it| App.claudeHead(it, &head);
+    if (card) |it| modal_ctl.modalHead(app, it, inner, modal_ctl.askWords(app, it) != null, &head);
+    const win = if (card) |it| modal_ctl.claudeOf(app, it) else null;
+    if (win) |it| modal_ctl.claudeHead(it, &head);
     var told: [320]u8 = undefined;
     var told_rows: ClaudeRows = .{};
-    if (win) |it| claudeRows(&told_rows, app.claudeSaid(&told, it), inner, App.claudeLeft(bottom - top - 2, note_rows, head.n));
+    if (win) |it| claudeRows(&told_rows, modal_ctl.claudeSaid(app, &told, it), inner, modal_ctl.claudeLeft(bottom - top - 2, note_rows, head.n));
     const claude_rows: u16 = @intCast(told_rows.n);
     const text_end = bottom - note_rows - claude_rows;
 
@@ -176,7 +177,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
         if (kind != .options and kind != .fold) try app.grab.row(app.gpa, x + 2, y - 1, cut(line, inner), head.joins[at]);
         y += 1;
     }
-    const hidden = if (card) |it| app.bodyHidden(it) else false;
+    const hidden = if (card) |it| modal_ctl.bodyHidden(app, it) else false;
     const text = if (app.detail.items.len > 0) app.detail.items else "…";
     var row: usize = 0;
     var note_buf: [4096]u8 = undefined;
@@ -285,29 +286,29 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     const foot = rect.y + rect.h - 1;
     app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
     var tbuf: [48]u8 = undefined;
-    const card = app.modalCard();
+    const card = modal_ctl.modalCard(app);
     const title = std.fmt.bufPrint(&tbuf, "#{d} \u{b7} {s}", .{ id, if (card) |it| it.repo orelse "no repo" else "" }) catch "";
     try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, title, null, true);
     try bench.say(w, rect.x + rect.w - 5, rect.y, " × ", r.text, r.panel, true);
 
     var head: App.CardHead = .{};
-    if (card) |it| app.modalHead(it, inner, app.askWords(it) != null, &head);
-    if (card) |it| if (app.claudeOf(it)) |claude| App.claudeHead(claude, &head);
+    if (card) |it| modal_ctl.modalHead(app, it, inner, modal_ctl.askWords(app, it) != null, &head);
+    if (card) |it| if (modal_ctl.claudeOf(app, it)) |claude| modal_ctl.claudeHead(claude, &head);
     const note = doneNote(app, id);
     var note_rows: u16 = 0;
     var counted = app_mod.DetailLines.init(note, inner);
     while (counted.next()) |_| {
         if (note_rows < foot - rect.y - 3) note_rows += 1;
     }
-    const win = if (card) |it| app.claudeOf(it) else null;
+    const win = if (card) |it| modal_ctl.claudeOf(app, it) else null;
     var told: [320]u8 = undefined;
     var told_rows: ClaudeRows = .{};
-    if (win) |it| claudeRows(&told_rows, app.claudeSaid(&told, it), inner, App.claudeLeft(foot - rect.y - 3, note_rows, head.n));
+    if (win) |it| claudeRows(&told_rows, modal_ctl.claudeSaid(app, &told, it), inner, modal_ctl.claudeLeft(foot - rect.y - 3, note_rows, head.n));
     const claude_rows: u16 = @intCast(told_rows.n);
     const text_end = foot - 1 - note_rows - claude_rows;
 
     var buttons: [48]App.ModalButton = undefined;
-    const modal = app.modalButtons(&buttons);
+    const modal = modal_ctl.modalButtons(app, &buttons);
     var y = rect.y + 1;
     var band = false;
     var facts = false;
@@ -335,7 +336,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .check => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
                 const settled = card.?.checks[head.of[at] - 1].result != null;
-                const lit = !app.onFold(card.?) and head.of[at] == @min(@max(app.home.?.check_pick, 1), card.?.checks.len);
+                const lit = !modal_ctl.onFold(app, card.?) and head.of[at] == @min(@max(app.home.?.check_pick, 1), card.?.checks.len);
                 var room = inner;
                 for (modal) |button| if (button.action == .pick and button.y == y) {
                     room = button.width() -| 3;
@@ -378,7 +379,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
                 try bench.say(w, x0, y, cut(line, inner), ink_of, bg, false);
             },
             .fold => for (modal) |button| if (button.action == .details) {
-                _ = try bench.button(w, r, button.x, y, button.key, button.label, app.onFold(card.?), r.tile);
+                _ = try bench.button(w, r, button.x, y, button.key, button.label, modal_ctl.onFold(app, card.?), r.tile);
             },
             .options => for (modal) |button| if ((button.action == .option or button.action == .words) and button.y == y) {
                 const lit = button.action == .option and button.action.option == app.home.?.ask_pick;
@@ -392,7 +393,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
         y += 1;
     }
 
-    const hidden = if (card) |it| app.bodyHidden(it) else false;
+    const hidden = if (card) |it| modal_ctl.bodyHidden(app, it) else false;
     const folded = if (card) |it| it.status == .done and !app.home.?.body_open else false;
     const text = if (hidden) "" else if (folded) "\n" ++ "details \u{25b8}" else if (app.detail.items.len > 0) app.detail.items else "…";
     var row: usize = 0;
@@ -489,7 +490,7 @@ fn took(buf: []u8, secs: i64) []const u8 {
 /// time, then under a rule the output of the first stage that failed, else the review's verdict,
 /// and last what is queued behind it. `scroll` rows down the output.
 fn gateBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
-    const rect = app.modalRect() orelse return;
+    const rect = modal_ctl.modalRect(app) orelse return;
     const inner = app_mod.detailWidth(app.columnRoom()).inner;
     app.grab.window(.{ .x = rect.x + 2, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
     const bottom = rect.y + rect.h;
@@ -588,7 +589,7 @@ fn modalFrame(app: *const App, w: *Writer, rect: App.ModalRect, head: []const u8
 
     var buttons: [48]App.ModalButton = undefined;
     var end = rect.x + 2;
-    for (app.modalButtons(&buttons)) |button| {
+    for (modal_ctl.modalButtons(app, &buttons)) |button| {
         var style = ink(app, "amber", 4);
         style.flags.inverse = true;
 
