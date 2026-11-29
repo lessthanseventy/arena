@@ -3440,6 +3440,12 @@ pub const App = struct {
         return app.ticketCard(id);
     }
 
+    /// Whether a cell is in the side panel beside the pane, which takes no typing.
+    fn inSessionPanel(app: *const App, rect: ModalRect, x: u16, y: u16) bool {
+        const lay = app.sessionLayout();
+        return y < rect.y + rect.h - 1 and lay.panel > 0 and x >= rect.x + 2 + lay.pane + @as(u16, if (lay.pane > 0) 1 else 0);
+    }
+
     /// A click on the path in the column's title: the part under it opens its rung.
     fn sessionPathClick(app: *App, rect: ModalRect, x: u16) !void {
         const a = app.claudeColumn() orelse return;
@@ -6004,7 +6010,13 @@ pub const App = struct {
                 }
                 if (rect.contains(m.x, m.y)) {
                     // its frame is a cell narrower and a row taller than `rect`: the foot is inside it
-                    if (m.y > rect.y and m.x > rect.x and m.x + 2 < rect.x + rect.w) try app.paneColumnKey("i");
+                    if (m.y == rect.y + 2) {
+                        if (app.normal) try app.paneColumnKey("\r");
+                    } else if (win_session.foot_answer) |at| {
+                        if (m.y == at.y and m.x >= at.x and m.x < at.x + at.w) {
+                            try app.paneColumnKey("\r");
+                        } else if (m.y > rect.y + 2) try app.paneColumnKey("i");
+                    } else if (m.y > rect.y + 2 and m.x > rect.x and m.x + 2 < rect.x + rect.w and !app.inSessionPanel(rect, m.x, m.y)) try app.paneColumnKey("i");
                     return true;
                 }
             };

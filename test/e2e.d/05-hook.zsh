@@ -177,19 +177,19 @@ claude alpha:one waiting '{"message": "Claude is waiting for your input"}'
 inner set -p -t alpha:one @arena_claude_since $(($(date +%s) - 100))
 await dots '▲●▲'
 key M-n
-check "with another, Alt+n opens the longer waiting first" await shows 'one · waiting'
+check "with another, Alt+n opens the longer waiting first" await shows 'doing › one'
 key M-n
-check "then goes on to the next" await shows 'three · waiting'
+check "then goes on to the next" await shows 'doing › three'
 key M-n
-check "and round to the first" await shows 'one · waiting'
+check "and round to the first" await shows 'doing › one'
 key M-N
-check "Alt+N goes back" await shows 'three · waiting'
+check "Alt+N goes back" await shows 'doing › three'
 key M-n
-await shows 'one · waiting'
+await shows 'doing › one'
 claude alpha:one end
-await hides 'one · waiting'
+await hides 'doing › one'
 key M-n
-check "from a Claude not listed, Alt+n goes to the first" await shows 'three · waiting'
+check "from a Claude not listed, Alt+n goes to the first" await shows 'doing › three'
 key Escape
 key q
 key Enter

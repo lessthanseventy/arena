@@ -10,6 +10,9 @@ const win_goals = @import("win_goals.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 
+/// Where the foot's `⏎ answer` was drawn this frame, for a click on it.
+pub var foot_answer: ?struct { x: usize, y: usize, w: usize } = null;
+
 /// What the side panel shows: a build ticket's changes, a plan ticket's steps, nothing for a
 /// session with no ticket.
 pub const Panel = enum { none, diff, steps };

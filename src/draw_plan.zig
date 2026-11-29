@@ -411,6 +411,7 @@ pub var column_cursor: ?Cursor = null;
 /// its ticket's changes as text, and the mode and keys in the foot.
 fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     column_cursor = null;
+    win_session.foot_answer = null;
     const r = app.roles orelse bench.roles();
     const rect = app.columnRect() orelse return;
     const a = app.claudeColumn() orelse return;
@@ -498,6 +499,7 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     var ask_buf: [112]u8 = undefined;
     const full = if (app.normal and need.open) std.fmt.bufPrint(&ask_buf, "{s}   \u{23ce} answer ", .{hint}) catch hint else hint;
     try bench.say(w, x0, foot, full, r.dim, r.panel, false);
+    win_session.foot_answer = if (full.ptr != hint.ptr) .{ .x = x0 + cellCount(hint) + 3, .y = foot, .w = 8 } else null;
 }
 
 const goal_prompt = "what should be true when it's done? as rough as you like";

@@ -5152,6 +5152,17 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     try eq(@as(usize, 3), app.home.?.plan_pick);
 
     try app.openClaude(7);
-    try app.paneColumnKey("\r");
+    const rect = app.columnRect().?;
+    try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 1, .release = false });
+    try std.testing.expect(app.normal and app.home.?.claude != null);
+    try app.onMouse(.{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
+    try std.testing.expect(app.normal);
+    try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 4, .release = false });
+    try std.testing.expect(!app.normal);
+    try app.toggleMode();
+    try std.testing.expect(app.normal);
+    try app.onMouse(.{ .code = 0, .x = rect.x + 10, .y = rect.y + 2, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
+    try std.testing.expect(app.home.?.ask_first);
+    try eq(@as(?u32, 1195), app.home.?.detail);
 }
