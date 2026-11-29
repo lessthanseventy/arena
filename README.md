@@ -24,7 +24,7 @@ always did; arena draws them and leaves them running when it quits.
   started works, `◔` between turns while only a shell it started runs, `◉` once it is done and
   until you look, `▲` while it waits on an answer; a session's mark has a count when several of
   its Claudes share it, `▲2`, and with no Claude to mark it has tmux's own `!` for a window that
-  rang its bell or `#` for one with output where `monitor-activity` is on. One out of view that comes to wait or is done
+  rang its bell or `#` for one with output where `monitor-activity` is on. One out of view that comes to wait on an answer
   is a desktop notification too, through `notify-send` where there is one. arena's Claude Code plugin sets the pane option `@arena_claude` to
   `working`, `background`, `done`, `waiting` or `stalled` (its turn ended on an API error) ([Install](#install)).
 - **Its Claudes listed** on the plan, in flight, and in the go-to list. A Claude has its mark, what its conversation is about

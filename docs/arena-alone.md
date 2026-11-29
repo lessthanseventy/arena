@@ -148,7 +148,7 @@ These are what a herdr-style tool does, read from their READMEs and docs:
 | what they do | arena alone |
 | --- | --- |
 | a list of agents with a state each: idle, working, blocked, done | **have it.** The hook sets the state, so it is exact. herdr reads the screen |
-| a toast or sound when an agent out of view changes state | **have it,** for `▲` and `◉` only, through `notify-send` ([principle 8](~/projects/ficciones/docs/principles.md)) |
+| a toast or sound when an agent out of view changes state | **have it,** for `▲` only, through `notify-send` ([principle 8](~/projects/ficciones/docs/principles.md)) |
 | a state rolled up per workspace | **have it,** as the rail's session marks with counts (`▲2`) |
 | a preview of an agent's pane | **have it** in the column |
 | kill an agent | **have it:** `x` |
