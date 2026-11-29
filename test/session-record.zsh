@@ -25,6 +25,7 @@ claim() {
 
 send start '{source: "startup"}'
 is .state idle "a new session sits idle"
+is .v 1 "the record says its version"
 is .said null "having been asked nothing"
 is .prompts 0 "and typed nothing"
 

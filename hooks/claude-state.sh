@@ -13,6 +13,10 @@
 # event (start | prompt | tool | stop | stopfailure | waiting |
 # end), the hook's JSON is on stdin. A hook must never fail a turn: every miss is silent and the
 # exit is 0. Without jq the text is left out.
+# The record: {v, id, state, since, at, cwd, repo, socket, pane, said, doing, prompts, goal, next}.
+# `v` is its shape's major version, 1: a new field does not raise it; one removed, renamed or
+# changed in meaning does. A reader ignores fields it does not know, and one that meets a higher
+# `v` keeps its last good read and says the record is newer than it.
 pane=${TMUX_PANE:-}
 # a session outside tmux still has its record; only the pane options are skipped
 [ -n "$pane" ] || tmux() { return 0; }
@@ -50,7 +54,7 @@ record() {
 					elif $t.file_path then "\($tool) \($t.file_path | sub(".*/"; ""))"
 					elif ($t.pattern // $t.url // $t.command) then "\($tool) \($t.pattern // $t.url // $t.command)"
 					else $tool end | tostring | short;
-			. as $in | { id: $in.session_id, state: $state,
+			. as $in | { v: 1, id: $in.session_id, state: $state,
 			  since: (if $prev.state == $state then $prev.since else $now end),
 			  at: $now, cwd: $in.cwd, repo: $repo, socket: $socket, pane: $pane,
 			  said: (if $event == "prompt" then ($in.prompt // "" | said // short) else $prev.said end),
