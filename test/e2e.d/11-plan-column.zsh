@@ -1,0 +1,74 @@
+# The orchestrator's column beside Plan: its focus, what is typed and clicked into it, and what closes it.
+base_board
+plain
+plan_up='in flight [0-9]'
+inner new-session -d -s orchestrator -n orch sh
+# arena misses a board rewritten within the second of the one before it
+zselect -t 1100
+cp $tmp/board.kept $tmp/board.two
+print -r -- "${$(<$tmp/board.two)%\}}"',"orchestrator":{"on":true,"running":true}}' >$tmp/run/babylon/board.json
+: >$tmp/babylon
+$bin -L $in plan 8
+see "$plan_up"
+check "with the orchestrator running, Plan has its window beside it" see '╭─ ○ orchestrator · idle '
+check "arena in its session to have it live" await in_session orchestrator
+check "Plan keeps the keys: its column is unlit, the cursor in no pane" eval '! orch_lit && shown_cursor 0'
+key M-l
+check "Alt+l from Plan focuses it, lit as the focused column" await orch_lit
+key 'echo side' Enter
+check "what is typed then reaches its pane" see '│side +│'
+in_mode() { [[ -n $(inner display -p -t orchestrator:orch '#{pane_mode}') ]] }
+cp $tmp/run/babylon/board.json $tmp/board.chatty
+print -r -- "${$(<$tmp/board.chatty)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' >$tmp/run/babylon/board.json
+touch $tmp/chatty
+offs=$(grep -cx 'auto off' $tmp/babylon)
+click 10 20
+key '`'
+see '◐ (auto )?1/2'
+switch=$(spot '◐ auto')
+mouse 0 ${(z)switch} M
+mouse 0 ${(z)switch} M
+await eval '(( $(grep -cx "auto off" $tmp/babylon) > offs ))'
+key '`'
+zselect -t 50
+check "a babylon command that prints leaves the orchestrator's pane out of any mode" eval '! in_mode'
+key M-l
+key -l 'echo after-chatter-jkdufltb'
+key Enter
+check "and a sentence typed then reaches it whole" await eval 'inner capture-pane -p -t orchestrator:orch | grep -qx after-chatter-jkdufltb'
+rm $tmp/chatty
+cp $tmp/board.chatty $tmp/run/babylon/board.json
+inner copy-mode -t orchestrator:orch
+check "the pane put in a mode" eval 'in_mode'
+key M-l
+key -l 'echo after-mode-jkdufltb'
+key Enter
+check "a sentence typed to a pane in a mode takes it out and reaches the pane whole" await eval 'inner capture-pane -p -t orchestrator:orch | grep -qx after-mode-jkdufltb && ! in_mode'
+: >$tmp/babylon
+check "and none of it Plan, which stays open" eval '[[ ! -s $tmp/babylon ]] && shows "$plan_up"'
+print -rn -- $'\e[?1000h\e[?1006h' >$tmp/clicks
+inner send-keys -t orchestrator:orch "stty -echo -icanon; cat $tmp/clicks; timeout 2 cat -v; printf '\\033[?1006l\\033[?1000l'; stty sane" Enter
+await mousing orchestrator:orch
+mouse 64 100 10 M
+wheeled() { inner capture-pane -pJ -t orchestrator:orch | grep -qF '[<64;' }
+check "a wheel over it reaches its program" await wheeled
+await eval '! mousing orchestrator:orch'
+key M-h
+check "Alt+h goes back to Plan" await eval '! orch_lit && shown_cursor 0'
+key '?'
+check "whose keys are its own again" see "the plan.s keys"
+key Escape
+key o
+check "o opens the drawer again, with the keys" await orch_lit
+key M-h
+key Escape
+check "closing Plan goes back to the session the human was in" await in_session alpha
+plan_at 8
+key '`'
+see '╭─ ○ orchestrator · idle '
+key Escape
+check "Escape closes a Plan with the column beside it, going back to the session the human was in" await in_session alpha
+server=$(inner display -p '#{pid}')
+inner kill-session -t '=orchestrator'
+await in_session alpha
+leave "plan column"

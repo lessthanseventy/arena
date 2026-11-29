@@ -178,6 +178,64 @@ at() { [[ $(inner list-clients -F '#{session_name}:#{window_name}') == $1 ]] }
 
 # the column, from 1, where $1 starts on the screen's last row
 col() { local l=$(settled | sed -n 24p); local pre=${l%%$1*}; print $(( ${#pre} + 1 )) }
+
+# what the plan sections share
+last() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == $1 ]] }
+folded_file=$tmp/.local/state/arena/folded
+plan_home() { normal; key b; see "$plan_up" }
+plan_at() { $bin -L $in plan $1; see "$plan_up" }
+in_session() { [[ $(inner list-clients -F '#{session_name}') == $1 ]] }
+orch_lit() { [[ $(outer capture-pane -ep -t o) =~ $'((\e\\[[0-9;]*m)+) ○ orchestrator ' && $match[1] =~ '[[;]7[;m]' ]] }
+shown_cursor() { [[ $(outer display -p -t o '#{cursor_flag}') == $1 ]] }
+pane_said() { inner capture-pane -p -t $1 | grep -qx $2 }
+rowof() { settled | grep -n -m1 -F -- "$1" | cut -d: -f1 }
+colof() { local l=$(settled | sed -n $1p); [[ $l == *"$2"* ]] || return 1; local p=${l%%"$2"*}; print $(( ${#p} + 1 )) }
+# the column of the first │ at or after column $2 of row $1
+barof() { local l=$(settled | sed -n $1p); local rest=${l[$2,-1]}; local p=${rest%%│*}; print $(( $2 + ${#p} )) }
+park() { mouse 35 80 18 M }
+# column and row from one picture, taken again while it shows nothing (mid-frame): from two, a click goes out with no row
+spot() { local at l p i; for i in {1..30}; do at=$(settled | grep -n -m1 -- "$1") && break; zselect -t 100; done; [[ -n $at ]] || return 1; l=${at#*:} p=${l%%"$1"*}; print $(( ${#p} + 2 )) ${at%%:*} }
+# Workbench's look: a palette gives the plan its windows; the plain look keeps the column's lit state
+look() {
+  mkdir -p $tmp/.config/ficciones/theme
+  for name in AMBER VIOLET AMBERDIM EMBERDIM INK DIM GREY SURFACE0 SURFACE2 SURFACE3 SURFACE4 BG CYAN MOSS PINK RED; do print -r -- "PALETTE_$name=#808080"; done >$tmp/.config/ficciones/theme/palette.sh
+}
+plain() { mkdir -p $tmp/.config/ficciones/theme; print -r -- '' >$tmp/.config/ficciones/theme/palette.sh }
+base_board() {
+  one=$(inner display -p -t alpha:one '#{pane_id}')
+  mkdir -p $tmp/run/babylon
+  print -r -- '{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"stage":"failed",'\
+'"stage_note":"the review sent it back: the first reason runs long enough to need a second row in the box, and\nthe last words of it are never cut off",'\
+'"ask":{"id":5,"question":"Which colour?","options":["red","blue"]}},'\
+'{"id":8,"repo":"arena","title":"Board of the lanes","kind":"ticket","status":"doing","priority":"high","claimed_by":"'$one'",'\
+'"claimed_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","blocked_by":[7]},'\
+'{"id":11,"repo":"arena","title":"Handed in","kind":"ticket","status":"review","priority":"med","claimed_by":"'$one'",'\
+'"claimed_at":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","blocked_by":[],"stage":"queued"}],'\
+'"backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],'\
+'"plan":{"now":[{"ticket":8,"repo":"arena","title":"Board of the lanes","state":"building","since":"2026-11-24T10:00:00Z","pane":"'$one'"},'\
+'{"ticket":11,"repo":"arena","title":"Handed in","state":"landing","stage":"queued","place":1,"since":"2026-11-24T10:00:00Z"}],'\
+'"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"tlon":1}}}}' \
+    >$tmp/run/babylon/board.json
+  cp $tmp/run/babylon/board.json $tmp/board.kept
+}
+# one next row with its why, and an open ask on its ticket
+next_board() {
+  mkdir -p $tmp/run/babylon
+  print -r -- '{"tickets":[{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],'\
+'"ask":{"id":5,"question":"Which colour?","options":["red","blue"]}}],'\
+'"plan":{"now":[],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]}],'\
+'"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}' >$tmp/run/babylon/board.json
+}
+# a section ends on arena's own exit
+leave() {
+  local i
+  for i in 1 2 3; do
+    key M-q
+    zselect -t 300
+    shows 'EXIT 0' && break
+  done
+  check "$1 ends on Alt+q" see 'EXIT 0'
+}
 # E2E_ONLY=<regex> runs the sections whose name matches. A section runs on the world a whole run
 # leaves it, so one that follows a section left out starts on a fresh one.
 sections_run=0
@@ -189,7 +247,7 @@ fresh() {
   inner kill-server 2>/dev/null
   [[ -n $sizer ]] && exec {sizer}>&-
   rm -rf $tmp/run $tmp/raw $tmp/err $tmp/babylon $tmp/notified $tmp/refuse $tmp/refuse-start \
-    $tmp/refuse-next $tmp/slow $tmp/chatty $tmp/comments $tmp/meatcheck $tmp/meatcheck-go $tmp/git $tmp/asked $tmp/asked-pane $tmp/sizer $tmp/.config
+    $tmp/refuse-next $tmp/slow $tmp/chatty $tmp/comments $tmp/meatcheck $tmp/meatcheck-go $tmp/git $tmp/asked $tmp/asked-pane $tmp/sizer $tmp/.config $tmp/.local
   start_world
 }
 section() {
@@ -197,7 +255,11 @@ section() {
     prev_ran=0
     return 1
   fi
-  ((sections_run > 0 && ! prev_ran)) && fresh
+  # `section NAME fresh` always starts on a new world: a section that sets up its own state
+  if ((sections_run > 0)) && { ((! prev_ran)) || [[ $2 == fresh ]] }; then
+    fresh
+    prev_ran=0
+  fi
   # arena's start asks the terminal a few things; a key sent while they are answered is lost
   ((prev_ran)) || { poll shows '╭─'; zselect -t 300 }
   sections_run=$((sections_run + 1))
@@ -211,10 +273,17 @@ if section windows; then source $root/test/e2e.d/04-windows.zsh; fi
 if section hook; then source $root/test/e2e.d/05-hook.zsh; fi
 if section popup; then source $root/test/e2e.d/06-popup.zsh; fi
 if section question; then source $root/test/e2e.d/07-question.zsh; fi
-if section plan; then source $root/test/e2e.d/08-plan.zsh; fi
-if section update; then source $root/test/e2e.d/09-update.zsh; fi
-if section crash; then source $root/test/e2e.d/10-crash.zsh; fi
-if section inflight; then source $root/test/e2e.d/11-inflight.zsh; fi
+if section "plan modal" fresh; then source $root/test/e2e.d/08-plan-modal.zsh; fi
+if section "plan keys" fresh; then source $root/test/e2e.d/09-plan-keys.zsh; fi
+if section "plan rows" fresh; then source $root/test/e2e.d/10-plan-rows.zsh; fi
+if section "plan column" fresh; then source $root/test/e2e.d/11-plan-column.zsh; fi
+if section "plan doors" fresh; then source $root/test/e2e.d/12-plan-doors.zsh; fi
+if section "plan board" fresh; then source $root/test/e2e.d/13-plan-board.zsh; fi
+if section "plan needs you" fresh; then source $root/test/e2e.d/14-plan-needs-you.zsh; fi
+if section "plan in flight" fresh; then source $root/test/e2e.d/15-plan-in-flight.zsh; fi
+if section update; then source $root/test/e2e.d/16-update.zsh; fi
+if section crash; then source $root/test/e2e.d/17-crash.zsh; fi
+if section inflight; then source $root/test/e2e.d/18-inflight.zsh; fi
 
 if ((sections_run == 0)); then
   print "FAIL  E2E_ONLY=$E2E_ONLY matched no section"
