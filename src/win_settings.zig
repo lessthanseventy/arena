@@ -95,9 +95,10 @@ fn isSwitch(name: []const u8) bool {
 pub fn meaning(name: []const u8) []const u8 {
     const pairs = [_][2][]const u8{
         .{ "auto", "start a Claude on each free ticket, from the top of next" },
-        .{ "cap", "most Claudes working at once" },
-        .{ "gates", "how many gates run at once" },
-        .{ "queue_ahead", "tickets of a repo that may wait for a gate before auto starts no more" },
+        .{ "cap", "Claudes building at once" },
+        .{ "repo cap", "the most Claudes building in this one repo" },
+        .{ "gates", "checks run at once" },
+        .{ "queue_ahead", "stop starting builds in a repo once this many wait for its gate" },
         .{ "runners", "nodes a gate may run on (a count here)" },
         .{ "hold", "keep the pipeline from landing anything" },
         .{ "lead", "the orchestrator decides what it would ask you" },
@@ -313,7 +314,7 @@ pub fn paint(app: *const App, w: *Writer) !void {
     const said = app.refusalOf("settings");
     const hint = if (card.project != null) " j k pick   ⏎ turn it   x inherit   m model   esc back " else " j k pick   ⏎ turn it   x default   ⏎ on a project opens its card   esc back ";
     const picked_row = if (card.n > 0) card.rows[@min(pick, card.n - 1)] else Row{ .kind = .key, .name = "" };
-    const means = if (picked_row.kind == .repo) meaning("cap") else if (picked_row.kind == .key) meaning(picked_row.name) else "";
+    const means = if (picked_row.kind == .repo) meaning("repo cap") else if (picked_row.kind == .key) meaning(picked_row.name) else "";
     const means_y = rect.y + 1 + @as(u16, @intCast(out.n));
     var title: [48]u8 = undefined;
     const heading_text = std.fmt.bufPrint(&title, "settings · {s}", .{card.project orelse "all"}) catch "settings";
