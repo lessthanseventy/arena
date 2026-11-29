@@ -4374,7 +4374,6 @@ pub const App = struct {
         };
         if (is(key, &.{"z"})) if (sheet.picked(view.plan_pick)) |row| {
             if (row.kind == .stack) return win_board.fold(app, row.ticket.?);
-
             if (row.kind == .goal or row.kind == .goal_ticket) return win_goals.fold(app, if (row.kind == .goal) row.ticket.? else app.board.?.plan().?.goals[row.item].epic);
         };
         if (is(key, &.{ "J", "K", "x", "e" })) {

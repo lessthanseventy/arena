@@ -218,7 +218,9 @@ pub fn benchPlanRow(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.
         .note => {
             try bench.fill(w, x0, y, ww, bg);
             if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
-            try draw.sayCut(w, x0 + 2, y, row.text, room, r.dim, bg, false);
+            // a board group's `+N` line sits indented under its heading, and under its chain
+            const indent: usize = if (row.grp > 0) 2 + 2 * @as(usize, row.nest) else 0;
+            try draw.sayCut(w, x0 + 2 + indent, y, row.text, room -| indent, r.dim, bg, false);
         },
         .need => try win_move.paint(app, w, r, sheet, at, y, x0, ww, lit),
         .focal, .drove => {},

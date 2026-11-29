@@ -1031,6 +1031,8 @@ pub const Sheet = struct {
             shown += 1;
         }
         if (at >= s.n or count <= shown) return;
+        // the rows cut give back their picks, so the board's picks follow the window before it
+        for (s.rows[at..s.n]) |row| s.picks -= @intFromBool(row.pick != null);
         s.n = at;
         s.add(.{ .kind = .note, .style = .dim, .grp = 4, .count = count - shown, .text = s.print("+{d} more", .{count - shown}) });
     }
@@ -1985,6 +1987,8 @@ test "up next folds to its first three and a count when the board has no room, a
     try std.testing.expectEqual(@as(usize, 3), next);
     try std.testing.expectEqualStrings("+2 more", more.?.text);
     try std.testing.expectEqual(@as(?u32, null), more.?.ticket);
+    // no pick is left with no row, so j from the window above lands on the board's first row
+    for (0..s.picks) |i| try std.testing.expect(s.picked(i) != null);
 
     s.build(b.plan().?, &b, 100, 0, 0, false, true, .{ .room = 6, .next_all = true });
     next = 0;
