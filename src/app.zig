@@ -3159,7 +3159,7 @@ pub const App = struct {
 
     pub const plan_title = " ◆ babylon";
 
-    pub const orch_link = "o orchestrator";
+    pub const orch_link = "◈ orchestrator";
 
     /// The needs-you inbox: home, the feed atop its column.
     pub fn showInbox(app: *App) !void {
@@ -3950,7 +3950,9 @@ pub const App = struct {
             app.prompt = null;
             app.overview = null;
         } else if (app.home) |*view| {
-            if (view.claude != null) {
+            if (plan_ctl.planShown(app) and view.focus == .plan and !view.boxed()) {
+                app.openLeader(.root);
+            } else if (view.claude != null) {
                 app.normal = true;
             } else if (app.sideFocused()) {
                 app.normal = true;
@@ -4152,7 +4154,9 @@ pub const App = struct {
                         if (!plan_ctl.planShown(app)) try app.goHome();
                         if (!plan_ctl.hasPlan(app)) return;
                         app.home.?.focus = .plan;
-                        try plan_ctl.planDo(app, item.press, false);
+                        try plan_ctl.planDo(app, item.press);
+                        // a ticket is moved a place at a time: the menu stays for the next
+                        if (anyKey(item.press, &.{ "J", "K" })) app.openLeader(.ticket);
                     },
                     .new_goal => {
                         if (app.home == null) try app.goHome();

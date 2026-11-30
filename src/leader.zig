@@ -121,13 +121,15 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("○", "To to-do", 't', "t", p.has(.to_todo));
             l.plan("◇", "To next", 'n', "w", p.has(.to_next));
             l.plan("◆", "To the top of next", 'N', "W", p.has(.to_next));
+            l.plan("−", "Out of next", 'o', "x", p.is(&.{.next}));
             l.plan("↓", "Move down", 'j', "J", moves);
             l.plan("↑", "Move up", 'k', "K", moves);
             l.plan("×", "Close", 'x', ">", p.has(.close));
-            l.plan("↩", "Reopen", 'r', "<", p.has(.reopen));
+            l.plan("‹", "Reopen", 'r', "<", p.has(.reopen));
             l.plan("×", "Withdraw", 'w', "x", p.idea);
-            out[6].group = true;
-            out[8].group = true;
+            l.plan("↶", "Put it back", 'u', "u", app.next_undo != null);
+            l.plan("+", "New ticket", '+', "+", p.goal or p.is(&.{ .repo, .todo }));
+            for ([_]usize{ 7, 9, 12 }) |first| out[first].group = true;
         },
         .session => {
             l.plan("→", "Go to its pane", 'g', "\r", p.is(&.{.now}));
@@ -147,6 +149,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("◐", "Working", '2', "M", true);
             l.plan("≡", "The list", '3', "T", true);
             l.plan("◈", "The orchestrator", 'o', "o", true);
+            l.plan("▲", "The drawer's feed", 'f', "]", true);
             l.add(.{ .icon = "◆", .label = if (app.home != null) "The terminals" else "The plan", .key = 't', .action = .home, .group = true });
         },
         .window => return &menu.main,
@@ -158,6 +161,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("↑", "The repos", 'u', "u", true);
             l.plan("◈", "The Claudes", 'c', "c", true);
             l.plan("⚙", "Settings", ',', ",", true);
+            l.plan("▏", "Fold the side", '`', "`", true);
         },
         .babylon => {
             l.add(.{ .icon = "◐", .label = if (app.auto() != null) "Auto off" else "Auto on", .key = 'a', .action = .auto });

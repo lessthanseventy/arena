@@ -48,7 +48,7 @@ outer resize-window -t o -x 121 -y 24
 print -r -- '' >$tmp/.config/ficciones/theme/palette.sh
 cp $tmp/board.slots $tmp/run/babylon/board.json
 check "without a palette the plan is the plain one again" see '○ #7 +Lights +│'
-key +
+menu g n
 check "+ on the plan opens the goal modal under its prompt" see "what should be true when it's done"
 key -l 'money on the bar'
 check "what is typed, k among it, shows in its field" see 'money on the bar'
@@ -57,7 +57,7 @@ check "esc ends typing, and the keys written are its buttons" see '⏎ plan  k k
 key k
 check "k keeps it: babylon idea is run with the text" await last 'idea money on the bar'
 check "and the modal closes on babylon's answer" gone "what should be true when it's done"
-key o
+menu p o
 await orch_lit
 key -l 'echo drawer-jkdufltb'
 key Enter

@@ -1934,27 +1934,24 @@ test "the working line says how many are being made and each one's name, state a
     try std.testing.expect(narrow.find(cut, 0, 52, "second") == null);
 }
 
-test "under the picked thing's rows Making shows everything being made in order, a waiting step in from the one it waits on" {
+test "a picked goal's right side is that goal alone: its title and bar, then its steps in groups, a waiting step in from the one it waits on" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();
     var shot = try planGridOn(&board, 120, .making);
     defer shot.app.grab.deinit(std.testing.allocator);
-    const rule = anyRow(&shot.grid, "everything being made, in order").?;
-    var blocker: ?usize = null;
-    var waits: ?usize = null;
-    var last: ?usize = null;
-    for (rule + 1..38) |y| {
-        if (blocker == null) blocker = shot.grid.find(y, 40, 120, "#83");
-        if (waits == null) waits = shot.grid.find(y, 40, 120, "#84");
-        if (last == null) last = shot.grid.find(y, 40, 120, "#85");
-        try std.testing.expect(shot.grid.find(y, 40, 120, "nothing moving") == null);
-    }
-    try std.testing.expectEqual(blocker.? + 2, waits.?);
-    try std.testing.expectEqual(waits.? + 2, last.?);
-
-    var want = try planGridOn(&board, 120, .want);
-    defer want.app.grab.deinit(std.testing.allocator);
-    try std.testing.expect(anyRow(&want.grid, "everything being made") == null);
+    const title = anyRow(&shot.grid, "0 of 4 made").?;
+    try std.testing.expect(shot.grid.find(title - 1, 40, 120, "a goal with a chain") != null);
+    const making = anyRow(&shot.grid, "being made 1").?;
+    const ready = anyRow(&shot.grid, "ready 1").?;
+    const waiting = anyRow(&shot.grid, "waiting 2").?;
+    try std.testing.expect(title < making and making < ready and ready < waiting);
+    try std.testing.expect(shot.grid.find(making + 1, 40, 120, "#81") != null);
+    const blocker = shot.grid.find(ready + 1, 40, 120, "#83").?;
+    try std.testing.expectEqual(blocker, shot.grid.find(waiting + 1, 40, 120, "#84").?);
+    try std.testing.expectEqual(blocker + 2, shot.grid.find(waiting + 2, 40, 120, "#85").?);
+    // what another goal holds, or no goal does, is not this goal's to say
+    for (title..38) |y| try std.testing.expect(shot.grid.find(y, 40, 120, "#82") == null);
+    try std.testing.expect(anyRow(&shot.grid, "everything being made") == null);
 }
 
 test "a ticket's words from babylon are under its fields on the right, the gate's last lines cut to its result" {
@@ -2055,7 +2052,7 @@ test "under the left's list, where it leaves room, is what the orchestrator did 
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
 }
 
-test "M goes straight to what is being made and T back to the tab's things; N with nothing needing the human stays put" {
+test "2 goes straight to what is being made and 3 back to the tab's things; 1 with nothing needing the human stays put" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();
     var app = homeApp(&board);
@@ -2070,10 +2067,10 @@ test "M goes straight to what is being made and T back to the tab's things; N wi
     const rail = sheet.pickRange(.rail).?.first;
     const work = sheet.pickRange(.work).?.first;
 
-    try plan_ctl.planKey(&app, "M");
+    try plan_ctl.planKey(&app, "2");
     try std.testing.expectEqual(work, app.home.?.plan_pick);
-    try plan_ctl.planKey(&app, "N");
+    try plan_ctl.planKey(&app, "1");
     try std.testing.expectEqual(work, app.home.?.plan_pick);
-    try plan_ctl.planKey(&app, "T");
+    try plan_ctl.planKey(&app, "3");
     try std.testing.expectEqual(rail, app.home.?.plan_pick);
 }

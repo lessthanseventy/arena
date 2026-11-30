@@ -1360,20 +1360,20 @@ test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon idea 829 --plan") != null);
 
     const before = len;
-    try plan_ctl.planKey(&app, "x");
+    try plan_ctl.planDo(&app, "x");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[before..len], "babylon withdraw 829") != null);
 
     // a draft has no e or x of its own yet
     try plan_ctl.planKey(&app, "j");
-    try plan_ctl.planKey(&app, "x");
-    try plan_ctl.planKey(&app, "e");
+    try plan_ctl.planDo(&app, "x");
+    try plan_ctl.planDo(&app, "e");
     try eq(len, try sent.readPositionalAll(std.testing.io, &got, 0));
 
     // e on a kept idea opens its window, and closes the board
     const then = len;
     try plan_ctl.planKey(&app, "k");
-    try plan_ctl.planKey(&app, "e");
+    try plan_ctl.planDo(&app, "e");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[then..len], "babylon edit 829") != null);
 }
@@ -1469,8 +1469,34 @@ test "on Making ⏎ on a ticket of next starts it, and on a reviewing one opens 
     try std.testing.expectEqual(@as(?u32, 21), app.home.?.detail);
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "gate 21") == null);
     app.home.?.detail = null;
-    try plan_ctl.planKey(&app, "g");
+    try plan_ctl.planDo(&app, "g");
     try expectSent(sent, &got, "gate 21");
+}
+
+test "on the plan a letter the menu holds does nothing typed; Ctrl+Space, its group and its key do it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    var got: [2048]u8 = undefined;
+    try pickTicket(&app, .goal, 500);
+    try plan_ctl.planKey(&app, "d");
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "babylon drive") == null);
+
+    try app.toggleMode();
+    try std.testing.expectEqual(menu.Group.root, app.menu.?.group.?);
+    try app.menuKeys("gd");
+    try expectSent(sent, &got, "babylon drive 500");
+    try std.testing.expect(app.menu == null);
+
+    try app.toggleMode();
+    try app.toggleMode();
+    try std.testing.expect(app.menu == null);
+    try std.testing.expect(app.home != null);
 }
 
 test "d on a goal of Making runs babylon drive, and on one of its steps does nothing" {
@@ -1484,11 +1510,11 @@ test "d on a goal of Making runs babylon drive, and on one of its steps does not
     defer app.board.?.deinit();
     var got: [2048]u8 = undefined;
     try pickTicket(&app, .step, 760);
-    try plan_ctl.planKey(&app, "d");
+    try plan_ctl.planDo(&app, "d");
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "babylon drive") == null);
 
     try pickTicket(&app, .goal, 500);
-    try plan_ctl.planKey(&app, "d");
+    try plan_ctl.planDo(&app, "d");
     try expectSent(sent, &got, "babylon drive 500");
 }
 
@@ -1503,21 +1529,21 @@ test "+ on a goal or one of its steps asks babylon for a ticket in it, on a tick
     defer app.board.?.deinit();
     var got: [4096]u8 = undefined;
     try pickTicket(&app, .goal, 500);
-    try plan_ctl.planKey(&app, "+");
+    try plan_ctl.planDo(&app, "+");
     try expectSent(sent, &got, "babylon new --epic 500");
     app.home = .{ .focus = .plan, .tab = .making };
     try pickTicket(&app, .step, 760);
-    try plan_ctl.planKey(&app, "+");
+    try plan_ctl.planDo(&app, "+");
     try expectSent(sent, &got, "babylon new --epic 326");
     app.home = .{ .focus = .plan, .tab = .making };
 
     try pickTicket(&app, .todo, 2);
-    try plan_ctl.planKey(&app, "+");
+    try plan_ctl.planDo(&app, "+");
     try expectSent(sent, &got, "babylon new || read _");
     app.home = .{ .focus = .plan, .tab = .making };
 
     try pickTicket(&app, .next, 2);
-    try plan_ctl.planKey(&app, "+");
+    try plan_ctl.planDo(&app, "+");
     try std.testing.expect(app.home.?.goal_open);
 }
 
@@ -1535,7 +1561,7 @@ test "a asks into which goal, its ⏎ moves the ticket with babylon update --epi
     const view = &app.home.?;
 
     try pickTicket(&app, .step, 760);
-    try app.homeKey("a");
+    try plan_ctl.planDo(&app, "a");
     try std.testing.expectEqual(@as(?u32, 760), view.into);
     try std.testing.expectEqual(@as(usize, 0), view.into_pick);
     try app.homeKey("j");
@@ -1543,7 +1569,7 @@ test "a asks into which goal, its ⏎ moves the ticket with babylon update --epi
     try std.testing.expectEqual(@as(?u32, null), view.into);
     try expectSent(sent, &got, "'babylon' 'update' '760' '--epic' '500'");
 
-    try app.homeKey("a");
+    try plan_ctl.planDo(&app, "a");
     try app.homeKey("j");
     try app.homeKey("j");
     try app.homeKey("j");
@@ -1552,7 +1578,7 @@ test "a asks into which goal, its ⏎ moves the ticket with babylon update --epi
     try expectSent(sent, &got, "'babylon' 'update' '760' '--epic' 'none'");
 
     try pickTicket(&app, .todo, 2);
-    try app.homeKey("a");
+    try plan_ctl.planDo(&app, "a");
     try std.testing.expectEqual(@as(usize, 2), view.into_pick);
     try app.homeKey("\x1b");
     try std.testing.expectEqual(@as(?u32, null), view.into);
@@ -2101,7 +2127,7 @@ test "J moves a row of next and says so, and a click on the foot's word puts it 
     try pickTicket(&app, .next, 11);
     var got: [1024]u8 = undefined;
 
-    try plan_ctl.planKey(&app, "J");
+    try plan_ctl.planDo(&app, "J");
     try std.testing.expectEqualStrings("#11 → 2 · u undo", app.report_said.?);
     const before = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = app.term_w - app.view_w + 2, .y = app.view_h - 1, .release = false }));
@@ -2812,21 +2838,21 @@ test "on Want J K on a ticket to do move it in its repo, W adds it to next, + op
     var sheet: sheets.Sheet = undefined;
 
     try pickTicket(&app, .todo, 2);
-    try plan_ctl.planKey(&app, "J");
+    try plan_ctl.planDo(&app, "J");
     try expectSent(sent, &got, "babylon move 2 down --repo arena");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try std.testing.expectEqual(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
 
     try pickTicket(&app, .todo, 2);
-    try plan_ctl.planKey(&app, "W");
+    try plan_ctl.planDo(&app, "W");
     try expectSent(sent, &got, "babylon next 2 --at 1");
 
-    try plan_ctl.planKey(&app, "+");
+    try plan_ctl.planDo(&app, "+");
     try expectSent(sent, &got, "babylon new");
 
     app.home = .{ .focus = .plan, .tab = .want };
     try pickTicket(&app, .backlog, 6);
-    try plan_ctl.planKey(&app, "x");
+    try plan_ctl.planDo(&app, "x");
     try std.testing.expect(app.prompt.?.what == .why);
     try std.testing.expectEqualStrings("close:6", app.prompt.?.item());
     var typed = app.prompt.?;
@@ -2859,7 +2885,7 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
 
-    try app.homeKey("r");
+    try plan_ctl.planDo(&app, "r");
     try std.testing.expect(view.scope_open);
     try app.homeKey("j");
     try eq(@as(usize, 0), view.plan_repo);
@@ -2872,11 +2898,11 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
     try eq(@as(usize, 1), sheet.span(.rail).len);
     try eq(@as(?u32, 11), sheet.rows[sheet.span(.rail).start].ticket);
     try plan_ctl.planKey(&app, "h");
-    try app.homeKey("r");
+    try plan_ctl.planDo(&app, "r");
     try app.homeKey("k");
     try app.homeKey("\r");
     try eq(@as(usize, 0), view.plan_repo);
-    try app.homeKey("r");
+    try plan_ctl.planDo(&app, "r");
     try app.homeKey("\x1b");
     try std.testing.expect(!view.scope_open);
 
@@ -3278,7 +3304,7 @@ test "Needs you is one line whatever it holds, a row to each item, and ] goes to
         if (n == 0) continue;
 
         app.home.?.plan_pick = 5 % n;
-        try plan_ctl.planKey(&app, "]");
+        try plan_ctl.planDo(&app, "]");
         try eq(@as(usize, 0), app.home.?.plan_pick);
         var sheet: sheets.Sheet = undefined;
         try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
@@ -3366,7 +3392,7 @@ test "a to-try item in Your move opens in the middle column by click and by spac
 
     // x on the item's own row closes nothing untried
     try modal_ctl.modalKey(&app, "\x1b");
-    try plan_ctl.planKey(&app, "x");
+    try plan_ctl.planDo(&app, "x");
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'skip'") == null);
 }
 
@@ -3577,7 +3603,7 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     app.home = .{ .focus = .plan };
     const eq = std.testing.expectEqual;
 
-    try plan_ctl.planKey(&app, "c");
+    try plan_ctl.planDo(&app, "c");
     try std.testing.expect(app.home.?.claudes);
     try std.testing.expect(app.otherAt(0).?.win == &asks);
     try std.testing.expect(app.peekOf(.{ .window = 2 }).?.win == &asks);

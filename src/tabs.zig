@@ -100,42 +100,6 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing here" });
 }
 
-/// Everything being made, in the order babylon will take it, in at most `room` rows: each open
-/// goal with a step in flight, next or waiting, those steps under it, and last what stands
-/// alone. Where they do not all fit, the steps that only wait go first, then the rows past
-/// `room`, a note saying how many.
-pub fn overview(s: *sheets.Sheet, b: *const tickets.Board, see: See, room: usize) void {
-    const given = b.plan() orelse return;
-    for ([_]bool{ true, false }) |waiting| {
-        s.reset();
-        for (given.goals, 0..) |goal, at| {
-            if (!open(goal) or !goalIn(given, b, goal, see)) continue;
-            const head = s.n;
-            s.add(.{ .kind = .goal, .ticket = goal.epic, .item = at });
-            for (goal.steps, 0..) |step, i| {
-                const row = stepRow(given, step.ticket, at, i, null);
-                if (row.kind == .step and (!waiting or !stillToMake(step))) continue;
-                s.add(row);
-            }
-            // a goal with nothing in flight, next or waiting says no more here than on the rail
-            if (s.n == head + 1) s.n = head;
-        }
-        var alone: sheets.Sheet = undefined;
-        alone.reset();
-        items(&alone, b, .{ .kind = .alone }, see, false);
-        if (alone.rows[0].kind != .note) {
-            s.add(.{ .kind = .alone, .count = alone.n });
-            for (alone.rows[0..alone.n]) |row| s.add(row);
-        }
-        if (s.n <= room) return;
-    }
-    if (room == 0) return s.reset();
-    const over = s.n - (room - 1);
-    s.n = room - 1;
-    _ = over;
-    s.add(.{ .kind = .note, .text = "… more" });
-}
-
 /// The ticket row `row` waits on, when it waits on one.
 pub fn waitsOn(b: *const tickets.Board, row: sheets.Row) ?u32 {
     const given = b.plan() orelse return null;
@@ -148,9 +112,91 @@ pub fn waitsOn(b: *const tickets.Board, row: sheets.Row) ?u32 {
     return null;
 }
 
-fn stillToMake(step: tickets.Step) bool {
-    const eql = std.mem.eql;
-    return !eql(u8, step.state, "landed") and !eql(u8, step.state, "closed") and !eql(u8, step.state, "to_try");
+/// The groups a goal's steps stand in on the right, what the human or the machine acts on first
+/// and what is over last.
+pub const Part = enum {
+    to_try,
+    making,
+    next,
+    ready,
+    waiting,
+    made,
+    closed,
+
+    pub fn label(part: Part) []const u8 {
+        return switch (part) {
+            .to_try => "yours to try",
+            .making => "being made",
+            .next => "next",
+            .ready => "ready",
+            .waiting => "waiting",
+            .made => "made",
+            .closed => "closed",
+        };
+    }
+
+    /// A step that waits on nothing and is in nobody's hands is ready, not waiting.
+    fn of(b: *const tickets.Board, row: sheets.Row, epoch: i64) Part {
+        var words: Words = .{};
+        return switch (describe(b, row, epoch, &words).mark) {
+            .to_try => .to_try,
+            .moving, .held => .making,
+            .next => .next,
+            .landed, .works => .made,
+            .closed => .closed,
+            else => if (waitsOn(b, row) == null) .ready else .waiting,
+        };
+    }
+};
+
+/// A line of a goal's steps on the right: a group's heading with how many it holds, a step (its
+/// place in the rows, and how far in it sits under the step it waits on), the gap between two
+/// groups, or how many steps did not fit.
+pub const PartLine = union(enum) {
+    head: struct { part: Part, n: usize },
+    row: struct { at: usize, depth: u8 },
+    gap,
+    more: usize,
+};
+
+/// `rows`, a goal's steps, as the lines of their groups in at most `room` lines of `out`.
+pub fn grouped(b: *const tickets.Board, rows: []const sheets.Row, epoch: i64, out: []PartLine, room: usize) []PartLine {
+    var n: usize = 0;
+    var placed: usize = 0;
+    for (std.enums.values(Part)) |part| {
+        var count: usize = 0;
+        for (rows) |row| {
+            if (row.ticket != null and Part.of(b, row, epoch) == part) count += 1;
+        }
+        if (count == 0) continue;
+        if (n + (if (n > 0) @as(usize, 3) else 2) > @min(room, out.len)) break;
+        if (n > 0) {
+            out[n] = .gap;
+            n += 1;
+        }
+        out[n] = .{ .head = .{ .part = part, .n = count } };
+        n += 1;
+        const first = n;
+        for (rows, 0..) |row, at| {
+            if (row.ticket == null or Part.of(b, row, epoch) != part) continue;
+            if (n == @min(room, out.len)) break;
+            var depth: u8 = 0;
+            if (waitsOn(b, row)) |on| for (out[first..n]) |above| {
+                if (rows[above.row.at].ticket == on) depth = @min(above.row.depth + 1, 6);
+            };
+            out[n] = .{ .row = .{ .at = at, .depth = depth } };
+            n += 1;
+            placed += 1;
+        }
+    }
+    var steps: usize = 0;
+    for (rows) |row| steps += @intFromBool(row.ticket != null);
+    if (placed < steps and n > 0) {
+        // the last line gives way to the count of what did not fit
+        if (out[n - 1] == .row) placed -= 1;
+        out[n - 1] = .{ .more = steps - placed };
+    }
+    return out[0..n];
 }
 
 /// The rail's row of thing `d`, as it was when it was gone into.

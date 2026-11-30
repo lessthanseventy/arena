@@ -248,8 +248,8 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         var rows: sheets.Sheet = undefined;
         rows.reset();
         tabs.items(&rows, b, plan_ctl.deepOf(row.*), plan_ctl.planSee(app), false);
+        if (row.kind == .goal) return goalPane(app, w, r, f, row.*, &rows);
         for (rows.rows[0..@min(rows.n, body)], 0..) |item, line| try rowLine(app, w, r, item, rx - 1, f.y + 1 + @as(u16, @intCast(line)), rw + 1, false);
-        if (view.tab == .making and !view.deep) try overview(app, w, r, f, rows.n);
         return;
     }
     var lines: sheets.Lines = .{};
@@ -411,6 +411,77 @@ fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, width: usize, name: []c
     try draw.repeat(w, from, y, "─", (x + width) -| from, r.dim, r.panel);
 }
 
+/// A goal's title on the right, whole, on as many of two lines as it takes.
+fn goalTitle(title: []const u8, width: usize) struct { lines: [2][]const u8, n: usize } {
+    const first = text_mod.breakLine(title, width);
+    return .{ .lines = .{ first.line, first.rest }, .n = if (first.rest.len > 0) 2 else 1 };
+}
+
+/// The rows a goal's pane has above its steps: its title, its bar and a blank one.
+fn goalTop(title: []const u8, width: usize) usize {
+    return goalTitle(title, width).n + 2;
+}
+
+/// The right side of a picked goal, and nothing but that goal: its title whole, how far it has
+/// got, then its steps by where they stand, what is the human's or moving first and what is
+/// over last, each group under its heading and a step in under the one it waits on.
+fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.Row, rows: *const sheets.Sheet) !void {
+    const b = &app.board.?;
+    const goal = (b.plan() orelse return).goals[row.item];
+    const rx = f.rightX();
+    const rw = f.rightW();
+    const inner = rw -| 2;
+    const head = goalTitle(goal.title, inner);
+    const top = head.n + 2;
+    if (f.body() < top + 2) return;
+    var y: u16 = f.y + 1;
+    for (head.lines[0..head.n]) |line| {
+        try draw.sayCut(w, rx + 1, y, line, inner, r.text, r.panel, true);
+        y += 1;
+    }
+    var words: tabs.Words = .{};
+    const said = tabs.describe(b, row, app.epoch, &words);
+    const filled: usize = if (goal.total == 0) 0 else @intCast(@as(u64, goal.landed) * 10 / goal.total);
+    var bar_buf: [64]u8 = undefined;
+    var bw: Writer = .fixed(&bar_buf);
+    for (0..10) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
+    try bench.say(w, rx + 1, y, bw.buffered(), draw.repoHue(r, said.repo).hue, r.panel, false);
+    var count_buf: [48]u8 = undefined;
+    try bench.say(w, rx + 12, y, std.fmt.bufPrint(&count_buf, "{d} of {d} made", .{ goal.landed, goal.total }) catch "", if (goal.landed == goal.total) r.landed else r.dim, r.panel, false);
+    y += 2;
+
+    var buf: [sheets.max_rows]tabs.PartLine = undefined;
+    for (tabs.grouped(b, rows.rows[0..rows.n], app.epoch, &buf, f.body() - top)) |line| {
+        switch (line) {
+            .gap => {},
+            .head => |group| {
+                var name: [32]u8 = undefined;
+                const hue = switch (group.part) {
+                    .to_try => r.you,
+                    .making => r.building,
+                    .next, .ready => r.text,
+                    .waiting => r.queued,
+                    .made => r.landed,
+                    .closed => r.dim,
+                };
+                const label = group.part.label();
+                try bench.say(w, rx + 1, y, label, hue, r.panel, true);
+                try bench.say(w, rx + 2 + cellCount(label), y, std.fmt.bufPrint(&name, "{d}", .{group.n}) catch "", r.dim, r.panel, false);
+            },
+            .row => |step| {
+                // a row's mark stands under its heading's first letter
+                const indent: usize = @as(usize, step.depth) * 2;
+                try rowLine(app, w, r, rows.rows[step.at], rx + indent, y, rw -| indent, false);
+            },
+            .more => |left| {
+                var more: [32]u8 = undefined;
+                try bench.say(w, rx + 1, y, std.fmt.bufPrint(&more, "… {d} more", .{left}) catch "", r.dim, r.panel, false);
+            },
+        }
+        y += 1;
+    }
+}
+
 /// How many bytes of `line` are its lead-in, the words before a colon that name what the
 /// paragraph is ("Done when:", "Today:"): 0 when it has none in its first words.
 fn leadOf(line: []const u8) usize {
@@ -433,42 +504,6 @@ fn shortSha(buf: []u8, line: []const u8) []const u8 {
         i += @max(run, 1);
     }
     return buf[0..out];
-}
-
-/// The fewest rows the right side's lower part is worth drawing in: its rule and three rows.
-const overview_least = 4;
-
-/// Where the overview of everything being made sits on the right, under the picked thing's
-/// `used` rows and a blank one: its rule's row and the rows under it, or null with no room.
-pub fn overviewAt(f: Frame, used: usize) ?struct { y: u16, rows: usize } {
-    const from = used + 1;
-    if (f.railOnly() or f.body() < from + overview_least) return null;
-    return .{ .y = f.y + 1 + @as(u16, @intCast(from)), .rows = f.body() - from - 1 };
-}
-
-/// The right side's lower part on Making: everything being made, in order, each goal with its
-/// steps in flight, next and waiting indented under it.
-fn overview(app: *const App, w: *Writer, r: theme.Roles, f: Frame, used: usize) !void {
-    const at = overviewAt(f, used) orelse return;
-    const rx = f.rightX();
-    const rw = f.rightW();
-    try draw.repeat(w, rx, at.y, "─", rw, r.dim, r.panel);
-    try bench.say(w, rx + 1, at.y, " everything being made, in order ", r.dim, r.panel, false);
-    var all: sheets.Sheet = undefined;
-    all.reset();
-    tabs.overview(&all, &app.board.?, plan_ctl.planSee(app), at.rows);
-    // a step that waits on one shown above it, under the same thing, sits a level in from it
-    var depth: [sheets.max_rows]u8 = undefined;
-    var block: usize = 0;
-    for (all.rows[0..all.n], 0..) |row, line| {
-        if (row.kind == .goal or row.kind == .alone) block = line;
-        depth[line] = if (line == block) 0 else 1;
-        if (tabs.waitsOn(&app.board.?, row)) |on| for (all.rows[block..line], block..) |above, i| {
-            if (above.ticket == on and i != block) depth[line] = @min(depth[i] + 1, 6);
-        };
-        const indent: usize = @as(usize, depth[line]) * 2;
-        try rowLine(app, w, r, row, rx - 1 + indent, at.y + 1 + @as(u16, @intCast(line)), (rw + 1) -| indent, false);
-    }
 }
 
 /// One row of the rail, or of a thing on the right, in the `width` cells from `x`: its pick bar,
@@ -509,7 +544,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
         var bar_buf: [32]u8 = undefined;
         var bw: Writer = .fixed(&bar_buf);
         const filled: usize = if (line.total == 0) 0 else @intCast(@as(u64, line.done) * 5 / line.total);
-        for (0..5) |i| bw.writeAll(if (i < filled) "▰" else "▱") catch {};
+        for (0..5) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
         try bench.say(w, right_x -| bar_w, y, bw.buffered(), hue, bg, false);
     }
 
@@ -613,8 +648,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             at.* += 1;
         }
     }.one;
-    add(out, &n, "j k", "pick", "j");
-    add(out, &n, "tab", "tabs", "\t");
+    add(out, &n, "⌃space", "menu", leader_key);
 
     if (view.deep) add(out, &n, "←", "back", "h");
     if (picked) |row| {
@@ -623,35 +657,19 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             .now, .next, .todo, .step => {
                 add(out, &n, "⏎", if (row.kind == .now) "go" else "start", "\r");
                 add(out, &n, "space", "card", " ");
-                add(out, &n, "p", "priority", "p");
-                add(out, &n, "e", "edit", "e");
-                if (row.kind == .next or row.kind == .todo) add(out, &n, "J K", "move", "J");
             },
-            .goal => {
-                add(out, &n, "space", "card", " ");
-                add(out, &n, "d", "drive", "d");
-                add(out, &n, "+", "new step", "+");
-            },
-            .idea => {
-                add(out, &n, "⏎", "plan", "\r");
-                add(out, &n, "e", "edit", "e");
-                add(out, &n, "x", "withdraw", "x");
-            },
-            .backlog => {
-                add(out, &n, "space", "card", " ");
-                add(out, &n, "x", "close", "x");
-            },
-            .made => add(out, &n, "space", "card", " "),
+            .idea => add(out, &n, "⏎", "plan", "\r"),
+            .goal, .backlog, .made => add(out, &n, "space", "card", " "),
             .need => add(out, &n, "⏎", "open", "\r"),
             else => {},
         }
     }
     _ = app;
-    add(out, &n, "/", "find", "/");
-    add(out, &n, "r", "scope", "r");
-    add(out, &n, "?", "keys", "?");
     return out[0..n];
 }
+
+/// What a click on the foot's menu key presses: Ctrl+Space, as a terminal sends it.
+const leader_key = "\x00";
 
 /// The index in `sheet` of the row of Needs you or of the rail drawn at (`x`, `y`).
 pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize {
@@ -717,6 +735,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         if (m.x < f.x + 2) return;
         var key_list: [16]keybar.Key = undefined;
         const press = keybar.pressAt("", keysOf(app, sheet.picked(view.plan_pick), view.*, &key_list), m.x - f.x - 2) orelse return;
+        if (std.mem.eql(u8, press, leader_key)) return app.openLeader(.root);
         return plan_ctl.planKey(app, press);
     }
     const line = m.y - f.y - 1;
@@ -726,8 +745,21 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     var rows: sheets.Sheet = undefined;
     rows.reset();
     tabs.items(&rows, &app.board.?, plan_ctl.deepOf(picked.*), plan_ctl.planSee(app), true);
-    if (line >= rows.n) return;
-    const pick = rows.rows[line].pick orelse return;
+    var at: usize = line;
+    if (picked.kind == .goal) {
+        const title = (app.board.?.plan() orelse return).goals[picked.item].title;
+        const top = goalTop(title, f.rightW() -| 2);
+        if (line < top or f.body() < top + 2) return;
+        var buf: [sheets.max_rows]tabs.PartLine = undefined;
+        const lines = tabs.grouped(&app.board.?, rows.rows[0..rows.n], app.epoch, &buf, f.body() - top);
+        if (line - top >= lines.len) return;
+        at = switch (lines[line - top]) {
+            .row => |step| step.at,
+            else => return,
+        };
+    }
+    if (at >= rows.n) return;
+    const pick = rows.rows[at].pick orelse return;
     if (!plan_ctl.goDeeper(app)) return;
     var deep: sheets.Sheet = undefined;
     if (!plan_ctl.planSheet(app, &deep)) return;

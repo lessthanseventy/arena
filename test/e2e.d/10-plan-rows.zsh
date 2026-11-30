@@ -74,9 +74,9 @@ cp $tmp/board.kept $tmp/run/babylon/board.json
 gone ' ▲ 1'
 plan_at 7
 : >$tmp/babylon
-key '>'
+menu t x
 check "> on a todo ticket closes a ticket still to do" await last 'update 7 --status done'
-key e
+menu t e
 check "e on a todo ticket edits it in the middle column" see 'editing: edit 7'
 key Escape
 gone 'editing: edit 7'
@@ -89,7 +89,7 @@ check "and ⏎ in it opens the Claude holding it in the middle column" await sho
 key Escape
 inner new-session -d -s babylon-gate -n gate sh
 plan_at 7
-key g
+menu b g
 check "g on Plan shows the gate" see '╭─ 1 gate '
 plan_home
 board_json <<'BOARD'
@@ -97,7 +97,7 @@ board_json <<'BOARD'
 BOARD
 see '#21 +Running'
 plan_at 21
-key g
+menu b g
 check "g on Plan with a run in progress opens the gate's modal on it" see '╭─ gate · #21 '
 check "its stages with their marks and times" see '✓ rebase +ok +4s'
 check "the failed one's result" see '✗ gate +failed +1m 58s'
@@ -113,7 +113,7 @@ board_json <<'BOARD'
 {"tickets":[{"id":50,"repo":"arena","title":"A stack","kind":"epic","status":"doing","priority":"med","blocked_by":[]},{"id":51,"repo":"arena","title":"First step","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"epic_id":50},{"id":52,"repo":"arena","title":"Second step","kind":"ticket","status":"review","priority":"med","blocked_by":[],"epic_id":50,"stage":"queued"},{"id":53,"repo":"arena","title":"Fixing step","kind":"ticket","status":"todo","priority":"med","blocked_by":[52],"epic_id":50,"labels":["stack-fix"],"body":"the gate went red\nsecond line"}],"plan":{"now":[{"ticket":51,"repo":"arena","title":"First step","state":"building","since":"2026-11-24T10:00:00Z"},{"ticket":52,"repo":"arena","title":"Second step","state":"landing","stage":"queued","place":1,"since":"2026-11-24T10:00:00Z"}],"next":[{"ticket":53,"repo":"arena","title":"Fixing step","waits_on":[{"ticket":52}]}],"goals":[{"epic":50,"title":"A stack","total":3,"landed":0,"stack":"one_session","steps":[{"ticket":51,"state":"building"},{"ticket":52,"state":"landing"},{"ticket":53,"state":"waiting"}]}],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
 plan_home
-check "Making shows a stack as one goal row, its steps landed of total" see '◆ A stack +▱▱▱▱▱ 0/3'
+check "Making shows a stack as one goal row, its steps landed of total" see '◆ A stack +───── 0/3'
 check "its steps on the right, one waiting on another" see '#53 +Fixing step +waits on #52'
 plan_at 50
 key Enter
@@ -134,7 +134,7 @@ check "and leaves Plan on screen" see "$plan_up"
 cp $tmp/board.kept $tmp/run/babylon/board.json
 see '#7 +Lights'
 plan_at 7
-key o
+menu p o
 key Enter
 starting() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == orchestrator ]] }
 check "o on Plan opens the drawer, and ⏎ in it starts the orchestrator when it is not running" await starting

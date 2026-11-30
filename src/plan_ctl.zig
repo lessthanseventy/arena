@@ -33,6 +33,7 @@ const anyKey = app_mod.anyKey;
 const movedPick = app_mod.movedPick;
 const isBack = app_mod.isBack;
 const isDown = app_mod.isDown;
+const isOpen = app_mod.isOpen;
 const isUp = app_mod.isUp;
 const branchTicket = app_mod.branchTicket;
 const captured = app_mod.captured;
@@ -539,21 +540,35 @@ pub fn workSlot(app: *const App) sheets.Rect {
     return .{ .x = area.x + at.x, .y = area.y + at.y, .w = at.w, .h = at.h };
 }
 
-/// Where the head's `o orchestrator` is drawn and clicked, at half a screen.
+/// Where the head's link to the orchestrator is drawn and clicked, at half a screen.
 pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
     return .{ .x = @as(u16, @intCast(cellCount(plan_title))) + 2, .w = @intCast(cellCount(orch_link)) };
 }
 
-/// A key on the plan, while it has the keys: `j` `k` pick through Needs you's items and the
-/// rail, `Tab` and shift-`Tab` go round the tabs, `l` or right goes into the picked thing and
-/// `h` or left back out of it; Enter goes, and space or `t` opens the ticket.
+/// A key typed on the plan. The few that move are the plan's own: `j` `k` the pick, `h` `l` into
+/// a thing and back, ⏎ and space, tab, `1` `2` `3` to Needs you, what is being made and the
+/// tab's list, `/` and Escape. With the pick on a Needs-you item its own keys answer it, its
+/// digits before the panes'. Everything else is in the menu.
 pub fn planKey(app: *App, key: []const u8) !void {
-    return planDo(app, key, true);
+    const view = &app.home.?;
+    const is = anyKey;
+    const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
+    if (!moves) {
+        var sheet: sheets.Sheet = undefined;
+        if (!planSheet(app, &sheet)) return;
+        if (sheet.picked(@min(view.plan_pick, sheet.picks -| 1))) |row| {
+            if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and try win_move.answer(app, row, key)) return;
+        }
+    }
+    if (is(key, &.{"1"})) return planDo(app, "N");
+    if (is(key, &.{"2"})) return planDo(app, "M");
+    if (is(key, &.{"3"})) return planDo(app, "T");
+    if (moves or isOpen(key)) return planDo(app, key);
 }
 
-/// What `key` does on the plan. Typed, a key of the picked Needs-you item's answers it; pressed
-/// by the menu (`typed` false) it never does.
-pub fn planDo(app: *App, key: []const u8, typed: bool) !void {
+/// What `key` does on the plan, as the menu presses it: the typed keys, and every action under
+/// the letter it had before the menu held them.
+pub fn planDo(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (is(key, &.{"u"}) and try undoNext(app)) return;
@@ -577,8 +592,6 @@ pub fn planDo(app: *App, key: []const u8, typed: bool) !void {
         return;
     }
     const picked = sheet.picked(view.plan_pick);
-    if (is(key, &.{"m"})) return app.openLeader(.root);
-    if (picked) |row| if (typed and row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and goDeeper(app)) return;
     if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) {
         _ = comeBack(app);

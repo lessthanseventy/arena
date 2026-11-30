@@ -27,18 +27,18 @@ board_json <<'BOARD'
 BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
 check "the plan opens on Making: the tabs in the border of one frame, the picked thing's title over its right" await shows '╭─ Want ─ Making ─ Made .*┬─ #600 Ship the lanes'
-check "its rail lists each open goal, a bar and its landed of total" see '▌◆ Ship the lanes +▰▱▱▱▱ 1/3'
+check "its rail lists each open goal, a bar and its landed of total" see '▌◆ Ship the lanes +━──── 1/3'
 check "then what stands alone, in no goal, with its count" see '▪ standing alone +3'
 check "the right holds the picked goal's steps" see '#704 +Wire the lanes +waits on #701'
-check "the bottom border has the keys for the picked row" see '╰ j k pick   tab tabs   → open   space card   d drive   \+ new step'
-key m
+check "the bottom border has the menu's key and the picked row's own" see '╰ ⌃space menu   → open   space card ─'
+key C-Space
 check "m opens the menu on the picked goal, its card first" see '◆ #600 Ship the lanes'
 see 'Its card +␣'
 key g
 check "g holds what is done to a goal" see 'Drive +d'
 key Escape
 check "and Escape closes the menu from inside a group" gone 'Drive +d'
-key m t p
+menu t p
 check "a ticket action from the menu is asked of babylon" await last 'update 600 --priority high'
 key j
 check "j picks the next thing down the rail, the right showing its tickets" see '┬─ standing alone: in no goal'
@@ -53,7 +53,7 @@ check "and with no verdict word" see '  #3 +Fresh lights +│'
 check "one that works" see '✔ #4 +Door chime +works'
 check "and one that is not right" see '✗ #5 +Slow redraw +not right'
 check "the picked thing's lines on the right, its verdict among them" see 'verdict +● not tried yet'
-check "and the keys of a made thing" see '╰ j k pick   tab tabs   space card'
+check "and the keys of a made thing" see '╰ ⌃space menu   space card ─'
 key j
 check "j picks the next landed thing" see 'verdict +✔ works'
 key j
@@ -106,22 +106,22 @@ key Right
 check "→ goes into it too" see 'Made ─ › #600'
 key Left
 check "and ← comes out" see '▌◆ Ship the lanes'
-key d
+menu g d
 check "d on a goal drives towards it, through babylon" await last 'drive 600'
-key '+'
+menu g s
 check "+ on a goal opens a new step for it in the middle column" see 'editing: new'
 key Escape
 gone 'editing: new'
 key l
-key p
+menu t p
 check "p on a step in flight raises its priority through babylon" await last 'update 701 --priority high'
-key e
+menu t e
 check "e on it edits its ticket" see 'editing: edit 701'
 key Escape
 gone 'editing: edit 701'
 key j
 : >$tmp/babylon
-key a
+menu t a
 key j
 key Enter
 check "a on a step asks which goal it goes into: j to no goal and ⏎ takes it out of its goal, through babylon" await last 'update 704 --epic none'
@@ -130,26 +130,29 @@ key j
 check "j to standing alone, the right listing what stands alone" see '#702 +Second landing +●●◐○ verifying'
 key l
 check "l goes into it, the pick on the first ticket" see '▌◆ #702 Second'
-key g
+menu b g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
 gone '✗ gate +failed'
 key j
 check "j to a next ticket" see '▌○ #7 Lights +│'
 : >$tmp/babylon
-key J
-check "J on it moves it down next, through babylon" await last 'next 7 --at 2'
+menu t j
+check "the menu's move down moves it down next, through babylon" await last 'next 7 --at 2'
+check "and the menu stays, for the next place" see 'Move down +j'
+key Escape
 check "the pick going with it" see '▌○ #9 Doors'
 : >$tmp/babylon
-key K
-check "K on that row moves it back up" await last 'next 9 --at 1'
+menu t k
+check "move up on that row moves it back up" await last 'next 9 --at 1'
+key Escape
 check "the pick going with it" see '▌○ #7 Lights'
 : >$tmp/babylon
-key u
-check "u undoes the move" await last 'next 9 --at 2'
+menu t u
+check "put it back undoes the move" await last 'next 9 --at 2'
 : >$tmp/babylon
-key x
-check "x takes it out of next, through babylon" await last 'next 7 --drop'
+menu t o
+check "out of next takes it out, through babylon" await last 'next 7 --drop'
 key h
 
 key Tab
@@ -160,9 +163,9 @@ check "Want's pick is on its idea" see '┬─ #900 A dark mode'
 key Enter
 check "⏎ on an idea plans it into steps, through babylon" await last 'idea 900 --plan'
 : >$tmp/babylon
-key x
+menu t w
 check "x withdraws a kept idea, through babylon" await last 'withdraw 900'
-key e
+menu t e
 check "e edits it in the middle column" see 'editing: edit 900'
 key Escape
 gone 'editing: edit 900'
@@ -173,15 +176,15 @@ key Enter
 check "⏎ on a repo goes into it, the border saying which" see 'Made ─ › q: to'
 check "its tickets are the rail, the pick on the first" see '▌○ #801 Alp'
 : >$tmp/babylon
-key W
+menu t N
 check "W on a ticket to do puts it at the top of next, through babylon" await last 'next 801 --at 1'
-key w
+menu t n
 check "w asks why it goes to next" see '❯'
 key -l 'it is next'
 key Enter
 check "and Enter adds it to next, through babylon" await last 'next 801 --why it is next'
 : >$tmp/babylon
-key '+'
+menu t '+'
 check "+ on a ticket to do opens a new ticket in the middle column" see 'editing: new'
 key Escape
 gone 'editing: new'
@@ -190,7 +193,7 @@ key j j
 check "the backlog is the last thing of Want, its tickets on the right" see '┬─ the backlog: kept for later'
 key l
 check "l goes into it" see '▌◇ #12 Someday'
-key x
+menu t x
 check "x on a backlog ticket asks why it is closed" see '❯'
 key -l 'no longer wanted'
 key Enter
@@ -267,7 +270,7 @@ check "/ with part of a title keeps the things that hold it: what stands alone, 
 check "and the goals that hold nothing of it go" hides '◆ Ship the lanes'
 key Escape
 check "Escape clears it, the goal back" see '◆ Ship the lanes'
-key r
+menu v r
 check "r opens the scope dropdown, a row for each repo" see 'tlon'
 key j
 key Enter
@@ -278,7 +281,7 @@ key Tab
 key Tab
 check "Want keeps the repo's own row only" hides '▪ q'
 key Tab
-key r
+menu v r
 key k
 key Enter
 check "and the dropdown's every shows every one again" await shows '◆ every ▾'
@@ -286,13 +289,13 @@ check "so that the repos are back" see '▪ standing alone +3'
 
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
 check "with projects the head holds one scope chip, all" await shows '◆ all ▾'
-key r
+menu v r
 check "r opens the scope dropdown, a row to all and each project" see 'Shop +.*in flight'
 key j
 key Enter
 check "j and ⏎ narrow to the project: the chip names it" await shows '◆ Shop ▾'
 check "and what stands alone is its repos'" see '▪ standing alone +2'
-key r
+menu v r
 key k
 key Enter
 check "the dropdown's all shows all again" await shows '◆ all ▾'

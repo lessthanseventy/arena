@@ -71,7 +71,7 @@ check "l goes into it: its rows are the rail, the pick on the first" see '▌○
 check "and the right says the ticket's why" see 'why +the light switch'
 key h
 check "h comes back out to the things" see '▌▪ standing alone'
-key o
+menu p o
 check "o opens the orchestrator's drawer over the plan" see '╭─ ○ orchestrator · idle '
 check "with the keys, in insert" await orch_lit
 check "and its foot says INSERT" see 'INSERT'
@@ -93,28 +93,28 @@ key C-Space
 check "Ctrl+Space leaves insert, the foot saying how to close it" see 'NORMAL · o close · i type'
 key o
 check "o closes it in normal mode" gone '╭─ ○ orchestrator'
-key o
+menu p o
 check "o opens it again" await orch_lit
 key M-h
 check "Alt+h closes it from insert" gone '╭─ ○ orchestrator'
-key O
+menu v o
 check "O opens the overview" see '╭─ 1 one '
 key Escape
 outer resize-window -t o -x 105
-check "at half the screen the plan keeps the screen, with a link to the orchestrator in its head" see '◆ +babylon.*o orchestrator'
-key o
+check "at half the screen the plan keeps the screen, with a link to the orchestrator in its head" see '◆ +babylon.*◈ orchestrator'
+menu p o
 check "o opens the drawer over the whole width" see '╭─ ○ orchestrator .* o close'
 key M-h
 check "and Alt+h closes it" gone '╭─ ○ orchestrator'
 outer resize-window -t o -x 121
 check "at more width the plan is as it was" see '◆ +babylon'
 key l
-key e
+menu t e
 check "e on a next row opens its why, to edit" see '❯ the light switch'
 key -l ' now'
 key Enter
 check "and Enter keeps it there with the new why, through babylon" await last 'next 7 --why the light switch now'
-key x
+menu t o
 check "x on a next row takes it out of next, through babylon" await last 'next 7 --drop'
 : >$tmp/babylon
 leave "plan doors"

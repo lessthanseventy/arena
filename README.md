@@ -55,34 +55,41 @@ always did; arena draws them and leaves them running when it quits.
   - **Your move** is the top window, a fixed slot of five rows (three at half a screen) that
     scrolls: what needs you as babylon's `needs_you` words it, one line each, and a Claude that
     waits in its pane. The picked item opens to its card, with its actions. It is read from babylon's
-    file, so it stays while the orchestrator is off or restarting; `]` and `[` go to its first
-    and last item from anywhere on the plan.
+    file, so it stays while the orchestrator is off or restarting; `1` goes to it from anywhere
+    on the plan, `2` to what is being made and `3` to the tab's list.
   - **in flight** is each Claude at work, how long, and `stalled` when it has gone quiet, with the
     pipeline (verifying, reviewing, landing) in the same rows; Claudes with no ticket are listed at
     its foot as **other Claudes**. **next** is a short numbered list, each ticket with
     a why in a line and what it waits on (`free now`, `needs #589`); auto starts from its top. **goals**
     are the epics, a bar and a count each, the focal one atop. **landed** is today's, and
     **not planned** the todo cards that are in no next.
-  - `j` `k` pick through the rows, `⏎` goes (to a Claude, or starts a ticket of next now), `space`
-    opens the ticket and `t` its modal. On a row of next, `J` `K` move it, `x` takes it out, `e` edits
-    its why, and dragging a row onto another takes that place. Every one runs `babylon next …`.
+  - The plan's own keys are the few that move: `j` `k` pick through the rows, `h` `l` go into a
+    thing and back, `⏎` goes (to a Claude, or starts a ticket of next now), `space` opens the
+    ticket's card, `tab` changes tab, `/` finds and `esc` backs out. With the pick on a Needs-you
+    item, the keys written on it answer it. Everything else is in the menu, on `ctrl+space`: the
+    picked thing and its keys first, then a group under each letter. `t` is what is done to a
+    ticket (priority, edit, into a goal, to to-do, to next or its top, move down or up, close,
+    reopen, withdraw; a move keeps the menu open for the next), `s` its session (go to its pane,
+    give, hand off), `g` goals (drive, a new step, plan an idea, a new goal), `p` the panes,
+    `w` windows, `v` the view (scope, find, the keys, the overview, the repos, the Claudes,
+    settings) and `b` babylon (auto, the gate, push). Dragging a row of next onto another takes
+    that place.
   - Plan's head says the orchestrator's state (`◆ orch working 12s`, `waits on you`, `stalled`,
-    `restarting`, `off`), and a click on it opens the drawer. `o` opens the orchestrator's drawer
-    from any view, started first when it is not running; it is the orchestrator's chat over the
+    `restarting`, `off`), and a click on it opens the drawer, as the menu's `p` `o` does,
+    started first when it is not running; it is the orchestrator's chat over the
     right 60 cells of Plan, or two fifths of it where that is narrower (the whole width at half a
     screen), drawn over it so Plan does not move.
     What is typed, the wheel and the mouse are the chat's while it is open. `o` or `Esc`
     closes it. When the orchestrator's session ends, as babylon restarts it, the drawer
     comes back on the new one.
-  - On a ticket's row: `G` on a free ticket lists the running Claudes and gives it to one, `H` asks
-    its Claude to hand it off, `e` edits it in `$EDITOR`, `p` raises its priority, `>` closes a
-    ticket still to do and `<` opens it again, `w` puts it at the bottom of next and asks its why,
-    `W` at the top, and `+` files a ticket. `/` finds by number or title and `r` narrows every
-    window to one repo. `space` shows the whole ticket: its body, links, stage and the note on it,
-    and the last of its gate's log.
+  - On a ticket's row: give lists the running Claudes and gives a free ticket to one, hand off
+    asks its Claude to hand it off, edit opens it in `$EDITOR`, priority raises it, to next puts
+    it at the bottom of next and asks its why. `/` finds by number or title and the scope narrows
+    every window to one repo. `space` shows the whole ticket: its body, links, stage and the note
+    on it, and the last of its gate's log.
   - While babylon's auto mode
     is on, babylon starts a Claude on each free ticket, from the top of next, up to its cap of
-    Claudes working, and the head says `auto 1/2`. `,` opens the settings card in the middle
+    Claudes working, and the head says `auto 1/2`. Settings, in the menu's view group, opens the settings card in the middle
     column: every setting of the scope picked in the head with where its value comes from, and a
     project's repos with their cap (`j` `k` pick, `⏎` turns a switch or opens a field, `x` sets it
     back to inherit, `esc` closes). Each change goes through `babylon set` and shows with the next
@@ -191,7 +198,7 @@ In normal mode:
 | `b` | home, the plan |
 | `n` | the needs-you inbox |
 | `g` | the gate's modal, for the run in progress |
-| `m` | the menu: what is picked and its keys, then a group of actions under each letter (`t` ticket, `s` session, `g` goal, `p` pane, `w` window, `v` view, `b` babylon); `m` on the plan too |
+| `m` | the menu: what is picked and its keys, then a group of actions under each letter (`t` ticket, `s` session, `g` goal, `p` pane, `w` window, `v` view, `b` babylon); on the plan it is `ctrl+space` |
 | `?` | these keys |
 | `Q` | leave; the sessions keep running |
 

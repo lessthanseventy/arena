@@ -22,13 +22,13 @@ print -r -- "${$(<$tmp/board.chatty)%\}}"',"auto":{"on":true,"cap":2,"working":1
 touch $tmp/chatty
 offs=$(grep -cx 'auto off' $tmp/babylon)
 click 10 20
-key '`'
+menu v '`'
 see '◐ (auto )?1/2'
 switch=$(spot '◐ auto')
 mouse 0 ${(z)switch} M
 mouse 0 ${(z)switch} M
 await eval '(( $(grep -cx "auto off" $tmp/babylon) > offs ))'
-key '`'
+menu v '`'
 zselect -t 50
 check "a babylon command that prints leaves the orchestrator's pane out of any mode" eval '! in_mode'
 key M-l
@@ -54,17 +54,17 @@ check "a wheel over it reaches its program" await wheeled
 await eval '! mousing orchestrator:orch'
 key M-h
 check "Alt+h goes back to Plan" await eval '! orch_lit && shown_cursor 0'
-key '?'
+menu v '?'
 check "whose keys are its own again" see "the plan.s keys"
 key Escape
-key o
+menu p o
 check "o opens the drawer again, with the keys" await orch_lit
 key M-h
 key h
 key Escape
 check "closing Plan goes back to the session the human was in" await in_session alpha
 plan_at 8
-key '`'
+menu v '`'
 see '╭─ ○ orchestrator · idle '
 key h
 key Escape
