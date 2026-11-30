@@ -219,15 +219,17 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
 
     // the rail
     const body = f.body();
-    const mine = sheet.span(.rail);
-    const top = topOf(app, sheet, .rail, body);
+    const win = listed(app, sheet);
+    const mine = sheet.span(win);
+    const top = topOf(app, sheet, win, body);
     app.grab.pane(.{ .x = f.x + 1, .y = f.y + 1, .w = f.rail, .h = @intCast(body) });
     bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
     for (0..body) |line| {
         const at = top + line;
         if (at >= mine.len) break;
         const row = sheet.rows[mine.start + at];
-        try rowLine(app, w, r, row, f.x + 1, f.y + 1 + @as(u16, @intCast(line)), f.rail, app.planRowLit(row));
+        const ly = f.y + 1 + @as(u16, @intCast(line));
+        if (win == .move) try win_move.paint(app, w, r, sheet, mine.start + at, ly, f.x + 1, f.rail, true) else try rowLine(app, w, r, row, f.x + 1, ly, f.rail, app.planRowLit(row));
     }
     bench.tap = null;
 
@@ -509,9 +511,17 @@ pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize
     }
     const f = frame(app, sheet);
     if (y <= f.y or y + 1 >= f.y + f.h or x <= f.x or x > f.x + f.rail) return null;
-    const mine = sheet.span(.rail);
-    const at = topOf(app, sheet, .rail, f.body()) + (y - f.y - 1);
+    const win = listed(app, sheet);
+    const mine = sheet.span(win);
+    const at = topOf(app, sheet, win, f.body()) + (y - f.y - 1);
     return if (at < mine.len) mine.start + at else null;
+}
+
+/// What the frame's left lists: everything that needs the human while the pick is on one of
+/// them, so the frame is where they are answered, else the tab's things.
+fn listed(app: *const App, sheet: *const sheets.Sheet) sheets.Window {
+    const row = sheet.picked(app.home.?.plan_pick) orelse return .rail;
+    return if (row.win == .move) .move else .rail;
 }
 
 /// A left click under the plan's head: a tab, a row of Needs you or the rail (a second click on

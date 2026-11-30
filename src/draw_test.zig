@@ -1110,11 +1110,11 @@ test "a Claude's hover card lists each subagent and its shell under its state li
     try std.testing.expect(std.mem.indexOf(u8, drawn, "2 agents") == null);
 }
 
-test "Your move with 12 items scrolls inside its rows to the picked one" {
-    var buf: [4096]u8 = undefined;
+test "Needs you with more items than the frame has rows scrolls to the picked one" {
+    var buf: [8192]u8 = undefined;
     var json: Writer = .fixed(&buf);
     try json.writeAll("{\"tickets\":[],\"needs_you\":[");
-    for (0..12) |i| try json.print("{s}{{\"id\":\"ask:{d}\",\"kind\":\"ask\",\"ticket\":{d},\"repo\":\"arena\",\"text\":\"item {d}\",\"actions\":[]}}", .{ if (i > 0) "," else "", i, 100 + i, i });
+    for (0..40) |i| try json.print("{s}{{\"id\":\"ask:{d}\",\"kind\":\"ask\",\"ticket\":{d},\"repo\":\"arena\",\"text\":\"item {d}\",\"actions\":[]}}", .{ if (i > 0) "," else "", i, 100 + i, i });
     try json.writeAll("],\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
     var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
     defer board.deinit();
@@ -1124,12 +1124,13 @@ test "Your move with 12 items scrolls inside its rows to the picked one" {
     app.view_w = 80;
     app.view_h = 22;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 11 };
+    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 39 };
     var screen: [262144]u8 = undefined;
     var out: Writer = .fixed(&screen);
     try planView(&app, &out, app.home.?);
     const drawn = out.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "item 11") != null);
+    try std.testing.expect(std.mem.indexOf(u8, drawn, "item 39") != null);
+    try std.testing.expect(std.mem.indexOf(u8, drawn, "item 30") != null);
     try std.testing.expect(std.mem.indexOf(u8, drawn, "item 0") == null);
 }
 

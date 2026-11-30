@@ -296,6 +296,8 @@ pub const Action = struct {
     /// babylon's pause row gives none; one missing must not lose the whole board.
     key: []const u8 = "",
     label: []const u8,
+    /// What pressing it does, in babylon's words.
+    does: []const u8 = "",
     argv: ?[]const []const u8 = null,
     needs: ?[]const u8 = null,
 };
@@ -320,6 +322,8 @@ pub const Need = struct {
     ticket: ?u32 = null,
     repo: []const u8 = "",
     text: []const u8,
+    /// What the item is and why it waits on the human, in babylon's words.
+    about: []const u8 = "",
     /// The file or link of the ask the row is of, a look's or a decision's.
     doc: ?[]const u8 = null,
     /// Of a `try` item: what the machine did, since when it waits, and its checks.

@@ -125,7 +125,19 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             const need = b.needsYou()[row.item];
             lines.wrap(need.text, @max(ww -| 2, 8), 0);
             lines.add(.{});
-            for (need.actions) |action| if (app.offered(action)) lines.field(0, action.key, "{s}", .{action.label});
+            if (need.about.len > 0) {
+                lines.wrap(need.about, @max(ww -| 2, 8), 0);
+                lines.add(.{});
+            }
+            for (need.actions) |action| if (app.offered(action)) {
+                if (action.does.len > 0) lines.field(0, action.key, "{s} · {s}", .{ action.label, action.does }) else lines.field(0, action.key, "{s}", .{action.label});
+            };
+            if (need.machine.len > 0) {
+                lines.add(.{});
+                lines.wrap(need.machine, @max(ww -| 2, 8), 0);
+            }
+            for (need.steps) |step| lines.field(0, "try", "{s}", .{step.text});
+            if (need.doc) |doc| lines.field(0, "doc", "{s}", .{doc});
         },
         else => {},
     }
