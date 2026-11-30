@@ -615,6 +615,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
     }.one;
     add(out, &n, "j k", "pick", "j");
     add(out, &n, "tab", "tabs", "\t");
+
     if (view.deep) add(out, &n, "←", "back", "h");
     if (picked) |row| {
         if (row.win == .rail and tabs.opens(row.kind) and !view.deep) add(out, &n, "→", "open", "l");

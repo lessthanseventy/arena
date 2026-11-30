@@ -560,6 +560,16 @@ pub fn planKey(app: *App, key: []const u8) !void {
     if (isDown(key) or isUp(key)) return app.toSide();
     if (is(key, &.{"?"})) view.help = true;
     if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, view.tab.step(is(key, &.{"\t"})));
+    // straight to a pane, from anywhere in the plan
+    if (is(key, &.{ "N", "M", "T" })) {
+        const win: sheets.Window = if (is(key, &.{"N"})) .move else if (is(key, &.{"M"})) .work else .rail;
+        if (sheet.pickRange(win)) |range| {
+            if (win == .rail) leaveDeep(view);
+            view.plan_pick = range.first;
+            return app.toSide();
+        }
+        return;
+    }
     const picked = sheet.picked(view.plan_pick);
     if (picked) |row| if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and goDeeper(app)) return;

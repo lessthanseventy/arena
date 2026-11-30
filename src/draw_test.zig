@@ -2054,3 +2054,26 @@ test "under the left's list, where it leaves room, is what the orchestrator did 
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "told a session") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
 }
+
+test "M goes straight to what is being made and T back to the tab's things; N with nothing needing the human stays put" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const rail = sheet.pickRange(.rail).?.first;
+    const work = sheet.pickRange(.work).?.first;
+
+    try plan_ctl.planKey(&app, "M");
+    try std.testing.expectEqual(work, app.home.?.plan_pick);
+    try plan_ctl.planKey(&app, "N");
+    try std.testing.expectEqual(work, app.home.?.plan_pick);
+    try plan_ctl.planKey(&app, "T");
+    try std.testing.expectEqual(rail, app.home.?.plan_pick);
+}
