@@ -35,7 +35,9 @@ real=${commands[babylon]:-}
 # /tmp: a tmux socket's path has a length limit
 tmp=$(mktemp -d /tmp/arena-look.XXXXXX)
 in=arena-look-in-$$ outn=arena-look-out-$$
-inner() { tmux -L $in -f /dev/null "$@" }
+# arena runs babylon through its tmux server (run-shell), so the server too must find the
+# stand-in first: started with the caller's PATH it reaches the live babylon and changes it
+inner() { PATH=$tmp/bin:$PATH tmux -L $in -f /dev/null "$@" }
 outer() { tmux -L $outn -f /dev/null "$@" }
 cleanup() {
   outer kill-server 2>/dev/null || true
