@@ -8,6 +8,7 @@
 #   moves: a still cannot say whether a mark turns. -r keeps only those rows of each (from 1).
 #   keys are tmux's names (j, Enter, Tab, M-b …); `sleep:300` waits that many ms between keys.
 #   The plan is opened first. The text of the screen is left beside the PNG as OUT.txt.
+#   LOOK_REFUSE=WORDS has the stand-in refuse every write in those words, to see a refusal.
 set -eu
 zmodload zsh/zselect
 root=${0:A:h:h}
@@ -56,6 +57,7 @@ cat >$tmp/bin/babylon <<STUB
 #!/bin/sh
 echo "\$@" >>$tmp/asked
 case "\$1" in detail|show) [ -n "$real" ] && exec env -u BABYLON_URL HOME=$HOME XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-} "$real" "\$@" ;; esac
+[ -n "${LOOK_REFUSE:-}" ] && { echo "${LOOK_REFUSE:-}"; exit 1; }
 exit 0
 STUB
 chmod +x $tmp/bin/babylon

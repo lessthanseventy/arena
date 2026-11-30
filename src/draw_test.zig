@@ -1282,6 +1282,60 @@ pub fn planGridPicked(board: *tickets.Board, width: u16, tab: tabs.Tab, scope: u
     return .{ .app = app, .grid = try bench.Grid.init(out.buffered()) };
 }
 
+test "the plan's foot says what was sent to babylon, for a while and no longer" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    app.now = 1000;
+    app.noteSent(&.{ "babylon", "update", "83", "--priority", "high" });
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const said = try bench.Grid.init(out.buffered());
+    const foot = anyRow(&said, "⌃space menu").?;
+    try std.testing.expect(said.find(foot, 0, 120, "→ babylon update 83 --priority high") != null);
+
+    app.now += App.sent_ms;
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const after = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&after, "→ babylon") == null);
+}
+
+test "babylon's refusal of what the plan sent takes the foot, whole over as many rows as it needs, until a key" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.clearSentRefused();
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    app.now = 1000;
+    app.noteSent(&.{ "babylon", "update", "83", "--priority", "high" });
+    try app.sentRefused("babylon: #83 is held by its session:\nask the orchestrator to change its priority, or wait until the session has handed it in and the gate has run\n");
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const said = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&said, "→ babylon") == null);
+    const first = anyRow(&said, "✗ babylon: #83 is held by its session: ask the orchestrator").?;
+    try std.testing.expect(said.find(first + 1, 0, 120, "the gate has run") != null);
+
+    try plan_ctl.planKey(&app, "j");
+    try std.testing.expect(app.sent_refused == null);
+}
+
 pub const project_board =
     \\{"tickets":[
     \\{"id":701,"repo":"arena","status":"doing","title":"Building in the shop"},

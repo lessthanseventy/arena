@@ -87,9 +87,9 @@ pub fn act(app: *App, action: CardAction) !void {
         .priority => {
             const eql = std.mem.eql;
             const next = if (eql(u8, card.priority, "low")) "med" else if (eql(u8, card.priority, "med")) "high" else "low";
-            try app.send(.ignore, captured("babylon update {d} --priority {s}"), .{ card.id, next });
+            try app.tellBabylon("babylon update {d} --priority {s}", .{ card.id, next });
         },
-        .close => if (card.status == .backlog) plan_ctl.openClose(app, card.id) else try app.send(.ignore, captured("babylon update {d} --status done"), .{card.id}),
+        .close => if (card.status == .backlog) plan_ctl.openClose(app, card.id) else try app.tellBabylon("babylon update {d} --status done", .{card.id}),
         .to_next => try plan_ctl.toNext(app, card.id, false),
         .goal => {
             view.detail = null;
@@ -101,7 +101,7 @@ pub fn act(app: *App, action: CardAction) !void {
         .gate => try app.openGate(card.id),
         .land => try settleProposal(app, "land", card.id, card.id),
         .send_back => try settleProposal(app, "back", card.id, card.id),
-        .reopen, .to_todo => try app.send(.ignore, captured("babylon update {d} --status todo"), .{card.id}),
+        .reopen, .to_todo => try app.tellBabylon("babylon update {d} --status todo", .{card.id}),
         .open => unreachable,
     }
 }
@@ -739,9 +739,9 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
         },
         .whole_log => try ticketWindow(app, "babylon gate {d} | less", .{view.detail orelse return}),
         .ticket => _ = try app.openDetail(view.detail orelse return),
-        .bump => try app.send(.ignore, captured("babylon bump {d}"), .{view.detail orelse return}),
+        .bump => try app.tellBabylon("babylon bump {d}", .{view.detail orelse return}),
         .withdraw => if (view.withdrawing) {
-            try app.send(.ignore, captured("babylon withdraw {d}"), .{view.detail orelse return});
+            try app.tellBabylon("babylon withdraw {d}", .{view.detail orelse return});
             view.detail = null;
         } else {
             view.withdrawing = true;

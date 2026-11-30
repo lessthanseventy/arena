@@ -550,6 +550,7 @@ pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
 /// tab's list, `/` and Escape. With the pick on a Needs-you item its own keys answer it, its
 /// digits before the panes'. Everything else is in the menu.
 pub fn planKey(app: *App, key: []const u8) !void {
+    app.clearSentRefused();
     const view = &app.home.?;
     const is = anyKey;
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
@@ -692,13 +693,13 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
         .idea => {
             const idea = given.ideas[row.item];
             switch (sheets.Sheet.ideaState(idea)) {
-                .idea => try app.send(.ignore, captured("babylon idea {d} --plan"), .{idea.epic}),
+                .idea => try app.tellBabylon("babylon idea {d} --plan", .{idea.epic}),
                 .planning => if (idea.holder()) |held| if (app.paneWindow(held) != null) return app.openClaude(held),
                 .draft => unreachable,
             }
         },
         .now => try goNow(app, given.now[row.item]),
-        .next => try app.send(.ignore, captured("babylon start {d}"), .{row.ticket.?}),
+        .next => try app.tellBabylon("babylon start {d}", .{row.ticket.?}),
         .todo => try modal_ctl.act(app, .go),
         else => if (row.ticket) |id| {
             _ = try app.openDetail(id);
@@ -712,14 +713,14 @@ pub fn goNow(app: *App, item: tickets.NowItem) !void {
     const pane = if (item.holder()) |held| (if (app.paneWindow(held) != null) held else null) else null;
     const building = std.mem.eql(u8, item.state, "building");
     if (pane) |held| if (building or item.stalled != null) return app.openClaude(held);
-    if (item.stalled != null) return app.send(.ignore, captured("babylon start {d}"), .{item.ticket});
+    if (item.stalled != null) return app.tellBabylon("babylon start {d}", .{item.ticket});
     if (!building) _ = try app.openDetail(item.ticket);
 }
 
 /// `d` on a goal: babylon drives towards it.
 pub fn drive(app: *App, epic: u32) !void {
     app.dirty = true;
-    try app.send(.ignore, captured("babylon drive {d}"), .{epic});
+    try app.tellBabylon("babylon drive {d}", .{epic});
 }
 
 /// `e` and `x` on an idea's row: a kept idea's text edited in $EDITOR as a card's is, or the
@@ -728,7 +729,7 @@ fn ideaKey(app: *App, row: *const sheets.Row, key: []const u8) !void {
     const idea = app.board.?.plan().?.ideas[row.item];
     if (sheets.Sheet.ideaState(idea) != .idea) return;
     if (anyKey(key, &.{"e"})) return modal_ctl.ticketWindow(app, "babylon edit {d}", .{idea.epic});
-    if (anyKey(key, &.{"x"})) try app.send(.ignore, captured("babylon withdraw {d}"), .{idea.epic});
+    if (anyKey(key, &.{"x"})) try app.tellBabylon("babylon withdraw {d}", .{idea.epic});
 }
 
 /// `x` on a backlog row: a line for why it is closed, which Enter sends with the close.
@@ -748,7 +749,7 @@ fn moveTodo(app: *App, sheet: *const sheets.Sheet, row: *const sheets.Row, down:
     const card = app.cardById(row.ticket orelse return) orelse return;
     const repo = card.repo orelse return;
     if (!plainName(repo)) return;
-    try app.send(.ignore, captured("babylon move {d} {s} --repo {s}"), .{ card.id, if (down) "down" else "up", repo });
+    try app.tellBabylon("babylon move {d} {s} --repo {s}", .{ card.id, if (down) "down" else "up", repo });
     const to = if (down) view.plan_pick + 1 else view.plan_pick -| 1;
     if (sheet.picked(to)) |near| if (near.kind == .todo) {
         view.plan_pick = to;
@@ -1209,7 +1210,7 @@ pub fn goalClick(app: *App, m: keys.Mouse) !void {
 }
 
 pub fn toggleAuto(app: *App) !void {
-    try app.send(.ignore, captured("babylon auto {s}"), .{if (app.auto() == null) "on" else "off"});
+    try app.tellBabylon("babylon auto {s}", .{if (app.auto() == null) "on" else "off"});
 }
 
 /// The todo card picked put in next at its top, or at its bottom once its why is typed.
@@ -1218,7 +1219,7 @@ pub fn toNext(app: *App, id: u32, top: bool) !void {
         _ = app.openWhy(id, "");
         return;
     }
-    try app.send(.ignore, captured("babylon next {d} --at 1"), .{id});
+    try app.tellBabylon("babylon next {d} --at 1", .{id});
 }
 
 pub fn newTicket(app: *App) !void {

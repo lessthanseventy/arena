@@ -95,6 +95,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     try needs(app, w, r, sheet);
     try working(app, w, r, sheet);
     try tabFrame(app, w, r, sheet, view);
+    if (app.sent_refused) |why| try refusal(w, r, frame(app, sheet), why);
 }
 
 /// The line of what is being made, under Needs you: how many, then each in babylon's order with
@@ -165,6 +166,27 @@ fn shownNeed(app: *const App, sheet: *const sheets.Sheet) usize {
     return sheet.span(.move).start;
 }
 
+/// babylon's refusal across the frame's foot, whole: the last of its lines in the border's
+/// place and the ones before it over the rows above.
+fn refusal(w: *Writer, r: theme.Roles, f: anytype, why: []const u8) !void {
+    if (f.h < 4 or f.w < 24) return;
+    const room = f.w -| 6;
+    var lines: [8][]const u8 = undefined;
+    var n: usize = 0;
+    var rest = why;
+    while (rest.len > 0 and n < lines.len and n + 2 < f.h) : (n += 1) {
+        const broken = text_mod.breakLine(rest, if (n == 0) room -| 2 else room);
+        lines[n] = broken.line;
+        rest = broken.rest;
+    }
+    for (lines[0..n], 0..) |line, i| {
+        const yy = f.y + f.h - n + i;
+        try draw.repeat(w, f.x + 1, yy, " ", f.w -| 3, r.failed, r.panel);
+        if (i == 0) try bench.say(w, f.x + 2, yy, "✗", r.failed, r.panel, true);
+        try bench.say(w, f.x + if (i == 0) @as(usize, 4) else 2, yy, line, r.failed, r.panel, false);
+    }
+}
+
 fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView) !void {
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return;
@@ -218,6 +240,13 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     const said = keybar.write(&keys_buf, "", keysOf(app, picked, view, &key_list));
     var spaced: [260]u8 = undefined;
     try draw.sayCut(w, f.x + 1, f.y + f.h - 1, std.fmt.bufPrint(&spaced, " {s} ", .{said}) catch said, f.w -| 4, r.dim, r.panel, false);
+    if (app.sentSaid()) |sent| {
+        var sent_buf: [140]u8 = undefined;
+        const told = std.fmt.bufPrint(&sent_buf, " → babylon {s} ", .{sent}) catch sent;
+        const room = f.w -| (cellCount(said) + 8);
+        const cut = text_mod.clip(told, room);
+        if (cut.len == told.len) try bench.say(w, (end - 2) -| cellCount(told), f.y + f.h - 1, told, r.accent, r.panel, false);
+    }
 
     // the rail
     const body = f.body();

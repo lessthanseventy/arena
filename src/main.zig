@@ -290,6 +290,7 @@ fn checkRefusals(app: *App) !void {
     };
     try takeRefusal(app, "start");
     try takeRefusal(app, "move");
+    try takeRefusal(app, "sent");
     try takeRefusal(app, "goal");
 }
 
@@ -325,6 +326,7 @@ fn takeRefusal(app: *App, id: []const u8) !void {
     if (std.mem.eql(u8, id, "start")) return app.startAnswered(text);
     if (std.mem.eql(u8, id, "report")) return app.reportAnswered(text);
     if (std.mem.eql(u8, id, "goal")) return plan_ctl.goalAnswered(app, text);
+    if (std.mem.eql(u8, id, "sent")) return app.sentRefused(text);
     if (std.mem.eql(u8, id, "move")) {
         var said: [256]u8 = undefined;
         return app.reportAnswered(std.fmt.bufPrint(&said, "no {s}", .{text}) catch "no babylon refused the move");

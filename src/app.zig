@@ -283,6 +283,12 @@ pub const App = struct {
     /// The open leader menu's items and heading: `menu.items` and `menu.title` point in here.
     leader_items: [leader.max]menu.Item = undefined,
     leader_title: [96]u8 = undefined,
+    /// The last command sent to babylon, said on the plan's foot until `sent_until`.
+    sent: [120]u8 = undefined,
+    sent_len: usize = 0,
+    sent_until: i64 = 0,
+    /// babylon's refusal of the last command the plan sent it, whole, until the next key.
+    sent_refused: ?[]u8 = null,
     /// tmux ended the client, as it does when the session it was on ends.
     ended: bool = false,
     /// Milliseconds on a clock that only goes forward, set each turn of the loop.
@@ -408,6 +414,7 @@ pub const App = struct {
         }
         app.refusals.deinit(app.gpa);
         if (app.start_refused) |text| app.gpa.free(text);
+        if (app.sent_refused) |text| app.gpa.free(text);
         if (app.report_said) |text| app.gpa.free(text);
         if (app.report_text.len > 0) app.gpa.free(app.report_text);
         if (app.board) |*b| b.deinit();
@@ -2017,8 +2024,66 @@ pub const App = struct {
         return app.runMarked(id, argv, report, if (app.flying(id, null) != null) id else null);
     }
 
+    /// How long the plan's foot says what was sent to babylon.
+    pub const sent_ms = 6_000;
+
+    /// `argv` was sent: its words, less the program's name, are what the plan's foot says, so a
+    /// key that changes nothing on screen at once still answers.
+    pub fn noteSent(app: *App, argv: []const []const u8) void {
+        var w: Writer = .fixed(&app.sent);
+        for (argv[@min(argv.len, 1)..], 0..) |arg, i| {
+            if (i > 0) w.writeAll(" ") catch break;
+            w.writeAll(text_mod.clip(arg, app.sent.len - w.end)) catch break;
+        }
+        app.sent_len = w.end;
+        app.sent_until = app.now + sent_ms;
+        app.clearSentRefused();
+    }
+
+    /// babylon refused what the plan sent it: its words, every line of them, take the place of
+    /// what the foot said was sent.
+    pub fn sentRefused(app: *App, text: []const u8) !void {
+        var clean: std.ArrayList(u8) = .empty;
+        errdefer clean.deinit(app.gpa);
+        var lines = std.mem.tokenizeScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            if (clean.items.len > 0) try clean.append(app.gpa, ' ');
+            try text_mod.appendClean(&clean, app.gpa, std.mem.trim(u8, line, " "));
+        }
+        if (clean.items.len == 0) try clean.appendSlice(app.gpa, "babylon refused it and said nothing");
+        app.clearSentRefused();
+        app.sent_refused = try clean.toOwnedSlice(app.gpa);
+        app.sent_len = 0;
+        app.dirty = true;
+    }
+
+    pub fn clearSentRefused(app: *App) void {
+        const text = app.sent_refused orelse return;
+        app.gpa.free(text);
+        app.sent_refused = null;
+        app.dirty = true;
+    }
+
+    /// What was sent to babylon, while the foot still says it.
+    pub fn sentSaid(app: *const App) ?[]const u8 {
+        return if (app.sent_len > 0 and app.now < app.sent_until) app.sent[0..app.sent_len] else null;
+    }
+
+    /// A babylon command of the plan's, in `fmt`'s words, none of them holding a space: the
+    /// foot says it was sent, and a refusal in its place.
+    pub fn tellBabylon(app: *App, comptime fmt: []const u8, args: anytype) !void {
+        var buf: [160]u8 = undefined;
+        const line = try std.fmt.bufPrint(&buf, fmt, args);
+        var argv: [12][]const u8 = undefined;
+        var n: usize = 0;
+        var words = std.mem.tokenizeScalar(u8, line, ' ');
+        while (words.next()) |word| : (n += 1) argv[n] = word;
+        _ = try app.runMarked("sent", argv[0..n], false, null);
+    }
+
     /// `runWith`, the command saying it has ended for the unanswered action `flight`.
     pub fn runMarked(app: *App, id: []const u8, argv: []const []const u8, report: bool, flight: ?[]const u8) !bool {
+        app.noteSent(argv);
         // a refusal under a next row stays only until the next key of either
         if (std.mem.startsWith(u8, id, "next:")) {
             var i: usize = app.refusals.items.len;
@@ -3200,7 +3265,7 @@ pub const App = struct {
         if (anyKey(key, &.{"q"})) return app.closeBoard();
         if (anyKey(key, &.{","})) return plan_ctl.openSettings(app);
         if (isOpen(key) and app.orchestratorState() == .off) {
-            return app.send(.ignore, captured("babylon orchestrator"), .{});
+            return app.tellBabylon("babylon orchestrator", .{});
         }
         if (anyKey(key, &.{"\x1b"})) return if (app.drawerOpen()) app.closeDrawer() else app.closeBoard();
         if (try win_top.press(app, key)) return;
@@ -3308,7 +3373,7 @@ pub const App = struct {
         }
         try app.closeBoard();
         app.orchestrating = true;
-        try app.send(.ignore, captured("babylon orchestrator"), .{});
+        try app.tellBabylon("babylon orchestrator", .{});
     }
 
     /// What babylon's file says of its orchestrator, when it does.

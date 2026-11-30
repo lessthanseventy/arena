@@ -1382,12 +1382,13 @@ test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {
 
     try plan_ctl.planKey(&app, "\r");
     var len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon idea 829 --plan") != null);
+    try expectSent(sent, &got, "babylon idea 829 --plan");
 
     const before = len;
     try plan_ctl.planDo(&app, "x");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[before..len], "babylon withdraw 829") != null);
+    try std.testing.expect(len > before);
+    try expectSent(sent, &got, "babylon withdraw 829");
 
     // a draft has no e or x of its own yet
     try plan_ctl.planKey(&app, "j");
@@ -1432,6 +1433,14 @@ fn movesApp(app: *App, sent: std.Io.File, tab: tabs.Tab) !void {
 fn expectSent(sent: std.Io.File, got: []u8, want: []const u8) !void {
     const text = try sentText(sent, got);
     if (std.mem.indexOf(u8, text, want) != null) return;
+    // a command told to babylon goes with each of its words quoted
+    var bare: [4096]u8 = undefined;
+    var n: usize = 0;
+    for (text) |c| if (c != '\'' and n < bare.len) {
+        bare[n] = c;
+        n += 1;
+    };
+    if (std.mem.indexOf(u8, bare[0..n], want) != null) return;
     std.debug.print("sent no `{s}`, but:\n{s}\n", .{ want, text });
     return error.TestExpectedEqual;
 }
@@ -4406,8 +4415,7 @@ test "< on a done card's modal asks before reopening, n keeps it done and y reop
 
     try modal_ctl.modalKey(&app, "<");
     try modal_ctl.modalKey(&app, "y");
-    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon update 7 --status todo") != null);
+    try expectSent(sent, &got, "babylon update 7 --status todo");
 }
 
 test "y on a to-try card's last open check closes the card and Your move's pick stays on the item that takes its place, unopened" {
