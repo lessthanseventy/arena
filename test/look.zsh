@@ -71,15 +71,24 @@ done
 zselect -t 40 || true
 
 outer capture-pane -p -t o >${out:r}.txt
+# LOOK_TEXT=1: the words of the screen are enough, no picture is drawn
+if [[ -n ${LOOK_TEXT:-} ]]; then
+  [[ -s $tmp/asked ]] && { print "babylon was asked:"; cat $tmp/asked }
+  print ${out:A:r}.txt
+  exit 0
+fi
 shown=$rows
 [[ -n $keep ]] && shown=$((${keep#*,} - ${keep%,*} + 1))
 {
   print '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}'
-  print 'pre{margin:22px;font:11pt/normal "ComicShannsMono Nerd Font","Comic Shanns Mono",monospace;color:#ddd;white-space:pre}</style>'
+  print 'pre{margin:22px;font:11pt/19px "ComicShannsMono Nerd Font","Comic Shanns Mono",monospace;color:#ddd;white-space:pre}'
+  # a glyph the font lacks comes from another, wider, narrower or taller: each is held to one cell
+  print 'b{display:inline-block;width:1ch;height:19px;vertical-align:top;font-weight:inherit}</style>'
   for n in {1..$frames}; do
     outer capture-pane -e -p -t o >$tmp/screen.ansi
     [[ -n $keep ]] && { sed -n "${keep}p" $tmp/screen.ansi >$tmp/kept.ansi; mv $tmp/kept.ansi $tmp/screen.ansi }
-    nix shell nixpkgs#aha -c aha --no-header --black <$tmp/screen.ansi | { print -n '<pre>'; cat; print '</pre>' }
+    nix shell nixpkgs#aha -c aha --no-header --black <$tmp/screen.ansi |
+      sed -E 's/(<[^>]*>)|(&[a-z#0-9]+;|[^<&])/\1<b>\2<\/b>/g; s/<b><\/b>//g' | { print -n '<pre>'; cat; print '</pre>' }
     ((n < frames)) && zselect -t $((every / 10)) || true
   done
 } >$tmp/screen.html
