@@ -15,7 +15,6 @@ const win_repos = @import("win_repos.zig");
 const win_session = @import("win_session.zig");
 const keybar = @import("keybar.zig");
 const win_into = @import("win_into.zig");
-const win_board = @import("win_board.zig");
 const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
 const win_top = @import("win_top.zig");
@@ -51,8 +50,6 @@ const double_click_ms = 400;
 /// focuses it, as one on any window out of focus, and the wheel, or anything once it is
 /// focused, is the drawer's; else it is the plan's.
 pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
-    // a drag's let go that never came: a new press ends that drag unseen
-    if ((app.drag == .next_row or app.drag == .ticket_row) and m.leftPress()) app.drag = .none;
     if (app.drag != .none) return false;
     if (app.board == null) return true;
     if (m.leftPress() and m.y + 1 == app.view_h and m.x >= app.term_w - app.view_w and app.next_undo != null and app.report_said != null) {
@@ -161,10 +158,6 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             }
             if (rect.contains(m.x, m.y)) return true;
         }
-        if (open.whole != null and open.detail == null and !open.help and open.giving == null) {
-            try plan_ctl.planClick(app, m);
-            return true;
-        }
         // the row is found in the layout drawn, with the column open: closing it widens the plan
         const reopens = open.detail != null or app.itemNeed() != null;
         var sheet: sheets.Sheet = undefined;
@@ -184,10 +177,6 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             open.plan_pick = row.pick orelse return true;
             try win_move.open(app, &row);
         }
-        return true;
-    }
-    if (win_board.countHit(app, m.x, m.y)) {
-        try win_repos.openCommits(app);
         return true;
     }
     try plan_ctl.planClick(app, m);
@@ -296,8 +285,6 @@ fn doubleClick(app: *App, name: Name) bool {
 
 /// The held button moved to `m`, or let go, wherever the pointer is by then.
 pub fn dragTo(app: *App, m: keys.Mouse) !void {
-    if (app.drag == .next_row) return plan_ctl.dragNextRow(app, m);
-    if (app.drag == .ticket_row) return plan_ctl.dragTicketRow(app, m);
     const s = app.cur() orelse {
         app.drag = .none;
         return;
@@ -317,7 +304,6 @@ pub fn dragTo(app: *App, m: keys.Mouse) !void {
     const ox: i32 = app.term_w - app.view_w;
     switch (app.drag) {
         .none, .thumb, .focus => {},
-        .next_row, .ticket_row => {},
         // Past the pane's top or bottom the history scrolls under the pointer.
         .select => |from| {
             const pane = app.paneById(from.pane) orelse return;

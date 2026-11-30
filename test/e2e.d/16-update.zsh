@@ -13,12 +13,12 @@ outer new-session -d -s o -x 121 -y 24 \
 check "the terminal's server outlives the session restarted in it" eval '[[ $(outer display -p "#{pid}") == $outer_pid ]]'
 see ' alpha  '
 key M-b
-see 'in flight [0-9]'
+see "$plan_up"
 print 822 >$tmp/run/arena/installed
 install_build
 check "a build installed under arena is run again, and the foot says which ticket's" await shows 'arena updated · #822'
 check "with no exit between" hides '^EXIT'
-check "and Plan is still open where it was" see 'in flight [0-9]'
+check "and Plan is still open where it was" see "$plan_up"
 key M-!
 see "What's wrong\?"
 install_build
@@ -28,7 +28,7 @@ key Escape
 check "and is run once it closes" await shows 'arena updated'
 key M-b
 key M-q
-gone 'in flight [0-9]'
+gone "$plan_up"
 key M-q
 check "and it leaves as any other" see 'EXIT 0'
 check "with nothing said on its error stream" test ! -s $tmp/update-err

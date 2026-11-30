@@ -9,7 +9,7 @@ board_json <<'BOARD'
 BOARD
 normal
 key b
-see '◆ needs you'
+see 'nothing needs you'
 cp $tmp/run/babylon/board.json $tmp/board.foot
 foot_json=$(<$tmp/board.foot)
 foot_json=${foot_json/'{"tickets":['/'{"tickets":[{"id":934,"repo":"arena","title":"Foot","kind":"ticket","status":"try","stage":"landed","priority":"med","blocked_by":[],"checks":[{"n":1,"text":"the row says which of the two is which","result":null}]},'}
@@ -21,8 +21,8 @@ outer resize-window -t o -x 121 -y 40
 click ${(z)$(spot '#934  Foot')}
 check "a click on a Your move item opens its card in the middle column" await shows 'q close'
 check "with its check and its y" shows 'y ✓ it works'
-check "while every Your move row stays, the open one marked" shows '▸▲ #934'
-see '▲ arena: 2 unpushed'
+check "while the Needs you line stays, the open one marked" shows '▸▲ #934'
+see '2 need you .*#934  Foot.*\+1'
 check "and no close untried anywhere" gone 'close untried'
 : >$tmp/babylon
 key y
@@ -46,8 +46,7 @@ gone '#934'
 outer resize-window -t o -x 121 -y 24
 print -r -- '' >$tmp/.config/ficciones/theme/palette.sh
 cp $tmp/board.slots $tmp/run/babylon/board.json
-check "without a palette the plan is the plain one again" see '1 #7 +tlon +Lights +free now'
-key Tab
+check "without a palette the plan is the plain one again" see '○ #7 +Lights +│'
 key +
 check "+ on the plan opens the goal modal under its prompt" see "what should be true when it's done"
 key -l 'money on the bar'
@@ -65,12 +64,12 @@ check "o on Plan then, and what is typed straight after reaches the chat whole" 
 key M-h
 gone '╭─ ○ orchestrator'
 key M-b
-gone 'in flight [0-9]'
+gone "$plan_up"
 key -l 'echo worker-jkdufltb'
 key Enter
 check "and the board closed, a worker's pane gets it whole too" await pane_said alpha: worker-jkdufltb
 key M-b
-see 'in flight [0-9]'
+see "$plan_up"
 cp $tmp/run/babylon/board.json $tmp/board.nolook
 planless='"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}'
 addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" | board_json }
@@ -113,12 +112,12 @@ key Enter
 check "⏎ on a digest runs its seen through babylon, though it names a doc" await last 'digest ok'
 : >$tmp/babylon
 see 'o open   ⏎ seen'
-digest_row=$(screen | grep -n '⏎ seen' | head -1 | cut -d: -f1)
-digest_line=$(screen | grep '⏎ seen' | head -1)
+digest_row=$(screen | grep -n 'o open   ⏎ seen' | head -1 | cut -d: -f1)
+digest_line=$(screen | grep 'o open   ⏎ seen' | head -1)
 digest_prefix=${digest_line%%⏎ seen*}
 mouse 0 $((${#digest_prefix} + 2)) $digest_row M
 mouse 0 $((${#digest_prefix} + 2)) $digest_row m
-check "and a click on its seen does the same" await last 'digest ok'
+check "and a click on its seen in the drawer's feed does the same" await last 'digest ok'
 # a sent-back item's start and give carry no argv: arena builds them
 print -r -- '{"tickets":[{"id":12,"repo":"arena","title":"Free after a send-back","kind":"ticket","status":"todo","stage":"failed","priority":"med","blocked_by":[]}],"needs_you":[{"id":"sendback:12","kind":"sendback","ticket":12,"repo":"arena","text":"✗ #12 arena  sent back, free: red","actions":[{"key":"G","label":"give","argv":null,"needs":"pick"},{"key":"⏎","label":"start","argv":null,"needs":"surface"}]}]}' | addplan
 key ']'

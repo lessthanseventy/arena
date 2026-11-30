@@ -8,7 +8,6 @@ const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
-const win_board = @import("win_board.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
@@ -92,7 +91,7 @@ pub fn key(app: *App, pressed: []const u8) !void {
                 _ = try app.openDetail(item.ticket);
                 return;
             }
-            try win_board.act(app, &.{ .kind = .now, .ticket = item.ticket, .item = at });
+            try plan_ctl.goNow(app, item);
         },
         .other => |claude| {
             if (enter) {

@@ -1,7 +1,6 @@
 # The orchestrator's column beside Plan: its focus, what is typed and clicked into it, and what closes it.
 base_board
 plain
-plan_up='in flight [0-9]'
 inner new-session -d -s orchestrator -n orch sh
 # arena misses a board rewritten within the second of the one before it
 zselect -t 1100
@@ -61,11 +60,13 @@ key Escape
 key o
 check "o opens the drawer again, with the keys" await orch_lit
 key M-h
+key h
 key Escape
 check "closing Plan goes back to the session the human was in" await in_session alpha
 plan_at 8
 key '`'
 see '╭─ ○ orchestrator · idle '
+key h
 key Escape
 check "Escape closes a Plan with the column beside it, going back to the session the human was in" await in_session alpha
 server=$(inner display -p '#{pid}')

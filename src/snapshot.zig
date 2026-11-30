@@ -7,7 +7,7 @@ const tickets = @import("board.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
 
-pub const Screen = enum { doing, planning, needs };
+pub const Screen = enum { want, making, made, needs };
 
 pub fn parseScreen(name: []const u8) ?Screen {
     return std.meta.stringToEnum(Screen, name);
@@ -31,14 +31,17 @@ pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palett
     app.term_w = cols;
     app.view_h = @max(1, rows -| 1);
     switch (screen) {
-        .doing, .planning => {
-            app.home = .{ .screen = if (screen == .doing) .doing else .planning, .alone = false };
+        .want, .making, .made => {
+            app.home = .{ .tab = switch (screen) {
+                .want => .want,
+                .making => .making,
+                else => .made,
+            }, .alone = false, .plan_pick = if (app.board) |*b| b.needsYou().len else 0 };
             app.side_folded = true;
-            if (screen == .doing) app.enterBoard();
         },
-        // Your move is Doing's top box in Workbench's look: Doing, cut after that box
+        // Needs you is the plan's top box: Making, cut after that box
         .needs => {
-            app.home = .{ .screen = .doing, .alone = false };
+            app.home = .{ .alone = false };
             app.side_folded = true;
         },
     }
@@ -73,8 +76,9 @@ test "a snapshot of the fixture board matches its golden file at each screen" {
     const gpa = std.testing.allocator;
     const board = @embedFile("fixtures/snapshot-board.json");
     const golden = .{
-        .{ Screen.doing, @embedFile("fixtures/snapshot-doing.txt") },
-        .{ Screen.planning, @embedFile("fixtures/snapshot-planning.txt") },
+        .{ Screen.want, @embedFile("fixtures/snapshot-want.txt") },
+        .{ Screen.making, @embedFile("fixtures/snapshot-making.txt") },
+        .{ Screen.made, @embedFile("fixtures/snapshot-made.txt") },
         .{ Screen.needs, @embedFile("fixtures/snapshot-needs.txt") },
     };
     inline for (golden) |case| {

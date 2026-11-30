@@ -34,56 +34,13 @@ const autoOn = draw.autoOn;
 const win_scope = @import("win_scope.zig");
 const win_modal = @import("win_modal.zig");
 const win_settings = @import("win_settings.zig");
-const win_plan = @import("win_plan.zig");
+const draw_tabs = @import("draw_tabs.zig");
 const win_repos = @import("win_repos.zig");
 const win_now = @import("win_now.zig");
 const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const win_into = @import("win_into.zig");
 const plan_ctl = @import("plan_ctl.zig");
-
-fn planStyle(app: *const App, style: sheets.Style) vt.Style {
-    return switch (style) {
-        .normal => .{},
-        .dim => ink(app, "dim", 8),
-        .heading => heading(app),
-        .attention => ink(app, "emberdim", 1),
-    };
-}
-
-/// At half a screen the plan cuts its titles and drops next's whys: the picked row's whole title
-/// and why are on the plan's last row.
-fn planFoot(app: *App, w: *Writer, sheet: *const sheets.Sheet, pick: usize) !void {
-    const given = app.board.?.plan().?;
-    const row = sheet.picked(pick);
-    var buf: [320]u8 = undefined;
-    var text: []const u8 = "";
-    if (row) |r| if (r.kind == .project) {
-        const narrowed = app.home.?.plan_repo == r.item + 1;
-        text = std.fmt.bufPrint(&buf, " {s}  ⏎ {s}   space its goal   a auto   p hold   , settings", .{ app.board.?.projects()[r.item].name, if (narrowed) "back to all" else "narrow to it" }) catch "";
-    };
-    if (row) |r| if (r.kind == .now_line) {
-        text = " ⏎ today's commits";
-    };
-    if (row) |r| if (r.ticket) |id| if (r.kind != .project) {
-        for (given.now) |item| if (item.ticket == id) {
-            text = std.fmt.bufPrint(&buf, " #{d} {s}  {s}", .{ id, item.repo orelse "", item.title }) catch "";
-        };
-        for (given.next) |item| if (item.ticket == id) {
-            text = std.fmt.bufPrint(&buf, " #{d} {s}  {s}{s}{s}", .{ id, item.repo orelse "", item.title, if (item.why.len > 0) " — " else "", item.why }) catch "";
-        };
-        if (text.len == 0) for (given.goals) |goal| if (goal.epic == id) {
-            text = std.fmt.bufPrint(&buf, " #{d}  {s}", .{ id, goal.title }) catch "";
-        };
-    };
-    var pen: Pen = .{};
-    try w.print("\x1b[{d};{d}H", .{ app.view_h, 1 });
-    try pen.set(w, ink(app, "dim", 8), null);
-    const keys = "c Claudes   ? keys ";
-    const room = @as(usize, app.boardW()) -| cellCount(keys) -| 1;
-    try fitted(w, text, if (app.workbench() and cellCount(text) <= room) room else app.boardW());
-    if (app.workbench() and cellCount(text) <= room) try w.writeAll(keys);
-}
 
 const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, orch: [40]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
 
@@ -281,11 +238,10 @@ fn planWhy(app: *App, w: *Writer) !void {
     try pen.set(w, .{}, null);
 }
 
-/// Home's plan in the board's place: its head, a rule, then its rows from the one the pick keeps
-/// in view, the pick a bar at the left edge. What lies over the board lies over it.
+/// Home's plan in the board's place: its head, the line under it, then Needs you and the tabs'
+/// frame. What lies over the board lies over it.
 pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
     var sheet: sheets.Sheet = undefined;
-    app.landed_shown_n = 0;
     if (!plan_ctl.planSheet(app, &sheet)) {
         try planWhy(app, w);
         if (view.claude != null) try claudeBox(app, w, view);
@@ -306,18 +262,10 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
         return planBoxes(app, w, view);
     }
 
-    // the head: the title and the way to the board, then babylon's state against the right edge
+    // the head: its name, then babylon's state against the right edge
     try w.print("\x1b[1;{d}H", .{ox + 1});
-    try pen.set(w, .{}, null);
-    try w.writeAll(" ");
     try pen.set(w, heading(app), null);
-    try w.writeAll("◆ ");
-    for ([_]sheets.Screen{ .doing, .planning }, [_][]const u8{ App.doing_tab, App.planning_tab }) |screen, name| {
-        try pen.set(w, if (view.screen == screen) chip(app) else dim, null);
-        try w.writeAll(name);
-        try pen.set(w, .{}, null);
-        if (screen == .doing) try w.writeAll(" ");
-    }
+    try w.writeAll(App.plan_title);
     if (app.oneColumn()) {
         try pen.set(w, .{}, null);
         try w.writeAll("  ");
@@ -342,38 +290,14 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
         _ = try draw_prompt.findLine(app, w);
     }
 
+    // the line under the head, kept for what needs the human at a glance
     try w.print("\x1b[2;{d}H", .{ox + 1});
     try pen.set(w, dim, null);
     for (0..width) |_| try w.writeAll("─");
 
-    const top = plan_ctl.planTop(app, &sheet);
-    var y: u16 = 2;
-    const rows_end = app.view_h - @intFromBool(app.oneColumn());
-    if (app.oneColumn()) try planFoot(app, w, &sheet, view.plan_pick);
-    if (app.roles) |r| try benchPlan(app, w, r, &sheet, view, rows_end) else while (y < rows_end) : (y += 1) {
-        try w.print("\x1b[{d};{d}H", .{ y + 1, ox + 1 });
-        const at = top + (y - 2);
-        try pen.set(w, .{}, null);
-        if (at >= sheet.n) {
-            try fitted(w, "", width);
-            continue;
-        }
-        const row = sheet.rows[at];
-        if (app.planRowLit(row)) {
-            var bar = if (app.columnFocused()) dim else ink(app, "amber", 4);
-            bar.flags.bold = true;
-            try pen.set(w, bar, null);
-            try w.writeAll("▌");
-        } else try w.writeAll(" ");
-        const split = @min(row.tail_at, row.text.len);
-        try pen.set(w, planStyle(app, row.style), null);
-        try w.writeAll(row.text[0..split]);
-        try pen.set(w, planStyle(app, if (split < row.text.len) row.tail_style else row.style), null);
-        try w.writeAll(row.text[split..]);
-        try pen.set(w, .{}, null);
-        try w.splatByteAll(' ', @as(usize, width) -| (cellCount(row.text) + 1));
-    }
-    if (app.roles) |r| try win_scope.paint(app, w, r);
+    const r = app.roles orelse bench.roles();
+    try draw_tabs.paint(app, w, r, &sheet, view);
+    if (app.roles) |roles| try win_scope.paint(app, w, roles);
     try planBoxes(app, w, view);
 }
 
@@ -413,7 +337,6 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
         app.grab.cover();
         try helpBox(app, w);
     }
-    if (columnOpen(app, view) or view.help) app.landed_shown_n = 0;
 }
 
 /// Where the typed-into Claude's cursor is in the middle column, set by `claudeBox` each frame.
@@ -590,21 +513,3 @@ fn goalBox(app: *const App, w: *Writer) !void {
 
 var goal_buf: [64]u8 = undefined;
 
-/// The plan's rows in Workbench's look, from `rows_end` up: seven windows, each in the slot
-/// the screen's size gives it, a goal a card with its bar. A window shown whole is a modal over
-/// them, and what is behind it is drawn as it was.
-fn benchPlan(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView, rows_end: u16) !void {
-    var y: u16 = 2;
-    while (y < rows_end) : (y += 1) try bench.fill(w, 0, y, app.boardW(), r.ground);
-    if (view.whole == null) {
-        for (std.enums.values(sheets.Window)) |win| try win_plan.benchWindow(app, w, r, sheet, view, win, true);
-        return;
-    }
-    var behind: sheets.Sheet = undefined;
-    var repos: [app_mod.max_repos][]const u8 = undefined;
-    const b = &app.board.?;
-    behind.build(b.plan().?, b, app.boardW() -| 1, app.epoch, view.unfolded, app.oneColumn(), true, plan_ctl.planSee(app, &repos));
-    plan_ctl.narrowPlan(app, &behind);
-    for (std.enums.values(sheets.Window)) |win| try win_plan.benchWindow(app, w, r, &behind, view, win, false);
-    try win_plan.benchWindow(app, w, r, sheet, view, view.whole.?, true);
-}

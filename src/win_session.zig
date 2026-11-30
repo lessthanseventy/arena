@@ -5,8 +5,8 @@ const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
+const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
-const win_goals = @import("win_goals.zig");
 const keybar = @import("keybar.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -125,12 +125,12 @@ fn mark(out: *Path, w: *Writer, from: usize, rung: Rung) void {
     out.n += 1;
 }
 
-/// `doing › the shop › ◆ #1193 the meta first › #1194 plan`: the way the human came, each part a
+/// `making › the shop › ◆ #1193 the meta first › #1194 plan`: the way the human came, each part a
 /// click to its rung.
 pub fn pathOf(app: *const App, card: ?*const tickets.Card, label: []const u8, buf: []u8) Path {
     var w: Writer = .fixed(buf);
     var out: Path = .{ .text = "" };
-    const screen = if (app.home) |view| @tagName(view.screen) else "doing";
+    const screen = if (app.home) |view| @tagName(view.tab) else "making";
     w.writeAll(screen) catch {};
     mark(&out, &w, 0, .board);
     const given = card orelse {
@@ -183,6 +183,27 @@ pub fn needs(card: ?*const tickets.Card, buf: []u8) struct { text: []const u8, o
     return .{ .text = std.fmt.bufPrint(buf, "\u{25b2} ask #{d}: {s}", .{ ask.id, ask.question }) catch "\u{25b2} an ask", .open = true };
 }
 
+/// What a goal's ticket says of itself on the right: where it is in the pipeline, `← #N` while it
+/// waits on one.
+fn stateWords(buf: []u8, step: tickets.Step) struct { text: []const u8, attention: bool } {
+    for (step.waits_on) |wait| if (wait.ticket) |on| {
+        return .{ .text = std.fmt.bufPrint(buf, "○ ← #{d}", .{on}) catch "", .attention = false };
+    };
+    const word = switch (std.meta.stringToEnum(enum { building, landing, reviewing, verifying, to_try, failed, sent_back, closed, other }, step.state) orelse .other) {
+        .building => "building",
+        .landing => "landing",
+        .reviewing => "reviewing",
+        .verifying => "verifying",
+        .to_try => "to try",
+        .failed, .sent_back => "sent back",
+        .closed => "closed",
+        .other => "",
+    };
+    if (word.len == 0) return .{ .text = "○ todo", .attention = false };
+    const attention = std.mem.eql(u8, step.state, "to_try") or std.mem.eql(u8, step.state, "failed") or std.mem.eql(u8, step.state, "sent_back");
+    return .{ .text = std.fmt.bufPrint(buf, "{s} {s}", .{ sheets.Sheet.stepMark(step.state), word }) catch "", .attention = attention };
+}
+
 /// A plan ticket's panel: its epic's steps as the board has them, one row each.
 pub fn paintSteps(app: *const App, w: *Writer, r: theme.Roles, card: *const tickets.Card, x: usize, y: usize, width: usize, rows: usize) !void {
     const epic = card.epic_id orelse return bench.say(w, x, y, "no epic yet", r.dim, r.panel, false);
@@ -197,7 +218,7 @@ pub fn paintSteps(app: *const App, w: *Writer, r: theme.Roles, card: *const tick
         const name = if (app.ticketCard(step.ticket)) |c| c.name() else "";
         const left = std.fmt.bufPrint(&line, "#{d} {s}", .{ step.ticket, name }) catch "";
         var state_buf: [48]u8 = undefined;
-        const state = win_goals.stateWords(&state_buf, step);
+        const state = stateWords(&state_buf, step);
         const state_w = draw.cellCount(state.text);
         try draw.sayCut(w, x, row, left, width -| state_w -| 1, r.text, r.panel, false);
         try bench.say(w, x + width -| state_w, row, state.text, if (state.attention) r.accent else r.dim, r.panel, false);
@@ -254,8 +275,8 @@ test "the path reads the project, the goal and the ticket, and a plan's panel li
     const card = app.ticketCard(1194).?;
     try std.testing.expectEqual(Panel.steps, panelOf(card));
     var pb: [160]u8 = undefined;
-    try std.testing.expectEqualStrings("doing \u{203a} the shop \u{203a} \u{25c6} #1193 the meta first \u{203a} #1194 plan", path(&app, card, "x", &pb));
+    try std.testing.expectEqualStrings("making \u{203a} the shop \u{203a} \u{25c6} #1193 the meta first \u{203a} #1194 plan", path(&app, card, "x", &pb));
     var lone: [64]u8 = undefined;
-    try std.testing.expectEqualStrings("doing \u{203a} a window", path(&app, null, "a window", &lone));
+    try std.testing.expectEqualStrings("making \u{203a} a window", path(&app, null, "a window", &lone));
     app.board = null;
 }

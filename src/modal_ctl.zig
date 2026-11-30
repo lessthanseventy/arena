@@ -21,9 +21,7 @@ const waited = app_mod.waited;
 const detailWidth = app_mod.detailWidth;
 const DetailLines = app_mod.DetailLines;
 const Agent = App.Agent;
-const win_backlog = @import("win_backlog.zig");
 const win_move = @import("win_move.zig");
-const win_driving = @import("win_driving.zig");
 const win_into = @import("win_into.zig");
 const win_detail = @import("win_detail.zig");
 const runcheck = @import("runcheck.zig");
@@ -91,13 +89,13 @@ pub fn act(app: *App, action: CardAction) !void {
             const next = if (eql(u8, card.priority, "low")) "med" else if (eql(u8, card.priority, "med")) "high" else "low";
             try app.send(.ignore, captured("babylon update {d} --priority {s}"), .{ card.id, next });
         },
-        .close => if (card.status == .backlog) win_backlog.openClose(app, card.id) else try app.send(.ignore, captured("babylon update {d} --status done"), .{card.id}),
+        .close => if (card.status == .backlog) plan_ctl.openClose(app, card.id) else try app.send(.ignore, captured("babylon update {d} --status done"), .{card.id}),
         .to_next => try plan_ctl.toNext(app, card.id, false),
         .goal => {
             view.detail = null;
             win_into.open(app, card.id);
         },
-        .drive => try win_driving.drive(app, card.id),
+        .drive => try plan_ctl.drive(app, card.id),
         .new_ticket => try plan_ctl.newTicketIn(app, card.id),
         .handoff => try askHandoff(app, card),
         .gate => try app.openGate(card.id),
@@ -750,7 +748,6 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
         },
         .step => |of| {
             const ticket = win_detail.stepTicket(app, modalCard(app) orelse return, of) orelse return;
-            app.card_hover = null;
             _ = try app.openDetail(ticket);
         },
         .sub => |i| {

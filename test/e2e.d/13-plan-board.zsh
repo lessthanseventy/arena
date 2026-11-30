@@ -1,71 +1,219 @@
-# Workbench's plan: its windows, project scope, the auto switch, the repo chips and a new ticket.
+# The plan's three tabs: Want, Making and Made, their things and rows, the scope, the auto switch and a new ticket.
 next_board
-plan_up='in flight [0-9]'
 plan_home
-# Workbench's plan is seven windows, each in a slot the screen's size gives it, and none folds:
-# each keeps its rows and its place
 look
 board_json <<'BOARD'
-{"tickets":[{"id":703,"repo":"arena","title":"Landed one","kind":"ticket","status":"done","stage":"landed","closed_at":"2026-11-24T10:00:00Z","priority":"med","blocked_by":[]},{"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[]}],"plan":{"now":[{"ticket":701,"repo":"arena","title":"First building","state":"building","since":"2026-11-24T10:00:00Z"},{"ticket":702,"repo":"arena","title":"Second landing","state":"landing","stage":"verifying","since":"2026-11-24T10:00:00Z"}],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"","set_by":"orchestrator","waits_on":[]}],"goals":[],"landed_today":{"count":1,"newest":[703]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+{"tickets":[
+{"id":600,"repo":"arena","title":"Ship the lanes","kind":"epic","status":"doing","priority":"med","blocked_by":[]},
+{"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"epic_id":600},
+{"id":704,"repo":"arena","title":"Wire the lanes","kind":"ticket","status":"todo","priority":"med","blocked_by":[701],"epic_id":600},
+{"id":705,"repo":"arena","title":"Name the lanes","kind":"ticket","status":"done","priority":"med","blocked_by":[],"epic_id":600},
+{"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"stage":"verifying"},
+{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+{"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+{"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},
+{"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+"backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],
+"plan":{"now":[{"ticket":701,"repo":"arena","title":"First building","state":"building","since":"2026-11-24T10:00:00Z"},
+{"ticket":702,"repo":"arena","title":"Second landing","state":"landing","stage":"verifying","since":"2026-11-24T10:00:00Z"}],
+"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]},
+{"ticket":9,"repo":"arena","title":"Doors","why":"","set_by":"orchestrator","waits_on":[]}],
+"goals":[{"epic":600,"title":"Ship the lanes","total":3,"landed":1,"steps":[{"ticket":701,"state":"building"},{"ticket":704,"state":"waiting","waits_on":[{"ticket":701}]},{"ticket":705,"state":"landed"}]}],
+"ideas":[{"epic":900,"title":"A dark mode","state":"idea"}],
+"made":[{"ticket":3,"repo":"arena","short":"Fresh lights","at":"2026-11-24T09:00:00Z","changed":"The lights are told.","live":true,"verdict":"untried"},
+{"ticket":4,"repo":"tlon","short":"Door chime","at":"2026-11-23T09:00:00Z","live":true,"verdict":"works"},
+{"ticket":5,"repo":"arena","short":"Slow redraw","at":"2026-11-22T09:00:00Z","live":false,"verdict":"not_right"}],
+"landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
 BOARD
-check "in Workbench's look Doing's board has its title bar, with its tally" await shows '◆ board +│ 1 today · 1 new · 2 moving · 1 next'
-check "the board holds the ticket being built" see 'First buil'
-check "and the pipeline's, with its stage" see 'Second lan'
-check "and today's landing, a row to a ticket, above the now line" see '✓ landed +#703'
-check "Doing's first window is titled needs you" see '◆ needs you'
-check "heading for says no goal is driven, and what to do" see 'heading for +nothing · pick a goal on planning'
-cp $tmp/run/babylon/board.json $tmp/board.plain
-sed 's/"title":"First building","state":"building"/&,"stalled":"idle 9m"/' $tmp/board.plain >$tmp/run/babylon/board.json
-check "a stalled ticket is a stuck item in needs you" await shows '▲ #701 +stuck: its Claude has stopped'
-cp $tmp/board.plain $tmp/run/babylon/board.json
-check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claude'
-sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.plain >$tmp/run/babylon/board.json
-check "with projects the head holds one scope chip, all" await shows '◆ all ▾'
-check "and on all, Heading for is Projects, a row to each" see '◆ projects +│ 2'
-key r
-check "r opens the scope dropdown, a row to all and each project" see 'Shop +.*in flight'
+cp $tmp/run/babylon/board.json $tmp/board.tabs
+check "the plan opens on Making: the tabs in the border of one frame, the picked thing's title over its right" await shows '╭─ Want ─ Making ─ Made .*┬─ #600 Ship the lanes'
+check "its rail lists each open goal, a bar and its landed of total" see '▌◆ Ship the lanes +▰▱▱▱▱ 1/3'
+check "then what stands alone, in no goal, with its count" see '▪ standing alone +3'
+check "the right holds the picked goal's steps" see '#704 +Wire the lanes +waits on #701'
+check "the bottom border has the keys for the picked row" see '╰ j k pick   tab tabs   → open   space card   d drive   \+ new step'
 key j
-key Enter
-check "j and ⏎ narrow to the project: the board keeps its repos' tickets only" await gone '#7 +Lights'
-check "and the chip names it" see '◆ Shop ▾'
-check "and the Projects rows stay, the narrowed one wearing ▸" see '▸Shop +nothing driven'
-key r
-key j
-key Enter
-key r
+check "j picks the next thing down the rail, the right showing its tickets" see '┬─ standing alone: in no goal'
+check "its rows, each with its state" see '#702 +Second landing +verifying'
+check "and next ones, with no word for being next" see '○ #7 +Lights +│'
 key k
-key k
+check "k picks the one above" see '┬─ #600 Ship the lanes'
+
+key Tab
+check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'
+check "and with no verdict word" see '  #3 +Fresh lights +│'
+check "one that works" see '✔ #4 +Door chime +works'
+check "and one that is not right" see '✗ #5 +Slow redraw +not right'
+check "the picked thing's lines on the right, its verdict among them" see 'verdict +● not tried yet'
+check "and the keys of a made thing" see '╰ j k pick   tab tabs   space card'
+key j
+check "j picks the next landed thing" see 'verdict +✔ works'
+key j
+check "and the next" see 'verdict +✗ not right'
+key Tab
+check "Tab on Made goes round to Want, its ideas first" see 'ideas, not yet steps'
+check "an idea, kept" see '◇ A dark mode +│'
+check "what is planned and waits its turn, a row for each repo" see '▪ q +1'
+check "the follow-ups to triage" see 'follow-ups to triage 0'
+check "and the backlog" see '▪ backlog +1'
+key Tab
+check "Tab on Want goes round to Making" see '▌◆ Ship the lanes'
+key BTab
+check "shift-Tab goes back to Want" see 'ideas, not yet steps'
+key BTab
+check "and again to Made" see 'landed · 1 not tried yet'
+key BTab
+check "and to Making" see '▌◆ Ship the lanes'
+mouse_tab() { local at=$(spot "$1"); click ${(z)at} }
+mouse_tab ' Made '
+check "a click on the Made label shows Made" await shows 'landed · 1 not tried yet'
+mouse_tab ' Want '
+check "a click on the Want label shows Want" await shows 'ideas, not yet steps'
+mouse_tab ' Making '
+check "and on the Making label shows Making" await shows '▌◆ Ship the lanes'
+
+mouse 35 118 1 M
+key Tab
+check "each tab keeps its own pick: Made has the thing it was left on" see '▌✗ #5'
+key Tab
+key j j
+check "j goes down Want's things, past its headings and its blank rows" see '▌▪ z'
+key Tab
+key Tab
+key Tab
+check "and back on Want it is where it was left" see '▌▪ z'
+key Tab
+
+: >$tmp/babylon
+key l
+check "l goes into the picked goal: the border says which, its steps are the rail" see 'Made ─ › #600'
+check "the pick on its first step, the right showing that step's ticket" see '▌◆ #701 First'
+check "its stage" see 'stage +building'
+key j
+check "j picks the next step, waiting on the first" see 'stage +waiting'
+key h
+check "h comes back out to the tab's things, the pick on the goal" see '▌◆ Ship the lanes'
+check "the border no longer names it" hides 'Made ─ ›'
+key Right
+check "→ goes into it too" see 'Made ─ › #600'
+key Left
+check "and ← comes out" see '▌◆ Ship the lanes'
+key d
+check "d on a goal drives towards it, through babylon" await last 'drive 600'
+key '+'
+check "+ on a goal opens a new step for it in the middle column" see 'editing: new'
+key Escape
+gone 'editing: new'
+key l
+key p
+check "p on a step in flight raises its priority through babylon" await last 'update 701 --priority high'
+key e
+check "e on it edits its ticket" see 'editing: edit 701'
+key Escape
+gone 'editing: edit 701'
+key j
+: >$tmp/babylon
+key a
+key j
 key Enter
-check "the dropdown's all shows all again" await shows '◆ projects +│ 2'
-check "and the chip reads all" see '◆ all ▾'
-cp $tmp/board.plain $tmp/run/babylon/board.json
-check "and without projects Heading for is its row again" await shows 'heading for +nothing'
-title_row() { settled | grep -n "$1" | head -1 | cut -d: -f1 }
-next_row=$(title_row '◆ board')
-key z
-check "z folds nothing: the board keeps its rows" see 'First buil'
-same_row() { [[ $(title_row '◆ board') == $next_row ]] }
-check "and the window below stays on the same screen row" await same_row
-check "no window's title has a fold mark" gone '┌─.*▾'
-key f
-check "f opens the window whole, as a modal" see 'q close'
-key q
-check "and q closes it" gone 'q close'
-check "with the window below still on its row" same_row
-title_click() { local row=$(title_row "$1"); local line=$(settled | sed -n "${row}p"); mouse 0 $(( ${#${line%%$1*}} + 3 )) $row M; mouse 0 $(( ${#${line%%$1*}} + 3 )) $row m }
-title_click '◆ board'
-check "a click on a window's title bar leaves it open" see 'First buil'
-check "with the window below still on its row" same_row
-outer resize-window -t o -x 105 -y 40
-check "at half the screen the board is still one window, in the column" await eval '[[ -n $(title_row "◆ board") ]]'
-outer resize-window -t o -x 121 -y 24
+check "a on a step asks which goal it goes into: j to no goal and ⏎ takes it out of its goal, through babylon" await last 'update 704 --epic none'
+key h
 key j
-key j
+check "j to standing alone, the right listing what stands alone" see '#702 +Second landing +verifying'
+key l
+check "l goes into it, the pick on the first ticket" see '▌◆ #702 Second'
 key g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
+gone '✗ gate +failed'
+key j
+check "j to a next ticket" see '▌○ #7 Lights +│'
+: >$tmp/babylon
+key J
+check "J on it moves it down next, through babylon" await last 'next 7 --at 2'
+check "the pick going with it" see '▌○ #9 Doors'
+: >$tmp/babylon
+key K
+check "K on that row moves it back up" await last 'next 9 --at 1'
+check "the pick going with it" see '▌○ #7 Lights'
+: >$tmp/babylon
+key u
+check "u undoes the move" await last 'next 9 --at 2'
+: >$tmp/babylon
+key x
+check "x takes it out of next, through babylon" await last 'next 7 --drop'
+key h
+
+key Tab
+key Tab
+key k k
+check "Want's pick is on its idea" see '┬─ #900 A dark mode'
+: >$tmp/babylon
+key Enter
+check "⏎ on an idea plans it into steps, through babylon" await last 'idea 900 --plan'
+: >$tmp/babylon
+key x
+check "x withdraws a kept idea, through babylon" await last 'withdraw 900'
+key e
+check "e edits it in the middle column" see 'editing: edit 900'
+key Escape
+gone 'editing: edit 900'
+key j
+check "j on Want's things picks the first repo, the right listing its tickets" see '┬─ q: to do, in no goal'
+check "its rows" see '○ #801 +Alp'
+key Enter
+check "⏎ on a repo goes into it, the border saying which" see 'Made ─ › q: to'
+check "its tickets are the rail, the pick on the first" see '▌○ #801 Alp'
+: >$tmp/babylon
+key W
+check "W on a ticket to do puts it at the top of next, through babylon" await last 'next 801 --at 1'
+key w
+check "w asks why it goes to next" see '❯'
+key -l 'it is next'
+key Enter
+check "and Enter adds it to next, through babylon" await last 'next 801 --why it is next'
+: >$tmp/babylon
+key '+'
+check "+ on a ticket to do opens a new ticket in the middle column" see 'editing: new'
+key Escape
+gone 'editing: new'
+key h
+key j j
+check "the backlog is the last thing of Want, its tickets on the right" see '┬─ the backlog: kept for later'
+key l
+check "l goes into it" see '▌◇ #12 Someday'
+key x
+check "x on a backlog ticket asks why it is closed" see '❯'
+key -l 'no longer wanted'
+key Enter
+check "and Enter closes it with that why, through babylon" await eval 'grep -q "no longer wanted" $tmp/babylon'
+key h
+
+key BTab
+check "shift-Tab from Want goes to Made" see '✗ #5 +Slow redraw'
+key Tab
+key Tab
+check "and Tab twice is Making again, its pick where it was left" see '▌▪ standing alone'
+click ${(z)$(spot '◆ Ship the lanes')}
+check "a click on a rail row picks it" see '┬─ #600 Ship the lanes'
+click ${(z)$(spot '▪ standing alone')}
+check "and on another picks that" see '┬─ standing alone: in no goal'
+click ${(z)$(spot '▪ standing alone')}
+check "a second click on the picked row is its Enter: it goes into the thing" see 'Made ─ ›'
+key h
 key k
-key k
+click ${(z)$(spot 'Wire the lanes')}
+check "a click on a row of the picked thing, on the right, goes into it with the pick on that row" see '▌○ #704'
+key h
+mouse 35 118 1 M
+key Tab
+key Tab
+click ${(z)$(spot '◇ A dark mode')}
+check "a click on a kept idea opens its card" see 'q close'
+key Escape
+gone 'q close'
+key Tab
+mouse 35 118 1 M
+
 : >$tmp/babylon
 see '◐ auto'
 r=$(rowof '◐ auto'); c=$(colof $r '◐ auto')
@@ -87,83 +235,56 @@ mouse 0 $((c + 1)) $r M
 mouse 0 $((c + 1)) $r m
 check "a second click does" await eval '(( $(auto_offs) > offs ))'
 cp $tmp/board.plan $tmp/run/babylon/board.json
-: >$tmp/babylon
-check "the picked row is open in place, with the card's buttons under it" await shows 'space open +< reopen'
-key -l ' '
-check "and space on it opens its modal" see 'q close'
-key Escape
-check "which Escape puts away, the row staying open" gone 'q close'
-key Tab
-key Tab
-check "Doing shown again, the pick is on the board's first row under the now line" see '▌ +◒ verifying +#702'
-check "the board's rows sit in groups under headings with their counts" see 'landing · 1'
-check "building" see 'building · 1'
-check "and up next" see 'up next · 1'
+mouse 35 118 1 M
+
+cp $tmp/board.tabs $tmp/run/babylon/board.json
+sed 's/"title":"First building","state":"building"/&,"stalled":"idle 9m"/' $tmp/board.tabs >$tmp/run/babylon/board.json
+check "a stalled ticket is a stuck item in needs you" await shows '▲ #701 +stuck: its Claude has stopped'
+cp $tmp/board.tabs $tmp/run/babylon/board.json
+check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claude'
+
 key /
 key -l Light
 key Enter
-check "/ with part of a title keeps the rows that hold it, and the pick skips the rest, a Claude with no ticket too" await shows '▌ +· +#7 +Lights +tlon +ready'
-check "the rows that miss it stay, dimmed" see '#701 +First building'
+check "/ with part of a title keeps the things that hold it: what stands alone, with the one ticket" await shows '▪ standing alone +1'
+check "and the goals that hold nothing of it go" hides '◆ Ship the lanes'
 key Escape
-check "and Escape clears it" gone '/ Light'
+check "Escape clears it, the goal back" see '◆ Ship the lanes'
 key r
+check "r opens the scope dropdown, a row for each repo" see 'tlon'
 key j
 key Enter
-check "r then j and ⏎ narrow the plan to one repo" await gone 'Lights'
-check "the repo's rows are the ones left" see 'First building'
-check "and the board's head counts none next" see '0 next'
+check "j and ⏎ narrow the plan to one repo: the chip names it" await shows '◆ arena ▾'
+check "its goal stays" see '◆ Ship the lanes'
+check "and what stands alone is what is in that repo" see '▪ standing alone +2'
+key Tab
+key Tab
+check "Want keeps the repo's own row only" hides '▪ q'
+key Tab
 key r
 key k
 key Enter
-check "and the dropdown's every shows every one again" await shows '1 next'
+check "and the dropdown's every shows every one again" await shows '◆ every ▾'
+check "so that the repos are back" see '▪ standing alone +3'
+
+sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
+check "with projects the head holds one scope chip, all" await shows '◆ all ▾'
+key r
+check "r opens the scope dropdown, a row to all and each project" see 'Shop +.*in flight'
 key j
-repeat 12 key k
-key '<'
-check "< on a landed row opens its ticket again" await last 'update 703 --status todo'
-repeat 3 key j
-: >$tmp/babylon
-key p
-check "p on a now row raises its priority through babylon" await last 'update 701 --priority high'
-key e
-check "e on a now row edits its ticket" see 'editing: edit 701'
-key Escape
-gone 'editing: edit 701'
-key Escape
-see '^ ◆ home'
-normal
-key b
-key Tab
-board_json <<'BOARD'
-{"tickets":[{"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},{"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
-BOARD
-check "no goal lists the open repos' todo tickets under its chips" await shows 'Alp'
-check "with a chip for every repo" see 'q 1.*z 1'
-chip_click() { local row=$(settled | grep -n "$1" | head -1 | cut -d: -f1); local line=$(settled | sed -n "${row}p"); mouse 0 $(( ${#${line%%$1*}} + 2 )) $row M; mouse 0 $(( ${#${line%%$1*}} + 2 )) $row m }
-chip_click 'q 1'
-check "a click on a repo's chip folds its rows" await gone 'Alp'
-check "and the other repo's rows are the ones left" see 'Bet'
-check "the fold is kept with the repo folds" await eval 'grep -qx q $folded_file'
-chip_click 'q 1'
-check "a click on the chip again opens them" await shows 'Alp'
-chip_click 'q 1'
-await gone 'Alp'
-plan_said=$($bin -L $in plan 801 2>&1; print exit $?)
-check "arena plan N tells the running arena" test "$plan_said" = 'exit 0'
-check "arena plan N on a ticket in a shut repo chip opens the chip" await shows 'Alp'
-check "and the fold file no longer holds the repo" await eval '! grep -qx q $folded_file'
-check "and its row is in view in the small window" see 'Alp'
-: >$tmp/babylon
-click ${(z)$(spot Alp)}
-key w
-check "w on a no goal row asks why it goes to next" see '❯'
-key -l 'it is next'
 key Enter
-check "and Enter adds it to next, through babylon" await last 'next 801 --why it is next'
-: >$tmp/babylon
-key +
-check "+ in no goal opens the new ticket in the middle column" see 'editing: new'
-key Escape
-gone 'editing: new'
+check "j and ⏎ narrow to the project: the chip names it" await shows '◆ Shop ▾'
+check "and what stands alone is its repos'" see '▪ standing alone +2'
+key r
+key k
+key Enter
+check "the dropdown's all shows all again" await shows '◆ all ▾'
+cp $tmp/board.tabs $tmp/run/babylon/board.json
+check "and without projects the chip is every again" await shows '◆ every ▾'
+
+outer resize-window -t o -x 105 -y 40
+check "at half the screen the tabs are still one frame, in the column" await shows "$plan_up"
+outer resize-window -t o -x 121 -y 24
 key Escape
 see '^ ◆ home'
 normal

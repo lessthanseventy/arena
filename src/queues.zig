@@ -1,4 +1,4 @@
-//! Doing's queues: who waits on whom for a shared file, each repo's gate train, and the machine's
+//! The queues: who waits on whom for a shared file, each repo's gate train, and the machine's
 //! load with what drives it. Each is said once, in a line, where the board says "waits #N" on rows.
 const std = @import("std");
 const tickets = @import("board.zig");

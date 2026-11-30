@@ -1,0 +1,40 @@
+ ◆ babylon   ◆ every ▾                                                  ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 2   ◆ orch restarting   ≡
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
+
+ ╭─ Want ─ Making ─ Made ─────────────┬─ arena: to do, in no goal ───────────────────────────────────────────────────────────────────────╮
+ │ ideas, not yet steps               │   nothing here                                                                                   │
+ │   none                             │                                                                                                  │
+ │                                    │                                                                                                  │
+ │ planned, waiting its turn          │                                                                                                  │
+ │▌▪ arena                          8 │                                                                                                  │
+ │ ▪ asterion                       1 │                                                                                                  │
+ │ ▪ babylon                        1 │                                                                                                  │
+ │ ▪ ficciones                      2 │                                                                                                  │
+ │   follow-ups to triage 1           │                                                                                                  │
+ │ ▪ backlog                        2 │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ │                                    │                                                                                                  │
+ ╰ j k pick   tab tabs   → open   / find   r scope   ? keys ─────────────────────────────────────────────────────────────────────────────╯
+

@@ -8,7 +8,6 @@ const feed = @import("feed.zig");
 const draw = @import("draw.zig");
 const draw_test = @import("draw_test.zig");
 const win_feed = @import("win_feed.zig");
-const win_goals = @import("win_goals.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
@@ -44,8 +43,12 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     };
     var age_buf: [8]u8 = undefined;
     const age = sheets.ago(&age_buf, need.since, app.epoch);
-    var right = x0 + ww -| (cellCount(age) + 1);
-    try bench.say(w, right, y, age, r.dim, bg, false);
+    var right = x0 + ww;
+    const age_x = right -| (cellCount(age) + 1);
+    if (age_x > x + 16) {
+        try bench.say(w, age_x, y, age, r.dim, bg, false);
+        right = age_x;
+    }
     // a project's name tells nothing when every item is of one repo and the plan is not narrowed
     const tagged = !alone or (if (app.home) |view| view.plan_repo != 0 else false);
     if (if (tagged) app.board.?.projectOf(need.repo) else null) |project| {
@@ -66,7 +69,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
         }
     } else if (firstOffered(app, need)) |first| if (!opened) {
         var hint_buf: [96]u8 = undefined;
-        const hint = if (isDrive(need)) "⏎ planning" else std.fmt.bufPrint(&hint_buf, "{s} {s}", .{ first.key, first.label }) catch "";
+        const hint = if (isDrive(need)) "⏎ making" else std.fmt.bufPrint(&hint_buf, "{s} {s}", .{ first.key, first.label }) catch "";
         const at_x = right -| (cellCount(hint) + 2);
         if (at_x > x + 8) {
             try bench.say(w, at_x, y, hint, if (picked) r.text else r.dim, bg, false);
@@ -124,7 +127,7 @@ pub fn answer(app: *App, row: *const sheets.Row, pressed: []const u8) !bool {
 /// its checks and the item's buttons; a draft opens its own modal.
 pub fn open(app: *App, row: *const sheets.Row) !void {
     const need = app.board.?.needsYou()[row.item];
-    if (isDrive(need)) return win_goals.openPlanning(app);
+    if (isDrive(need)) return plan_ctl.openMaking(app);
     if (std.mem.eql(u8, need.kind, "draft")) {
         _ = try win_feed.act(app, itemOf(need, row.item, null), " ");
         return;
@@ -155,7 +158,7 @@ pub fn press(app: *App, i: u8) !void {
 test "an item that needs the human draws its ▲ mark and its text in the needs-you window" {
     var board = try tickets.Board.parse(std.testing.allocator, draw_test.project_board);
     defer board.deinit();
-    var shot = try draw_test.planGridOn(&board, 140, .doing);
+    var shot = try draw_test.planGridOn(&board, 140, .making);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
     const slot = plan_ctl.planSlot(&shot.app, .move);

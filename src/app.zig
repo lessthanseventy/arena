@@ -32,17 +32,13 @@ const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
 const win_session = @import("win_session.zig");
 const win_into = @import("win_into.zig");
-const win_board = @import("win_board.zig");
 const win_detail = @import("win_detail.zig");
 const win_move = @import("win_move.zig");
 const win_foot = @import("win_foot.zig");
 const win_top = @import("win_top.zig");
 const runcheck = @import("runcheck.zig");
-const win_next = @import("win_next.zig");
 const win_now = @import("win_now.zig");
 const win_scope = @import("win_scope.zig");
-const win_unplanned = @import("win_unplanned.zig");
-const win_backlog = @import("win_backlog.zig");
 const build_options = @import("build_options");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
@@ -99,13 +95,6 @@ pub const max_ask_options = 9;
 /// The Claudes a card can be given to, each picked by its number.
 pub const give_rows = 9;
 pub const max_repos = 32;
-const max_landed = 128;
-pub const max_seen = 256;
-/// How long a landed row is on screen, in milliseconds, before it counts as seen, and how long
-/// after that it leaves the board's top, in seconds.
-pub const seen_ms = 5000;
-pub const seen_stay_s = 60;
-pub const seen_keep_s = 24 * 60 * 60;
 /// The orchestrator's column's width beside the board, kept to 2/5 of the width.
 pub const side_w = 60;
 
@@ -207,8 +196,6 @@ pub const App = struct {
     look_at: i64 = 0,
     /// How long a rest takes to open a peek; the e2e lengthens it past what its captures take.
     look_after: i64 = look_ms,
-    /// How long a landed row stays on screen before it counts as seen.
-    seen_after: i64 = seen_ms,
     look_off: ?Look = null,
     look_here: ?struct { x: u16, y: u16 } = null,
     look_drawn: i64 = 0,
@@ -340,23 +327,6 @@ pub const App = struct {
         select: struct { pane: u32, x: u16, y: u16 },
         /// A click that focused a window: its program gets none of it, not even the let go.
         focus,
-        /// A row of the plan's next by its place (from 0), to move to the row it is let go on.
-        next_row: struct {
-            from: usize,
-            /// The row the press was on: a press picks its row, which can shift the rows under
-            /// the pointer, so only a move off this row is a drag.
-            y: u16,
-            /// The press was on the picked row, which a let go without a move goes to.
-            opens: bool,
-            moved: bool = false,
-        },
-        /// A ticket row of goals or no goal by its ticket, to join next or a goal where it is let go.
-        ticket_row: struct {
-            id: u32,
-            /// The press was on the picked row, which a let go without a move goes to.
-            opens: bool = false,
-            moved: bool = false,
-        },
     } = .none,
     /// The session the open menu asks about closing.
     doomed: u32 = 0,
@@ -378,42 +348,8 @@ pub const App = struct {
     report_summary_len: usize = 0,
     /// Where reports are saved; none when there is no home to keep them in.
     reports_dir: ?[]const u8 = null,
-    /// The repos folded to their headings on the board, in every column; the file they are kept in.
-    folds: [max_repos][48]u8 = undefined,
-    fold_lens: [max_repos]u8 = @splat(0),
-    fold_n: usize = 0,
-    /// The goals whose tickets Planning folds away, for the session.
-    goals_shut: [16]u32 = @splat(0),
-    goals_shut_n: usize = 0,
-    /// The stacks whose steps Doing folds under their row, for the session.
-    stacks_shut: [16]u32 = @splat(0),
-    stacks_shut_n: usize = 0,
-    /// The board's groups Doing folds to their heading, one bit each, for the session.
-    groups_shut: u8 = 0,
-    /// Up next shown whole though the board has no room for it, for the session.
-    next_all: bool = false,
-    /// The tickets whose deep chain of waiters Doing shows whole, for the session.
-    chains_open: [8]u32 = @splat(0),
-    chains_open_n: usize = 0,
-    /// The pick of the plan row the pointer is over, to light it and what answers it.
-    plan_hover: ?usize = null,
-    /// The ticket of the row at `plan_hover`, to light its step line on an open stack card.
+    /// The ticket of the plan row the pointer is over, to light its step line on an open stack card.
     plan_hover_ticket: ?u32 = null,
-    /// The ticket of the step line of an open stack card the pointer is over, to light its row.
-    card_hover: ?u32 = null,
-    folds_path: ?[]const u8 = null,
-    /// Whether the terminal window has focus; true until it says otherwise.
-    term_focused: bool = true,
-    /// The landed rows drawn on the last frame, those of them on screen for `seen_ms` (the
-    /// watch), the ones seen with the epoch second they were, and the ones that left the board.
-    landed_shown: [max_landed]u32 = undefined,
-    landed_shown_n: usize = 0,
-    landed_watch: [max_landed]struct { id: u32, since: i64 } = undefined,
-    landed_watch_n: usize = 0,
-    landed_seen: [max_seen]struct { id: u32, at: i64 } = undefined,
-    landed_seen_n: usize = 0,
-    landed_gone: [max_seen]u32 = undefined,
-    landed_gone_n: usize = 0,
     /// Bytes for the terminal arena runs in, written inside the next frame.
     out: std.ArrayList(u8) = .empty,
     /// A piece of a pane's output without what it passes to the terminal, between `Pass` and the pane.
@@ -1198,7 +1134,6 @@ pub const App = struct {
             }
         };
         app.hoverPlan(m.x, m.y);
-        app.hoverCard(m.x, m.y);
         const over = app.lookUnder(m.x, m.y);
         if (std.meta.eql(over, app.look_rest)) return;
         app.look_rest = over;
@@ -1209,35 +1144,19 @@ pub const App = struct {
         }
     }
 
-    /// The pick of the plan row under (`x`, `y`) is what hover lights; a redraw when it changes.
+    /// The ticket of the plan row under (`x`, `y`) is what hover lights on an open stack card; a
+    /// redraw when it changes.
     fn hoverPlan(app: *App, x: u16, y: u16) void {
-        var over: ?usize = null;
         var ticket: ?u32 = null;
         const beside = plan_ctl.planShown(app) and app.home.?.detail != null and !app.home.?.gate and !app.columnTakesPlan();
         if (plan_ctl.planShown(app) and app.menu == null and app.prompt == null and app.overview == null and (beside or !app.home.?.boxed())) {
             var sheet: sheets.Sheet = undefined;
             if (plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, x, y)) |at| {
-                over = sheet.rows[at].pick;
                 ticket = sheet.rows[at].ticket;
             };
         }
-        if (over == app.plan_hover and ticket == app.plan_hover_ticket) return;
-        app.plan_hover = over;
+        if (ticket == app.plan_hover_ticket) return;
         app.plan_hover_ticket = ticket;
-        app.dirty = true;
-    }
-
-    /// The step line of an open stack card under (`x`, `y`) is what hover lights on the plan behind it.
-    fn hoverCard(app: *App, x: u16, y: u16) void {
-        var over: ?u32 = null;
-        if (app.home) |view| if (view.detail != null and !view.gate) if (modal_ctl.modalCard(app)) |card| {
-            var buttons: [48]ModalButton = undefined;
-            for (modal_ctl.modalButtons(app, &buttons)) |button| if (button.action == .step and button.hit(x, y)) {
-                over = win_detail.stepTicket(app, card, button.action.step);
-            };
-        };
-        if (over == app.card_hover) return;
-        app.card_hover = over;
         app.dirty = true;
     }
 
@@ -1593,24 +1512,9 @@ pub const App = struct {
         return row.ticket == id and (row.kind == .now or row.kind == .next or row.kind == .need);
     }
 
-    /// The plan's pick put on the row of ticket `id` in now or next, when the plan is shown.
+    /// The plan's pick put on the row of ticket `id`, in whichever tab holds it.
     pub fn pickPlan(app: *App, id: u32) void {
-        if (app.pickRunning(id) or app.home.?.screen == .doing) return;
-        plan_ctl.showScreen(app, .doing);
-        _ = app.pickRunning(id);
-    }
-
-    /// The pick put on the in flight or next row of ticket `id` of the screen shown.
-    fn pickRunning(app: *App, id: u32) bool {
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return false;
-        for (sheet.rows[0..sheet.n]) |row| {
-            const pick = row.pick orelse continue;
-            if (row.ticket != id or (row.kind != .now and row.kind != .next)) continue;
-            app.home.?.plan_pick = pick;
-            return true;
-        }
-        return false;
+        _ = plan_ctl.pickPlanTicket(app, id);
     }
 
     /// The feed's pick, kept to what the feed has now: none while it has nothing to pick.
@@ -2954,210 +2858,6 @@ pub const App = struct {
         return app.find[0..app.find_len];
     }
 
-    /// Whether `repo`'s group is folded to its heading.
-    pub fn folded(app: *const App, repo: []const u8) bool {
-        for (0..app.fold_n) |i| if (std.mem.eql(u8, app.folds[i][0..app.fold_lens[i]], repo)) return true;
-        return false;
-    }
-
-    pub fn setFold(app: *App, repo: []const u8, on: bool) void {
-        if (repo.len > app.folds[0].len) return;
-        for (0..app.fold_n) |i| if (std.mem.eql(u8, app.folds[i][0..app.fold_lens[i]], repo)) {
-            if (!on) {
-                app.folds[i] = app.folds[app.fold_n - 1];
-                app.fold_lens[i] = app.fold_lens[app.fold_n - 1];
-                app.fold_n -= 1;
-            }
-            return;
-        };
-        if (!on or app.fold_n == max_repos) return;
-        @memcpy(app.folds[app.fold_n][0..repo.len], repo);
-        app.fold_lens[app.fold_n] = @intCast(repo.len);
-        app.fold_n += 1;
-    }
-
-    /// The folds read from the file's lines, one repo each.
-    pub fn loadFolds(app: *App, text: []const u8) void {
-        var lines = std.mem.splitScalar(u8, text, '\n');
-        while (lines.next()) |line| {
-            if (line.len == 0) continue;
-            if (std.mem.startsWith(u8, line, window_fold)) {
-                continue;
-            } else if (std.mem.startsWith(u8, line, plan_opened)) {
-                continue;
-            } else app.setFold(line, true);
-        }
-    }
-
-    /// A `plan:<window>` or `open:<window>:<ticket>` line names no fold any more, and is read past.
-    const window_fold = "plan:";
-    const plan_opened = "open:";
-
-    pub fn saveFolds(app: *App) !void {
-        const path = app.folds_path orelse return;
-        var data: Writer.Allocating = .init(app.gpa);
-        defer data.deinit();
-        for (0..app.fold_n) |i| try data.writer.print("{s}\n", .{app.folds[i][0..app.fold_lens[i]]});
-        if (std.fs.path.dirname(path)) |dir| std.Io.Dir.cwd().createDirPath(app.io, dir) catch return;
-        std.Io.Dir.cwd().writeFile(app.io, .{ .sub_path = path, .data = data.written() }) catch {};
-    }
-
-    /// A repo's group folded, or unfolded, in every column; the pick moves off a folded group.
-    pub fn toggleRepoFold(app: *App, repo: []const u8) !void {
-        app.setFold(repo, !app.folded(repo));
-        app.dirty = true;
-        try app.saveFolds();
-    }
-
-    /// Every group but `keep`'s folded; with any folded, all unfolded instead.
-    pub fn focusFold(app: *App, keep: []const u8) !void {
-        if (app.fold_n > 0) {
-            app.fold_n = 0;
-        } else {
-            var repos: [max_repos][]const u8 = undefined;
-            const b = if (app.board) |*b| b else return;
-            for (repos[0..b.repos(&repos)]) |repo| if (!std.mem.eql(u8, repo, keep)) app.setFold(repo, true);
-        }
-        app.dirty = true;
-        try app.saveFolds();
-    }
-
-    /// Where the seen landed rows are kept, beside the folds.
-    fn seenPath(app: *const App, buf: []u8) ?[]const u8 {
-        const dir = std.fs.path.dirname(app.folds_path orelse return null) orelse return null;
-        return std.fmt.bufPrint(buf, "{s}/landed-seen", .{dir}) catch null;
-    }
-
-    /// The seen set read from its file, one `<ticket> <epoch second>` a line.
-    pub fn loadSeen(app: *App, io: std.Io) void {
-        var buf: [std.fs.max_path_bytes]u8 = undefined;
-        const path = app.seenPath(&buf) orelse return;
-        const text = std.Io.Dir.cwd().readFileAlloc(io, path, app.gpa, .limited(1 << 16)) catch return;
-        defer app.gpa.free(text);
-        app.takeSeen(text);
-    }
-
-    pub fn takeSeen(app: *App, text: []const u8) void {
-        var lines = std.mem.splitScalar(u8, text, '\n');
-        while (lines.next()) |line| {
-            var it = std.mem.tokenizeScalar(u8, line, ' ');
-            const id = std.fmt.parseInt(u32, it.next() orelse continue, 10) catch continue;
-            const at = std.fmt.parseInt(i64, it.next() orelse continue, 10) catch continue;
-            app.markSeen(id, at);
-        }
-    }
-
-    pub fn markSeen(app: *App, id: u32, at: i64) void {
-        if (app.isSeen(id) or app.landed_seen_n == max_seen) return;
-        app.landed_seen[app.landed_seen_n] = .{ .id = id, .at = at };
-        app.landed_seen_n += 1;
-    }
-
-    pub fn isSeen(app: *const App, id: u32) bool {
-        for (app.landed_seen[0..app.landed_seen_n]) |s| if (s.id == id) return true;
-        return false;
-    }
-
-    fn saveSeen(app: *App) void {
-        var buf: [std.fs.max_path_bytes]u8 = undefined;
-        const path = app.seenPath(&buf) orelse return;
-        var data: Writer.Allocating = .init(app.gpa);
-        defer data.deinit();
-        for (app.landed_seen[0..app.landed_seen_n]) |s| data.writer.print("{d} {d}\n", .{ s.id, s.at }) catch return;
-        if (std.fs.path.dirname(path)) |dir| std.Io.Dir.cwd().createDirPath(app.io, dir) catch return;
-        std.Io.Dir.cwd().writeFile(app.io, .{ .sub_path = path, .data = data.written() }) catch {};
-    }
-
-    /// Notes landed row `id` as drawn on this frame.
-    pub fn landedShown(app: *App, id: u32) void {
-        if (app.landed_shown_n < max_landed) {
-            app.landed_shown[app.landed_shown_n] = id;
-            app.landed_shown_n += 1;
-        }
-    }
-
-    /// Whether the human has no check left on ticket `id`'s landing: only then may it leave.
-    fn checksSettled(app: *const App, id: u32) bool {
-        const card = app.ticketCard(id) orelse return true;
-        for (card.checks) |check| if (!check.tried()) return false;
-        return true;
-    }
-
-    /// Counts a landed row seen once Doing has shown it for `seen_ms` with the terminal focused,
-    /// and works out which seen rows have been seen for `seen_stay_s` and leave the board.
-    pub fn watchLanded(app: *App) void {
-        const view = if (app.home) |*v| v else {
-            app.landed_watch_n = 0;
-            return;
-        };
-        var seen_now = false;
-        if (view.screen == .doing and app.term_focused) {
-            var still: usize = 0;
-            for (app.landed_watch[0..app.landed_watch_n]) |w| {
-                if (std.mem.indexOfScalar(u32, app.landed_shown[0..app.landed_shown_n], w.id) == null) continue;
-                app.landed_watch[still] = w;
-                still += 1;
-            }
-            app.landed_watch_n = still;
-            for (app.landed_shown[0..app.landed_shown_n]) |id| {
-                if (app.isSeen(id)) continue;
-                const at = for (app.landed_watch[0..app.landed_watch_n]) |w| {
-                    if (w.id == id) break w.since;
-                } else blk: {
-                    if (app.landed_watch_n < max_landed) {
-                        app.landed_watch[app.landed_watch_n] = .{ .id = id, .since = app.now };
-                        app.landed_watch_n += 1;
-                    }
-                    break :blk app.now;
-                };
-                if (app.now - at >= app.seen_after) {
-                    app.markSeen(id, app.epoch);
-                    seen_now = true;
-                }
-            }
-        } else app.landed_watch_n = 0;
-        var left: usize = 0;
-        for (app.landed_seen[0..app.landed_seen_n]) |s| {
-            if (app.epoch - s.at >= seen_keep_s) continue;
-            app.landed_seen[left] = s;
-            left += 1;
-        }
-        const pruned = left != app.landed_seen_n;
-        app.landed_seen_n = left;
-        if (seen_now or pruned) app.saveSeen();
-        var before: sheets.Sheet = undefined;
-        const held: ?struct { kind: sheets.Kind, ticket: ?u32, item: usize } = if (plan_ctl.planSheet(app, &before)) if (before.picked(view.plan_pick)) |row| .{ .kind = row.kind, .ticket = row.ticket, .item = row.item } else null else null;
-        var gone: usize = 0;
-        var same = true;
-        for (app.landed_seen[0..app.landed_seen_n]) |s| {
-            if (app.epoch - s.at < seen_stay_s or !app.checksSettled(s.id)) continue;
-            same = same and gone < app.landed_gone_n and app.landed_gone[gone] == s.id;
-            app.landed_gone[gone] = s.id;
-            gone += 1;
-        }
-        const moved = !same or gone != app.landed_gone_n;
-        if (moved or seen_now) app.dirty = true;
-        app.landed_gone_n = gone;
-        if (moved) if (held) |h| app.pickFollows(h.kind, h.ticket, h.item);
-    }
-
-    /// Puts the plan's pick back on the row it was on, after rows left the board above it: that
-    /// row by kind, ticket and item, else the `now` line.
-    fn pickFollows(app: *App, kind: sheets.Kind, ticket: ?u32, item: usize) void {
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return;
-        var line: ?usize = null;
-        for (sheet.rows[0..sheet.n]) |row| {
-            const p = row.pick orelse continue;
-            if (row.kind == kind and row.ticket == ticket and row.item == item) {
-                app.home.?.plan_pick = p;
-                return;
-            }
-            if (row.kind == .now_line) line = p;
-        }
-        if (line) |p| app.home.?.plan_pick = p;
-    }
-
     /// Whether the board is drawn in Workbench's look, which has geometry of its own.
     pub fn workbench(app: *const App) bool {
         return app.roles != null;
@@ -3412,19 +3112,6 @@ pub const App = struct {
         view.alone = false;
         view.focus = .plan;
         app.reflow();
-        if (fresh) app.enterBoard();
-    }
-
-    /// With the pick on the board's first row, Doing's, it moves to the row the board is entered
-    /// at, so the board opens at its `now` line.
-    pub fn enterBoard(app: *App) void {
-        const view = &app.home.?;
-        if (view.screen != .doing or view.plan_pick != 0) return;
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return;
-        const row = sheet.picked(0) orelse return;
-        if (row.win != .board) return;
-        if (sheet.boardEntry()) |entry| view.plan_pick = entry;
     }
 
     /// Why home has no plan to draw, in `buf`: babylon's file is not there or did not parse, or
@@ -3438,26 +3125,6 @@ pub const App = struct {
         return "babylon's board has no plan yet";
     }
 
-    /// The picked ticket row opens in place, with the lines its window gives it.
-    pub const Opener = struct {
-        app: *const App,
-
-        pub fn opens(c: Opener, row: sheets.Row) bool {
-            return (row.kind == .landed or (plan_ctl.opensInPlace(&row) and row.kind != .need)) and c.app.planRowLit(row);
-        }
-
-        pub fn detail(c: Opener, row: sheets.Row, lines: *sheets.Lines) void {
-            const ww = @as(usize, plan_ctl.planRect(c.app, row.win).w) -| 3;
-            switch (row.kind) {
-                .now, .landed => win_board.detail(c.app, row, ww, lines),
-                .next => if (row.win == .board) win_board.detail(c.app, row, ww, lines) else win_next.detail(c.app, row, ww, lines),
-                .todo => win_unplanned.detail(c.app, row, ww, lines),
-                .backlog => win_backlog.detail(c.app, row, ww, lines),
-                else => {},
-            }
-        }
-    };
-
     /// The most cells of a project's name in the scope chip and its dropdown.
     pub const scope_label_w = 14;
 
@@ -3470,9 +3137,7 @@ pub const App = struct {
         };
     }
 
-    pub const doing_tab = " doing ";
-    pub const planning_tab = " planning ";
-    pub const plan_title = " ◆ " ++ doing_tab ++ " " ++ planning_tab;
+    pub const plan_title = " ◆ babylon";
 
     pub const orch_link = "o orchestrator";
 
@@ -3488,7 +3153,6 @@ pub const App = struct {
     pub fn kept(app: *const App) ?Kept {
         var view = app.home orelse return null;
         view.help = false;
-        view.whole = null;
         view.detail = null;
         view.giving = null;
         view.scope_open = false;
@@ -3548,9 +3212,7 @@ pub const App = struct {
     /// `ticket` when it has one; the plan has the keys.
     fn toMove(app: *App, key: []const u8, ticket: ?u32) !void {
         const view = &app.home.?;
-        plan_ctl.showScreen(app, .doing);
         view.focus = .plan;
-        view.whole = null;
         app.dirty = true;
         var sheet: sheets.Sheet = undefined;
         if (!plan_ctl.planSheet(app, &sheet)) return;
@@ -4768,7 +4430,7 @@ pub const App = struct {
                     }
                 },
                 .graphics => |reply| if (app.paneById(app.asker)) |pane| try app.sendKeys(pane, reply),
-                .focus => |on| app.term_focused = on,
+                .focus => {},
             }
         }
         return 0;

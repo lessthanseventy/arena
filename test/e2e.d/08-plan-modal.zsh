@@ -5,16 +5,16 @@ outer resize-window -t o -x 200 -y 40
 zselect -t 300
 normal
 key b
-see '2 moving'
+see "$plan_up"
 key M-b
-gone '2 moving'
+gone "$plan_up"
 outer resize-window -t o -x 200 -y 40
 zselect -t 100
 $bin -L $in plan 7
-see "no goal"
+see 'Made ─ › tlon'
 : >$tmp/babylon
 key ' '
-check "a ticket's modal opened from a no goal row shows the question and its options by number" see '2 blue'
+check "a ticket's modal opened from a repo's row shows the question and its options by number" see '2 blue'
 key 2
 checked() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == 'answer 5 2' ]] }
 check "and a number answers it through babylon" await checked
@@ -25,7 +25,6 @@ key 1
 refused() { [[ -f $tmp/notified && $(<$tmp/notified) == *'babylon: no session to answer'* ]] }
 check "and an answer babylon refuses says why" await refused
 rm $tmp/refuse
-rowof() { screen | grep -n -m1 -- "$1" | cut -d: -f1 }
 key ' '
 check "space on a row and o show the picked ticket's whole ticket, as babylon tells it" see 'the whole of it'
 check "with its close button in the foot" see 'q close'
@@ -53,8 +52,8 @@ check "a click inside the modal leaves it open" eval 'settled | grep -qE "the wh
 mouse 0 70 39 M
 check "and a click outside it closes it" gone 'the whole of it'
 $bin -L $in plan 7
-check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it" see 'no goal'
-check "so that its row is open in place" see '⏎ start'
+check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it, gone into the repo holding it" see 'Made ─ › tlon'
+check "so that its row is picked, its keys in the foot" see '⏎ start'
 key ' '
 see 'the whole of it'
 arena_pid=$(pgrep -x -P $(outer display -p -t o '#{pane_pid}') arena)
@@ -66,20 +65,21 @@ kill -CONT $arena_pid
 zselect -t 10
 check "an Escape typed before arena plan moved the pick put the modal away, not Plan after" gone 'the whole of it'
 key ' '
-check "and the pick is on the new ticket" see '⏎ go'
+check "and the pick is on the new ticket, in the standing alone it is in" see '⏎ go'
 key ' '
 outer resize-window -t o -x 121 -y 24
 two=$(inner list-panes -s -t alpha -F '#{pane_id}' | sed -n 2p)
 $bin -L $in show $two
-check "arena show and a pane opens it in the middle column" await shows '(doing|planning) › (renamed|two)'
+check "arena show and a pane opens it in the middle column, its path starting with the tab" await shows 'making › (renamed|two)'
 key Escape
 $bin -L $in plan 7
-see 'no goal'
+see 'Made ─ › tlon'
 $bin -L $in show $two
-check "and a show with Plan open opens it in the column too" await shows '(doing|planning) › (renamed|two)'
+check "and a show with Plan open opens it in the column too, the tab the pick is on" await shows 'want › (renamed|two)'
 key Escape
 key Escape
-gone 'no goal'
+key Escape
+gone "$plan_up"
 shows '^NORMAL' || key C-Space
 see '^NORMAL'
 key -l '#'
@@ -90,5 +90,7 @@ key Escape
 check "Esc puts the modal away" gone 'the whole of it'
 zselect -t 10
 key Escape
-check "and Plan" gone 'no goal'
+check "and Escape comes back out of the repo it went into" see "ideas, not yet steps"
+key Escape
+check "and then closes Plan" gone "$plan_up"
 leave "plan modal"

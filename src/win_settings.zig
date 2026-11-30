@@ -209,17 +209,6 @@ pub fn setArgv(out: *[7][]const u8, project: ?[]const u8, repo: ?[]const u8, key
     return out[0 .. n + 2];
 }
 
-/// `a` or `p` on project `i`'s row: `babylon set --project P auto|hold` turned the other way from
-/// what babylon's last board says it is.
-pub fn toggleArgv(out: *[7][]const u8, b: *const tickets.Board, i: usize, auto_key: bool) []const []const u8 {
-    const project = b.projects()[i];
-    const set = project.settings orelse tickets.Project.Settings{};
-    const now = if (auto_key)
-        if (set.auto) |s| s.on() else if (b.autoState()) |state| state.on else false
-    else if (set.hold) |s| s.on() else false;
-    return setArgv(out, project.name, null, if (auto_key) "auto" else "hold", if (now) "off" else "on");
-}
-
 pub const Line = struct { text: []const u8, pick: ?usize = null, tone: enum { plain, dim, head } = .plain };
 
 pub const Lines = struct {
@@ -421,20 +410,6 @@ test "the global card reads babylon's settings, and `x` is for the keys that can
     try std.testing.expectEqualStrings("3", card.rows[4].cap);
     try std.testing.expectEqualStrings("on", card.rows[4].hold);
     try std.testing.expectEqualStrings("inherit", card.rows[5].value);
-}
-
-test "a and p on a project's row turn its auto and hold the other way; x builds inherit" {
-    var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"auto":{"on":false,"cap":2},"projects":[
-        \\{"name":"P","repos":["x"],"settings":{"auto":{"value":true,"source":"project P"},"hold":{"value":false,"source":"global"}}},
-        \\{"name":"Q","repos":["y"]}]}
-    );
-    defer b.deinit();
-    var buf: [7][]const u8 = undefined;
-    try expectArgv(&.{ "babylon", "set", "--project", "P", "auto", "off" }, toggleArgv(&buf, &b, 0, true));
-    try expectArgv(&.{ "babylon", "set", "--project", "P", "hold", "on" }, toggleArgv(&buf, &b, 0, false));
-    try expectArgv(&.{ "babylon", "set", "--project", "Q", "auto", "on" }, toggleArgv(&buf, &b, 1, true));
-    try expectArgv(&.{ "babylon", "set", "--project", "P", "cap", "inherit" }, setArgv(&buf, "P", null, "cap", "inherit"));
 }
 
 fn expectArgv(want: []const []const u8, got: []const []const u8) !void {

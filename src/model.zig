@@ -3,6 +3,7 @@ const vt = @import("ghostty-vt");
 const color = @import("color.zig");
 const Pass = @import("pass.zig").Pass;
 const sheets = @import("plan.zig");
+const tabs = @import("tabs.zig");
 const Allocator = std.mem.Allocator;
 
 const quiet_s = 600;
@@ -355,22 +356,27 @@ pub const HomeView = struct {
     /// The feed's pick, by its place: Your move's items, then next's and auto's line, then
     /// landing's tickets, then building's.
     pick: usize = 0,
-    /// The plan's pick among its rows that can be picked, and the stages unfolded, a bit each.
+    /// The plan's pick among its rows that can be picked: Needs you's items, then the rail's.
     plan_pick: usize = 0,
-    /// The screen of the plan shown, and the pick of the other one, kept for when it is back.
-    screen: sheets.Screen = .doing,
-    other_pick: usize = 0,
-    /// No goal's chip the pick is on, by its place on the chip row.
-    plan_chip: usize = 0,
+    /// The tab of the plan shown, and each tab's pick among its rail's rows, kept for when it is
+    /// back.
+    tab: tabs.Tab = .making,
+    want_pick: usize = 0,
+    making_pick: usize = 0,
+    made_pick: usize = 0,
+    /// The thing gone right into, whose rows are the rail: its kind, ticket and place, and the
+    /// pick among the tab's things to come back to.
+    deep: bool = false,
+    deep_kind: sheets.Kind = .goal,
+    deep_ticket: ?u32 = null,
+    deep_item: usize = 0,
+    deep_back: usize = 0,
     /// What every window of the plan is narrowed to: 0 for all, else its place from 1 in the
     /// board's projects, or in its repos when it has no project.
     plan_repo: usize = 0,
     /// The scope chip's dropdown is open, its keys on row `scope_row` (0 all, then the picker's).
     scope_open: bool = false,
     scope_row: usize = 0,
-    unfolded: u8 = 0,
-    /// Workbench's plan window shown whole, as a modal over the plan.
-    whole: ?sheets.Window = null,
     /// At home with the room of half a screen: the orchestrator's column alone, else the plan
     /// or the board alone.
     alone: bool = true,
@@ -382,6 +388,20 @@ pub const HomeView = struct {
 
     /// Whether a box lies over the board, the keys its own.
     pub fn boxed(view: HomeView) bool {
-        return view.help or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null or view.whole != null;
+        return view.help or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
+    }
+
+    /// The thing gone right into, while the rail is its rows.
+    pub fn deepThing(view: HomeView) ?tabs.Deep {
+        return if (view.deep) .{ .kind = view.deep_kind, .ticket = view.deep_ticket, .item = view.deep_item } else null;
+    }
+
+    /// Where tab `tab` keeps its pick while another is shown.
+    pub fn tabPick(view: *HomeView, tab: tabs.Tab) *usize {
+        return switch (tab) {
+            .want => &view.want_pick,
+            .making => &view.making_pick,
+            .made => &view.made_pick,
+        };
     }
 };

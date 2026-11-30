@@ -221,7 +221,7 @@ col() { local l=$(settled | sed -n 24p); local pre=${l%%$1*}; print $(( ${#pre} 
 
 # what the plan sections share
 last() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == $1 ]] }
-folded_file=$tmp/.local/state/arena/folded
+plan_up='╭─ Want ─ Making ─ Made'
 plan_home() { normal; key b; see "$plan_up" }
 plan_at() { $bin -L $in plan $1; see "$plan_up" }
 in_session() { [[ $(inner list-clients -F '#{session_name}') == $1 ]] }
@@ -257,7 +257,10 @@ base_board() {
 "backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],
 "plan":{"now":[{"ticket":8,"repo":"arena","title":"Board of the lanes","state":"building","since":"2026-11-24T10:00:00Z","pane":"$one"},
 {"ticket":11,"repo":"arena","title":"Handed in","state":"landing","stage":"queued","place":1,"since":"2026-11-24T10:00:00Z"}],
-"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"tlon":1}}}}
+"next":[],"goals":[],"made":[{"ticket":3,"repo":"arena","short":"Fresh lights","at":"2026-11-24T09:00:00Z","changed":"The lights are told.","live":true,"verdict":"untried"},
+{"ticket":4,"repo":"tlon","short":"Door chime","at":"2026-11-23T09:00:00Z","live":true,"verdict":"works"},
+{"ticket":5,"repo":"arena","short":"Slow redraw","at":"2026-11-22T09:00:00Z","live":false,"verdict":"not_right"}],
+"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"tlon":1}}}}
 BOARD
   cp $tmp/run/babylon/board.json $tmp/board.kept
 }

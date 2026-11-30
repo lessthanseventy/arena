@@ -6,9 +6,10 @@ const bench = @import("parts.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
 const sheets = @import("plan.zig");
-const win_plan = @import("win_plan.zig");
 const win_scope = @import("win_scope.zig");
-const win_board = @import("win_board.zig");
+const win_move = @import("win_move.zig");
+const tabs = @import("tabs.zig");
+const draw_tabs = @import("draw_tabs.zig");
 const win_foot = @import("win_foot.zig");
 const win_top = @import("win_top.zig");
 const win_feed = @import("win_feed.zig");
@@ -375,7 +376,7 @@ test "too narrow for Plan, the orchestrator and a column, the words prompt takes
     try frame(&app, &shut.writer, .all);
     var first: [1024]u8 = undefined;
     var plan_rows: usize = 0;
-    for (0..app.view_h) |y| plan_rows += @intFromBool(std.mem.indexOf(u8, try screenRow(shut.written(), app.term_w, y, &first), "goals") != null);
+    for (0..app.view_h) |y| plan_rows += @intFromBool(std.mem.indexOf(u8, try screenRow(shut.written(), app.term_w, y, &first), "Making") != null);
     try std.testing.expect(plan_rows > 0);
 
     var prompt: menu.Prompt = .{ .what = .words };
@@ -392,7 +393,7 @@ test "too narrow for Plan, the orchestrator and a column, the words prompt takes
     for (0..app.view_h) |y| {
         var buf: [1024]u8 = undefined;
         const row = try screenRow(open.written(), app.term_w, y, &buf);
-        try std.testing.expect(std.mem.indexOf(u8, row, "goals") == null);
+        try std.testing.expect(std.mem.indexOf(u8, row, "Making") == null);
     }
 }
 
@@ -449,108 +450,6 @@ test "G on a sent-back item draws the give box for its ticket while the plan's p
     try planView(&app, &out, app.home.?);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "give #12 to") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "no Claude is running") != null);
-}
-
-test "Home in Workbench's look: the focal goal is the one with a step building, and Planning's goal row has its bar in its repo's hue" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[
-        \\{"id":326,"repo":"arena","kind":"epic","status":"doing","title":"The board, redesigned"},
-        \\{"id":410,"repo":"menard","kind":"epic","status":"doing","title":"menard runs zig too"},
-        \\{"id":760,"repo":"arena","status":"doing","epic_id":326,"title":"Visual redesign"}],
-        \\"plan":{"now":[{"ticket":760,"repo":"arena","title":"Visual redesign","state":"building","since":"2026-11-24T04:38:21Z"}],
-        \\"next":[{"ticket":761,"repo":"arena","title":"arena crashes","why":"the crash","set_by":"human","waits_on":[{"lane":"arena","until":757}]}],
-        \\"goals":[
-        \\{"epic":410,"title":"menard runs zig too","landed":2,"total":7,"steps":[{"ticket":592,"state":"todo"}]},
-        \\{"epic":326,"title":"The board, redesigned","landed":13,"total":18,"steps":[{"ticket":760,"state":"building"},{"ticket":338,"state":"sent_back"},{"ticket":346,"state":"waiting","waits_on":[{"ticket":760}]}]}],
-        \\"landed_today":{"count":23,"newest":[632,754]},
-        \\"not_planned":{"count":21,"follow_ups":9,"by_repo":{"arena":11,"tlon":4}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 120;
-    app.view_w = 80;
-    app.view_h = 31;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan };
-    app.side_folded = true;
-    const r = bench.roles();
-
-    var sheet: sheets.Sheet = undefined;
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    // the goal with a step building, not the first listed
-    try std.testing.expectEqual(@as(usize, 1), sheet.rows[sheet.span(.driving).start].item);
-
-    app.home.?.screen = .planning;
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    var buf: [65536]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    const f = out.buffered();
-
-    // the first goal's row in the goals window: its bar, 2 of 7 in menard's hue on the well
-    var at: usize = 0;
-    for (sheet.rows[0..sheet.n], 0..) |row, i| {
-        if (row.kind == .goal and row.item == 0) at = i;
-    }
-    const slot = plan_ctl.planSlot(&app, .goals);
-    const y = slot.y + 1 + (at - sheet.span(.goals).start);
-    const x = slot.x + 1 + (slot.w - 3) - 22;
-    const bar_w = (22 - 2) - 1 - "2/7  28%".len;
-    const filled = try bench.probe(f, x, y);
-    try std.testing.expectEqual(@as(u21, '█'), filled.cp);
-    try std.testing.expectEqual(r.repo[3], filled.fg);
-    try std.testing.expectEqual(r.well, filled.bg);
-    const empty = try bench.probe(f, x + bar_w - 1, y);
-    try std.testing.expectEqual(@as(u21, ' '), empty.cp);
-    try std.testing.expectEqual(r.well, empty.bg);
-}
-
-test "a goal's ticket to try reads ▲ to try in the you colour, and the step's chip reads ▲ to try" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[
-        \\{"id":326,"repo":"arena","kind":"epic","status":"doing","title":"The board, redesigned"},
-        \\{"id":7,"repo":"arena","status":"try","title":"a step","epic_id":326}],
-        \\"plan":{"now":[],"next":[],
-        \\"goals":[{"epic":326,"title":"The board, redesigned","landed":2,"total":3,"steps":[{"ticket":7,"state":"to_try"}]}],
-        \\"landed_today":{"count":0,"newest":[]},
-        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 120;
-    app.view_w = 80;
-    app.view_h = 31;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .screen = .planning };
-    app.side_folded = true;
-    const r = bench.roles();
-
-    var sheet: sheets.Sheet = undefined;
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    var buf: [65536]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    const f = out.buffered();
-
-    var at: usize = 0;
-    for (sheet.rows[0..sheet.n], 0..) |row, i| {
-        if (row.kind == .goal_ticket) at = i;
-    }
-    const rect = plan_ctl.planSlot(&app, .goals);
-    const y = rect.y + 1 + (at - sheet.span(.goals).start) - plan_ctl.planWindowTop(&app, &sheet, .goals, rect.h - sheets.window_chrome);
-    const words_x = rect.x + 1 + (rect.w - 3) - cellCount("▲ to try") - 1;
-    const mark = try bench.probe(f, words_x, y);
-    try std.testing.expectEqual(@as(u21, '▲'), mark.cp);
-    try std.testing.expectEqual(r.you, mark.fg);
-    const last = try bench.probe(f, words_x + 7, y);
-    try std.testing.expectEqual(@as(u21, 'y'), last.cp);
-
-    var chip_buf: [4096]u8 = undefined;
-    var chip_out: Writer = .fixed(&chip_buf);
-    _ = try stepChip(&chip_out, r, 4, 2, board.plan().?.goals[0].steps[0]);
-    try std.testing.expect(std.mem.indexOf(u8, chip_out.buffered(), "#7 ▲ to try") != null);
 }
 
 test "babylon's refusal, said while the plan is shown, is on screen" {
@@ -747,19 +646,6 @@ fn nextBoard(comptime extra_rows: usize) ![]const u8 {
     return text ++ "],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}";
 }
 
-test "a row shows the ticket's short name whole, and its title when the board has none" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"now":[],"next":[
-        \\{"ticket":1,"repo":"arena","title":"A long title that is the card's","short":"Short name"},
-        \\{"ticket":2,"repo":"arena","title":"Only a title"}],
-        \\"goals":[],"landed_today":{"count":0,"newest":[]},
-        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    try std.testing.expectEqualStrings("Short name", board.next()[0].name());
-    try std.testing.expectEqualStrings("Only a title", board.next()[1].name());
-}
-
 /// The details of the block under the next row of `ticket`, and the kind of the row after them.
 fn blockOf(sheet: *const sheets.Sheet, ticket: u32, out: [][]const u8) struct { n: usize, last: sheets.Kind } {
     var n: usize = 0;
@@ -775,122 +661,6 @@ fn blockOf(sheet: *const sheets.Sheet, ticket: u32, out: [][]const u8) struct { 
     return .{ .n = n, .last = if (at < sheet.n) sheet.rows[at].kind else .blank };
 }
 
-test "a picked next row opens to its title whole, a blank row, its why, what it waits on, and its keys last" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":1,"repo":"arena","title":"The orchestrator's suggest tool: 1–6 suggestions it writes after each turn, carried in board.json, wrapped","status":"todo"}],
-        \\"plan":{"now":[],"next":[
-        \\{"ticket":1,"repo":"arena","title":"The orchestrator's suggest tool: 1–6 suggestions it writes after each turn, carried in board.json, wrapped","short":"suggest tool","why":"the human asked","waits_on":[{"ticket":9}]}],
-        \\"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = wrapApp(&board, 60);
-    defer app.grab.deinit(std.testing.allocator);
-    app.view_w = 70;
-    app.term_w = 70;
-    app.home.?.plan_pick = 1;
-    var sheet: sheets.Sheet = undefined;
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    var lines: [sheets.max_detail][]const u8 = undefined;
-    const block = blockOf(&sheet, 1, &lines);
-    try std.testing.expectEqual(sheets.Kind.buttons, block.last);
-    const gap = for (lines[0..block.n], 0..) |text, i| {
-        if (text.len == 0) break i;
-    } else return error.TestUnexpectedResult;
-    try std.testing.expect(gap >= 2);
-    var title: [256]u8 = undefined;
-    var used: usize = 0;
-    for (lines[0..gap], 0..) |text, i| {
-        if (i > 0) {
-            title[used] = ' ';
-            used += 1;
-        }
-        @memcpy(title[used..][0..text.len], text);
-        used += text.len;
-    }
-    try std.testing.expectEqualStrings(board.next()[0].title, title[0..used]);
-    try std.testing.expect(std.mem.startsWith(u8, lines[gap + 1], "why      the human asked"));
-    try std.testing.expect(std.mem.startsWith(u8, lines[gap + 2], "waits    waits #9"));
-    try std.testing.expect(std.mem.startsWith(u8, lines[gap + 3], "stage    todo"));
-    try std.testing.expectEqual(gap + 4, block.n);
-}
-
-test "an opened row at a window's foot scrolls the window so its keys are in view, and the window keeps its rect" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],
-        \\"plan":{"now":[],"next":[
-        \\{"ticket":1,"repo":"arena","title":"one","why":"why one"},
-        \\{"ticket":2,"repo":"arena","title":"two","why":"why two"},
-        \\{"ticket":3,"repo":"arena","title":"three","why":"why three"},
-        \\{"ticket":4,"repo":"arena","title":"four","why":"why four"},
-        \\{"ticket":5,"repo":"arena","title":"five","why":"why five"}],
-        \\"goals":[],"landed_today":{"count":0,"newest":[]},
-        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    // 31 rows leave Planning's next a body of 9: its 5 rows and the block do not fit unscrolled
-    var app = wrapApp(&board, 31);
-    defer app.grab.deinit(std.testing.allocator);
-    app.home.?.screen = .planning;
-    var sheet: sheets.Sheet = undefined;
-    const first = plan_ctl.planRect(&app, .next);
-    app.home.?.plan_pick = 5;
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    const rect = plan_ctl.planRect(&app, .next);
-    try std.testing.expectEqual(first, rect);
-    const body = rect.h - sheets.window_chrome;
-    const mine = sheet.span(.next);
-    const top = plan_ctl.planWindowTop(&app, &sheet, .next, body);
-    var keys_at: usize = 0;
-    for (sheet.rows[mine.start..][0..mine.len], 0..) |row, i| {
-        if (row.kind == .buttons) keys_at = i;
-    }
-    try std.testing.expect(keys_at > 0);
-    try std.testing.expect(top > 0);
-    try std.testing.expect(keys_at >= top and keys_at < top + body);
-}
-
-test "next is one line a row, and only the picked row opens, with its why" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],
-        \\"plan":{"now":[],"next":[
-        \\{"ticket":1,"repo":"arena","title":"one","why":"why one"},
-        \\{"ticket":2,"repo":"arena","title":"two","why":"why two"},
-        \\{"ticket":3,"repo":"arena","title":"three","why":"why three"},
-        \\{"ticket":4,"repo":"arena","title":"four","why":"why four"},
-        \\{"ticket":5,"repo":"arena","title":"five","why":"why five"}],
-        \\"goals":[],"landed_today":{"count":0,"newest":[]},
-        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.view_w = 80;
-    app.view_h = 31;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan };
-    app.side_folded = true;
-    app.home.?.plan_pick = 1;
-    var sheet: sheets.Sheet = undefined;
-    var lines: [sheets.max_detail][]const u8 = undefined;
-    for ([_]u32{ 1, 3 }) |ticket| {
-        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-        for (sheet.rows[0..sheet.n]) |row| try std.testing.expect(row.kind != .why);
-        var opened: usize = 0;
-        for ([_]u32{ 1, 2, 3, 4, 5 }) |id| {
-            if (blockOf(&sheet, id, &lines).n > 0) opened += 1;
-        }
-        try std.testing.expectEqual(@as(usize, 1), opened);
-        const block = blockOf(&sheet, ticket, &lines);
-        try std.testing.expect(block.n > 0);
-        var why: bool = false;
-        for (lines[0..block.n]) |text| why = why or std.mem.endsWith(u8, text, if (ticket == 1) "why one" else "why three");
-        try std.testing.expect(why);
-        for (sheet.rows[0..sheet.n]) |row| {
-            if (row.kind == .next and row.ticket.? == 3) app.home.?.plan_pick = row.pick.?;
-        }
-    }
-}
-
 /// Drags the mouse over the recorded text that starts with `from`, to the end of the line it is on.
 fn dragOver(app: *App, from: []const u8) !void {
     const g = &app.grab;
@@ -903,50 +673,6 @@ fn dragOver(app: *App, from: []const u8) !void {
     try std.testing.expect(try mouse.grabMouse(app, .{ .code = 32, .x = at.x + 1, .y = at.y, .release = false }));
     try std.testing.expect(try mouse.grabMouse(app, .{ .code = 32, .x = 900, .y = at.y, .release = false }));
     _ = try mouse.grabMouse(app, .{ .code = 0, .x = 900, .y = at.y, .release = true });
-}
-
-test "a drag over a next row and over a goal's title in the driving window each copy their text" {
-    var app = try epicApp(true, 40, 100);
-    defer app.board.?.deinit();
-    defer app.out.deinit(std.testing.allocator);
-    defer app.grab.deinit(std.testing.allocator);
-    defer if (app.report_said) |said| std.testing.allocator.free(said);
-    var shot: Writer.Allocating = .init(std.testing.allocator);
-    defer shot.deinit();
-    try planView(&app, &shot.writer, app.home.?);
-
-    try dragOver(&app, "The board");
-    var text = try app.grab.read(std.testing.allocator, app.grab.sel.?);
-    try std.testing.expect(std.mem.indexOf(u8, text, "The board, redesigned") != null);
-    try std.testing.expect(std.mem.indexOf(u8, app.out.items, "\x1b]52;c;") != null);
-    std.testing.allocator.free(text);
-
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],
-        \\"plan":{"now":[],"next":[
-        \\{"ticket":1,"repo":"arena","title":"one thing","why":"why one"},
-        \\{"ticket":2,"repo":"arena","title":"two things","why":"why two"}],
-        \\"goals":[],"landed_today":{"count":0,"newest":[]},
-        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var next_app = homeApp(&board);
-    defer next_app.out.deinit(std.testing.allocator);
-    defer if (next_app.report_said) |said| std.testing.allocator.free(said);
-    defer next_app.grab.deinit(std.testing.allocator);
-    next_app.view_w = 100;
-    next_app.term_w = 100;
-    next_app.view_h = 31;
-    next_app.roles = bench.roles();
-    next_app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1 };
-    var again: Writer.Allocating = .init(std.testing.allocator);
-    defer again.deinit();
-    try frame(&next_app, &again.writer, .all);
-    try dragOver(&next_app, "#2");
-    text = try next_app.grab.read(std.testing.allocator, next_app.grab.sel.?);
-    defer std.testing.allocator.free(text);
-    try std.testing.expect(std.mem.startsWith(u8, text, "#2 two things"));
-    try std.testing.expect(std.mem.indexOfScalar(u8, text, '\n') == null);
 }
 
 test "a selection is dropped when a redraw puts other text under it" {
@@ -967,7 +693,7 @@ test "a selection is dropped when a redraw puts other text under it" {
     app.term_w = 100;
     app.view_h = 31;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1 };
+    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1, .deep = true, .deep_kind = .alone };
     app.side_folded = true;
     var shot: Writer.Allocating = .init(std.testing.allocator);
     defer shot.deinit();
@@ -1023,59 +749,6 @@ test "a ticket's peek names its branch" {
     var w: Writer = .fixed(&buf);
     try lookBox(&app, &w, .{ .ticket = 1 });
     try std.testing.expect(std.mem.indexOf(u8, w.buffered(), "⎇ t1-board") != null);
-}
-
-test "the plan's head names Doing and Planning, in the same places whichever is shown" {
-    var board = try tickets.Board.parse(std.testing.allocator, epic_board);
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.view_w = 80;
-    app.term_w = 80;
-    app.side_folded = true;
-    for ([_]sheets.Screen{ .doing, .planning }) |screen| {
-        app.home = .{ .alone = false, .focus = .plan, .screen = screen };
-        var buf: [1 << 17]u8 = undefined;
-        var out: Writer = .fixed(&buf);
-        try planView(&app, &out, app.home.?);
-        const drawn = out.buffered();
-        const doing = plan_ctl.screenTab(.doing);
-        const planning = plan_ctl.screenTab(.planning);
-        try std.testing.expectEqual(@as(u21, '◆'), (try bench.probe(drawn, 1, 0)).cp);
-        try std.testing.expectEqual(@as(u21, 'd'), (try bench.probe(drawn, doing.x + 1, 0)).cp);
-        try std.testing.expectEqual(@as(u21, 'p'), (try bench.probe(drawn, planning.x + 1, 0)).cp);
-        try std.testing.expect(std.mem.indexOf(u8, drawn, "B board") == null);
-    }
-}
-
-test "with the drawer open Plan ends at the drawer's left edge: in flight's right column ends before it and no Plan cell is under it" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":760,"repo":"arena","status":"doing","epic_id":326,"title":"Visual"}],
-        \\"plan":{"now":[{"ticket":760,"repo":"arena","title":"Visual","state":"building","since":"2026-11-24T04:38:21Z"}],"next":[],
-        \\"goals":[{"epic":326,"title":"The board, redesigned","landed":13,"total":18,"steps":[{"ticket":760,"state":"building"}]}],
-        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 220;
-    app.view_w = 60;
-    app.view_h = 24;
-    app.home = .{ .focus = .plan };
-    app.side_folded = false;
-    const left = app.term_w - app.view_w;
-    try std.testing.expectEqual(left, app.boardW());
-    var buf: [1 << 17]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    var counted = false;
-    for (0..app.view_h) |y| {
-        var row_buf: [1024]u8 = undefined;
-        const row = try screenRow(out.buffered(), app.term_w, y, &row_buf);
-        try std.testing.expect(try std.unicode.utf8CountCodepoints(row) <= left);
-        if (std.mem.indexOf(u8, row, "building · now") != null) counted = true;
-    }
-    try std.testing.expect(counted);
 }
 
 test "auto is in Plan's head alone, with its tools; the orchestrator's column, the rail and the feed lack it" {
@@ -1276,138 +949,6 @@ test "a to-try tile is drawn: its chip, its age in the you colour at a week, the
     try std.testing.expect(!Rows.has(other, "close untried"));
 }
 
-test "every Plan window is a box with its ◆ title in its top border, whatever its rows" {
-    const eq = std.testing.expectEqual;
-    const few =
-        \\{"tickets":[],"plan":{"now":[],"next":[{"ticket":9,"repo":"arena","title":"n","why":"","waits_on":[]}],
-        \\"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    ;
-    var many_text: [4096]u8 = undefined;
-    var used = (try std.fmt.bufPrint(&many_text, "{{\"tickets\":[],\"plan\":{{\"now\":[", .{})).len;
-    for (0..30) |i| {
-        used += (try std.fmt.bufPrint(many_text[used..], "{s}{{\"ticket\":{d},\"repo\":\"arena\",\"title\":\"t\",\"state\":\"building\"}}", .{ if (i > 0) "," else "", 100 + i })).len;
-    }
-    used += (try std.fmt.bufPrint(many_text[used..], "],\"next\":[],\"goals\":[],\"landed_today\":{{\"count\":40,\"newest\":[]}},\"not_planned\":{{\"count\":3,\"follow_ups\":0,\"by_repo\":{{}}}}}}}}", .{})).len;
-    var shapes: [2]struct { text: []const u8 } = .{
-        .{ .text = few },
-        .{ .text = many_text[0..used] },
-    };
-    for (&shapes) |shape| {
-        var board = try tickets.Board.parse(std.testing.allocator, shape.text);
-        defer board.deinit();
-        var app = homeApp(&board);
-        defer app.grab.deinit(std.testing.allocator);
-        app.term_w = 80;
-        app.view_w = 80;
-        app.view_h = 24;
-        app.roles = bench.roles();
-        app.side_folded = true;
-        for ([_]sheets.Screen{ .doing, .planning }) |screen| {
-            app.home = .{ .alone = false, .focus = .plan, .screen = screen };
-            var buf: [262144]u8 = undefined;
-            var out: Writer = .fixed(&buf);
-            try planView(&app, &out, app.home.?);
-            for (std.enums.values(sheets.Window)) |win| {
-                if (!win.on(screen) or win == .driving) continue;
-                const slot = plan_ctl.planSlot(&app, win);
-                const corner = try bench.probe(out.buffered(), slot.x, slot.y);
-                try eq(@as(u21, '┌'), corner.cp);
-                const diamond = try bench.probe(out.buffered(), slot.x + 3, slot.y);
-                try eq(@as(u21, '◆'), diamond.cp);
-                const foot = try bench.probe(out.buffered(), slot.x, slot.y + slot.h - 1);
-                try eq(@as(u21, '└'), foot.cp);
-            }
-        }
-    }
-}
-
-test "Doing's board draws each row's #id in its repo's colour, and a goal's card on Planning has a ▌ in it on every row" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[
-        \\{"id":701,"repo":"arena","status":"doing","title":"A"},
-        \\{"id":702,"repo":"babylon","status":"doing","title":"B"},
-        \\{"id":703,"repo":"menard","status":"todo","title":"C"}],
-        \\"plan":{"now":[
-        \\{"ticket":701,"repo":"arena","title":"A","state":"building"},
-        \\{"ticket":702,"repo":"babylon","title":"B","state":"building"}],
-        \\"next":[{"ticket":703,"repo":"menard","title":"C","why":"","waits_on":[]}],
-        \\"goals":[{"epic":9,"title":"g","total":2,"landed":0,"steps":[{"ticket":701,"state":"building"},{"ticket":703,"state":"todo"}]}],
-        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 120;
-    app.view_w = 80;
-    app.view_h = 31;
-    app.roles = bench.roles();
-    const r = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan };
-    app.side_folded = true;
-    var buf: [262144]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    const drawn = out.buffered();
-
-    // the `now` line first, then the two building rows, then next's
-    const board_slot = plan_ctl.planSlot(&app, .board);
-    for ([_]usize{ 0, 1, 3 }, [_]usize{ 3, 4, 7 }) |hue, line| {
-        const id = try bench.probe(drawn, board_slot.x + 1 + win_board.id_x + 2, board_slot.y + @as(u16, @intCast(line)));
-        try eq(@as(u21, '#'), id.cp);
-        try eq(r.repo[hue], id.fg);
-    }
-
-    // a goal's tickets, on Planning, wear the colour of their own repos
-    app.home.?.screen = .planning;
-    var planning: Writer = .fixed(&buf);
-    try planView(&app, &planning, app.home.?);
-    const goals = plan_ctl.planSlot(&app, .goals);
-    for ([_]usize{ 0, 3 }, 2..) |hue, line| {
-        const mark = try bench.probe(planning.buffered(), goals.x + 5, goals.y + @as(u16, @intCast(line)));
-        try eq(@as(u21, '▌'), mark.cp);
-        try eq(r.repo[hue], mark.fg);
-    }
-    const name = try bench.probe(planning.buffered(), goals.x + 8, goals.y + 1);
-    try eq(@as(u21, 'g'), name.cp);
-    try eq(r.accent, name.fg);
-}
-
-test "a building row has no second line for its Claude, and opened it says on a Claude line where it runs" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":701,"repo":"arena","status":"doing","title":"A","claimed_by":"%5"}],
-        \\"plan":{"now":[{"ticket":701,"repo":"arena","title":"A","state":"building","pane":"%5"}],"next":[],"goals":[],
-        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var pane: Pane = .{ .id = 5, .term = undefined, .stream = undefined };
-    var panes = [_]*Pane{&pane};
-    var win: Window = .{ .id = 1, .index = 2, .name = @constCast("w"), .claude = .working, .since = 1, .info = @constCast("\t\t\t\tt701-x\t\t\t/h/projects/babylon/.worktrees/t701-x") };
-    win.panes = .fromOwnedSlice(&panes);
-    var wins = [_]*Window{&win};
-    var session: Session = .{ .id = 2, .name = @constCast("babylon-work") };
-    session.wins = .fromOwnedSlice(&wins);
-    var sessions = [_]*Session{&session};
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.sessions = .fromOwnedSlice(&sessions);
-    app.term_w = 80;
-    app.view_w = 80;
-    app.view_h = 30;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan };
-    app.side_folded = true;
-    app.home.?.plan_pick = 1;
-    var buf: [262144]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    const drawn = out.buffered();
-    const at = std.mem.indexOf(u8, drawn, "babylon-work:2") orelse return error.TestUnexpectedResult;
-    const label = std.mem.lastIndexOf(u8, drawn[0..at], "Claude") orelse return error.TestUnexpectedResult;
-    try std.testing.expect(at - label < 160);
-    try std.testing.expect(std.mem.indexOf(u8, drawn[at + 1 ..], "babylon-work:2") == null);
-}
-
 /// The `y`th row of `frame` drawn on a terminal `cols` wide, without its trailing spaces.
 fn screenRow(frame_bytes: []const u8, cols: u16, y: usize, buf: []u8) ![]const u8 {
     const gpa = std.testing.allocator;
@@ -1498,7 +1039,7 @@ test "Plan and a pane view start at column 0 at 220 and 110 cells" {
         var out: Writer = .fixed(&buf);
         try planView(&app, &out, app.home.?);
         const head = try screenRow(out.buffered(), cols, 0, &row);
-        try std.testing.expect(std.mem.startsWith(u8, head, " ◆  doing   planning"));
+        try std.testing.expect(std.mem.startsWith(u8, head, " ◆ babylon"));
         const underline = try screenRow(out.buffered(), cols, 1, &row);
         try std.testing.expect(std.mem.startsWith(u8, underline, "──"));
 
@@ -1592,33 +1133,6 @@ test "Your move with 12 items scrolls inside its rows to the picked one" {
     try std.testing.expect(std.mem.indexOf(u8, drawn, "item 0") == null);
 }
 
-test "on the e2e's 24-row screen every Plan window keeps its title and a body row" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"needs_you":[],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 121;
-    app.view_w = 60;
-    app.view_h = 24;
-    app.roles = bench.roles();
-    app.side_folded = true;
-    for ([_]sheets.Screen{ .doing, .planning }) |on| {
-        app.home = .{ .alone = false, .focus = .plan, .screen = on };
-        var screen: [262144]u8 = undefined;
-        var out: Writer = .fixed(&screen);
-        try planView(&app, &out, app.home.?);
-        for (std.enums.values(sheets.Window)) |win| {
-            if (!win.on(on) or win == .driving) continue;
-            try std.testing.expect(plan_ctl.planSlot(&app, win).h > sheets.window_chrome);
-            // goals' `+ goal` button covers the end of its title at this width
-            const shown = if (win == .goals) win.title()[0..4] else win.title();
-            try std.testing.expect(std.mem.indexOf(u8, out.buffered(), shown) != null);
-        }
-    }
-}
-
 test "a Your move item ends its row in its first action's key, ticket or none, picked or not, and an open one does not and wears ▸" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
@@ -1636,26 +1150,26 @@ test "a Your move item ends its row in its first action's key, ticket or none, p
     app.view_h = 40;
     app.roles = bench.roles();
     app.home = .{ .focus = .plan };
-    const rect = plan_ctl.planRect(&app, .move);
+    const rect = plan_ctl.planSlot(&app, .move);
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     var buf: [65536]u8 = undefined;
     var out: Writer = .fixed(&buf);
-    try win_plan.benchPlanRow(&app, &out, bench.roles(), &sheet, 0, 0, rect.x, rect.w - 1, false);
+    try win_move.paint(&app, &out, bench.roles(), &sheet, 0, 0, rect.x, rect.w - 1, false);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "⏎ push") != null);
     var picked_out: Writer = .fixed(&buf);
-    try win_plan.benchPlanRow(&app, &picked_out, bench.roles(), &sheet, 1, 0, rect.x, rect.w - 1, true);
+    try win_move.paint(&app, &picked_out, bench.roles(), &sheet, 1, 0, rect.x, rect.w - 1, true);
     try std.testing.expect(std.mem.indexOf(u8, picked_out.buffered(), "⏎ push") != null);
 
     app.home.?.detail = 7;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     var open_out: Writer = .fixed(&buf);
-    try win_plan.benchPlanRow(&app, &open_out, bench.roles(), &sheet, 1, 0, rect.x, rect.w - 1, true);
+    try win_move.paint(&app, &open_out, bench.roles(), &sheet, 1, 0, rect.x, rect.w - 1, true);
     try std.testing.expect(std.mem.indexOf(u8, open_out.buffered(), "⏎") == null);
     try std.testing.expect(std.mem.indexOf(u8, open_out.buffered(), "▸") != null);
 }
 
-test "with a Your move item's card open, every Your move row is drawn beside it, the open one marked ▸, and the card has its check's y and no close untried" {
+test "with a Needs you item's card open, its line shows that item marked ▸ and counts the rest, and the card has its check's y and no close untried" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":1105,"repo":"arena","title":"Your move says its key","status":"try","stage":"landed",
         \\"checks":[{"n":1,"text":"it folds back","result":null},{"n":2,"text":"the pick stays","result":null}]}],
@@ -1681,10 +1195,9 @@ test "with a Your move item's card open, every Your move row is drawn beside it,
     const slot = plan_ctl.planSlot(&app, .move);
     var line: [1024]u8 = undefined;
 
-    const first = try screenRow(out.buffered(), app.term_w, slot.y + 1, &line);
-    try std.testing.expect(std.mem.indexOf(u8, first, "▸▲ #1105  to try") != null);
-    const second = try screenRow(out.buffered(), app.term_w, slot.y + 2, &line);
-    try std.testing.expect(std.mem.indexOf(u8, second, "arena: 2 unpushed") != null);
+    const first = try screenRow(out.buffered(), app.term_w, slot.y, &line);
+    try std.testing.expect(std.mem.indexOf(u8, first, "▸▲ #1105") != null);
+    try std.testing.expect(std.mem.indexOf(u8, first, "+1") != null);
     try std.testing.expectEqual(slot.y, modal_ctl.modalRect(&app).?.y);
     var y_seen = false;
     for (slot.y..app.view_h) |y| {
@@ -1713,24 +1226,24 @@ pub const grid_board =
 
 /// Plan drawn on a `width` by 38 screen from `grid_board`, read back as a grid of cells.
 fn planGrid(board: *tickets.Board, width: u16) !Shot {
-    return planGridOn(board, width, .doing);
+    return planGridOn(board, width, .making);
 }
 
 pub const Shot = struct { app: App, grid: bench.Grid };
 
-pub fn planGridOn(board: *tickets.Board, width: u16, screen: sheets.Screen) !Shot {
-    return planGridPicked(board, width, screen, 0);
+pub fn planGridOn(board: *tickets.Board, width: u16, tab: tabs.Tab) !Shot {
+    return planGridPicked(board, width, tab, 0);
 }
 
 /// `planGridOn` with the plan narrowed to project `scope` from 1, or to all with 0.
-pub fn planGridPicked(board: *tickets.Board, width: u16, screen: sheets.Screen, scope: usize) !Shot {
+pub fn planGridPicked(board: *tickets.Board, width: u16, tab: tabs.Tab, scope: usize) !Shot {
     var app = homeApp(board);
     app.term_w = 120;
     app.view_w = width;
     app.view_h = 38;
     app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .screen = screen, .plan_repo = scope };
+    app.home = .{ .alone = false, .focus = .plan, .tab = tab, .plan_repo = scope };
     app.side_folded = true;
     var buf: [262144]u8 = undefined;
     var out: Writer = .fixed(&buf);
@@ -1757,41 +1270,12 @@ pub const project_board =
     \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 ;
 
-test "on all with two projects, Projects draws a row to each with its goal, bar, auto word and what moves" {
-    const eq = std.testing.expectEqual;
+test "one project narrows the rail, and Needs you keeps the other project's item with its tag" {
     var board = try tickets.Board.parse(std.testing.allocator, project_board);
     defer board.deinit();
-    var shot = try planGrid(&board, 140);
+    var shot = try planGridPicked(&board, 140, .making, 1);
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = plan_ctl.planSlot(&shot.app, .driving);
-    try eq(@as(u16, sheets.window_chrome + sheets.projects_rows), slot.h);
-    const shop = rowWith(g, slot, "Shop").?;
-    try std.testing.expect(g.find(shop, slot.x, slot.x + slot.w, "#410 menard goal") != null);
-    try std.testing.expect(g.find(shop, slot.x, slot.x + slot.w, "5/12") != null);
-    try std.testing.expect(g.find(shop, slot.x, slot.x + slot.w, "○ manual") != null);
-    try std.testing.expect(g.find(shop, slot.x, slot.x + slot.w, "1 building") != null);
-    const dungeon = rowWith(g, slot, "A roguelike…").?;
-    try std.testing.expect(g.find(dungeon, slot.x, slot.x + slot.w, "#9 a dungeon you walk") != null);
-    try std.testing.expect(g.find(dungeon, slot.x, slot.x + slot.w, "14/15") != null);
-    try std.testing.expect(g.find(dungeon, slot.x, slot.x + slot.w, "1 landing") != null);
-}
-
-test "one project narrows the board and its Projects row wears ▸ beside the other's, and Needs you keeps the other project's item with its tag" {
-    var board = try tickets.Board.parse(std.testing.allocator, project_board);
-    defer board.deinit();
-    var shot = try planGridPicked(&board, 140, .doing, 1);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const g = &shot.grid;
-    const driving = plan_ctl.planSlot(&shot.app, .driving);
-    const shop = rowWith(g, driving, "Shop").?;
-    try std.testing.expect(g.find(shop, driving.x, driving.x + driving.w, "▸") != null);
-    try std.testing.expect(g.find(shop, driving.x, driving.x + driving.w, "menard goal") != null);
-    const other = rowWith(g, driving, "A roguelike…").?;
-    try std.testing.expect(g.find(other, driving.x, driving.x + driving.w, "▸") == null);
-    const board_slot = plan_ctl.planSlot(&shot.app, .board);
-    try std.testing.expect(rowWith(g, board_slot, "#701") != null);
-    try std.testing.expect(rowWith(g, board_slot, "#702") == null);
     const move = plan_ctl.planSlot(&shot.app, .move);
     const item = rowWith(g, move, "#702 babylon").?;
     try std.testing.expect(g.find(item, move.x, move.x + move.w, "A roguelike…") != null);
@@ -1838,7 +1322,7 @@ test "the head holds one scope chip, and what follows it keeps its place when th
     try std.testing.expect(shot.grid.find(0, 0, 120, "◆ all ▾") != null);
     try std.testing.expect(shot.grid.find(0, 0, 120, "Shop") == null);
     const first = win_scope.chipAt(&shot.app);
-    var picked = try planGridPicked(&board, 140, .doing, 2);
+    var picked = try planGridPicked(&board, 140, .making, 2);
     defer picked.app.grab.deinit(std.testing.allocator);
 
     try std.testing.expect(picked.grid.find(0, 0, 120, "◆ A roguelike… ▾") != null);
@@ -1855,7 +1339,7 @@ test "the scope dropdown lists all and every project, each with its goal and wha
     app.view_w = 140;
     app.view_h = 38;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .screen = .doing };
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
     app.side_folded = true;
     defer app.grab.deinit(std.testing.allocator);
     win_scope.open(&app);
@@ -1882,50 +1366,6 @@ pub fn rowWith(g: *const bench.Grid, slot: sheets.Rect, needle: []const u8) ?usi
     return null;
 }
 
-test "in Planning's goals window the goals' ids start at one x and their tickets' at another, and a bar's end sits on the count's left edge" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
-    defer board.deinit();
-    var shot = try planGridOn(&board, 100, .planning);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const g = &shot.grid;
-    const r = bench.roles();
-    const slot = plan_ctl.planSlot(&shot.app, .goals);
-    const x0: usize = slot.x + 1;
-    const to = slot.x + slot.w;
-
-    const second = rowWith(g, slot, "#9").?;
-    const first = rowWith(g, slot, "#410").?;
-    try eq(x0 + 4, g.find(second, x0, to, "#9").?);
-    try eq(x0 + 6, g.find(first, x0, to, "#410").?);
-    try eq(@as(u21, '▾'), g.cps[first][x0 + 2]);
-    const ticket = rowWith(g, slot, "#703").?;
-    try eq(x0 + 8, g.find(ticket, x0, to, "#703").?);
-    try eq(g.find(rowWith(g, slot, "#702").?, x0, to, "#702").?, x0 + 8);
-
-    const count = g.find(second, x0, to, "14/15").?;
-    try eq(r.well, g.bgs[second][count - 2]);
-    try std.testing.expect(!std.meta.eql(r.well, g.bgs[second][count - 1]));
-}
-
-test "heading for is one line: the goal, then its bar and count, with nothing under it but the board" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
-    defer board.deinit();
-    var shot = try planGrid(&board, 100);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const g = &shot.grid;
-    const r = bench.roles();
-    const driving = plan_ctl.planSlot(&shot.app, .driving);
-    try eq(@as(u16, 1), driving.h);
-    try eq(driving.y + 1 + sheets.gap, plan_ctl.planSlot(&shot.app, .board).y);
-    const title = g.find(driving.y, driving.x, driving.x + driving.w, "heading for  #410 menard goal").?;
-    const count = g.find(driving.y, driving.x, driving.x + driving.w, "5/12  41%").?;
-    try std.testing.expect(title < count);
-    try std.testing.expect(!std.meta.eql(r.well, g.bgs[driving.y][count - 1]));
-    try eq(r.well, g.bgs[driving.y][count - 2]);
-}
-
 const band_board =
     \\{"tickets":[
     \\{"id":701,"repo":"arena","status":"doing","title":"building step"},
@@ -1943,124 +1383,7 @@ const band_board =
     \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 ;
 
-test "heading for is a band: a line to each driven goal in order, and the stacks moving that do not fit as a count" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator, band_board);
-    defer board.deinit();
-    var shot = try planGrid(&board, 120);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const g = &shot.grid;
-    const driving = plan_ctl.planSlot(&shot.app, .driving);
-    try eq(@as(u16, 2), driving.h);
-    try eq(driving.y + 2 + sheets.gap, plan_ctl.planSlot(&shot.app, .board).y);
-    const to = driving.x + driving.w;
-    const first = g.find(driving.y, driving.x, to, "heading for  #410 menard goal").?;
-    try std.testing.expect(g.find(driving.y, first, to, "#701 building · next #703 · +1 moving") != null);
-    try std.testing.expect(g.find(driving.y, driving.x, to, "5/12") != null);
-    try std.testing.expect(g.find(driving.y + 1, driving.x, to, "heading for") == null);
-    try std.testing.expect(g.find(driving.y + 1, driving.x, to, "#9 second driven goal") != null);
-    try std.testing.expect(g.find(driving.y + 1, driving.x, to, "next #801") != null);
-    try eq(@as(u21, '◆'), g.cps[driving.y + 1][driving.x + 1]);
-}
-
-test "with nothing driven the band shows the stack moving, marked ◇ ▣" {
-    const eq = std.testing.expectEqual;
-    const text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, "\"driving\":410,\"driven\":[410,9],", "");
-    defer std.testing.allocator.free(text);
-    var board = try tickets.Board.parse(std.testing.allocator, text);
-    defer board.deinit();
-    var shot = try planGrid(&board, 120);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const driving = plan_ctl.planSlot(&shot.app, .driving);
-    try eq(@as(u16, 1), driving.h);
-    try std.testing.expect(shot.grid.find(driving.y, driving.x, driving.x + driving.w, "heading for  #7 ▣ a stack moving") != null);
-    try eq(@as(u21, '◇'), shot.grid.cps[driving.y][driving.x + 1]);
-}
-
-test "the band's height changes only with the driven goals: not when a stack starts, stops or closes" {
-    const eq = std.testing.expectEqual;
-    const stack = "{\"epic\":7,\"title\":\"a stack moving\",\"total\":2,\"landed\":0,\"stack\":\"one_session\",\"steps\":[{\"ticket\":702,\"state\":\"building\"}]},";
-    const idle_text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, "{\"ticket\":702,\"repo\":\"arena\",\"title\":\"stack step\",\"state\":\"building\",\"since\":\"2026-11-23T07:04:00Z\"}", "{\"ticket\":703,\"repo\":\"menard\",\"title\":\"C\",\"state\":\"landing\"}");
-    defer std.testing.allocator.free(idle_text);
-    const closed_text = try std.mem.replaceOwned(u8, std.testing.allocator, band_board, stack, "");
-    defer std.testing.allocator.free(closed_text);
-    for ([_][]const u8{ band_board, idle_text, closed_text }) |text| {
-        var board = try tickets.Board.parse(std.testing.allocator, text);
-        defer board.deinit();
-        try eq(@as(usize, 2), sheets.bandHeight(board.plan().?, &board));
-    }
-}
-
 const landed_title = "Landed ticket title of forty cells wide.";
-
-test "at 200 columns a 40-cell landed title shows whole" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":801,"repo":"arena","status":"done","stage":"landed","title":"Landed ticket title of forty cells wide.","closed_at":"2026-11-23T07:00:00Z"}],
-        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":1,"newest":[801]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 200;
-    app.view_w = 200;
-    app.view_h = 38;
-    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .screen = .doing };
-    app.side_folded = true;
-    var buf: [262144]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), landed_title) != null);
-}
-
-test "every Plan window but driving has its ◆ title and its count in the same places, and no ▾" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
-    defer board.deinit();
-    for ([_]sheets.Screen{ .doing, .planning }) |screen| {
-        var shot = try planGridOn(&board, 100, screen);
-        defer shot.app.grab.deinit(std.testing.allocator);
-        const g = &shot.grid;
-        for (std.enums.values(sheets.Window)) |win| {
-            if (!win.on(screen)) continue;
-            const slot = plan_ctl.planSlot(&shot.app, win);
-            const ww = slot.w - 1;
-            if (win == .driving) continue;
-            const named = win.title();
-            try eq(@as(u21, '┌'), g.cps[slot.y][slot.x]);
-            try eq(@as(u21, '◆'), g.cps[slot.y][slot.x + 3]);
-            try eq(slot.x + 5, g.find(slot.y, slot.x, slot.x + ww, named).?);
-            try std.testing.expect(g.find(slot.y, slot.x, slot.x + ww, "▾") == null);
-            if (win_plan.windowCount(&shot.app.board.?, shot.app.board.?.plan().?, win) != null) {
-                try eq(slot.x + 6 + cellCount(named), g.find(slot.y, slot.x, slot.x + ww, "│").?);
-            }
-        }
-    }
-}
-
-test "a state mark, an #id and a bar start on one column inside a window" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
-    defer board.deinit();
-    var shot = try planGrid(&board, 100);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const g = &shot.grid;
-    const slot = plan_ctl.planSlot(&shot.app, .board);
-    const x0: usize = slot.x + 1;
-    const landed = rowWith(g, slot, "#701").?;
-    try eq(@as(u21, '✓'), g.cps[landed][x0 + 2]);
-    try eq(x0 + win_board.id_x, g.find(landed, x0, slot.x + slot.w, "#701").?);
-    var flying = landed + 1;
-    while (g.find(flying, x0, slot.x + slot.w, "#701") == null) flying += 1;
-    try eq(@as(u21, '◐'), g.cps[flying][x0 + 4]);
-    try eq(x0 + win_board.id_x + 2, g.find(flying, x0, slot.x + slot.w, "#701").?);
-    var planning = try planGridOn(&board, 100, .planning);
-    defer planning.app.grab.deinit(std.testing.allocator);
-    const no_goal = plan_ctl.planSlot(&planning.app, .no_goal);
-    const loose = rowWith(&planning.grid, no_goal, "#703").?;
-    try eq(no_goal.x + 2, planning.grid.find(loose, no_goal.x, no_goal.x + no_goal.w, "▌").?);
-}
 
 test "home with no plan draws why, and the way back" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
@@ -2075,60 +1398,6 @@ test "home with no plan draws why, and the way back" {
     const drawn = out.buffered();
     try std.testing.expect(std.mem.indexOf(u8, drawn, "babylon's board didn't parse: UnexpectedToken") != null);
     try std.testing.expect(std.mem.indexOf(u8, drawn, "q to go back") != null);
-}
-
-test "every title cut to fit ends in …" {
-    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
-    defer board.deinit();
-    var shot = try planGrid(&board, 100);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    var planning = try planGridOn(&board, 100, .planning);
-    defer planning.app.grab.deinit(std.testing.allocator);
-
-    const cut = [_]struct { win: sheets.Window, id: []const u8, whole: []const u8 }{
-        .{ .win = .board, .id = "#701", .whole = "A step that is building right now and long, with more words to push it past the edge of any window" },
-        .{ .win = .goals, .id = "#9", .whole = "A second goal with a very long title that must be cut" },
-    };
-    for (cut) |c| {
-        const on = if (c.win == .goals) &planning else &shot;
-        const g = &on.grid;
-        const slot = plan_ctl.planSlot(&on.app, c.win);
-        const y = rowWith(g, slot, c.id).?;
-        var buf: [512]u8 = undefined;
-        const text = g.line(&buf, y, slot.x, slot.x + slot.w - 1);
-        try std.testing.expect(std.mem.indexOf(u8, text, c.whole) == null);
-        var under: [512]u8 = undefined;
-        const next_line = g.line(&under, y + 1, slot.x, slot.x + slot.w - 1);
-        const wrapped = std.mem.indexOf(u8, next_line, "long, with more words") != null;
-        const cut_at = if (wrapped) next_line else text;
-        try std.testing.expect(std.mem.indexOf(u8, cut_at, "…") != null or std.mem.indexOf(u8, next_line, "edge of any window") != null);
-        try std.testing.expect(std.mem.indexOf(u8, text, c.whole[0..6]) != null);
-    }
-}
-
-test "driving and goals draw progress in one shape, N/M then a percent, ending the same distance from their window's edge" {
-    const eq = std.testing.expectEqual;
-    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
-    defer board.deinit();
-    var shot = try planGrid(&board, 100);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    var planning = try planGridOn(&board, 100, .planning);
-    defer planning.app.grab.deinit(std.testing.allocator);
-    const driving = plan_ctl.planSlot(&shot.app, .driving);
-    const goals = plan_ctl.planSlot(&planning.app, .goals);
-    const cases = [_]struct { slot: sheets.Rect, label: []const u8, tail: []const u8 }{
-        .{ .slot = driving, .label = "5/12  41%", .tail = "" },
-        .{ .slot = goals, .label = "14/15  93%", .tail = "" },
-    };
-    var from_edge: ?usize = null;
-    for (cases) |c| {
-        const g = if (c.slot.x == driving.x and c.slot.y == driving.y) &shot.grid else &planning.grid;
-        const y = rowWith(g, c.slot, c.label).?;
-        const at = g.find(y, c.slot.x, c.slot.x + c.slot.w, c.label).?;
-        const gap = c.slot.x + c.slot.w - (at + cellCount(c.label) + cellCount(c.tail));
-        try eq(from_edge orelse gap, gap);
-        from_edge = gap;
-    }
 }
 
 const empty_plan =
@@ -2207,25 +1476,6 @@ test "with a card open, the middle column's top border is on the row of Plan's f
     try std.testing.expectEqual(plan_ctl.planSlot(&app, .move).y, app.columnRect().?.y);
 }
 
-test "a one-column Doing's board takes what is left under driving towards" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"now":[{"ticket":9,"repo":"arena","title":"n","state":"building"}],"next":[],"goals":[],
-        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 80;
-    app.view_w = 80;
-    app.view_h = 38;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan };
-    app.side_folded = true;
-    try std.testing.expect(app.oneColumn());
-    const slot = plan_ctl.planSlot(&app, .board);
-    try std.testing.expectEqual(@as(u16, 37), slot.y + slot.h);
-}
-
 test "Your move marks the item the orchestrator points at ◆ orch once and draws no text suggestion; the drawer's foot draws the pointer only" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
@@ -2243,7 +1493,7 @@ test "Your move marks the item the orchestrator points at ◆ orch once and draw
     app.view_h = 40;
     app.roles = bench.roles();
     app.home = .{ .focus = .plan };
-    const rect = plan_ctl.planRect(&app, .move);
+    const rect = plan_ctl.planSlot(&app, .move);
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try std.testing.expectEqual(@as(usize, 2), board.needsYou().len);
@@ -2252,7 +1502,7 @@ test "Your move marks the item the orchestrator points at ◆ orch once and draw
     var outs: [2]Writer = undefined;
     for (0..2) |i| {
         outs[i] = .fixed(&bufs[i]);
-        try win_plan.benchPlanRow(&app, &outs[i], bench.roles(), &sheet, i, 0, rect.x, rect.w - 1, false);
+        try win_move.paint(&app, &outs[i], bench.roles(), &sheet, i, 0, rect.x, rect.w - 1, false);
         seen[i] = outs[i].buffered();
     }
     try std.testing.expect(std.mem.indexOf(u8, seen[0], "◆ orch") != null and std.mem.indexOf(u8, seen[0], "go eight") != null);
@@ -2398,13 +1648,13 @@ test "the frame draws at every size: the board with the orchestrator's column fo
     };
 }
 
-test "the plan draws at every size, with every row picked and every window whole, on boards with long names, a goal of no steps and nothing next" {
+test "the tabs draw at every size, with every row picked, every thing gone into, on boards with long names, a goal of no steps and nothing next" {
     const buf = try std.testing.allocator.alloc(u8, 1 << 20);
     defer std.testing.allocator.free(buf);
     for ([_][]const u8{ odd_board, project_board }) |text| {
         var board = try tickets.Board.parse(std.testing.allocator, text);
         defer board.deinit();
-        for ([_]sheets.Screen{ .planning, .doing }) |screen| for ([_]u16{ 1, 2, 3, 4, 5, 8, 12, 24, 38 }) |h| {
+        for (std.enums.values(tabs.Tab)) |tab| for ([_]u16{ 1, 2, 3, 4, 5, 8, 12, 24, 38 }) |h| {
             var width: u16 = 1;
             while (width <= 130) : (width += 1) {
                 var app = homeApp(&board);
@@ -2414,16 +1664,18 @@ test "the plan draws at every size, with every row picked and every window whole
                 app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
                 app.roles = bench.roles();
                 app.side_folded = true;
-                app.home = .{ .alone = false, .focus = .plan, .screen = screen };
+                app.home = .{ .alone = false, .focus = .plan, .tab = tab };
                 var sheet: sheets.Sheet = undefined;
                 try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-                const wins = std.enums.values(sheets.Window);
-                for (0..sheet.picks + 1 + wins.len) |i| {
-                    app.home.?.plan_pick = if (i <= sheet.picks) i else 0;
-                    app.home.?.whole = if (i <= sheet.picks) null else wins[i - sheet.picks - 1];
-
+                for (0..sheet.picks + 1) |i| {
+                    app.home.?.deep = false;
+                    app.home.?.plan_pick = i;
                     var out: Writer = .fixed(buf);
                     try planView(&app, &out, app.home.?);
+                    if (plan_ctl.goDeeper(&app)) {
+                        var deep: Writer = .fixed(buf);
+                        try planView(&app, &deep, app.home.?);
+                    }
                     app.grab.deinit(std.testing.allocator);
                     app.grab = .{};
                 }
@@ -2517,4 +1769,88 @@ test "the chat keeps six rows on a short window, and the slot is three rows at h
     app.home.?.alone = true;
     try std.testing.expect(app.halfHome());
     try std.testing.expectEqual(@as(u16, 3), win_top.slot(&app));
+}
+
+test "a project driving an epic that is an idea, in no goal, draws on every tab" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":40,"repo":"arena","title":"The bar","kind":"epic","status":"backlog","body":""}],
+        \\"projects":[{"name":"Shop","repos":["arena"],"driving":40,"driven":[40]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":40,"title":"The bar","state":"idea"}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    for ([_]tabs.Tab{ .want, .making, .made }) |tab| {
+        var shot = try planGridOn(&board, 140, tab);
+        defer shot.app.grab.deinit(std.testing.allocator);
+        var found = false;
+        for (0..38) |y| found = found or shot.grid.find(y, 0, 120, "Want") != null;
+        try std.testing.expect(found);
+    }
+    var want = try planGridOn(&board, 140, .want);
+    defer want.app.grab.deinit(std.testing.allocator);
+    var idea = false;
+    for (0..38) |y| idea = idea or want.grid.find(y, 0, 120, "The bar") != null;
+    try std.testing.expect(idea);
+}
+
+fn anyRow(grid: *const bench.Grid, needle: []const u8) ?usize {
+    for (2..38) |y| if (grid.find(y, 0, 120, needle) != null) return y;
+    return null;
+}
+
+const quiet_board =
+    \\{"tickets":[{"id":51,"repo":"arena","title":"ready step","kind":"ticket","status":"todo","body":""},
+    \\{"id":52,"repo":"arena","title":"held next","kind":"ticket","status":"todo","body":""}],
+    \\"plan":{"now":[],"next":[{"ticket":52,"repo":"arena","title":"held next","short":"held next","held":{"why":"off"},"waits_on":[]}],
+    \\"goals":[{"epic":50,"title":"a goal whose name runs to thirty-eight","total":2,"landed":0,
+    \\"steps":[{"ticket":51,"state":"todo"},{"ticket":52,"state":"next"}]}],
+    \\"ideas":[{"epic":60,"title":"alpha plan","state":"idea"},{"epic":61,"title":"beta plan","state":"idea"},{"epic":62,"title":"gamma plan","state":"draft"}],
+    \\"made":[{"ticket":70,"short":"delta landed","at":"2026-11-23T06:00:00Z","verdict":"untried"},
+    \\{"ticket":71,"short":"omega landed","at":"2026-11-23T06:00:00Z","verdict":"works"}],
+    \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+test "the rail is as wide as its longest name needs, past its least and up to near half the frame" {
+    var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "○ a goal whose name runs to thirty-eight ") != null);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const f = draw_tabs.frame(&shot.app, &sheet);
+    try std.testing.expectEqual(@as(u16, 53), f.rail);
+    try std.testing.expect(f.rail <= f.w * 45 / 100);
+}
+
+test "a word every row would say is left out: a plain idea's, an untried thing's, a ready step's, auto off" {
+    var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
+    defer board.deinit();
+    var want = try planGridOn(&board, 120, .want);
+    defer want.app.grab.deinit(std.testing.allocator);
+    const alpha = anyRow(&want.grid, "◇ alpha plan").?;
+    try std.testing.expect(want.grid.find(alpha, 0, 60, "idea") == null);
+    try std.testing.expect(want.grid.find(alpha, 0, 60, "#60") == null);
+    try std.testing.expect(want.grid.find(anyRow(&want.grid, "✎ gamma plan").?, 0, 60, "draft") != null);
+
+    var made = try planGridOn(&board, 120, .made);
+    defer made.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&made.grid, "1 not tried yet") != null);
+    try std.testing.expect(anyRow(&made.grid, "try it") == null);
+    try std.testing.expect(made.grid.find(anyRow(&made.grid, "omega landed").?, 0, 60, "works") != null);
+
+    var making = try planGridOn(&board, 120, .making);
+    defer making.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&making.grid, "auto off") == null);
+    try std.testing.expect(anyRow(&making.grid, "waiting") == null);
+}
+
+test "an empty Needs you is one line, and the tabs' frame starts a blank row under it" {
+    var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const at = anyRow(&shot.grid, "✓ nothing needs you").?;
+    try std.testing.expect(anyRow(&shot.grid, "needs you │") == null);
+    try std.testing.expect(shot.grid.find(at + 2, 0, 120, "Making") != null);
 }

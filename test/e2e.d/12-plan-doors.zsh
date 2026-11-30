@@ -12,9 +12,9 @@ see 'INSERT|◆ home'
 x=$(col '◆ home')
 mouse 0 $x 24 M
 mouse 0 $x 24 m
-check "a click on ◆ home in the foot row goes home" see 'in flight [0-9]'
+check "a click on ◆ home in the foot row goes home" see "$plan_up"
 key Escape
-check "and Escape closes it again" gone 'in flight [0-9]'
+check "and Escape closes it again" gone "$plan_up"
 
 inner new-session -d -s orchestrator -n orch sh
 inner select-window -t alpha:one
@@ -49,9 +49,10 @@ other_there() { [[ $(inner list-clients -F '#{client_control_mode}') == 1 ]] }
 check "a control-mode client that is no arena is on the server" await other_there
 outer new-window -t o \
   "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in plan 7; echo EXIT \$?; cat"
-check "with no arena running, arena plan and an id starts one with the plan's pick on that ticket" see '▌ 1 #7 tlon'
+check "with no arena running, arena plan and an id starts one with the plan's pick on that ticket, gone into the standing alone holding it" see '│▌○ #7 Lights'
 untold() { ! grep -q 'arena plan' $tmp/other-out }
 check "and a control-mode client that is no arena is told nothing" untold
+key h
 key Escape M-q
 check "which leaves as any other" see 'EXIT 0'
 none() { $bin -L $in "$@" 2>/dev/null; [[ $? == 3 ]] }
@@ -59,12 +60,17 @@ check "with no arena running, arena show exits 3" none show %0
 check "and arena inbox does too" none inbox
 check "arena --help lists the doors" test -n "$($bin --help | grep -F 'arena [-L socket] show')"
 outer new-window -t o \
-  "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 ARENA_SEEN_MS=3600000 $bin -L $in; echo EXIT \$?; cat"
-check "arena with no session named opens home: the plan alone, its head saying the orchestrator's state" see '◆ +doing'
+  "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in; echo EXIT \$?; cat"
+check "arena with no session named opens home: the plan alone, its head saying the orchestrator's state" see '◆ +babylon'
 check "and no column beside it" gone '╭─ ○ orchestrator'
 check "the orchestrator in the plan's head" see '◆ orch idle'
-check "next as babylon gives it" see '1 #7 +tlon +Lights +free now'
-check "and its why under it" see 'the light switch'
+check "on Making, with its things down the rail" see '▌▪ standing alone +1'
+check "and what stands alone on the right, next as babylon gives it" see '○ #7 +Lights +│'
+key l
+check "l goes into it: its rows are the rail, the pick on the first" see '▌○ #7 Lights'
+check "and the right says the ticket's why" see 'why +the light switch'
+key h
+check "h comes back out to the things" see '▌▪ standing alone'
 key o
 check "o opens the orchestrator's drawer over the plan" see '╭─ ○ orchestrator · idle '
 check "with the keys, in insert" await orch_lit
@@ -95,26 +101,20 @@ key O
 check "O opens the overview" see '╭─ 1 one '
 key Escape
 outer resize-window -t o -x 105
-check "at half the screen the plan keeps the screen, with a link to the orchestrator in its head" see '◆ +doing.*o orchestrator'
-check "its next without a row for its why, the picked row's whole title and why at the foot" see '#7 tlon +Lights — the light switch'
+check "at half the screen the plan keeps the screen, with a link to the orchestrator in its head" see '◆ +babylon.*o orchestrator'
 key o
 check "o opens the drawer over the whole width" see '╭─ ○ orchestrator .* o close'
 key M-h
 check "and Alt+h closes it" gone '╭─ ○ orchestrator'
 outer resize-window -t o -x 121
-check "at more width the plan is as it was" see '◆ +doing'
+check "at more width the plan is as it was" see '◆ +babylon'
+key l
 key e
 check "e on a next row opens its why, to edit" see '❯ the light switch'
 key -l ' now'
 key Enter
 check "and Enter keeps it there with the new why, through babylon" await last 'next 7 --why the light switch now'
 key x
-zselect -t 300
-check "x on Doing's next does nothing: next is reordered on Planning" eval '! last "next 7 --drop"'
-key Tab
-key l
-key x
-check "x takes it out of next on Planning, through babylon" await last 'next 7 --drop'
-key Tab
+check "x on a next row takes it out of next, through babylon" await last 'next 7 --drop'
 : >$tmp/babylon
 leave "plan doors"

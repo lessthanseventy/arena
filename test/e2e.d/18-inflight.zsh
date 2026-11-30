@@ -10,9 +10,11 @@ BOARD
 outer kill-session -t o
 outer new-session -d -s o -x 121 -y 24 \
   "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in 2>$tmp/err; echo EXIT \$?; cat"
-check "an in-flight row shows its ticket" see "Held building"
+check "what is in flight shows its ticket, on Making's standing alone" see "Held building"
 check "and no session, window and pane line under it" eval '! settled | grep -q "alpha:$held_index · $held_pane"'
 inner select-window -t alpha:one
 key Enter
-check "and Enter on it opens that pane in the middle column" await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
+check "Enter on the standing alone goes into it, its ticket the rail" see 'Made ─ ›'
+key Enter
+check "and Enter on the ticket opens that pane in the middle column" await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
 

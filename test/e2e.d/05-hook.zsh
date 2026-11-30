@@ -166,10 +166,10 @@ claude alpha:three waiting '{"message": "Claude needs your permission to use Bas
 await dots '○●▲'
 strip_at=$(inner list-clients -F '#{session_name}:#{window_name}')
 key M-n
-check "Alt+n opens the Claude that most wants looking at in the middle column" await shows 'doing › three'
+check "Alt+n opens the Claude that most wants looking at in the middle column" await shows 'making › three'
 check "and visits no window of the strip" at $strip_at
 key M-n
-check "and stays where it is with no other waiting or done" shows 'doing › three'
+check "and stays where it is with no other waiting or done" shows 'making › three'
 key Escape
 key q
 key Enter
@@ -177,19 +177,19 @@ claude alpha:one waiting '{"message": "Claude is waiting for your input"}'
 inner set -p -t alpha:one @arena_claude_since $(($(date +%s) - 100))
 await dots '▲●▲'
 key M-n
-check "with another, Alt+n opens the longer waiting first" await shows 'doing › one'
+check "with another, Alt+n opens the longer waiting first" await shows 'making › one'
 key M-n
-check "then goes on to the next" await shows 'doing › three'
+check "then goes on to the next" await shows 'making › three'
 key M-n
-check "and round to the first" await shows 'doing › one'
+check "and round to the first" await shows 'making › one'
 key M-N
-check "Alt+N goes back" await shows 'doing › three'
+check "Alt+N goes back" await shows 'making › three'
 key M-n
-await shows 'doing › one'
+await shows 'making › one'
 claude alpha:one end
 await hides 'one · waiting'
 key M-n
-check "from a Claude not listed, Alt+n goes to the first" await shows 'doing › three'
+check "from a Claude not listed, Alt+n goes to the first" await shows 'making › three'
 key Escape
 key q
 key Enter

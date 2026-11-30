@@ -1,0 +1,132 @@
+//! The right of the tabs' frame when the thing picked is one ticket, an idea, a thing made or an
+//! item of Needs you: its lines, as `win_detail.fill` lays a ticket's out.
+const std = @import("std");
+const app_mod = @import("app.zig");
+const model = @import("model.zig");
+const tickets = @import("board.zig");
+const sheets = @import("plan.zig");
+const text_mod = @import("text.zig");
+const win_detail = @import("win_detail.zig");
+const App = app_mod.App;
+
+/// Whether babylon says the install of a landed ticket failed.
+pub fn installFailed(card: *const tickets.Card) bool {
+    const l = card.landing orelse return false;
+    const words = l.install orelse return false;
+    return std.mem.indexOf(u8, words, "fail") != null;
+}
+
+/// A ticket babylon sent back (stage `failed`): whether its Claude is at work on it, why it came
+/// back, when, and what it waits on before anyone has to act: its `waiting_on`, else an open blocker.
+pub const Back = struct { fixing: bool, idle: bool, cause: []const u8, at: ?[]const u8, waits: ?tickets.WaitingOn = null };
+
+pub fn sentBack(app: *const App, item: tickets.NowItem) ?Back {
+    if (!std.mem.eql(u8, item.stage orelse "", "failed")) return null;
+    const card = app.cardById(item.ticket);
+    const win = if (item.holder()) |held| app.paneWindow(held) else null;
+    const mark: model.Mark = if (win) |at| at.session.wins.items[at.index].claude else .waiting;
+    return .{
+        .fixing = mark == .working or mark == .background,
+        .idle = win != null and mark != .waiting and mark != .working and mark != .background,
+        .cause = if (card) |c| text_mod.sentBackCause(c.stage_note) else "",
+        .at = if (card) |c| c.stage_at orelse item.since else item.since,
+        .waits = item.waiting_on orelse if (card) |c| c.waiting_on orelse
+            if (c.blocked_by.len > 0) tickets.WaitingOn{ .ticket = c.blocked_by[0] } else null else null,
+    };
+}
+
+fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []const u8 {
+    const held = item.holder() orelse return "";
+    const at = app.paneWindow(held) orelse return "";
+    const win = at.session.wins.items[at.index];
+    const word: []const u8 = switch (win.claude) {
+        .working, .background => "working",
+        .waiting => "waiting on you",
+        .stalled => "stopped",
+        .done => "done",
+        .none => "idle",
+    };
+    return lines.print("{s} · {s}:{d}", .{ word, at.session.name, win.index });
+}
+
+/// The lines of the thing `row` is, `ww` cells wide; none for a thing whose right is its rows.
+pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) void {
+    const b = &app.board.?;
+    const given = b.plan().?;
+    var age: [16]u8 = undefined;
+    switch (row.kind) {
+        .now => {
+            const item = given.now[row.item];
+            const since = sheets.ago(&age, item.since, app.epoch);
+            const stage = if (item.paused) "paused" else if (sentBack(app, item)) |back| blk: {
+                var back_age: [16]u8 = undefined;
+                const when = sheets.ago(&back_age, back.at, app.epoch);
+                const ago_word = if (when.len == 0 or std.mem.eql(u8, when, "now")) "" else " ago";
+                break :blk lines.print("sent back{s}{s}{s}{s}{s}", .{ if (when.len > 0) " " else "", when, ago_word, if (back.cause.len > 0) " · " else "", back.cause });
+            } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " · " else "", since });
+            var said: [64]u8 = undefined;
+            const wait = if (item.stalled) |why| lines.print("stalled · {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
+            win_detail.fill(app, lines, .{ .ticket = item.ticket, .title = item.name(), .wait = wait, .stage = stage, .claude = claudeLine(app, lines, item) }, ww, 0);
+        },
+        .next => {
+            const item = given.next[row.item];
+            const filed = sheets.ago(&age, if (app.cardById(item.ticket)) |card| card.inserted_at else null, app.epoch);
+            const stage = lines.print("todo{s} · next {d}{s}{s}", .{ if (item.pinned()) " · pinned" else "", row.item + 1, if (filed.len > 0) " · filed " else "", filed });
+            win_detail.fill(app, lines, .{ .ticket = item.ticket, .title = item.name(), .why = item.why, .wait = win_detail.waitWords(lines, item.waits_on), .stage = stage }, ww, 0);
+        },
+        .step => {
+            const step = given.goals[row.item].steps[row.part];
+            const card = app.cardById(step.ticket);
+            const stage = lines.print("{s}", .{std.mem.trim(u8, step.state, " ")});
+            win_detail.fill(app, lines, .{ .ticket = step.ticket, .title = if (card) |c| c.name() else step.short orelse "", .wait = win_detail.waitWords(lines, step.waits_on), .stage = stage }, ww, 0);
+        },
+        .todo, .backlog => {
+            const id = row.ticket orelse return;
+            const card = app.cardById(id) orelse return;
+            const filed = sheets.ago(&age, card.inserted_at, app.epoch);
+            var place: [16]u8 = undefined;
+            const queued = if (sheets.nextPlace(given, id)) |at| std.fmt.bufPrint(&place, " · next {d}", .{at}) catch "" else "";
+            const where: []const u8 = if (row.kind == .todo) "todo" else "backlog";
+            const stage = lines.print("{s} · {s}{s}{s}{s}", .{ where, card.priority, queued, if (filed.len > 0) " · filed " else "", filed });
+            const wait = if (card.blocked_by.len > 0) lines.print("waits #{d}", .{card.blocked_by[0]}) else "";
+            win_detail.fill(app, lines, .{ .ticket = id, .title = card.title, .wait = wait, .stage = stage }, ww, 0);
+        },
+        .idea => {
+            const idea = given.ideas[row.item];
+            lines.wrap(idea.title, @max(ww -| 2, 8), 0);
+            lines.add(.{});
+            var state: [64]u8 = undefined;
+            lines.field(0, "state", "{s}", .{sheets.Sheet.ideaLabel(&state, idea, app.epoch)});
+            lines.field(0, "do", "{s}", .{switch (sheets.Sheet.ideaState(idea)) {
+                .idea => "⏎ plans it into steps",
+                .planning => "⏎ goes to the Claude planning it",
+                .draft => "⏎ opens the draft's steps",
+            }});
+        },
+        .made => {
+            const thing = given.made[row.item];
+            const card = app.cardById(thing.ticket);
+            lines.wrap(if (card) |c| c.title else thing.short, @max(ww -| 2, 8), 0);
+            lines.add(.{});
+            if (thing.changed) |words| {
+                lines.wrap(words, @max(ww -| 2, 8), 0);
+                lines.add(.{});
+            }
+            const landed = sheets.ago(&age, thing.at, app.epoch);
+            lines.field(0, "landed", "{s}{s}{s}", .{ landed, if (landed.len > 0) " · " else "", if (thing.live) "live" else "not live yet" });
+            lines.field(0, "verdict", "{s}", .{switch (@import("tabs.zig").verdictOf(thing.verdict)) {
+                .works => "✔ works",
+                .not_right => "✗ not right",
+                else => "● not tried yet",
+            }});
+            if (card) |c| if (installFailed(c)) lines.field(0, "install", "✗ failed", .{});
+        },
+        .need => {
+            const need = b.needsYou()[row.item];
+            lines.wrap(need.text, @max(ww -| 2, 8), 0);
+            lines.add(.{});
+            for (need.actions) |action| if (app.offered(action)) lines.field(0, action.key, "{s}", .{action.label});
+        },
+        else => {},
+    }
+}

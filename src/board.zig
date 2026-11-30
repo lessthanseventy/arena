@@ -419,6 +419,7 @@ pub const NextAction = struct {
 
 pub const Step = struct {
     ticket: u32,
+    short: ?[]const u8 = null,
     state: []const u8 = "",
     waits_on: []Wait = &.{},
 };
@@ -533,6 +534,18 @@ pub const Idea = struct {
 
 pub const LandedToday = struct { count: u32 = 0, newest: []u32 = &.{} };
 
+/// A thing that landed, as Made lists it: its ticket's short name, what changed in plain words
+/// when babylon has them, and the human's verdict on it: `works`, `not_right`, else `untried`.
+pub const Made = struct {
+    ticket: u32,
+    short: []const u8 = "",
+    repo: ?[]const u8 = null,
+    at: ?[]const u8 = null,
+    changed: ?[]const u8 = null,
+    verdict: []const u8 = "untried",
+    live: bool = false,
+};
+
 pub const NotPlanned = struct {
     count: u32 = 0,
     follow_ups: u32 = 0,
@@ -551,6 +564,7 @@ pub const Plan = struct {
     goals: []Goal = &.{},
     ideas: []Idea = &.{},
     landed_today: LandedToday = .{},
+    made: []Made = &.{},
     not_planned: NotPlanned = .{},
 };
 
@@ -804,6 +818,14 @@ pub const Board = struct {
             for (given.goals) |*goal| {
                 goal.title = try cleanLine(arena, goal.title);
                 if (goal.short) |short| goal.short = try cleanLine(arena, short);
+                for (goal.steps) |*step| if (step.short) |short| {
+                    step.short = try cleanLine(arena, short);
+                };
+            }
+            for (given.made) |*thing| {
+                thing.short = try cleanLine(arena, thing.short);
+                if (thing.changed) |words| thing.changed = try cleanLine(arena, words);
+                if (thing.repo) |repo| thing.repo = try cleanLine(arena, repo);
             }
             for (given.ideas) |*idea| {
                 idea.title = try cleanLine(arena, idea.title);

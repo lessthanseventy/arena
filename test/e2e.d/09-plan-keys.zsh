@@ -1,4 +1,4 @@
-# Plan's keys on a row: find, priority, next, fold, give, move, and auto's and the pause's settings in its head.
+# Plan's keys on a row: find, priority, next, give, move, and auto's and the pause's settings in its head.
 base_board
 look
 outer resize-window -t o -x 200 -y 40
@@ -6,7 +6,7 @@ zselect -t 300
 outer resize-window -t o -x 200 -y 40
 zselect -t 200
 $bin -L $in plan 7
-see 'no goal'
+see 'Made ─ › tlon'
 key /
 key -l zzz
 check "/ opens a find line on Plan, the typing in it" see '/ zzz'
@@ -16,6 +16,8 @@ key Enter
 check "Enter keeps the find and gives Plan its keys" see '/ TLON'
 key Escape
 check "Escape clears it" gone '/ TLON'
+key h
+check "h comes back out of the repo to the tab's things" see 'ideas, not yet steps'
 key -l 'qecho dropped-after-q'
 zselect -t 100
 key -l 'echo kept-after-q'
@@ -29,7 +31,7 @@ zselect -t 100
 key p
 check "p raises the picked row's priority through babylon" await last 'update 7 --priority high'
 key w
-check "w on a no goal row asks its why at the foot" see '❯ +⏎ save  esc drop'
+check "w on a repo's ticket asks its why at the foot" see '❯ +⏎ save  esc drop'
 key Escape
 check "and Escape drops it" gone '⏎ save  esc drop'
 key w
@@ -38,15 +40,6 @@ key Enter
 check "its why puts the ticket at the bottom of next, through babylon" await last 'next 7 --why the lights'
 key W
 check "and W at its top" await last 'next 7 --at 1'
-$bin -L $in plan 7
-zselect -t 200
-key k
-key Enter
-check "⏎ on a repo's chip folds its rows" gone '#7 Lights'
-check "and the fold is kept with the repo folds" await eval 'grep -qx tlon $folded_file'
-key Z
-check "Z on the chip opens only that repo's rows" see '#7 Lights'
-check "and the fold is gone from the repo folds" await eval '! grep -qx tlon $folded_file'
 inner set -p -t alpha:one @arena_claude_since $(date +%s)
 inner new-window -d -t alpha: -n spare sh
 inner set -p -t alpha:spare @arena_claude_since $(date +%s)
@@ -57,7 +50,7 @@ inner kill-window -t alpha:spare
 $bin -L $in plan 7
 zselect -t 200
 key G
-check "G on a no goal row shows the running Claudes it can be given to" see '│? *[1-9] +alpha · one'
+check "G on a repo's ticket shows the running Claudes it can be given to" see '│? *[1-9] +alpha · one'
 key Escape
 check "and Escape puts them away" gone 'give #7 to'
 key G
@@ -76,15 +69,15 @@ rm $tmp/refuse
 inner set -pu -t alpha:one @arena_claude_since
 outer resize-window -t o -x 200 -y 40
 $bin -L $in plan 7
-see 'no goal'
+see 'Made ─ › tlon'
 : >$tmp/babylon
 key J
-check "J on a no goal row moves it down its repo's order through babylon" await last 'move 7 down --repo tlon'
-key j
+check "J on a repo's ticket moves it down its repo's order through babylon" await last 'move 7 down --repo tlon'
+$bin -L $in plan 12
+see '┬─ #12 Someday'
 : >$tmp/babylon
 key t
 check "t on a backlog row moves it to todo through babylon" await last 'update 12 --status todo'
-key Escape
 cp $tmp/run/babylon/board.json $tmp/board.noauto
 $bin -L $in plan 7
 zselect -t 200

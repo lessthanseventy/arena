@@ -1,12 +1,11 @@
 # A row handed off, a held ticket's card, a ticket's ask and its checks in Plan's modals.
 plain
 next_board
-plan_up='in flight [0-9]'
 inner new-session -d -s gamma -n g1 sh
 for n in 2 3 4 5 6 7; inner new-window -t gamma -n g$n sh
 claude gamma:g6 prompt
 $bin -L $in show $(inner display -p -t gamma:g6 '#{pane_id}')
-await shows 'doing › g6'
+await shows 'making › g6'
 key Escape
 key Escape
 g6=$(inner display -p -t gamma:g6 '#{pane_id}')
@@ -131,6 +130,6 @@ outer resize-window -t o -x 121 -y 24
 key Escape
 key M-b
 key M-q
-gone 'in flight [0-9]'
+gone "$plan_up"
 key M-q
 check "and leaves as any other" see 'EXIT 0'

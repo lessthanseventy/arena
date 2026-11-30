@@ -4,7 +4,8 @@ const std = @import("std");
 const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
-const win_board = @import("win_board.zig");
+/// What marks a stack wherever it is drawn.
+const stack_mark = "▣";
 const App = app_mod.App;
 
 /// What a window knows of its row that the card does not: next's why and what it waits on, the
@@ -78,7 +79,7 @@ pub fn stackHead(app: *const App, card: *const tickets.Card, head: *App.CardHead
     const given = (app.board orelse return).plan() orelse return;
     const goal = stackGoal(given, card) orelse return;
     const one = std.mem.eql(u8, goal.stack.?, "one_session");
-    head.add(.shell, "{s} {s}", .{ win_board.stack_mark, if (one) "built in one session" else "a session per step" });
+    head.add(.shell, "{s} {s}", .{ stack_mark, if (one) "built in one session" else "a session per step" });
     var total: usize = 0;
     var fixes: usize = 0;
     for (goal.steps) |step| {
@@ -112,7 +113,7 @@ pub fn stackHead(app: *const App, card: *const tickets.Card, head: *App.CardHead
 }
 
 /// Whether the step line of `ticket` on a stack's card is lit: the pointer is on that step's row
-/// on the board or Planning.
+/// of the plan.
 pub fn stepLit(app: *const App, ticket: ?u32) bool {
     return ticket != null and app.plan_hover_ticket == ticket;
 }

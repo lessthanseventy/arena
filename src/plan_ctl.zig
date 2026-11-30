@@ -10,27 +10,20 @@ const Window = model.Window;
 const draw_plan = @import("draw_plan.zig");
 const win_repos = @import("win_repos.zig");
 const win_settings = @import("win_settings.zig");
-const win_driving = @import("win_driving.zig");
-const win_goals = @import("win_goals.zig");
 const win_into = @import("win_into.zig");
-const win_board = @import("win_board.zig");
+const tabs = @import("tabs.zig");
+const draw_tabs = @import("draw_tabs.zig");
+const side = @import("side.zig");
 const win_move = @import("win_move.zig");
-const win_plan = @import("win_plan.zig");
-const win_next = @import("win_next.zig");
 const win_now = @import("win_now.zig");
 const win_scope = @import("win_scope.zig");
-const win_unplanned = @import("win_unplanned.zig");
-const win_backlog = @import("win_backlog.zig");
 const app_mod = @import("app.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
-const Opener = App.Opener;
 const CardAction = App.CardAction;
 const GoalButton = App.GoalButton;
 const ModalRect = App.ModalRect;
-const doing_tab = App.doing_tab;
-const planning_tab = App.planning_tab;
 const plan_title = App.plan_title;
 const orch_link = App.orch_link;
 const first_line = App.first_line;
@@ -177,7 +170,7 @@ pub fn syncWaiting(app: *App) !void {
         });
     };
     if (b.plan()) |given| for (given.now) |row| {
-        const idle_back = if (win_board.sentBack(app, row)) |back| back.idle and back.waits == null and !row.paused else false;
+        const idle_back = if (side.sentBack(app, row)) |back| back.idle and back.waits == null and !row.paused else false;
         if (row.stalled == null and !idle_back) continue;
         const said = for (b.needsYou()) |need| {
             if (need.ticket == row.ticket and std.mem.eql(u8, need.kind, "stopped")) break true;
@@ -207,8 +200,8 @@ pub fn syncWaiting(app: *App) !void {
 }
 
 /// Home's plan opened with the pick on ticket `id`: what `arena plan <id>` asks for. The find
-/// line and the repo filter are cleared, and a window folded over the ticket is opened. A
-/// ticket the plan shows in no window opens its detail instead; with no plan, home says why.
+/// line and the scope are cleared, and the tab and the thing that hold the ticket are shown. A
+/// ticket the plan shows nowhere opens its detail instead; with no plan, home says why.
 pub fn showPlan(app: *App, id: u32) !void {
     try openPlan(app, null, id);
 }
@@ -224,13 +217,13 @@ pub fn showProject(app: *App, name: []const u8) !void {
     };
 }
 
-/// Home's Planning screen, what `arena planning [<id>]` asks for: opened as `showPlan` opens
-/// the plan, with the pick on ticket `id` when given.
+/// Want, the tab that took Planning's place, what `arena planning [<id>]` asks for: opened as
+/// `showPlan` opens the plan, with the pick on ticket `id` when given.
 pub fn showPlanning(app: *App, id: ?u32) !void {
-    try openPlan(app, .planning, id);
+    try openPlan(app, .want, id);
 }
 
-fn openPlan(app: *App, screen: ?sheets.Screen, id: ?u32) !void {
+fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
     if (!hasPlan(app)) return app.goHome();
     app.menu = null;
     app.prompt = null;
@@ -244,53 +237,71 @@ fn openPlan(app: *App, screen: ?sheets.Screen, id: ?u32) !void {
     view.help = false;
     view.detail = null;
     view.giving = null;
-    view.whole = null;
     view.plan_repo = 0;
     view.alone = false;
     view.focus = .plan;
-    if (screen) |s| showScreen(app, s);
-    if (id) |n| if (!try pickPlanTicket(app, n)) {
+    if (tab) |t| showTab(app, t);
+    if (id) |n| if (!pickPlanTicket(app, n)) {
         _ = try app.openDetail(n);
     };
     app.reflow();
     try app.toSide();
 }
 
-/// The plan's pick put on ticket `id`, the window it is in opened first when it is folded, and
-/// its repo's chip in not planned as a click on it leaves it.
-/// False when no window of the plan holds it.
-pub fn pickPlanTicket(app: *App, id: u32) !bool {
-    const here = app.home.?.screen;
-    if (try pickOnScreen(app, id)) return true;
-    showScreen(app, if (here == .doing) .planning else .doing);
-    if (try pickOnScreen(app, id)) return true;
-    showScreen(app, here);
-    return false;
-}
-
-fn pickOnScreen(app: *App, id: u32) !bool {
+/// The plan's pick put on ticket `id`: in the tab shown, else another, a thing of the rail or a
+/// row of one, which is then gone right into. False when no tab holds it.
+pub fn pickPlanTicket(app: *App, id: u32) bool {
     const view = &app.home.?;
-    var sheet: sheets.Sheet = undefined;
-    if (!planSheet(app, &sheet)) return false;
-    if (planPickOf(&sheet, id)) |pick| {
+    const b = if (app.board) |*b| b else return false;
+    var shown: sheets.Sheet = undefined;
+    if (planSheet(app, &shown)) if (pickOf(&shown, id)) |pick| {
         view.plan_pick = pick;
-        return true;
-    }
-    const repo = (app.cardById(id) orelse return false).repo orelse return false;
-    if (!app.folded(repo)) return false;
-    try app.toggleRepoFold(repo);
-    if (planSheet(app, &sheet)) if (planPickOf(&sheet, id)) |pick| {
-        view.plan_pick = pick;
-        try app.saveFolds();
         return true;
     };
-    try app.toggleRepoFold(repo);
+    var tab = view.tab;
+    for (0..3) |_| {
+        defer tab = tab.step(true);
+        var sheet: sheets.Sheet = undefined;
+        if (!railOf(app, tab, null, &sheet)) return false;
+        if (pickOf(&sheet, id)) |pick| {
+            showTab(app, tab);
+            leaveDeep(view);
+            view.plan_pick = pick;
+            return true;
+        }
+        for (sheet.rows[0..sheet.n]) |thing| {
+            if (thing.pick == null or !tabs.opens(thing.kind)) continue;
+            var rows: sheets.Sheet = undefined;
+            rows.reset();
+            tabs.items(&rows, b, deepOf(thing), planSee(app), true);
+            for (rows.rows[0..rows.n]) |row| if (row.ticket == id and row.pick != null) {
+                showTab(app, tab);
+                enterDeep(app, thing);
+                var deep: sheets.Sheet = undefined;
+                if (planSheet(app, &deep)) if (pickOf(&deep, id)) |pick| {
+                    view.plan_pick = pick;
+                };
+                return true;
+            };
+        }
+    }
     return false;
 }
 
-fn planPickOf(sheet: *const sheets.Sheet, id: u32) ?usize {
-    for (sheet.rows[0..sheet.n]) |row| if (row.ticket == id) if (row.pick) |pick| return pick;
+fn pickOf(sheet: *const sheets.Sheet, id: u32) ?usize {
+    for (sheet.rows[0..sheet.n]) |row| if (row.win == .rail and row.ticket == id) if (row.pick) |pick| return pick;
     return null;
+}
+
+/// The plan's rows as `planSheet` builds them, for tab `tab` with `deep` gone into.
+fn railOf(app: *const App, tab: tabs.Tab, deep: ?tabs.Deep, sheet: *sheets.Sheet) bool {
+    if (!planShown(app)) return false;
+    const b = &app.board.?;
+    sheet.reset();
+    sheet.needRows(b);
+    sheet.begin(.rail);
+    tabs.rail(sheet, b, tab, deep, planSee(app));
+    return true;
 }
 
 /// Whether babylon's file carries a plan.
@@ -303,55 +314,97 @@ pub fn planShown(app: *const App) bool {
     return app.home != null and hasPlan(app);
 }
 
-/// The plan laid out in rows for the board's width, less the cell the pick bar takes; false
-/// when it is not shown.
+/// The plan as rows: Needs you's items, then the rail of the tab shown, or of the thing gone
+/// into; false when it is not shown.
 pub fn planSheet(app: *const App, sheet: *sheets.Sheet) bool {
-    if (!planShown(app)) return false;
-    const b = &app.board.?;
-    const view = app.home.?;
-    var repos: [max_repos][]const u8 = undefined;
-    sheet.build(b.plan().?, b, app.boardW() -| 1, app.epoch, view.unfolded, app.oneColumn(), app.workbench(), planSee(app, &repos));
-    narrowPlan(app, sheet);
-    if (app.workbench()) {
-        sheet.withOpen(Opener{ .app = app });
-    }
-    return true;
+    const view = app.home orelse return false;
+    return railOf(app, view.tab, view.deepThing(), sheet);
 }
 
-/// What not planned shows: the repos folded, held in `out`, and the backlog's chip open or not.
-pub fn planSee(app: *const App, out: *[max_repos][]const u8) sheets.See {
-    for (0..app.fold_n) |i| out[i] = app.folds[i][0..app.fold_lens[i]];
-    const screen: sheets.Screen = if (app.home) |view| view.screen else .doing;
-    return .{ .screen = screen, .repos_shut = out[0..app.fold_n], .goals_shut = app.goals_shut[0..app.goals_shut_n], .stacks_shut = app.stacks_shut[0..app.stacks_shut_n], .landed_gone = app.landed_gone[0..app.landed_gone_n], .groups_shut = app.groups_shut, .next_all = app.next_all, .chains_open = app.chains_open[0..app.chains_open_n], .room = if (app.workbench() and !app.oneColumn()) planSlot(app, .board).h -| 2 else 0 };
+/// What the rail is narrowed to: the scope picked and the find line.
+pub fn planSee(app: *const App) tabs.See {
+    return .{ .repos = planScope(app), .find = app.findText() };
 }
 
-/// No goal's chips where they are drawn and clicked, on the screen.
-pub fn chipsOf(app: *const App, out: []sheets.Chip) []sheets.Chip {
-    const b = if (app.board) |*b| b else return out[0..0];
-    const given = b.plan() orelse return out[0..0];
-    const rect = planRect(app, .no_goal);
-    return sheets.chipsAt(given, rect.x + 3, rect.w -| 6, out);
-}
-
-/// The plan shown as `to`: each screen keeps its own pick, and a box in the middle column,
-/// which belongs to what was picked, closes.
-pub fn showScreen(app: *App, to: sheets.Screen) void {
+/// The plan shown on tab `to`: each tab keeps its own pick among its things, and a box in the
+/// middle column, which belongs to what was picked, closes.
+pub fn showTab(app: *App, to: tabs.Tab) void {
     const view = &app.home.?;
     app.dirty = true;
-    if (view.screen == to) return;
-    view.screen = to;
-    std.mem.swap(usize, &view.plan_pick, &view.other_pick);
+    if (view.tab == to) return;
+    var sheet: sheets.Sheet = undefined;
+    const needs = if (planSheet(app, &sheet)) needCount(&sheet) else 0;
+    leaveDeep(view);
+    if (view.plan_pick >= needs) view.tabPick(view.tab).* = view.plan_pick - needs;
+    view.tab = to;
+    if (view.plan_pick >= needs) view.plan_pick = needs + view.tabPick(to).*;
     view.detail = null;
     view.giving = null;
     view.into = null;
-    view.whole = null;
-    if (to == .doing) app.enterBoard();
 }
 
-/// `sheet` narrowed to the plan's repos and to what the find line holds.
-pub fn narrowPlan(app: *const App, sheet: *sheets.Sheet) void {
-    const b = &app.board.?;
-    sheet.narrowTo(b.plan().?, b, planScope(app), app.findText());
+/// Making shown with the pick on its first goal, where `d` drives one and `+` makes one.
+pub fn openMaking(app: *App) void {
+    showTab(app, .making);
+    const view = &app.home.?;
+    leaveDeep(view);
+    var sheet: sheets.Sheet = undefined;
+    if (planSheet(app, &sheet)) if (sheet.pickRange(.rail)) |range| {
+        view.plan_pick = range.first;
+    };
+    app.dirty = true;
+}
+
+fn needCount(sheet: *const sheets.Sheet) usize {
+    return if (sheet.pickRange(.move)) |range| range.n else 0;
+}
+
+pub fn deepOf(row: sheets.Row) tabs.Deep {
+    return .{ .kind = row.kind, .ticket = if (row.kind == .repo) tabs.repoKey(row.text) else row.ticket, .item = row.item };
+}
+
+/// The rail made the rows of `thing`, the pick on its first.
+fn enterDeep(app: *App, thing: sheets.Row) void {
+    const view = &app.home.?;
+    view.deep_back = view.plan_pick;
+    view.deep = true;
+    const d = deepOf(thing);
+    view.deep_kind = d.kind;
+    view.deep_ticket = d.ticket;
+    view.deep_item = d.item;
+    var sheet: sheets.Sheet = undefined;
+    if (planSheet(app, &sheet)) if (sheet.pickRange(.rail)) |range| {
+        view.plan_pick = range.first;
+    };
+    app.dirty = true;
+}
+
+/// The rail back to the tab's things, the pick on the thing that was gone into.
+fn leaveDeep(view: *model.HomeView) void {
+    if (!view.deep) return;
+    view.deep = false;
+    view.plan_pick = view.deep_back;
+}
+
+/// Right on the picked thing: its rows become the rail. Whether it had rows to go into.
+pub fn goDeeper(app: *App) bool {
+    const view = &app.home.?;
+    if (view.deep) return false;
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return false;
+    const row = sheet.picked(view.plan_pick) orelse return false;
+    if (row.win != .rail or !tabs.opens(row.kind)) return false;
+    enterDeep(app, row.*);
+    return true;
+}
+
+/// Left from a thing's rows: back to the tab's things. Whether the rail was one thing's rows.
+pub fn comeBack(app: *App) bool {
+    const view = &app.home.?;
+    if (!view.deep) return false;
+    leaveDeep(view);
+    app.dirty = true;
+    return true;
 }
 
 /// The repos the plan is narrowed to: a project's, or the one repo; none for all.
@@ -413,13 +466,13 @@ fn scopeFind(b: *const tickets.Board, name: []const u8) usize {
     return 0;
 }
 
-/// The card the keys and buttons act on: the plan's picked row's ticket.
+/// The card the keys and buttons act on: the ticket of the plan's picked row.
 pub fn pickedCard(app: *const App) ?*const tickets.Card {
     const view = app.home orelse return null;
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return null;
     const row = sheet.picked(view.plan_pick) orelse return null;
-    if (row.kind != .now and row.kind != .next and row.kind != .landed and row.kind != .todo and row.kind != .backlog) return null;
+    if (row.kind == .need) return null;
     return app.cardById(row.ticket orelse return null);
 }
 
@@ -428,136 +481,26 @@ fn isPipeline(item: tickets.NowItem) bool {
     return std.mem.eql(u8, item.state, "landing");
 }
 
-/// Whether `row` opens in place when it is picked: the rows that are one ticket.
+/// Whether `row` is one ticket, whose peek a hover shows.
 pub fn opensInPlace(row: *const sheets.Row) bool {
-    return row.ticket != null and (row.kind == .need or row.kind == .now or row.kind == .next or row.kind == .todo or row.kind == .backlog);
+    return row.ticket != null and switch (row.kind) {
+        .need, .now, .next, .step, .todo, .backlog, .made => true,
+        else => false,
+    };
 }
+
+pub const planRowAt = draw_tabs.rowAt;
 
 /// The plan's windows are laid out on this: the cells under the head's rule to the last row.
 pub fn planArea(app: *const App) sheets.Rect {
-    return .{ .x = 1, .y = 2, .w = app.boardW() -| 2, .h = (app.view_h -| @intFromBool(app.oneColumn())) -| 2 };
-}
-
-/// The rows each window holds, as the one column sizes its windows by: what a pick adds to
-/// next's or a card's rows is left out, so picking moves nothing. Outside one column only
-/// Projects' count is set.
-fn planRows(app: *const App) sheets.Rows {
-    var rows = sheets.Rows.initFill(0);
-    const b = &app.board.?;
-    const projects = b.projects().len;
-    rows.band = if (projects == 0) sheets.bandHeight(b.plan().?, b) else 0;
-    if (!app.oneColumn()) {
-        rows.set(.driving, projects);
-        return rows;
-    }
-    var sheet: sheets.Sheet = undefined;
-    var repos: [max_repos][]const u8 = undefined;
-    sheet.build(b.plan().?, b, app.boardW() -| 1, app.epoch, app.home.?.unfolded, true, app.workbench(), planSee(app, &repos));
-    narrowPlan(app, &sheet);
-    for (std.enums.values(sheets.Window)) |win| rows.set(win, sheet.span(win).len);
-    rows.set(.driving, projects);
-    return rows;
+    return .{ .x = 1, .y = 2, .w = app.boardW() -| 2, .h = app.view_h -| 2 };
 }
 
 /// Where `win` is on the screen: its top border, body and bottom border.
 pub fn planSlot(app: *const App, win: sheets.Window) sheets.Rect {
     const area = planArea(app);
-    const at = sheets.slot(win, if (app.home) |view| view.screen else .doing, area.w, area.h, app.oneColumn(), planRows(app));
+    const at = sheets.slot(win, area.w, area.h);
     return .{ .x = area.x + at.x, .y = area.y + at.y, .w = at.w, .h = at.h };
-}
-
-/// The window shown whole, over the plan: inset from its area.
-pub fn planWhole(app: *const App) sheets.Rect {
-    const area = planArea(app);
-    return .{ .x = area.x + 2, .y = area.y + 1, .w = area.w -| 4, .h = area.h -| 2 };
-}
-
-/// The rect `win` is drawn in: its slot, or the modal when it is shown whole.
-pub fn planRect(app: *const App, win: sheets.Window) sheets.Rect {
-    const view = app.home orelse return planSlot(app, win);
-    return if (view.whole == win) planWhole(app) else planSlot(app, win);
-}
-
-/// Where the `+ new` button is on not planned's title bar, none where the window is too
-/// narrow to hold it beside its title.
-pub fn newHead(app: *const App) ?struct { x: u16, y: u16, w: u16 } {
-    const rect = planSlot(app, .no_goal);
-    if (rect.w < 36) return null;
-    return .{ .x = rect.x + rect.w -| 13, .y = rect.y, .w = 7 };
-}
-
-/// Where the `+ goal` button is on the goals window's title bar.
-pub fn goalHead(app: *const App) struct { x: u16, y: u16, w: u16 } {
-    const rect = planSlot(app, .goals);
-    return .{ .x = rect.x + rect.w -| 13, .y = rect.y, .w = 8 };
-}
-
-/// The first row of `win` drawn in a body of `body` rows: the picked row kept in view when
-/// it is the window's, else the window's first.
-pub fn planWindowTop(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, body: usize) usize {
-    const pin = planPinned(win);
-    const view = app.home orelse return pin;
-    const span = sheet.span(win);
-    // the board opens with its `now` line two rows from its top
-    const base = if (win == .board) (sheet.nowLine(win) orelse 0) -| 2 else pin;
-    const at = sheet.rowOf(view.plan_pick) orelse return base;
-    if (sheet.rows[at].win != win) return base;
-    if (at - span.start < pin) return pin;
-    var below: usize = 0;
-    while (at + 1 + below < sheet.n and (sheet.rows[at + 1 + below].kind == .detail or sheet.rows[at + 1 + below].kind == .buttons)) below += 1;
-    if (win == .board) {
-        const line = at - span.start;
-        return @min(@max(base, (line + 1 + below) -| body), line);
-    }
-    return pin + sheets.windowTop(at - span.start - pin, span.len -| pin, body -| pin, below);
-}
-
-/// The rows a window keeps on its first lines whatever it scrolls to: not planned's chips.
-pub fn planPinned(win: sheets.Window) usize {
-    return if (win == .no_goal) 1 else 0;
-}
-
-/// The sheet's row under (`x`, `y`).
-pub fn planRowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize {
-    if (!app.workbench()) {
-        const at = planTop(app, sheet) + (y -| 2);
-        return if (at < sheet.n) at else null;
-    }
-    const hit = win_plan.planHit(app, sheet, x, y) orelse return null;
-    return hit.row;
-}
-
-fn openWhole(app: *App, win: sheets.Window) void {
-    const view = &app.home.?;
-    view.whole = win;
-    app.dirty = true;
-    var sheet: sheets.Sheet = undefined;
-    if (!planSheet(app, &sheet)) return;
-    const range = sheet.pickRange(win) orelse return;
-    view.plan_pick = std.math.clamp(view.plan_pick, range.first, range.first + range.n - 1);
-}
-
-fn closeWhole(app: *App) void {
-    const view = &app.home.?;
-    view.whole = null;
-    app.dirty = true;
-}
-
-/// The first of the plan's rows that is drawn: the row picked kept in view, two rows more
-/// below it.
-pub fn planTop(app: *const App, sheet: *const sheets.Sheet) usize {
-    const view = app.home orelse return 0;
-    const at = sheet.rowOf(view.plan_pick) orelse return 0;
-    return (at + 3) -| (app.view_h -| 2 -| @intFromBool(app.oneColumn()));
-}
-
-/// Where the head draws and clicks the name of `screen`.
-pub fn screenTab(screen: sheets.Screen) struct { x: u16, w: u16 } {
-    const doing_x: u16 = @intCast(cellCount(" ◆ "));
-    return switch (screen) {
-        .doing => .{ .x = doing_x, .w = @intCast(cellCount(doing_tab)) },
-        .planning => .{ .x = doing_x + @as(u16, @intCast(cellCount(doing_tab))) + 1, .w = @intCast(cellCount(planning_tab)) },
-    };
 }
 
 /// Where the head's `o orchestrator` is drawn and clicked, at half a screen.
@@ -565,9 +508,9 @@ pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
     return .{ .x = @as(u16, @intCast(cellCount(plan_title))) + 2, .w = @intCast(cellCount(orch_link)) };
 }
 
-/// A key on the plan, while it has the keys: `j` `k` pick through every row; Enter goes, and
-/// space or `t` opens the ticket; `B` is the board. What the board's keys do to a card is not
-/// the plan's, the card under them being out of sight.
+/// A key on the plan, while it has the keys: `j` `k` pick through Needs you's items and the
+/// rail, `Tab` and shift-`Tab` go round the tabs, `l` or right goes into the picked thing and
+/// `h` or left back out of it; Enter goes, and space or `t` opens the ticket.
 pub fn planKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
@@ -575,66 +518,38 @@ pub fn planKey(app: *App, key: []const u8) !void {
     if (!is(key, &.{ "J", "K" })) app.next_undo = null;
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return;
-    // shown whole, the pick stays among its window's rows
-    const range = if (view.whole) |win| sheet.pickRange(win) else null;
-    const first = if (range) |r| r.first else 0;
-    const last = if (range) |r| r.first + r.n - 1 else sheet.picks -| 1;
-    view.plan_pick = std.math.clamp(view.plan_pick, first, last);
-    const from_board = if (sheet.picked(view.plan_pick)) |row| row.win == .board else false;
-    if (isDown(key)) {
-        view.plan_pick = @min(view.plan_pick + 1, last);
-        const into = if (sheet.picked(view.plan_pick)) |row| row.win == .board else false;
-        if (into and !from_board and view.whole == null) view.plan_pick = sheet.boardEntry() orelse view.plan_pick;
-    }
-    if (isUp(key)) view.plan_pick = @max(view.plan_pick -| 1, first);
-    if (isDown(key) or isUp(key)) try app.toSide();
+    view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
+    if (isDown(key)) view.plan_pick = @min(view.plan_pick + 1, sheet.picks -| 1);
+    if (isUp(key)) view.plan_pick -|= 1;
+    if (isDown(key) or isUp(key)) return app.toSide();
     if (is(key, &.{"?"})) view.help = true;
-    if (view.whole == null and is(key, &.{ "\t", "\x1b[Z" })) return showScreen(app, if (view.screen == .doing) .planning else .doing);
-    if (view.whole != null and isBack(key)) return closeWhole(app);
-    if (view.whole != null and !is(key, &.{ "J", "K", "x", "e", "\r", " ", "t", "o", "p", ">", "<", "G", "w", "W", "H" })) return;
-    if (app.workbench()) if (sheet.picked(view.plan_pick)) |row| {
-        if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "f", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
-        if (row.kind == .chips and try win_unplanned.chipKey(app, key)) return;
-        if (is(key, &.{"f"})) return openWhole(app, row.win);
-    };
+    if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, view.tab.step(is(key, &.{"\t"})));
+    const picked = sheet.picked(view.plan_pick);
+    if (picked) |row| if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
+    if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and goDeeper(app)) return;
+    if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) {
+        _ = comeBack(app);
+        return;
+    }
     if (is(key, &.{"+"})) {
-        if (view.screen != .planning) return;
-        if (sheet.picked(view.plan_pick)) |row| {
-            if (win_goals.epicOf(app, row)) |epic| return newTicketIn(app, epic);
-            if (row.win == .no_goal and app.workbench()) return newTicket(app);
-        }
+        if (deepEpic(view, picked)) |epic| return newTicketIn(app, epic);
+        if (picked) |row| if (row.kind == .repo or row.kind == .todo) return newTicket(app);
         return openGoal(app);
     }
-    if (is(key, &.{ "a", "p" })) if (sheet.picked(view.plan_pick)) |row| if (row.kind == .project) return toggleProject(app, row.item, is(key, &.{"a"}));
-    if (is(key, &.{"a"}) and view.screen == .planning) if (sheet.picked(view.plan_pick)) |row| {
-        if (row.kind == .goal_ticket or row.kind == .todo or row.kind == .next) if (row.ticket) |id| return win_into.open(app, id);
+    if (is(key, &.{"a"})) if (picked) |row| {
+        if (row.kind == .step or row.kind == .todo or row.kind == .next) if (row.ticket) |id| return win_into.open(app, id);
     };
-    if (app.workbench() and view.whole == null) {
-        if (is(key, &.{"/"})) return app.openFind();
-        if (is(key, &.{"\x1b"}) and app.find_len > 0) return app.clearFind();
-        if (is(key, &.{"r"})) return win_scope.open(app);
-        if (is(key, &.{ "l", "\x1b[C", "\x1bOC" })) if (win_plan.planBeside(app, &sheet, true)) |to| {
-            view.plan_pick = to;
-            return;
-        };
-        if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) {
-            if (win_plan.planBeside(app, &sheet, false)) |to| view.plan_pick = to;
-            return;
-        }
-    }
-    if (is(key, &.{"d"}) and view.screen == .planning) if (sheet.picked(view.plan_pick)) |row| {
-        if (row.kind == .goal) return win_driving.drive(app, row.ticket.?);
-    };
-    if (is(key, &.{"z"})) if (sheet.picked(view.plan_pick)) |row| {
-        if (row.kind == .stack) return win_board.fold(app, row.ticket.?);
-        if (row.kind == .goal or row.kind == .goal_ticket) return win_goals.fold(app, if (row.kind == .goal) row.ticket.? else app.board.?.plan().?.goals[row.item].epic);
+    if (is(key, &.{"/"})) return app.openFind();
+    if (is(key, &.{"\x1b"}) and app.find_len > 0) return app.clearFind();
+    if (is(key, &.{"r"})) return win_scope.open(app);
+    if (is(key, &.{"d"})) if (picked) |row| {
+        if (row.kind == .goal) return drive(app, row.ticket.?);
     };
     if (is(key, &.{ "J", "K", "x", "e" })) {
-        const row = sheet.picked(view.plan_pick) orelse return;
-        if (row.kind == .next and view.screen == .doing and !is(key, &.{"e"})) return;
-        if (row.kind == .idea) return win_backlog.ideaKey(app, row, key);
-        if (row.kind == .todo and is(key, &.{ "J", "K" })) return win_unplanned.moveTodo(app, &sheet, row, is(key, &.{"J"}));
-        if (row.kind == .backlog and is(key, &.{"x"})) return win_backlog.openClose(app, row.ticket orelse return);
+        const row = picked orelse return;
+        if (row.kind == .idea) return ideaKey(app, row, key);
+        if (row.kind == .todo and is(key, &.{ "J", "K" })) return moveTodo(app, &sheet, row, is(key, &.{"J"}));
+        if (row.kind == .backlog and is(key, &.{"x"})) return openClose(app, row.ticket orelse return);
         if (row.kind != .next) {
             if (is(key, &.{"e"})) try modal_ctl.act(app, .edit);
             return;
@@ -642,7 +557,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
         const b = &app.board.?;
         for (b.next(), 0..) |item, at| {
             if (item.ticket != row.ticket.?) continue;
-            if (is(key, &.{"e"})) _ = app.openWhy(item.ticket, item.why) else _ = try win_next.nextKey(app, at, &view.plan_pick, key);
+            if (is(key, &.{"e"})) _ = app.openWhy(item.ticket, item.why) else _ = try nextKey(app, at, &view.plan_pick, key);
             break;
         }
         return;
@@ -656,14 +571,17 @@ pub fn planKey(app: *App, key: []const u8) !void {
     };
     for (keyed) |pair| if (std.mem.eql(u8, key, pair[0])) return modal_ctl.act(app, pair[1]);
     if (is(key, &.{ "\r", " " })) {
-        const row = sheet.picked(view.plan_pick) orelse return;
+        const row = picked orelse return;
         if (row.kind == .need) return win_move.open(app, row);
         return planAct(app, row, key);
     }
-    if (isBack(key)) return app.closeBoard();
+    if (isBack(key)) {
+        if (comeBack(app)) return;
+        return app.closeBoard();
+    }
     if (is(key, &.{"`"})) return app.foldSide();
     if (is(key, &.{"g"})) {
-        if (sheet.picked(view.plan_pick)) |row| if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) {
+        if (picked) |row| if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) {
             return app.openGate(row.ticket.?);
         };
         return app.gateModal();
@@ -680,50 +598,126 @@ pub fn planKey(app: *App, key: []const u8) !void {
     }
 }
 
-/// What a key does on a row of the plan. Space and `t` open its ticket's whole detail. Enter
-/// goes: to the Claude building it, or with none and nothing moving it, starts one; to the
-/// gate for a ticket in the pipeline; unfolds a folded row; starts a ticket of next now;
-/// and from a goal, landed or not planned, to the board on it.
+/// The goal a new ticket goes into from the pick: the picked goal, or the one gone into.
+fn deepEpic(view: *const model.HomeView, picked: ?*const sheets.Row) ?u32 {
+    if (picked) |row| if (row.kind == .goal) return row.ticket;
+    if (view.deep and view.deep_kind == .goal) return view.deep_ticket;
+    return null;
+}
+
+/// What a key does on a row of the rail. Space and `t` open its ticket's whole detail, and on a
+/// thing with no ticket of its own go into it. Enter goes: to the Claude building it, or with
+/// none and nothing moving it, starts one; starts a ticket of next now; plans an idea; and on a
+/// group of tickets, goes into it.
 pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
-    const view = &app.home.?;
     const given = app.board.?.plan().?;
     app.dirty = true;
 
     if (row.kind == .idea and sheets.Sheet.ideaState(given.ideas[row.item]) == .draft) return openDraft(app, given.ideas[row.item].epic);
+    if (row.ticket == null and tabs.opens(row.kind)) {
+        _ = goDeeper(app);
+        return;
+    }
     if (!std.mem.eql(u8, key, "\r")) {
         if (row.ticket) |id| _ = try app.openDetail(id);
         return;
     }
     switch (row.kind) {
-        .ideas_more => if (row.fold) |bit| {
-            view.unfolded ^= @as(u8, 1) << bit;
+        .idea => {
+            const idea = given.ideas[row.item];
+            switch (sheets.Sheet.ideaState(idea)) {
+                .idea => try app.send(.ignore, captured("babylon idea {d} --plan"), .{idea.epic}),
+                .planning => if (idea.holder()) |held| if (app.paneWindow(held) != null) return app.openClaude(held),
+                .draft => unreachable,
+            }
         },
-        .idea => try win_backlog.act(app, row),
-        .goal, .goal_ticket, .focal => try win_goals.act(app, row),
-        .project => {
-            view.plan_repo = if (view.plan_repo == row.item + 1) 0 else row.item + 1;
-            view.plan_pick = 0;
+        .now => try goNow(app, given.now[row.item]),
+        .next => try app.send(.ignore, captured("babylon start {d}"), .{row.ticket.?}),
+        .todo => try modal_ctl.act(app, .go),
+        else => if (row.ticket) |id| {
+            _ = try app.openDetail(id);
         },
-        .now, .landed => try win_board.act(app, row),
-        .stack => _ = try app.openDetail(row.ticket orelse return),
-        .now_line => try win_repos.openCommits(app),
-        .next => try win_next.act(app, row),
-        .chips, .todo, .unplanned => try win_unplanned.act(app, row),
-        .goals_more => openWhole(app, .goals),
-        else => {},
     }
 }
 
-/// A left click on the plan: on a row its pick, and on the row picked already what Enter does.
-pub fn planClick(app: *App, m: keys.Mouse) !void {
+/// Enter on a ticket in flight: to the Claude building it, or on a stalled one with no Claude a
+/// new start; a ticket in the pipeline opens its card.
+pub fn goNow(app: *App, item: tickets.NowItem) !void {
+    const pane = if (item.holder()) |held| (if (app.paneWindow(held) != null) held else null) else null;
+    const building = std.mem.eql(u8, item.state, "building");
+    if (pane) |held| if (building or item.stalled != null) return app.openClaude(held);
+    if (item.stalled != null) return app.send(.ignore, captured("babylon start {d}"), .{item.ticket});
+    if (!building) _ = try app.openDetail(item.ticket);
+}
+
+/// `d` on a goal: babylon drives towards it.
+pub fn drive(app: *App, epic: u32) !void {
+    app.dirty = true;
+    try app.send(.ignore, captured("babylon drive {d}"), .{epic});
+}
+
+/// `e` and `x` on an idea's row: a kept idea's text edited in $EDITOR as a card's is, or the
+/// idea withdrawn. One with a Claude on it or a draft is left to its own keys.
+fn ideaKey(app: *App, row: *const sheets.Row, key: []const u8) !void {
+    const idea = app.board.?.plan().?.ideas[row.item];
+    if (sheets.Sheet.ideaState(idea) != .idea) return;
+    if (anyKey(key, &.{"e"})) return modal_ctl.ticketWindow(app, "babylon edit {d}", .{idea.epic});
+    if (anyKey(key, &.{"x"})) try app.send(.ignore, captured("babylon withdraw {d}"), .{idea.epic});
+}
+
+/// `x` on a backlog row: a line for why it is closed, which Enter sends with the close.
+pub fn openClose(app: *App, id: u32) void {
+    var prompt: menu.Prompt = .{ .what = .why };
+    const said = std.fmt.bufPrint(&prompt.target, "close:{d}", .{id}) catch return;
+    prompt.target_len = said.len;
+    app.prompt = prompt;
+    app.normal = false;
+    app.dirty = true;
+}
+
+/// `J` `K` on a ticket to do: it moves down or up its repo's order, `babylon move N down|up
+/// --repo R`, and the pick goes with it while the next row is one to do.
+fn moveTodo(app: *App, sheet: *const sheets.Sheet, row: *const sheets.Row, down: bool) !void {
     const view = &app.home.?;
+    const card = app.cardById(row.ticket orelse return) orelse return;
+    const repo = card.repo orelse return;
+    if (!plainName(repo)) return;
+    try app.send(.ignore, captured("babylon move {d} {s} --repo {s}"), .{ card.id, if (down) "down" else "up", repo });
+    const to = if (down) view.plan_pick + 1 else view.plan_pick -| 1;
+    if (sheet.picked(to)) |near| if (near.kind == .todo) {
+        view.plan_pick = to;
+    };
+}
+
+/// A key on a ticket of next, the `at`th: `J` and `K` move it down and up, `x` drops it from
+/// next. Each goes through babylon as the human, which marks the ticket as the human's, so the
+/// orchestrator moves it only with a proposal. The pick goes with a moved one.
+pub fn nextKey(app: *App, at: usize, pick: *usize, key: []const u8) !bool {
+    const b = if (app.board) |*b| b else return false;
+    const plan = b.next();
+    if (at >= plan.len) return false;
+    var id: [12]u8 = undefined;
+    var place: [12]u8 = undefined;
+    const ticket = std.fmt.bufPrint(&id, "{d}", .{plan[at].ticket}) catch return true;
+    var said: [24]u8 = undefined;
+    const refusal = std.fmt.bufPrint(&said, "next:{d}", .{plan[at].ticket}) catch return true;
+    if (anyKey(key, &.{"x"})) return app.runNeed(refusal, &.{ "babylon", "next", ticket, "--drop" });
+    const down = anyKey(key, &.{"J"});
+    if (!down and !anyKey(key, &.{"K"})) return false;
+    if (if (down) at + 1 >= plan.len else at == 0) return true;
+    const to = std.fmt.bufPrint(&place, "{d}", .{if (down) at + 2 else at}) catch return true;
+    pick.* = if (down) pick.* + 1 else pick.* -| 1;
+    const ran = try app.runNeed(refusal, &.{ "babylon", "next", ticket, "--at", to });
+    if (ran) try movedNext(app, plan[at].ticket, at + 1, if (down) at + 2 else at);
+    return ran;
+}
+
+/// A left click on the plan's head: its auto switch, the scope chip, the orchestrator's state
+/// and the menu; under it, the tabs' frame and Needs you.
+pub fn planClick(app: *App, m: keys.Mouse) !void {
     if (m.y == 0) {
         if (draw_plan.planAutoSwitch(app)) |at| if (m.x >= at.x and m.x < at.x + at.w) return planAutoClick(app);
-        if (app.workbench() and win_scope.onChip(app, m.x, m.y)) return win_scope.open(app);
-        for ([_]sheets.Screen{ .doing, .planning }) |screen| {
-            const tab = screenTab(screen);
-            if (m.x >= tab.x and m.x < tab.x + tab.w) return showScreen(app, screen);
-        }
+        if (win_scope.onChip(app, m.x, m.y)) return win_scope.open(app);
         const orch = orchLink(app);
         if (app.oneColumn() and m.x >= orch.x and m.x < orch.x + orch.w) return app.openDrawer();
         if (draw_plan.planHeadHit(app, m.x)) |hit| switch (hit) {
@@ -737,44 +731,7 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
     }
     var sheet: sheets.Sheet = undefined;
     if (m.y < 2 or !planSheet(app, &sheet)) return;
-    if (app.workbench()) {
-        const hit = win_plan.planHit(app, &sheet, m.x, m.y) orelse return closeWhole(app);
-        if (hit.title) {
-            if (view.whole != null) return;
-            _ = switch (hit.win) {
-                .goals => try win_goals.titleClick(app, m.x),
-                .no_goal => try win_unplanned.titleClick(app, m.x),
-                else => false,
-            };
-            return;
-        }
-    }
-    const at = planRowAt(app, &sheet, m.x, m.y) orelse return;
-    const row = sheet.rows[at];
-
-    if (row.kind == .buttons) return win_plan.planButtonClick(app, &sheet, at, m);
-    if (row.kind == .group) return win_board.foldGroup(app, row.grp - 1);
-    if (row.kind == .note and row.grp > 0) return win_board.openMore(app, row.ticket);
-    const pick = row.pick orelse return;
-    const picked = view.plan_pick == pick;
-    view.plan_pick = pick;
-    if (row.kind == .goal and m.x >= planRect(app, row.win).x + 3 and m.x < planRect(app, row.win).x + 5) return win_goals.fold(app, row.ticket.?);
-    if (row.kind == .stack and m.x == planRect(app, row.win).x + 2) return win_board.fold(app, row.ticket.?);
-    if (row.kind == .chips) return win_unplanned.chipClick(app, m);
-    const kept_idea = row.kind == .idea and sheets.Sheet.ideaState(app.board.?.plan().?.ideas[row.item]) == .idea;
-    if (row.kind == .backlog or kept_idea) {
-        _ = try app.openDetail(row.ticket orelse return);
-        return;
-    }
-    if (row.kind == .todo) {
-        win_unplanned.todoPress(app, row);
-    } else if (row.kind == .goal_ticket) {
-        app.drag = .{ .ticket_row = .{ .id = row.ticket orelse return, .opens = picked } };
-    } else if (row.kind == .next) {
-        if (view.screen == .planning) win_next.nextPress(app, &sheet, at, m.y) else if (picked) try planAct(app, &row, "\r");
-    } else if (row.kind == .need) {
-        try win_move.open(app, &row);
-    } else if (picked or row.kind == .project) try planAct(app, &row, "\r");
+    try draw_tabs.click(app, &sheet, m);
 }
 
 /// A click on Plan's auto switch: off turns it on; on asks to turn it off, and a second click
@@ -789,90 +746,6 @@ pub fn planAutoClick(app: *App) !void {
     }
     app.auto_armed_until = 0;
     try toggleAuto(app);
-}
-
-/// The place (from 0) in next of the next row at `at` of the sheet.
-pub fn nextPlace(sheet: *const sheets.Sheet, at: usize) usize {
-    var place: usize = 0;
-    for (sheet.rows[0..at]) |row| place += @intFromBool(row.kind == .next);
-    return place;
-}
-
-/// The held todo row moved to `m`, or let go: over next it joins next at the place it is let
-/// go on, `babylon next N --at K`, or at the bottom over the window's empty rows; let go where
-/// it was pressed it opens in place, as a click does.
-pub fn dragTicketRow(app: *App, m: keys.Mouse) !void {
-    const held = &app.drag.ticket_row;
-    app.dirty = true;
-    if (!m.release and m.motion() and !m.hover()) {
-        held.moved = true;
-        return;
-    }
-    const row = held.*;
-    app.drag = .none;
-    if (!m.release) return;
-    var sheet: sheets.Sheet = undefined;
-    if (m.y < 2 or !planSheet(app, &sheet)) return;
-    const hit = win_plan.planHit(app, &sheet, m.x, m.y) orelse return;
-    if (!row.moved) {
-        const at = hit.row orelse return;
-        const here = &sheet.rows[at];
-        if (here.ticket != row.id) return;
-        if (!opensInPlace(here) and row.opens) try planAct(app, here, "\r");
-        return;
-    }
-    if (try win_into.drop(app, &sheet, hit, row.id)) return;
-    if (hit.win != .next or hit.title) return;
-    const place = if (hit.row) |at| nextPlace(&sheet, at) + 1 else app.board.?.next().len + 1;
-    var id: [12]u8 = undefined;
-    var here: [12]u8 = undefined;
-    var said: [24]u8 = undefined;
-    const number = std.fmt.bufPrint(&id, "{d}", .{row.id}) catch return;
-    const at_place = std.fmt.bufPrint(&here, "{d}", .{place}) catch return;
-    const refusal = std.fmt.bufPrint(&said, "next:{d}", .{row.id}) catch return;
-    _ = try app.runNeed(refusal, &.{ "babylon", "next", number, "--at", at_place });
-}
-
-/// The held button moved to `m`, or let go, with a row of next in it: let go on another row
-/// of next it takes that place, through babylon as the human; let go where it was pressed it
-/// goes, as a click on the picked row does.
-pub fn dragNextRow(app: *App, m: keys.Mouse) !void {
-    const held = &app.drag.next_row;
-    app.dirty = true;
-    if (!m.release and m.motion() and !m.hover()) {
-        if (m.y != held.y) held.moved = true;
-        return;
-    }
-    const row = held.*;
-    app.drag = .none;
-    if (!m.release or !row.moved) return;
-    var sheet: sheets.Sheet = undefined;
-    if (m.y < 2 or !planSheet(app, &sheet)) return;
-    const at = planRowAt(app, &sheet, m.x, m.y) orelse {
-        if (row.moved) if (win_plan.planHit(app, &sheet, m.x, m.y)) |hit| if (row.from < app.board.?.next().len) {
-            _ = try win_into.drop(app, &sheet, hit, app.board.?.next()[row.from].ticket);
-        };
-        return;
-    };
-    if (sheet.rows[at].kind != .next) {
-        if (row.moved) if (win_plan.planHit(app, &sheet, m.x, m.y)) |hit| if (row.from < app.board.?.next().len) {
-            _ = try win_into.drop(app, &sheet, hit, app.board.?.next()[row.from].ticket);
-        };
-        return;
-    }
-    const to = nextPlace(&sheet, at);
-    if (to == row.from) return;
-    if (row.from >= app.board.?.next().len) return;
-    const view = &app.home.?;
-    view.plan_pick = sheet.rows[at].pick orelse return;
-    var id: [12]u8 = undefined;
-    var place: [12]u8 = undefined;
-    var said: [24]u8 = undefined;
-    const moved = app.board.?.next()[row.from].ticket;
-    const number = std.fmt.bufPrint(&id, "{d}", .{moved}) catch return;
-    const here = std.fmt.bufPrint(&place, "{d}", .{to + 1}) catch return;
-    const refusal = std.fmt.bufPrint(&said, "next:{d}", .{moved}) catch return;
-    if (try app.runNeed(refusal, &.{ "babylon", "next", number, "--at", here })) try movedNext(app, moved, row.from + 1, to + 1);
 }
 
 /// How long a move in next can be put back, and the foot says so.
@@ -1028,14 +901,6 @@ pub fn sendSetting(app: *App, prompt: menu.Prompt) !void {
     const key = parts.next() orelse return;
     var argv: [7][]const u8 = undefined;
     _ = try app.runNeed("settings", win_settings.setArgv(&argv, if (project.len > 0) project else null, if (repo.len > 0) repo else null, key, prompt.text()));
-}
-
-/// `a` and `p` on a project's row: its auto or its hold turned the other way, as babylon's
-/// last board says it is. The row's word changes with the next board read.
-fn toggleProject(app: *App, i: usize, auto_key: bool) !void {
-    const b = if (app.board) |*b| b else return;
-    var argv: [7][]const u8 = undefined;
-    _ = try app.runNeed("settings", win_settings.toggleArgv(&argv, b, i, auto_key));
 }
 
 /// A click in the settings card: a row picks, the row picked turns, and outside it closes.

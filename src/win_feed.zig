@@ -4,8 +4,6 @@ const feed = @import("feed.zig");
 const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const draw = @import("draw.zig");
-const win_goals = @import("win_goals.zig");
-const win_board = @import("win_board.zig");
 const win_top = @import("win_top.zig");
 const App = app_mod.App;
 const anyKey = app_mod.anyKey;
@@ -121,8 +119,8 @@ pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
     if (std.mem.eql(u8, need.kind, "stuck")) {
         if (!std.mem.eql(u8, named, "⏎")) return false;
         const given = b.plan() orelse return true;
-        for (given.now, 0..) |row, i| if (row.ticket == need.ticket) {
-            try win_board.act(app, &.{ .kind = .now, .ticket = row.ticket, .item = i });
+        for (given.now) |row| if (row.ticket == need.ticket) {
+            try plan_ctl.goNow(app, row);
             break;
         };
         return true;
@@ -164,7 +162,7 @@ pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
         if (std.mem.eql(u8, action.key, named)) break action;
     } else null;
     if (std.mem.eql(u8, need.kind, "drive") and found == null and std.mem.eql(u8, named, "⏎")) {
-        win_goals.openPlanning(app);
+        plan_ctl.openMaking(app);
         return true;
     }
     // an action on a key is babylon's: opening the doc only has the keys it leaves

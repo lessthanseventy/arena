@@ -1,5 +1,8 @@
 # Doing and Planning
 
+> Superseded by the three tabs: Want, Making and Made take both screens' place, in one frame of
+> a rail of things and the thing picked beside it. Needs you stays above them.
+>
 > Partly superseded by [What arena is](what-arena-is.md). These parts are replaced: `⏎` on a
 > Claude's row opens its pane in the middle column, and Your move also holds the orchestrator's
 > suggestions. Windows do not fold (#1108): no `▾` on a window's title, and `z` folds only a

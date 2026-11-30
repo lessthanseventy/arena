@@ -4,8 +4,6 @@ const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const draw = @import("draw.zig");
 const sheets = @import("plan.zig");
-const win_goals = @import("win_goals.zig");
-const win_plan = @import("win_plan.zig");
 const keys = @import("keys.zig");
 const anyKey = app_mod.anyKey;
 const movedPick = app_mod.movedPick;
@@ -70,19 +68,6 @@ pub fn move(app: *App, id: u32, to: ?u32) !void {
     const goal = if (to) |m| std.fmt.bufPrint(&epic, "{d}", .{m}) catch return else "none";
     const refusal = std.fmt.bufPrint(&said, "epic:{d}", .{id}) catch return;
     _ = try app.runNeed(refusal, &.{ "babylon", "update", number, "--epic", goal });
-}
-
-/// Ticket `id` let go on `hit` of the plan: into the goal under it, or out of its goal over no
-/// goal. False where the spot is neither, for the caller to read.
-pub fn drop(app: *App, sheet: *const sheets.Sheet, hit: win_plan.PlanHit, id: u32) !bool {
-    const place: ?u32 = switch (hit.win) {
-        .goals => if (hit.title) return true else win_goals.epicOf(app, &sheet.rows[hit.row orelse return true]) orelse return true,
-        .no_goal => if (hit.title) return true else null,
-        else => return false,
-    };
-    const card = app.cardById(id) orelse return true;
-    if (card.epic_id != place) try move(app, id, place);
-    return true;
 }
 
 /// A key in the picker: `j` `k` pick, `⏎` moves the ticket, `esc` or `q` puts it away.

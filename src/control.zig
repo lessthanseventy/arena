@@ -19,7 +19,7 @@ pub const Event = union(enum) {
     session_changed: u32,
     /// `arena plan <id>` run elsewhere asks this arena for the plan with its pick on that ticket.
     card: u32,
-    /// `arena planning [<id>]` asks for the Planning screen, with the pick on that ticket if given.
+    /// `arena planning [<id>]` asks for the Want tab, with the pick on that ticket if given.
     planning: ?u32,
     /// `arena show %<id>` run elsewhere asks this arena to put that pane in front.
     pane: u32,

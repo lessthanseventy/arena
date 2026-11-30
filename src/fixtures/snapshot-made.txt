@@ -1,0 +1,40 @@
+ ◆ babylon   ◆ every ▾                                                  ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 2   ◆ orch restarting   ≡
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
+
+ ╭─ Want ─ Making ─ Made ────────────────────┬─ #1141 suggest tool ──────────────────────────────────────────────────────────────────────╮
+ │ landed · 1 not tried yet                  │ The orchestrator's suggest tool: 1–6 suggestions it writes after each turn, carried in    │
+ │▌  #1141 suggest tool                      │ board.json                                                                                │
+ │ ✔ #1133 checks answered in chat     works │                                                                                           │
+ │ ✗ #896 plan replaces the board  not right │ The orchestrator writes a few suggestions after each turn.                                │
+ │                                           │                                                                                           │
+ │                                           │ landed   1h56 · live                                                                      │
+ │                                           │ verdict  ● not tried yet                                                                  │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ │                                           │                                                                                           │
+ ╰ j k pick   tab tabs   space card   / find   r scope   ? keys ─────────────────────────────────────────────────────────────────────────╯
+

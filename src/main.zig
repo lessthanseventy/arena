@@ -146,13 +146,6 @@ fn reportsPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]
     return null;
 }
 
-/// Where the folded repos are kept, beside the reports.
-fn foldsPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]u8 {
-    if (env.get("XDG_STATE_HOME")) |dir| return try std.fs.path.join(gpa, &.{ dir, "arena/folded" });
-    if (env.get("HOME")) |home| return try std.fs.path.join(gpa, &.{ home, ".local/state/arena/folded" });
-    return null;
-}
-
 const BoardFile = struct {
     path: ?[]u8,
     text: ?[]u8 = null,
@@ -374,12 +367,12 @@ const usage =
     \\       arena --version
     \\       arena [-L socket] plan <ticket>          the plan with its pick on that ticket
     \\       arena [-L socket] board <ticket>         the same: board is its old name
-    \\       arena [-L socket] planning [ticket]      the Planning screen, with its pick on that ticket
+    \\       arena [-L socket] planning [ticket]      the Want tab, with its pick on that ticket
     \\       arena [-L socket] show <%pane|#ticket>   that pane, or the Claude holding that ticket, in front
     \\       arena [-L socket] show --project <name>  the plan narrowed to that project
     \\       arena [-L socket] inbox                  home, with what needs you
     \\       arena [-L socket] claudes                home, with every Claude listed
-    \\       arena snapshot doing|planning|needs [--width N] [--height M]
+    \\       arena snapshot want|making|made|needs [--width N] [--height M]
     \\                                                that screen as text, from babylon's board
     \\
     \\plan, board, planning, show, inbox and claudes tell the arena that is running; with none, plan
@@ -777,7 +770,7 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     }
 }
 
-const snapshot_usage = "usage: arena snapshot doing|planning|needs [--width N] [--height M]\n";
+const snapshot_usage = "usage: arena snapshot want|making|made|needs [--width N] [--height M]\n";
 
 /// `arena snapshot`: one screen of home drawn from the board file, as text on stdout. It needs no
 /// tmux and no running arena.
@@ -851,7 +844,6 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     app.utc_offset = utcOffset(gpa, init.io);
     app.motion = init.environ_map.get("ARENA_REDUCED_MOTION") == null;
     if (init.environ_map.get("ARENA_LOOK_MS")) |ms| app.look_after = try std.fmt.parseInt(i64, ms, 10);
-    if (init.environ_map.get("ARENA_SEEN_MS")) |ms| app.seen_after = try std.fmt.parseInt(i64, ms, 10);
     var theme_file: ThemeFile = .{
         .path = if (init.environ_map.get("HOME")) |home| try std.fs.path.join(gpa, &.{ home, ".config/ficciones/theme/palette.sh" }) else null,
     };
@@ -868,17 +860,6 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     const reports_dir = try reportsPath(gpa, init.environ_map);
     defer if (reports_dir) |dir| gpa.free(dir);
     app.reports_dir = reports_dir;
-    const folds_path = try foldsPath(gpa, init.environ_map);
-    defer if (folds_path) |path| gpa.free(path);
-    app.folds_path = folds_path;
-    if (folds_path) |path| {
-        const text = std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(1 << 16)) catch null;
-        if (text) |t| {
-            defer gpa.free(t);
-            app.loadFolds(t);
-        }
-        app.loadSeen(io);
-    }
     winch.store(true, .release);
     try tty.writeStreamingAll(io, color.Palette.query);
 
@@ -906,7 +887,6 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         const now = std.Io.Timestamp.now(io, .awake).toMilliseconds();
         app.now = now;
         app.epoch = std.Io.Timestamp.now(io, .real).toSeconds();
-        app.watchLanded();
         if (now - listed_at >= list_ms) {
             listed_at = now;
             app.want_list = true;
