@@ -109,6 +109,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.sub("Window", 'w', .window);
             l.sub("View", 'v', .view);
             l.sub("Babylon", 'b', .babylon);
+            l.plan("◈", "The orchestrator", 'o', "o", true);
             l.add(.{ .icon = "/", .label = "Go to anything", .key = '.', .action = .jump });
             out[first].group = first > 0;
             out[first + 4].column = true;
@@ -150,6 +151,12 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("≡", "The list", '3', "T", true);
             l.plan("◈", "The orchestrator", 'o', "o", true);
             l.plan("▲", "The drawer's feed", 'f', "]", true);
+            const terminal = if (app.home) |view| view.claude != null or app.sideFocused() else true;
+            if (app.normal) {
+                l.add(.{ .icon = "✎", .label = "Type here", .key = 's', .action = .typing, .off = !terminal });
+            } else {
+                l.add(.{ .icon = "≡", .label = if (app.home == null) "The sessions" else "This column's keys", .key = 's', .action = .lists, .off = !terminal });
+            }
             l.add(.{ .icon = "◆", .label = if (app.home != null) "The terminals" else "The plan", .key = 't', .action = .home, .group = true });
         },
         .window => return &menu.main,

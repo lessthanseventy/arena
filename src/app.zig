@@ -3932,7 +3932,7 @@ pub const App = struct {
     /// back to insert.
     pub fn settleMode(app: *App) void {
         const column = if (app.home) |view| view.claude != null else false;
-        if (app.normal and app.overlay() and !app.sideFocused() and app.popup == null and !column) app.normal = false;
+        if (app.normal and app.overlay() and app.menu == null and !app.sideFocused() and app.popup == null and !column) app.normal = false;
         if (!app.normal) {
             app.hash_len = null;
             app.closePopup();
@@ -3943,23 +3943,13 @@ pub const App = struct {
     /// focused, or insert to normal.
     pub fn toggleMode(app: *App) !void {
         app.dirty = true;
-        if (app.normal) {
-            app.normal = false;
-        } else if (app.menu != null or app.prompt != null or app.overview != null) {
+        if (app.menu != null or app.prompt != null or app.overview != null) {
             app.menu = null;
             app.prompt = null;
             app.overview = null;
-        } else if (app.home) |*view| {
-            if (plan_ctl.planShown(app) and view.focus == .plan and !view.boxed()) {
-                app.openLeader(.root);
-            } else if (view.claude != null) {
-                app.normal = true;
-            } else if (app.sideFocused()) {
-                app.normal = true;
-            } else if (app.sideDue() and !view.boxed()) {
-                view.focus = .orchestrator;
-            } else try app.closeBoard();
-        } else app.normal = true;
+            return;
+        }
+        app.openLeader(.root);
     }
 
     /// The strip's keys in normal mode that are an Alt chord's too: `h` `l`, `1`…`9`, `H` `L` `J`
@@ -4176,6 +4166,8 @@ pub const App = struct {
                     .jump => app.openSwitcher(),
                     .overview => app.openOverview(),
                     .home => try app.toggleHome(),
+                    .lists => app.normal = true,
+                    .typing => app.normal = false,
 
                     .report => try app.startReport(),
                     .split_right => try app.send(.ignore, "split-window -h -c '#{{pane_current_path}}'", .{}),

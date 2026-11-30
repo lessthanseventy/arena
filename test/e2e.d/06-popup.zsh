@@ -6,8 +6,7 @@ settled >/dev/null
 key M-3
 # the popup: a Claude's pane in another session, read-only, over the strip
 inner send-keys -t alpha:three 'echo three-pane-line' Enter
-shows '^NORMAL' || key C-Space
-see '^NORMAL'
+lists
 
 before=$(screen)
 beside() { screen | sed -n '24p' }

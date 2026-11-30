@@ -468,7 +468,7 @@ pub fn helpBox(app: *App, w: *Writer) !void {
 }
 
 const strip_keys = [_][2][]const u8{
-    .{ "j k", "the session below or above; ⏎ is insert, space opens the Claude" },
+    .{ "j k", "the session below or above; ⏎ types in it, space opens the Claude" },
     .{ "] [", "the next or previous Claude that waits or is done" },
     .{ "h l  1…9", "the window left or right; that window" },
     .{ "H L  J K", "move the window; move the session" },
@@ -477,11 +477,12 @@ const strip_keys = [_][2][]const u8{
     .{ "/", "jump: windows, Claudes and tickets" },
     .{ "b n g", "the board; the inbox; the gate's modal" },
     .{ "O m", "the overview; the menu" },
-    .{ "i Esc", "insert again" },
+    .{ "i Esc", "type in the pane again" },
+    .{ "ctrl+space", "the menu" },
     .{ "Q", "leave; the sessions keep running" },
 };
 
-/// The strip's normal-mode keys, boxed over the strip.
+/// The session list's keys, boxed over the strip.
 fn stripHelp(app: *App, w: *Writer) !void {
     return keysBox(app, w, &strip_keys, " the keys ", app.term_w - app.view_w, app.view_w);
 }

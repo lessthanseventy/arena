@@ -32,8 +32,8 @@ pub const FootBar = struct {
 pub fn foot(app: *const App, card: ?*const tickets.Card, out: *[6]keybar.Key) FootBar {
     const view = app.home.?;
     if (!app.normal) {
-        out[0] = .{ .key = "ctrl+space", .label = "normal" };
-        return .{ .lead = "INSERT", .keys = out[0..1] };
+        out[0] = .{ .key = "⌃space", .label = "menu", .press = "\x00" };
+        return .{ .lead = "", .keys = out[0..1] };
     }
     const panel = panelOf(card);
     var n: usize = 0;
@@ -61,7 +61,7 @@ pub fn foot(app: *const App, card: ?*const tickets.Card, out: *[6]keybar.Key) Fo
         out[n] = .{ .key = "\u{23ce}", .label = "answer", .press = "\r" };
         n += 1;
     }
-    return .{ .lead = "NORMAL", .keys = out[0..n] };
+    return .{ .lead = "", .keys = out[0..n] };
 }
 
 /// What the side panel shows: a build ticket's changes, a plan ticket's steps, nothing for a

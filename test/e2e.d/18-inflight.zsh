@@ -16,5 +16,5 @@ inner select-window -t alpha:one
 key Enter
 check "Enter on the standing alone goes into it, its ticket the rail" see 'Made ─ ›'
 key Enter
-check "and Enter on the ticket opens that pane in the middle column" await shows 'NORMAL  esc back   i type   d changes   PgUp PgDn scroll'
+check "and Enter on the ticket opens that pane in the middle column" await shows 'esc back   i type   d changes   PgUp PgDn scroll'
 

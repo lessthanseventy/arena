@@ -45,7 +45,7 @@ always did; arena draws them and leaves them running when it quits.
 - **An overview** of every session's windows at once.
 - **Home is the plan**, from [babylon](https://github.com/lessthanseventy/babylon)'s tickets, which every
   Claude on the machine shares: what is running, what comes next and why, how far each goal has
-  got, and what landed. `arena` with no session named opens it, and `b` in normal mode, a click on
+  got, and what landed. `arena` with no session named opens it, and `b` in the session list, a click on
   `◆ home` in the foot row and `arena inbox` go there. Plan has the whole width: there is no side
   rail, and the orchestrator is a drawer on `o`, not a column. At half a screen it is one column
   of fixed slots.
@@ -168,16 +168,16 @@ With no arena running it starts one, so opened. It reaches arena through tmux, a
 arena names its client in the server's `@arena_clients`, so another control-mode client there,
 as iTerm's, is told nothing. `-L` names the server there too.
 
-There are two modes, and a single letter is never arena's in the first. In insert, the default,
-every key goes to the shown pane, apart from a few Alt chords. `Ctrl+Space` makes it normal,
-where no key is typed into a pane, `NORMAL` shows at the bottom-left and the row under the strip
-says the keys; `i`, `Esc` or `Ctrl+Space` is insert again. A click on a pane is insert, and one
-on the foot row is normal.
+There is no mode. A key goes to what has the keyboard: typed into the shown pane, apart from a
+few Alt chords, or pressed in a list (the plan, the session list). `Ctrl+Space` opens the menu
+from anywhere and `Esc` closes it; the menu's pane group moves the keyboard: `p` then `s` gives
+it to the session list, where `SESSIONS` shows at the bottom-left and the row under the strip
+says the keys, and `i`, `Esc`, `⏎` or a click on a pane types in the pane again.
 
 Alt+j, Alt+m, Alt+o, Alt+p and Alt+w are not arena's, so they reach Claude Code: Alt+o toggles
-its fast mode and Alt+p opens its model picker. Their arena uses are the normal-mode keys below.
+its fast mode and Alt+p opens its model picker. Their arena uses are the session list's keys below.
 
-In normal mode:
+In the session list:
 
 | Key | Does |
 |---|---|

@@ -4,7 +4,7 @@ await at alpha:three
 await current three
 settled >/dev/null
 key M-3
-normal
+lists
 key -l j
 await at beta:solo
 # Claude Code's own question, on the screen
@@ -23,7 +23,7 @@ key -l q
 claude alpha:three end
 claude beta:solo end
 
-normal; key j
+lists; key j
 await at beta:solo
 claude beta:solo tool
 claude beta:solo stop
@@ -37,7 +37,7 @@ settled >/dev/null
 own_replies() { ! screen | grep -qE '│[01] [01] [01] [01] [01] [01] ' }
 check "and going to one leaves every pane its own reply" own_replies
 for w in $(inner list-windows -t alpha -F "#{window_index}"); claude alpha:$w end
-normal; key j Enter
+lists; key j Enter
 see '╭─ 1 solo '
 
 
@@ -56,7 +56,7 @@ key 'brave' Enter
 check "Alt+/ finds text in the history" await highlit
 key Escape
 
-normal; key m
+key C-Space
 key w b
 check "the menu opens the browser in a window of its own, in view" see '╭─ [0-9] browser ─'
 check "running terminal-browser on its start page, for new tabs too" see '│browser-stub 1 terminal-browser://start'

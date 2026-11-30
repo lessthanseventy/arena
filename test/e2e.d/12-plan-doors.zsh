@@ -7,8 +7,8 @@ board_json <<BOARD
 "plan":{"now":[],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]}],
 "goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
-shows '^NORMAL' && key -l i
-see 'INSERT|◆ home'
+shows '^(SESSIONS|KEYS)' && key -l i
+see '⌃space menu|◆ home'
 x=$(col '◆ home')
 mouse 0 $x 24 M
 mouse 0 $x 24 m
@@ -74,7 +74,7 @@ check "h comes back out to the things" see '▌▪ standing alone'
 menu p o
 check "o opens the orchestrator's drawer over the plan" see '╭─ ○ orchestrator · idle '
 check "with the keys, in insert" await orch_lit
-check "and its foot says INSERT" see 'INSERT'
+check "and its foot is the menu's key alone" see '^ *⌃space menu *$'
 key -l 'echo '
 key o
 key -l -- '-typed'
@@ -85,14 +85,14 @@ inner send-keys -t orchestrator:orch 'stty -echo -icanon; cat -v; stty sane' Ent
 await eval '[[ $(inner display -p -t orchestrator:orch "#{pane_current_command}") == cat ]]'
 key Escape
 check "esc typed in it reaches the chat" await eval 'inner capture-pane -p -t orchestrator:orch | grep -qxF "^["'
-check "and the drawer stays open, in insert" see 'INSERT'
+check "and the drawer stays open, typed into" see '^ *⌃space menu *$'
 inner send-keys -t orchestrator:orch C-c
 await eval '[[ $(inner display -p -t orchestrator:orch "#{pane_current_command}") == sh ]]'
 
-key C-Space
-check "Ctrl+Space leaves insert, the foot saying how to close it" see 'NORMAL · o close · i type'
+menu p s
+check "Ctrl+Space leaves insert, the foot saying how to close it" see 'o close · i type · ⌃space menu'
 key o
-check "o closes it in normal mode" gone '╭─ ○ orchestrator'
+check "o among its keys closes it" gone '╭─ ○ orchestrator'
 menu p o
 check "o opens it again" await orch_lit
 key M-h

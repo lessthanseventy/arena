@@ -3,7 +3,7 @@ base_board
 look
 outer resize-window -t o -x 200 -y 40
 zselect -t 300
-normal
+lists
 key b
 see "$plan_up"
 key M-b
@@ -80,12 +80,11 @@ key Escape
 key Escape
 key Escape
 gone "$plan_up"
-shows '^NORMAL' || key C-Space
-see '^NORMAL'
+lists
 key -l '#'
 key -l 7
 key Enter
-check "# in normal mode and a ticket's number open that ticket's modal over Plan" see 'the whole of it'
+check "# in the session list and a ticket's number open that ticket's modal over Plan" see 'the whole of it'
 key Escape
 check "Esc puts the modal away" gone 'q close'
 zselect -t 10

@@ -23,13 +23,13 @@ key M-l
 check "Alt+l focuses the next window, its neighbour peeking" see '─╮ ╭─ 2 two ─'
 key 'echo e2e-$((6*7))' Enter
 check "typing reaches the focused pane" see 'e2e-42'
-normal; key j; key -l i
-check "normal j goes to the next session" see '╭─ 1 solo '
+lists; key j; key -l i
+check "in the session list j goes to the next session" see '╭─ 1 solo '
 key M-k
 check "Alt+k comes back, to the window left" see '╭─ 2 two '
 inner new-window -d -t beta: -n second sh
 server=$(inner display -p '#{pid}')
-normal
+lists
 kill -STOP $server
 key j M-2
 await drained
@@ -58,7 +58,7 @@ key M-l
 see '╭─ 2 two '
 
 inner send-keys -t beta:solo "clear; printf '%%end 1 1 1\\n%%begin 1 1 1\\n'" Enter
-normal; key j; key -l i
+lists; key j; key -l i
 see '╭─ 1 solo '
 check "a pane showing lines like tmux's own replies is drawn whole" see '│%begin 1 1 1 '
 key M-k
@@ -69,12 +69,12 @@ check "Alt+J moves the session down, and its place is kept in tmux" await order 
 key M-K
 check "Alt+K moves it up" await order 1alpha2beta
 
-normal; key -l s
+lists; key -l s
 see '→ Go to'
 key -l jj
 key Enter
 check "Enter on the switcher's + new session makes a session" await sessions 3
-normal; key -l s
+lists; key -l s
 see '→ Go to'
 key -l jj
 key -l x
@@ -84,8 +84,8 @@ check "and closes it" await sessions 2
 key M-k
 see '╭─ 2 two '
 
-normal; key m
-check "normal m opens the menu on what the keys go to, a group of actions under each letter" see '◆ alpha: two'
+key C-Space
+check "Ctrl+Space opens the menu on what the keys go to, a group of actions under each letter" see '◆ alpha: two'
 check "the groups in two columns" see '▸ +Ticket +t +▸ +Window +w'
 key s
 check "a group's letter goes into it" see '◆ session'
@@ -98,7 +98,7 @@ key Escape
 check "Escape closes it" gone 'New window +n'
 gone '◆ alpha: two'
 
-normal; key m
+key C-Space
 key w v
 check "the menu splits the pane" await panes 2
 check "and the split is drawn" see 'echo e2e.* │sh-[0-9.]+\$ +│'
@@ -111,7 +111,7 @@ mouse 32 54 5 M
 mouse 0 54 5 m
 check "dragging the line resizes the panes" await first 40
 
-normal; key m
+key C-Space
 key w r
 key 'renamed' Enter
 check "the menu renames the window" see '╭─ 2 renamed '
@@ -121,15 +121,15 @@ key M-p
 key Enter
 check "in insert, Alt+p reaches the pane: Claude Code's model picker is its own" see '\^\[p'
 key C-c
-normal; key /
-check "in normal mode, / opens the jump prompt" see '→ Go to'
+lists; key /
+check "in the session list / opens the jump prompt" see '→ Go to'
 key 'sol'
 check "and finds a Claude's window by its name" see '› solo'
 key 'o' Enter
-check "normal / jumps to a window of another session" see '╭─ 1 solo '
+check "/ jumps to a window of another session" see '╭─ 1 solo '
 
-normal; key O
-check "normal O shows every session's windows" see '╭─ 1 one ─+╮ ╭─ 2 renamed '
+lists; key O
+check "O in the session list shows every session's windows" see '╭─ 1 one ─+╮ ╭─ 2 renamed '
 mouse 0 64 4 M
 mouse 32 4 4 M
 mouse 0 4 4 m
@@ -165,6 +165,6 @@ edge() {
   return 1
 }
 check "a step back from the last column lands where tmux puts it" edge
-normal; key k
+lists; key k
 key -l i
 

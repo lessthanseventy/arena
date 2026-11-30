@@ -7,7 +7,7 @@ mkdir -p $tmp/run/babylon
 board_json <<'BOARD'
 {"tickets":[{"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},{"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
 BOARD
-normal
+lists
 key b
 see 'nothing needs you'
 cp $tmp/run/babylon/board.json $tmp/board.foot
@@ -96,8 +96,7 @@ key Escape
 gone 'no such file'
 mkdir -p $tmp/projects/tlon/.worktrees/t307-design/docs
 print -r -- 'only-on-the-branch' >$tmp/projects/tlon/.worktrees/t307-design/docs/none-jkdufltb.md
-key C-Space
-key ']'
+menu p f
 see '▌ #307  look at'
 key o
 check "a doc only in the ticket's worktree opens from there" see 'only-on-the-branch'
@@ -105,8 +104,7 @@ key Escape
 gone 'only-on-the-branch'
 # an item of any kind runs its action: a digest has no ticket and no repo, and ⏎ is its seen
 print -r -- '{"tickets":[],"needs_you":[{"id":"digest:1795536000","kind":"digest","ticket":null,"repo":"","text":"digest: 3 landed","doc":"/tmp/none-jkdufltb.md","actions":[{"key":"⏎","label":"seen","argv":["babylon","digest","ok"]}]}]}' | addplan
-key C-Space
-key ']'
+menu p f
 see 'o open   ⏎ seen'
 : >$tmp/babylon
 key Enter

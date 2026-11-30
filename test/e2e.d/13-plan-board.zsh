@@ -307,7 +307,7 @@ check "at half the screen the tabs are still one frame, in the column" await sho
 outer resize-window -t o -x 121 -y 24
 key Escape
 see '^ ◆ home'
-normal
+lists
 shows '╭─ 1 one' || key M-1
 see '╭─ 1 one'
 leave "plan board"

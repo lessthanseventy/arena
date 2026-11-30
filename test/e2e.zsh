@@ -221,7 +221,7 @@ marked() {
   await eval "inner capture-pane -pJ -t $1 | grep -qF $m"
 }
 see() { await shows "$1" }
-normal() { shows "^NORMAL" || key C-Space; see "^NORMAL" }
+lists() { shows '^(SESSIONS|KEYS)' || menu p s; see '^(SESSIONS|KEYS)' }
 gone() { await hides "$1" }
 
 fail() {
@@ -288,7 +288,7 @@ last() {
   [[ $(grep -v '^detail ' $tmp/babylon | tail -1) == $1 ]]
 }
 plan_up='╭─ Want ─ Making ─ Made'
-plan_home() { normal; key b; see "$plan_up" }
+plan_home() { lists; key b; see "$plan_up" }
 plan_at() { $bin -L $in plan $1; see "$plan_up" }
 in_session() { [[ $(inner list-clients -F '#{session_name}') == $1 ]] }
 orch_lit() { [[ $(outer capture-pane -ep -t o) =~ $'((\e\\[[0-9;]*m)+) ○ orchestrator ' && $match[1] =~ '[[;]7[;m]' ]] }

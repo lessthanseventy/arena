@@ -1001,7 +1001,7 @@ test "the foot row has home, the session with a dot and number per window, go to
     try std.testing.expect(std.mem.startsWith(u8, long, " ◆ home b"));
     try std.testing.expect(std.mem.indexOf(u8, long, "arena         ● 1 ◉ 2 ○ 3") != null);
     try std.testing.expect(std.mem.indexOf(u8, long, "│  s go to  ≡") != null);
-    try std.testing.expect(std.mem.endsWith(u8, long, "INSERT ^space"));
+    try std.testing.expect(std.mem.endsWith(u8, long, "⌃space menu"));
 
     var half = footApp(&board, 110, &s);
     half.sessions = .fromOwnedSlice(&sessions);

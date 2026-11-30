@@ -190,7 +190,7 @@ pub fn dots(app: *const App, w: *Writer, s: *const Session) !void {
     try w.writeAll("≡");
     if (f.wide and f.end + layout.Foot.mode_w + 1 <= app.view_w) {
         try footAt(app, w, app.view_w - layout.Foot.mode_w - 1);
-        try w.writeAll("INSERT ^space");
+        try w.writeAll("  ⌃space menu");
     }
 }
 
@@ -199,20 +199,22 @@ fn footAt(app: *const App, w: *Writer, x: usize) !void {
     try w.print("\x1b[{d};{d}H", .{ app.view_h + 1, app.term_w - app.view_w + x + 1 });
 }
 
-const normal_label = "NORMAL";
-const normal_keys = "j k session  ] [ next waiting  ⏎ go  s go to  b home  i insert";
+const sessions_label = "SESSIONS";
+const keys_label = "KEYS";
+const normal_keys = "j k session  ] [ next waiting  space peek  ⏎ type in it  ⌃space menu";
 
-/// `NORMAL` in the accent at the bottom-left corner of the screen while in normal mode, and the
-/// cells it takes blank otherwise.
+/// What has the keys when no terminal does, in the accent at the bottom-left corner of the
+/// screen: the session list over the strip, a column's own keys beside the plan. Blank while a
+/// terminal is typed into.
 fn modeCorner(app: *const App, w: *Writer, pen: *Pen) !void {
     const ox = app.term_w - app.view_w;
     try w.print("\x1b[{d};1H", .{app.view_h + 1});
     if (app.normal) {
         try pen.set(w, ink(app, "amber", 4), null);
-        try w.writeAll(normal_label);
+        try w.writeAll(if (app.home == null) sessions_label else keys_label);
     } else {
         try pen.set(w, .{}, null);
-        for (0..@min(normal_label.len, ox)) |_| try w.writeAll(" ");
+        for (0..@min(sessions_label.len, ox)) |_| try w.writeAll(" ");
     }
 }
 
@@ -232,7 +234,7 @@ fn keysLine(app: *const App, w: *Writer, pen: *Pen, text: []const u8) !void {
     try w.writeAll(clipMark(&cb, text, app.view_w));
 }
 
-const type_hint = "Ctrl+Space / i to type";
+const type_hint = "i to type · ⌃space menu";
 
 /// The row under the overview and the board: no dots there, but the mode is shown all the same.
 pub fn modeRow(app: *const App, w: *Writer) !void {
@@ -242,11 +244,11 @@ pub fn modeRow(app: *const App, w: *Writer) !void {
     try pen.set(w, .{}, null);
     for (0..app.view_w) |_| try w.writeAll(" ");
     try modeCorner(app, w, &pen);
-    if (app.overview == null and app.drawerOpen()) return keysLine(app, w, &pen, if (app.columnFocused() and !app.normal) "INSERT" else drawer_hint);
+    if (app.overview == null and app.drawerOpen()) return keysLine(app, w, &pen, if (app.columnFocused() and !app.normal) "⌃space menu" else drawer_hint);
     if (app.normal) try keysLine(app, w, &pen, type_hint);
 }
 
-const drawer_hint = "NORMAL · o close · i type";
+const drawer_hint = "o close · i type · ⌃space menu";
 
 /// With the pointer on the row of dots, each window's number and name in their place, the one in
 /// view a chip and any other with something to say its mark. False when they do not fit.

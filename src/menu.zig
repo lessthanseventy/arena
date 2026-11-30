@@ -2,6 +2,9 @@ const std = @import("std");
 const nav = @import("app.zig");
 
 pub const Action = enum {
+    /// The keys leave the terminal typed into for the list or the keys beside it, and go back.
+    lists,
+    typing,
     new_window,
     rename_window,
     move_left,

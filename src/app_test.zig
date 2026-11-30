@@ -3631,6 +3631,7 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try app.forward("\x1b");
     try eq(@as(?u32, 7), app.home.?.claude);
     try app.toggleMode();
+    try app.menuKeys("ps");
     try std.testing.expect(app.normal and !app.typing());
     app.settleMode();
     try std.testing.expect(app.normal);
@@ -4657,6 +4658,7 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 10, .y = rect.y + 4, .release = false });
     try std.testing.expect(!app.normal);
     try app.toggleMode();
+    try app.menuKeys("ps");
     try std.testing.expect(app.normal);
     try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 10, .y = rect.y + 2, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
@@ -4665,8 +4667,8 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     const foot: u16 = rect.y + rect.h - 1;
     try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + rect.w - 6, .y = rect.y + 4, .release = false });
     try std.testing.expect(app.normal and app.home.?.claude != null);
-    // `NORMAL  esc back`: the word `esc` starts eight cells into the foot's text, which starts at rect.x + 3
-    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 3 + 8, .y = foot, .release = false });
+    // `esc back` leads the foot's text, which starts at rect.x + 3
+    try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 3, .y = foot, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
 }
 
