@@ -1992,6 +1992,9 @@ test "a ticket's words from babylon are under its fields on the right, the gate'
     try std.testing.expect(anyRow(&grid, "arena · done · med") != null);
     try std.testing.expect(anyRow(&grid, "landed on main as 3d3034d") != null);
     try std.testing.expect(anyRow(&grid, "What it was for") != null);
+    const words = anyRow(&grid, "its words ──").?;
+    try std.testing.expect(words < anyRow(&grid, "What it was for").?);
+    try std.testing.expect(anyRow(&grid, "stage: landed") == null);
     const gate = anyRow(&grid, "gate     Result: 1193 passed").?;
     try std.testing.expect(anyRow(&grid, "..........") == null);
     try std.testing.expect(anyRow(&grid, "Finished in") == null);

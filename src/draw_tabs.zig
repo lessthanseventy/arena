@@ -302,6 +302,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
     var n: usize = 0;
     var blank = true;
     var in_gate = false;
+    var headed = false;
     var lines = std.mem.splitScalar(u8, app.side.items, '\n');
     _ = lines.next();
     while (lines.next()) |raw| : (n += 1) {
@@ -321,18 +322,74 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
             blank = true;
             continue;
         }
+        // the field above the words says the stage already
+        if (std.mem.startsWith(u8, line, "stage:")) continue;
         blank = false;
-        const meta = n < 6 and (n == 0 or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic") or std.mem.startsWith(u8, line, "stage:") or std.mem.startsWith(u8, line, "landed on"));
-        const ink = if (n == 0 or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic")) r.dim else if (meta) wordHue(r, line) else r.text;
-        var rest = line;
-        while (rest.len > 0) {
-            if (at >= rows) return;
-            const broke = text_mod.breakLine(rest, @max(width, 8));
-            try bench.say(w, x, y + @as(u16, @intCast(at)), broke.line, ink, r.panel, false);
-            rest = broke.rest;
+        const landed = std.mem.startsWith(u8, line, "landed on");
+        const meta = n < 6 and (n == 0 or landed or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic"));
+        if (!meta and !headed) {
+            headed = true;
+            if (at + 1 >= rows) return;
+            try heading(w, r, x, y + @as(u16, @intCast(at)), width, "its words");
             at += 1;
         }
+        var short_buf: [512]u8 = undefined;
+        const said = if (landed) shortSha(&short_buf, line) else line;
+        // what it landed as is the news; the follow-ups filed with it are a note under it
+        const split = if (landed) std.mem.indexOf(u8, said, "; ") else null;
+        const lead = if (meta) 0 else leadOf(said);
+        var rest = if (split) |i| said[0..i] else said;
+        var ink = if (landed) r.landed else if (meta) r.dim else r.text;
+        var first = true;
+        var noted = false;
+        while (true) {
+            while (rest.len > 0) {
+                if (at >= rows) return;
+                const broke = text_mod.breakLine(rest, @max(width, 8));
+                const ly = y + @as(u16, @intCast(at));
+                try bench.say(w, x, ly, broke.line, ink, r.panel, false);
+                if (first and lead > 0 and lead <= broke.line.len) try bench.say(w, x, ly, broke.line[0..lead], r.accent, r.panel, true);
+                first = false;
+                rest = broke.rest;
+                at += 1;
+            }
+            if (noted or split == null) break;
+            noted = true;
+            rest = said[split.? + 2 ..];
+            ink = r.dim;
+        }
     }
+}
+
+/// A section's name on the right, bold in the accent, with a rule to the pane's edge.
+fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, width: usize, name: []const u8) !void {
+    try bench.say(w, x, y, name, r.accent, r.panel, true);
+    const from = x + cellCount(name) + 1;
+    try draw.repeat(w, from, y, "─", (x + width) -| from, r.dim, r.panel);
+}
+
+/// How many bytes of `line` are its lead-in, the words before a colon that name what the
+/// paragraph is ("Done when:", "Today:"): 0 when it has none in its first words.
+fn leadOf(line: []const u8) usize {
+    if (line.len == 0 or !std.ascii.isUpper(line[0])) return 0;
+    const colon = std.mem.indexOf(u8, line[0..@min(line.len, 28)], ": ") orelse return if (line.len <= 28 and line[line.len - 1] == ':') line.len else 0;
+    return colon + 1;
+}
+
+/// `line` with each 40-digit commit name cut to its first seven, in `buf`.
+fn shortSha(buf: []u8, line: []const u8) []const u8 {
+    var out: usize = 0;
+    var i: usize = 0;
+    while (i < line.len and out < buf.len) {
+        var run: usize = 0;
+        while (i + run < line.len and std.ascii.isHex(line[i + run])) run += 1;
+        const keep = if (run == 40) 7 else @max(run, 1);
+        const n = @min(keep, buf.len - out);
+        @memcpy(buf[out..][0..n], line[i..][0..n]);
+        out += n;
+        i += @max(run, 1);
+    }
+    return buf[0..out];
 }
 
 /// The fewest rows the right side's lower part is worth drawing in: its rule and three rows.
@@ -576,4 +633,13 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     if (!plan_ctl.planSheet(app, &deep)) return;
     const first = (deep.pickRange(.rail) orelse return).first;
     view.plan_pick = first + pick;
+}
+
+test "a commit's forty digits are cut to seven and other words are left, and a lead-in is the words before a colon" {
+    var buf: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("landed on main as 164be56; follow-ups filed: #1812 refused", shortSha(&buf, "landed on main as 164be56cda796d8452c7a1e05f12f29192781ac4; follow-ups filed: #1812 refused"));
+    try std.testing.expectEqualStrings("a deadbeef face", shortSha(&buf, "a deadbeef face"));
+    try std.testing.expectEqual(@as(usize, 10), leadOf("Done when: a request is refused"));
+    try std.testing.expectEqual(@as(usize, 0), leadOf("the README calls these guards: not walls"));
+    try std.testing.expectEqual(@as(usize, 0), leadOf("A long sentence that only much later has one: a colon"));
 }
