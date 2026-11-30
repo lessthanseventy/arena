@@ -4741,3 +4741,45 @@ test "tab changes the tab, and on the pulse j k move the pick and ⏎ opens its 
     try std.testing.expect(try win_top.press(&app, "\x1b[Z"));
     try eq(win_top.Tab.pulse, app.top_tab);
 }
+
+test "a key typed in insert sets @arena_insert on its pane once a second, and normal mode or lost focus unsets it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var win: Window = .{ .id = 1 };
+    var wins = [_]*Window{&win};
+    var session: Session = .{ .id = 3, .name = @constCast("work") };
+    session.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&session};
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent, .current = 3, .epoch = 100 };
+    defer app.pending.deinit(app.gpa);
+    const pane = try Pane.create(app.gpa, app.io, 7, 20, 5);
+    defer pane.destroy(app.gpa);
+    var panes = [_]*Pane{pane};
+    win.panes = .fromOwnedSlice(&panes);
+    app.sessions = .fromOwnedSlice(&sessions);
+    var buf: [4096]u8 = undefined;
+    const set = "set-option -p -t %7 @arena_insert 100\n";
+    const unset = "set-option -pu -t %7 @arena_insert\n";
+
+    try app.forward("a");
+    try app.forward("b");
+    try app.insertSync();
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &buf), set));
+    try std.testing.expectEqual(@as(?u32, 7), app.insert_pane);
+
+    app.normal = true;
+    try app.insertSync();
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &buf), unset));
+    try std.testing.expectEqual(@as(?u32, null), app.insert_pane);
+
+    app.normal = false;
+    try app.forward("c");
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), set));
+    app.term_focus = false;
+    try app.insertSync();
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), unset));
+    try app.forward("d");
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), set));
+}
