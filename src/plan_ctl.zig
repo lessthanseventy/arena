@@ -301,6 +301,8 @@ fn railOf(app: *const App, tab: tabs.Tab, deep: ?tabs.Deep, sheet: *sheets.Sheet
     sheet.needRows(b);
     sheet.begin(.rail);
     tabs.rail(sheet, b, tab, deep, planSee(app));
+    // after the rail's, so a tab's things keep their picks whatever is being made
+    sheet.workRows(b);
     return true;
 }
 

@@ -14,7 +14,7 @@ pub const Kind = enum { head, blank, note, need, goal, alone, idea, repo, shelf,
 pub const Style = enum { normal, dim, heading, attention };
 
 /// The plan's windows: Needs you's, a fixed slot at the top, and the tabs' frame under it.
-pub const Window = enum { move, rail };
+pub const Window = enum { move, work, rail };
 
 /// The most detail lines an opened row holds.
 pub const max_detail = 24;
@@ -77,6 +77,7 @@ pub fn slot(win: Window, w: u16, h: u16) Rect {
     const top = @min(move_h + work(w, h).h + gap, h);
     return switch (win) {
         .move => .{ .x = 0, .y = 0, .w = w, .h = move_h },
+        .work => work(w, h),
         .rail => .{ .x = 0, .y = top, .w = w, .h = h - top },
     };
 }
@@ -225,6 +226,13 @@ pub const Sheet = struct {
         s.begin(.move);
         for (b.needsYou(), 0..) |need, at| s.add(.{ .kind = .need, .pick = 0, .ticket = need.ticket, .item = at });
         if (s.n == s.from) s.add(.{ .kind = .note, .style = .dim, .text = "✓ nothing needs you" });
+    }
+
+    /// What is being made, a row each in babylon's order.
+    pub fn workRows(s: *Sheet, b: *const tickets.Board) void {
+        s.begin(.work);
+        const given = b.plan() orelse return;
+        for (given.now, 0..) |item, at| s.add(.{ .kind = .now, .pick = 0, .ticket = item.ticket, .item = at });
     }
 
     pub const IdeaState = enum { idea, planning, draft };

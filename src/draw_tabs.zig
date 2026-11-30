@@ -93,13 +93,13 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     var y: u16 = 2;
     while (y < app.view_h) : (y += 1) try bench.fill(w, 0, y, app.boardW(), r.ground);
     try needs(app, w, r, sheet);
-    try working(app, w, r);
+    try working(app, w, r, sheet);
     try tabFrame(app, w, r, sheet, view);
 }
 
 /// The line of what is being made, under Needs you: how many, then each in babylon's order with
 /// its mark, name, state and time, as many as fit, and `+K` for the rest.
-fn working(app: *App, w: *Writer, r: theme.Roles) !void {
+fn working(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !void {
     const rect = plan_ctl.workSlot(app);
     if (rect.h == 0 or rect.w < 24) return;
     const b = &app.board.?;
@@ -107,6 +107,8 @@ fn working(app: *App, w: *Writer, r: theme.Roles) !void {
     if (now.len == 0) return bench.say(w, rect.x + 2, rect.y, "· no one working", r.dim, r.ground, false);
     var head_buf: [32]u8 = undefined;
     const head = std.fmt.bufPrint(&head_buf, "{d} working", .{now.len}) catch "";
+    const open = if (sheet.picked(app.home.?.plan_pick)) |row| row.win == .work else false;
+    if (open) try bench.say(w, rect.x, rect.y, "▌", r.accent, r.ground, true);
     try bench.say(w, rect.x + 1, rect.y, head, r.accent, r.ground, true);
     const end = rect.x + rect.w -| 2;
     var x = rect.x + 1 + cellCount(head);
@@ -168,7 +170,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     if (f.h < 4 or f.w < 24) return;
     const whole = !f.railOnly();
     const picked = sheet.picked(view.plan_pick);
-    const focused = !app.columnFocused() and (if (picked) |row| row.win == .rail else false);
+    const focused = !app.columnFocused() and picked != null;
     const edge = if (focused) r.accent else r.dim;
     const end = f.x + f.w - 1;
     for (f.y..f.y + f.h) |yy| try bench.fill(w, f.x, yy, f.w - 1, r.panel);
@@ -634,10 +636,11 @@ pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize
 }
 
 /// What the frame's left lists: everything that needs the human while the pick is on one of
-/// them, so the frame is where they are answered, else the tab's things.
+/// them, so the frame is where they are answered, everything being made while it is on one of
+/// those, else the tab's things.
 fn listed(app: *const App, sheet: *const sheets.Sheet) sheets.Window {
     const row = sheet.picked(app.home.?.plan_pick) orelse return .rail;
-    return if (row.win == .move) .move else .rail;
+    return row.win;
 }
 
 /// A left click under the plan's head: a tab, a row of Needs you or the rail (a second click on
@@ -647,7 +650,12 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     const view = &app.home.?;
     const f = frame(app, sheet);
     const made = plan_ctl.workSlot(app);
-    if (made.h > 0 and m.y == made.y) return win_now.open(app);
+    if (made.h > 0 and m.y == made.y) {
+        const first = sheet.pickRange(.work) orelse return;
+        view.plan_pick = first.first;
+        app.dirty = true;
+        return;
+    }
     if (rowAt(app, sheet, m.x, m.y)) |at| {
         const row = sheet.rows[at];
         const pick = row.pick orelse return;

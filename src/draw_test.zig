@@ -2000,3 +2000,39 @@ test "a ticket's words from babylon are under its fields on the right, the gate'
     try std.testing.expect(anyRow(&grid, "Finished in") == null);
     try std.testing.expect(gate > anyRow(&grid, "What it was for").?);
 }
+
+test "with the pick on what is being made, the frame's left lists every one of them, and a tab's things keep their picks" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const work = sheet.pickRange(.work).?;
+    const rail = sheet.pickRange(.rail).?;
+    try std.testing.expectEqual(@as(usize, 2), work.n);
+    try std.testing.expect(rail.first < work.first);
+
+    app.home.?.plan_pick = work.first + 1;
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const grid = try bench.Grid.init(out.buffered());
+    const line = anyRow(&grid, "2 working").?;
+    try std.testing.expect(grid.find(line, 0, 4, "▌") != null);
+    var first: ?usize = null;
+    for (line + 2..line + 8) |y| {
+        if (first == null and grid.find(y, 0, 6, "◆") != null) first = y;
+    }
+    const at = first.?;
+    try std.testing.expect(grid.find(at + 1, 0, 6, "⏸") != null or grid.find(at + 1, 0, 6, "◆") != null);
+    try std.testing.expect(grid.find(at + 1, 0, 4, "▌") != null);
+    try std.testing.expect(grid.find(at, 0, 4, "▌") == null);
+}
