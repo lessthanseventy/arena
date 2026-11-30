@@ -1,6 +1,7 @@
  ◆ babylon   ◆ every ▾                                                  ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 2   ◆ orch restarting   ≡
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
+  6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
  ╭─ Want ─ Making ─ Made ─────────────┬─ arena: to do, in no goal ───────────────────────────────────────────────────────────────────────╮
  │ ideas, not yet steps               │   nothing here                                                                                   │
@@ -13,7 +14,6 @@
  │ ▪ ficciones                      2 │                                                                                                  │
  │   follow-ups to triage 1           │                                                                                                  │
  │ ▪ backlog                        2 │                                                                                                  │
- │                                    │                                                                                                  │
  │                                    │                                                                                                  │
  │                                    │                                                                                                  │
  │                                    │                                                                                                  │

@@ -100,6 +100,59 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing here" });
 }
 
+/// Everything being made, in the order babylon will take it, in at most `room` rows: each open
+/// goal with a step in flight, next or waiting, those steps under it, and last what stands
+/// alone. Where they do not all fit, the steps that only wait go first, then the rows past
+/// `room`, a note saying how many.
+pub fn overview(s: *sheets.Sheet, b: *const tickets.Board, see: See, room: usize) void {
+    const given = b.plan() orelse return;
+    for ([_]bool{ true, false }) |waiting| {
+        s.reset();
+        for (given.goals, 0..) |goal, at| {
+            if (!open(goal) or !goalIn(given, b, goal, see)) continue;
+            const head = s.n;
+            s.add(.{ .kind = .goal, .ticket = goal.epic, .item = at });
+            for (goal.steps, 0..) |step, i| {
+                const row = stepRow(given, step.ticket, at, i, null);
+                if (row.kind == .step and (!waiting or !stillToMake(step))) continue;
+                s.add(row);
+            }
+            // a goal with nothing in flight, next or waiting says no more here than on the rail
+            if (s.n == head + 1) s.n = head;
+        }
+        var alone: sheets.Sheet = undefined;
+        alone.reset();
+        items(&alone, b, .{ .kind = .alone }, see, false);
+        if (alone.rows[0].kind != .note) {
+            s.add(.{ .kind = .alone, .count = alone.n });
+            for (alone.rows[0..alone.n]) |row| s.add(row);
+        }
+        if (s.n <= room) return;
+    }
+    if (room == 0) return s.reset();
+    const over = s.n - (room - 1);
+    s.n = room - 1;
+    _ = over;
+    s.add(.{ .kind = .note, .text = "… more" });
+}
+
+/// The ticket row `row` waits on, when it waits on one.
+pub fn waitsOn(b: *const tickets.Board, row: sheets.Row) ?u32 {
+    const given = b.plan() orelse return null;
+    const on: []const tickets.Wait = switch (row.kind) {
+        .next => given.next[row.item].waits_on,
+        .step => given.goals[row.item].steps[row.part].waits_on,
+        else => return null,
+    };
+    for (on) |wait| if (wait.ticket) |id| return id;
+    return null;
+}
+
+fn stillToMake(step: tickets.Step) bool {
+    const eql = std.mem.eql;
+    return !eql(u8, step.state, "landed") and !eql(u8, step.state, "closed") and !eql(u8, step.state, "to_try");
+}
+
 /// The rail's row of thing `d`, as it was when it was gone into.
 pub fn deepRow(b: *const tickets.Board, d: Deep) sheets.Row {
     var row: sheets.Row = .{ .kind = d.kind, .ticket = d.ticket, .item = d.item };

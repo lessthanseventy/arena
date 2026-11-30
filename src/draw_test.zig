@@ -1875,12 +1875,124 @@ test "a word every row would say is left out: a plain idea's, an untried thing's
     try std.testing.expect(anyRow(&making.grid, "waiting") == null);
 }
 
-test "an empty Needs you is one line, and the tabs' frame starts a blank row under it" {
+test "an empty Needs you is one line, the working line is under it, and the tabs' frame starts a blank row below" {
     var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
     defer board.deinit();
     var shot = try planGridOn(&board, 120, .making);
     defer shot.app.grab.deinit(std.testing.allocator);
     const at = anyRow(&shot.grid, "✓ nothing needs you").?;
     try std.testing.expect(anyRow(&shot.grid, "needs you │") == null);
-    try std.testing.expect(shot.grid.find(at + 2, 0, 120, "Making") != null);
+    try std.testing.expect(shot.grid.find(at + 1, 0, 120, "no one working") != null);
+    try std.testing.expect(shot.grid.find(at + 3, 0, 120, "Making") != null);
+}
+
+const working_board =
+    \\{"tickets":[{"id":81,"repo":"arena","title":"first in flight","kind":"ticket","status":"doing"},
+    \\{"id":82,"repo":"menard","title":"second in flight","kind":"ticket","status":"doing"},
+    \\{"id":83,"repo":"arena","title":"the blocker","kind":"ticket","status":"todo"},
+    \\{"id":84,"repo":"arena","title":"waits for the blocker","kind":"ticket","status":"todo"},
+    \\{"id":85,"repo":"arena","title":"waits for that one","kind":"ticket","status":"todo"}],
+    \\"plan":{"now":[{"ticket":81,"repo":"arena","title":"first in flight","state":"building","since":"2026-11-23T07:05:00Z"},
+    \\{"ticket":82,"repo":"menard","title":"second in flight","state":"building","stalled":"idle 9m","since":"2026-11-23T06:10:00Z"}],
+    \\"next":[],
+    \\"goals":[{"epic":80,"title":"a goal with a chain","total":4,"landed":0,
+    \\"steps":[{"ticket":81,"state":"building"},{"ticket":83,"state":"todo"},
+    \\{"ticket":84,"state":"todo","waits_on":[{"ticket":83}]},{"ticket":85,"state":"todo","waits_on":[{"ticket":84}]}]},
+    \\{"epic":90,"title":"a goal with nothing moving","total":2,"landed":2,"steps":[]}],
+    \\"ideas":[],"made":[{"ticket":70,"short":"delta landed","at":"2026-11-23T06:00:00Z","verdict":"untried"}],
+    \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+test "the working line says how many are being made and each one's name, state and time" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const at = anyRow(&shot.grid, "2 working").?;
+    try std.testing.expectEqual(anyRow(&shot.grid, "nothing needs you").? + 1, at);
+    try std.testing.expect(shot.grid.find(at, 0, 120, "first in flight") != null);
+    try std.testing.expect(shot.grid.find(at, 0, 120, "5m") != null);
+    try std.testing.expect(shot.grid.find(at, 0, 120, "second in flight stalled") != null);
+
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 52;
+    app.view_w = 52;
+    app.view_h = 38;
+    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const narrow = try bench.Grid.init(out.buffered());
+    const cut = anyRow(&narrow, "2 working").?;
+    try std.testing.expect(narrow.find(cut, 0, 52, "first in") != null);
+    try std.testing.expect(narrow.find(cut, 0, 52, "· +1") != null);
+    try std.testing.expect(narrow.find(cut, 0, 52, "second") == null);
+}
+
+test "under the picked thing's rows Making shows everything being made in order, a waiting step in from the one it waits on" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const rule = anyRow(&shot.grid, "everything being made, in order").?;
+    var blocker: ?usize = null;
+    var waits: ?usize = null;
+    var last: ?usize = null;
+    for (rule + 1..38) |y| {
+        if (blocker == null) blocker = shot.grid.find(y, 40, 120, "#83");
+        if (waits == null) waits = shot.grid.find(y, 40, 120, "#84");
+        if (last == null) last = shot.grid.find(y, 40, 120, "#85");
+        try std.testing.expect(shot.grid.find(y, 40, 120, "nothing moving") == null);
+    }
+    try std.testing.expectEqual(blocker.? + 2, waits.?);
+    try std.testing.expectEqual(waits.? + 2, last.?);
+
+    var want = try planGridOn(&board, 120, .want);
+    defer want.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&want.grid, "everything being made") == null);
+}
+
+test "a ticket's words from babylon are under its fields on the right, the gate's last lines cut to its result" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.side.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .made };
+    app.side_folded = true;
+    app.side_of = 70;
+    try app.side.appendSlice(std.testing.allocator,
+        \\#70 delta landed in full
+        \\arena · done · med · claude-sonnet-5-5
+        \\labels: bug
+        \\
+        \\stage: landed
+        \\landed on main as 3d3034d · installed
+        \\
+        \\What it was for, in the ticket's own words.
+        \\
+        \\the gate's last lines (/tmp/x.log):
+        \\[test] ..........
+        \\[test] Result: 1193 passed
+        \\Finished in 357.70s
+    );
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&grid, "arena · done · med") != null);
+    try std.testing.expect(anyRow(&grid, "landed on main as 3d3034d") != null);
+    try std.testing.expect(anyRow(&grid, "What it was for") != null);
+    const gate = anyRow(&grid, "gate     Result: 1193 passed").?;
+    try std.testing.expect(anyRow(&grid, "..........") == null);
+    try std.testing.expect(anyRow(&grid, "Finished in") == null);
+    try std.testing.expect(gate > anyRow(&grid, "What it was for").?);
 }

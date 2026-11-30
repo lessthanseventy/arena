@@ -1,6 +1,7 @@
  ◆ babylon   ◆ every ▾                                                  ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 2   ◆ orch restarting   ≡
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
+  6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
  ╭─ Want ─ Making ─ Made ────────────────────┬─ #1141 suggest tool ──────────────────────────────────────────────────────────────────────╮
  │ landed · 1 not tried yet                  │ The orchestrator's suggest tool: 1–6 suggestions it writes after each turn, carried in    │
@@ -10,7 +11,6 @@
  │                                           │                                                                                           │
  │                                           │ landed   1h56 · live                                                                      │
  │                                           │ verdict  ● not tried yet                                                                  │
- │                                           │                                                                                           │
  │                                           │                                                                                           │
  │                                           │                                                                                           │
  │                                           │                                                                                           │

@@ -67,28 +67,41 @@ pub const window_chrome = 2;
 /// The blank rows between two windows of a column; it comes out of the lower window's height.
 pub const gap = 1;
 
-/// Where `win` sits on a plan area `w` by `h` cells: Needs you's one line atop, the tabs' frame a
-/// blank row under it to the foot.
+/// Under this many rows the plan has no line for what is being made: the frame needs them.
+const work_from = 12;
+
+/// Where `win` sits on a plan area `w` by `h` cells: Needs you's one line atop, the line of what
+/// is being made under it, then the tabs' frame a blank row below to the foot.
 pub fn slot(win: Window, w: u16, h: u16) Rect {
     const move_h: u16 = @min(1, h);
-    const top = @min(move_h + gap, h);
+    const top = @min(move_h + work(w, h).h + gap, h);
     return switch (win) {
         .move => .{ .x = 0, .y = 0, .w = w, .h = move_h },
         .rail => .{ .x = 0, .y = top, .w = w, .h = h - top },
     };
 }
 
-test "Needs you is one line atop, and the tabs' frame starts a blank row under it and runs to the foot" {
+/// Where the line of what is being made sits: under Needs you, and nowhere on a short plan.
+pub fn work(w: u16, h: u16) Rect {
+    return .{ .x = 0, .y = 1, .w = w, .h = if (h >= work_from) 1 else 0 };
+}
+
+test "Needs you is one line atop, what is being made the line under it, and the tabs' frame a blank row below to the foot" {
     const eq = std.testing.expectEqual;
     for ([_][2]u16{ .{ 220, 49 }, .{ 110, 49 }, .{ 120, 22 } }) |size| {
         const move = slot(.move, size[0], size[1]);
+        const made = work(size[0], size[1]);
         const rail = slot(.rail, size[0], size[1]);
         try eq(@as(u16, 0), move.y);
         try eq(@as(u16, 1), move.h);
-        try eq(move.y + move.h + gap, rail.y);
+        try eq(move.y + move.h, made.y);
+        try eq(@as(u16, 1), made.h);
+        try eq(made.y + made.h + gap, rail.y);
         try eq(size[1], rail.y + rail.h);
         try eq(size[0], rail.w);
     }
+    try eq(@as(u16, 0), work(120, 10).h);
+    try eq(@as(u16, 2), slot(.rail, 120, 10).y);
 }
 
 /// The first of `len` rows a window of `body` rows shows, the row at `at` kept in view with the

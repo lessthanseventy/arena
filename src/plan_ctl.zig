@@ -503,6 +503,40 @@ pub fn planSlot(app: *const App, win: sheets.Window) sheets.Rect {
     return .{ .x = area.x + at.x, .y = area.y + at.y, .w = at.w, .h = at.h };
 }
 
+/// The ticket whose words the right side shows under its fields: the picked row's, when the row
+/// is one ticket and no card is open beside the plan.
+pub fn sideTicket(app: *const App) ?u32 {
+    const view = app.home orelse return null;
+    if (view.columnOpen()) return null;
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return null;
+    const row = sheet.picked(view.plan_pick) orelse return null;
+    if (row.win != .rail) return null;
+    return switch (row.kind) {
+        .now, .next, .step, .todo, .backlog, .made => row.ticket,
+        else => null,
+    };
+}
+
+/// Asks babylon for the words of the right side's ticket, once each time the pick comes to
+/// another ticket: they are written beside the board and taken in from there.
+pub fn askSide(app: *App) !void {
+    const id = sideTicket(app) orelse return;
+    if (id == app.side_of) return;
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const path = app.sidePath(id, &buf) orelse return;
+    app.side_of = id;
+    app.side.clearRetainingCapacity();
+    try app.send(.ignore, "run-shell -b \"babylon detail {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ id, path, path, path });
+}
+
+/// Where the line of what is being made is on the screen; no rows of it on a short plan.
+pub fn workSlot(app: *const App) sheets.Rect {
+    const area = planArea(app);
+    const at = sheets.work(area.w, area.h);
+    return .{ .x = area.x + at.x, .y = area.y + at.y, .w = at.w, .h = at.h };
+}
+
 /// Where the head's `o orchestrator` is drawn and clicked, at half a screen.
 pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
     return .{ .x = @as(u16, @intCast(cellCount(plan_title))) + 2, .w = @intCast(cellCount(orch_link)) };

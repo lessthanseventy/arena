@@ -230,6 +230,19 @@ const BoardFile = struct {
         return true;
     }
 
+    /// The words of the right side's ticket, once babylon has written them beside the board.
+    fn checkSide(app: *App) void {
+        if (app.side_of == 0) return;
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = app.sidePath(app.side_of, &buf) orelse return;
+        const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 20)) catch return;
+        defer app.gpa.free(text);
+        std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
+        app.side.clearRetainingCapacity();
+        @import("text.zig").appendClean(&app.side, app.gpa, text) catch return app.side.clearRetainingCapacity();
+        app.dirty = true;
+    }
+
     fn readDetail(app: *App, path: []const u8) void {
         const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 20)) catch return;
         defer app.gpa.free(text);
@@ -893,6 +906,8 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             app.want_list = true;
         }
         if (winch.swap(false, .acq_rel)) if (winsize()) |ws| try app.resized(ws.col, ws.row, ws.xpixel / ws.col, ws.ypixel / ws.row);
+        try plan_ctl.askSide(&app);
+        BoardFile.checkSide(&app);
         if (now - theme_checked >= theme_check_ms) {
             theme_checked = now;
             try theme_file.check(&app, tty);

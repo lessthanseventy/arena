@@ -1,35 +1,35 @@
  ◆ babylon   ◆ every ▾                                                  ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 2   ◆ orch restarting   ≡
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
+  6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
  ╭─ Want ─ Making ─ Made ───────────────────────────────────────┬─ #1135 The orchestrator's drawer has a foot of 3–6 suggestions it…─────╮
  │▌○ The orchestrator's drawer has a foot of 3–6…     ▰▱▱▱▱ 1/3 │ ✔ #1141 The orchestrator's suggest tool: 1–6 suggestions it…      made │
  │ ○ Doing and Planning: Plan splits into a Doing…   ▰▰▱▱▱ 5/10 │ ○ #1142                                                                │
  │ ◆ stacks first-class                               ▱▱▱▱▱ 0/3 │ ○ #1143                                                 waits on #1142 │
  │ ▪ standing alone                                           7 │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
+ │                                                              │ ─ everything being made, in order ─────────────────────────────────────│
+ │                                                              │ ○ The orchestrator's drawer has a foot of 3–6 suggestions…   ▰▱▱▱▱ 1/3 │
+ │                                                              │   ○ #1142                                                              │
+ │                                                              │     ○ #1143                                             waits on #1142 │
+ │                                                              │ ○ Doing and Planning: Plan splits into a Doing screen…      ▰▰▱▱▱ 5/10 │
+ │                                                              │   ○ #1126                                               waits on #1117 │
+ │                                                              │     ○ #1127                                             waits on #1126 │
+ │                                                              │       ○ #1112                                           waits on #1127 │
+ │                                                              │         ○ #1113                                         waits on #1112 │
+ │                                                              │           ○ #1114                                       waits on #1113 │
+ │                                                              │ ◆ stacks first-class                                         ▱▱▱▱▱ 0/3 │
+ │                                                              │   ◆ #1434 doing row                                    being made  now │
+ │                                                              │   ◆ #1443 planning block                                   queued  now │
+ │                                                              │     ○ #1460 stack fix                                   waits on #1443 │
+ │                                                              │ ▪ standing alone                                                     7 │
+ │                                                              │   ◆ #1136 … ◷ waiting for the human's look at the #1135 plan (ask #51) │
+ │                                                              │   ◆ #1117 A check row in Your move opens what it asks… being made  now │
+ │                                                              │   ◆ #1138 Urgent: arena can't get back to Plan:…       being made  now │
+ │                                                              │   ◆ #1139 zsh completion for `babylon`: verbs, flags,…  verifying  now │
+ │                                                              │   ○ #1144 One page: what arena is (docs/what-arena-is.md): four…       │
+ │                                                              │   ○ #1129 A to-try card's y/n answer the first open check, not a…      │
+ │                                                              │   ○ #1137 Nothing moves you off Plan on its own: a doc opens in the…   │
  │                                                              │                                                                        │
  │                                                              │                                                                        │
  │                                                              │                                                                        │

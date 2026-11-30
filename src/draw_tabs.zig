@@ -13,6 +13,8 @@ const keys = @import("keys.zig");
 const keybar = @import("keybar.zig");
 const side = @import("side.zig");
 const win_move = @import("win_move.zig");
+const win_now = @import("win_now.zig");
+const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -91,7 +93,48 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     var y: u16 = 2;
     while (y < app.view_h) : (y += 1) try bench.fill(w, 0, y, app.boardW(), r.ground);
     try needs(app, w, r, sheet);
+    try working(app, w, r);
     try tabFrame(app, w, r, sheet, view);
+}
+
+/// The line of what is being made, under Needs you: how many, then each in babylon's order with
+/// its mark, name, state and time, as many as fit, and `+K` for the rest.
+fn working(app: *App, w: *Writer, r: theme.Roles) !void {
+    const rect = plan_ctl.workSlot(app);
+    if (rect.h == 0 or rect.w < 24) return;
+    const b = &app.board.?;
+    const now = (b.plan() orelse return).now;
+    if (now.len == 0) return bench.say(w, rect.x + 2, rect.y, "· no one working", r.dim, r.ground, false);
+    var head_buf: [32]u8 = undefined;
+    const head = std.fmt.bufPrint(&head_buf, "{d} working", .{now.len}) catch "";
+    try bench.say(w, rect.x + 1, rect.y, head, r.accent, r.ground, true);
+    const end = rect.x + rect.w -| 2;
+    var x = rect.x + 1 + cellCount(head);
+    for (now, 0..) |_, at| {
+        var words: tabs.Words = .{};
+        var line = tabs.describe(b, .{ .kind = .now, .item = at }, app.epoch, &words);
+        var state_buf: [64]u8 = undefined;
+        line.state = draw.clipMark(&state_buf, line.state, 14);
+        var more_buf: [16]u8 = undefined;
+        const left = now.len - at - 1;
+        const more = if (left > 0) std.fmt.bufPrint(&more_buf, " · +{d}", .{left}) catch "" else "";
+        const tail = cellCount(line.state) + cellCount(line.time) + 2;
+        const least = 5 + @as(usize, @min(cellCount(line.name), 12)) + tail;
+        if (x + least + cellCount(more) > end) {
+            var rest_buf: [16]u8 = undefined;
+            return bench.say(w, x, rect.y, std.fmt.bufPrint(&rest_buf, " · +{d}", .{left + 1}) catch "", r.dim, r.ground, false);
+        }
+        try bench.say(w, x, rect.y, " · ", r.dim, r.ground, false);
+        const held = line.mark == .held;
+        try bench.say(w, x + 3, rect.y, tabs.glyph(line.mark), if (held) r.failed else draw.repoHue(r, line.repo).hue, r.ground, true);
+        const room: usize = @min(cellCount(line.name), (end -| cellCount(more)) -| (x + 5 + tail));
+        try draw.sayCut(w, x + 5, rect.y, line.name, room, r.text, r.ground, false);
+        x += 5 + @min(room, cellCount(line.name)) + 1;
+        try bench.say(w, x, rect.y, line.state, stateHue(r, line.mark), r.ground, false);
+        x += cellCount(line.state) + 1;
+        try bench.say(w, x, rect.y, line.time, r.dim, r.ground, false);
+        x += cellCount(line.time);
+    }
 }
 
 fn needs(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !void {
@@ -201,6 +244,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         rows.reset();
         tabs.items(&rows, b, plan_ctl.deepOf(row.*), plan_ctl.planSee(app), false);
         for (rows.rows[0..@min(rows.n, body)], 0..) |item, line| try rowLine(app, w, r, item, rx - 1, f.y + 1 + @as(u16, @intCast(line)), rw + 1, false);
+        if (view.tab == .making and !view.deep) try overview(app, w, r, f, rows.n);
         return;
     }
     var lines: sheets.Lines = .{};
@@ -210,7 +254,118 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const x = rx + line.indent;
         const label = line.text[0..@min(line.label, line.text.len)];
         if (label.len > 0) try bench.say(w, x, ly, label, r.dim, r.panel, false);
-        try draw.sayCut(w, x + cellCount(label), ly, line.text[label.len..], rw -| line.indent -| cellCount(label), r.text, r.panel, false);
+        const value = line.text[label.len..];
+        try draw.sayCut(w, x + cellCount(label), ly, value, rw -| line.indent -| cellCount(label), if (i == 0) r.text else wordHue(r, value), r.panel, i == 0);
+    }
+    if (row.ticket == app.side_of and lines.n + 2 < body) try ticketWords(app, w, r, rx, f.y + 1 + @as(u16, @intCast(lines.n + 1)), rw, body - lines.n - 1);
+}
+
+/// The colour of a row's state words, by its mark: what is being made, what waits, what is made,
+/// what failed and what is the human's to try each have their own; a count or a closed thing is dim.
+fn stateHue(r: theme.Roles, mark: tabs.Mark) @TypeOf(r.text) {
+    return switch (mark) {
+        .to_try => r.you,
+        .moving, .planning => r.building,
+        .waiting, .draft => r.queued,
+        .landed, .works => r.landed,
+        .held, .not_right => r.failed,
+        else => r.dim,
+    };
+}
+
+/// The colour of what a field or a line of a ticket's words says: green for what is made or
+/// works, red for what failed or was sent back, amber for what waits, the accent for what is
+/// being made, dim for what is closed, else the text's own.
+fn wordHue(r: theme.Roles, said: []const u8) @TypeOf(r.text) {
+    const has = struct {
+        fn any(text: []const u8, comptime needles: []const []const u8) bool {
+            inline for (needles) |needle| if (std.mem.indexOf(u8, text, needle) != null) return true;
+            return false;
+        }
+    }.any;
+    if (has(said, &.{ "sent back", "failed", "✗", "stalled", "not right", "refused" })) return r.failed;
+    if (has(said, &.{ "landed", "✔", "✓", "works", "passed", "made", "installed" })) return r.landed;
+    if (has(said, &.{ "waits", "after #", "paused", "held", "queued", "not tried" })) return r.queued;
+    if (has(said, &.{ "building", "being made", "reviewing", "verifying", "landing", "starting" })) return r.building;
+    if (has(said, &.{ "closed", "backlog" })) return r.dim;
+    return r.text;
+}
+
+/// The words babylon has of the right side's ticket, under its fields from row `y` in `rows`
+/// rows: its repo, state and labels dim, where it landed and its stage in their colour, its own
+/// words as written, and of the gate's last lines the one that says how it went.
+fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, width: usize, rows: usize) !void {
+    if (app.side.items.len == 0) return bench.say(w, x, y, "…", r.dim, r.panel, false);
+    var at: usize = 0;
+    var n: usize = 0;
+    var blank = true;
+    var in_gate = false;
+    var lines = std.mem.splitScalar(u8, app.side.items, '\n');
+    _ = lines.next();
+    while (lines.next()) |raw| : (n += 1) {
+        const line = std.mem.trimEnd(u8, raw, " \r");
+        if (std.mem.startsWith(u8, line, "the gate's last lines")) in_gate = true;
+        if (in_gate) {
+            if (std.mem.indexOf(u8, line, "Result:") == null and std.mem.indexOf(u8, line, " passed") == null and std.mem.indexOf(u8, line, " failed") == null) continue;
+            if (at >= rows) return;
+            const said = std.mem.trimStart(u8, line[if (std.mem.indexOf(u8, line, "] ")) |i| i + 2 else 0..], " ");
+            try bench.say(w, x, y + @as(u16, @intCast(at)), "gate     ", r.dim, r.panel, false);
+            try draw.sayCut(w, x + 9, y + @as(u16, @intCast(at)), said, width -| 9, wordHue(r, said), r.panel, false);
+            at += 1;
+            continue;
+        }
+        if (line.len == 0) {
+            if (!blank) at += 1;
+            blank = true;
+            continue;
+        }
+        blank = false;
+        const meta = n < 6 and (n == 0 or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic") or std.mem.startsWith(u8, line, "stage:") or std.mem.startsWith(u8, line, "landed on"));
+        const ink = if (n == 0 or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic")) r.dim else if (meta) wordHue(r, line) else r.text;
+        var rest = line;
+        while (rest.len > 0) {
+            if (at >= rows) return;
+            const broke = text_mod.breakLine(rest, @max(width, 8));
+            try bench.say(w, x, y + @as(u16, @intCast(at)), broke.line, ink, r.panel, false);
+            rest = broke.rest;
+            at += 1;
+        }
+    }
+}
+
+/// The fewest rows the right side's lower part is worth drawing in: its rule and three rows.
+const overview_least = 4;
+
+/// Where the overview of everything being made sits on the right, under the picked thing's
+/// `used` rows and a blank one: its rule's row and the rows under it, or null with no room.
+pub fn overviewAt(f: Frame, used: usize) ?struct { y: u16, rows: usize } {
+    const from = used + 1;
+    if (f.railOnly() or f.body() < from + overview_least) return null;
+    return .{ .y = f.y + 1 + @as(u16, @intCast(from)), .rows = f.body() - from - 1 };
+}
+
+/// The right side's lower part on Making: everything being made, in order, each goal with its
+/// steps in flight, next and waiting indented under it.
+fn overview(app: *const App, w: *Writer, r: theme.Roles, f: Frame, used: usize) !void {
+    const at = overviewAt(f, used) orelse return;
+    const rx = f.rightX();
+    const rw = f.rightW();
+    try draw.repeat(w, rx, at.y, "─", rw, r.dim, r.panel);
+    try bench.say(w, rx + 1, at.y, " everything being made, in order ", r.dim, r.panel, false);
+    var all: sheets.Sheet = undefined;
+    all.reset();
+    tabs.overview(&all, &app.board.?, plan_ctl.planSee(app), at.rows);
+    // a step that waits on one shown above it, under the same thing, sits a level in from it
+    var depth: [sheets.max_rows]u8 = undefined;
+    var block: usize = 0;
+    for (all.rows[0..all.n], 0..) |row, line| {
+        if (row.kind == .goal or row.kind == .alone) block = line;
+        depth[line] = if (line == block) 0 else 1;
+        if (tabs.waitsOn(&app.board.?, row)) |on| for (all.rows[block..line], block..) |above, i| {
+            if (above.ticket == on and i != block) depth[line] = @min(depth[i] + 1, 6);
+        };
+        const indent: usize = @as(usize, depth[line]) * 2;
+        try rowLine(app, w, r, row, rx - 1 + indent, at.y + 1 + @as(u16, @intCast(line)), (rw + 1) -| indent, false);
     }
 }
 
@@ -246,7 +401,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     const right = rightOf(line, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
     const right_x = x + width -| (cellCount(right) + 1);
-    try bench.say(w, right_x, y, right, if (line.mark == .to_try) r.you else r.dim, bg, false);
+    try bench.say(w, right_x, y, right, stateHue(r, line.mark), bg, false);
     if (line.bar) {
         var bar_buf: [32]u8 = undefined;
         var bw: Writer = .fixed(&bar_buf);
@@ -365,6 +520,8 @@ pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize
 pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     const view = &app.home.?;
     const f = frame(app, sheet);
+    const made = plan_ctl.workSlot(app);
+    if (made.h > 0 and m.y == made.y) return win_now.open(app);
     if (rowAt(app, sheet, m.x, m.y)) |at| {
         const row = sheet.rows[at];
         const pick = row.pick orelse return;

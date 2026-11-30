@@ -243,6 +243,10 @@ pub const App = struct {
     projects_dir: ?[]const u8 = null,
     /// The tickets whose detail babylon was asked to write and arena has yet to take in.
     detail_asked: std.ArrayList(u32) = .empty,
+    /// The ticket whose words the plan's right side shows under its fields, 0 for none, and those
+    /// words once babylon has written them: empty while they are on their way.
+    side_of: u32 = 0,
+    side: std.ArrayList(u8) = .empty,
     /// The repos view's git requests not yet taken in, the latest of each repo (by name hash).
     repos_asked: std.ArrayList(RepoAsk) = .empty,
     /// The id of the repos view's latest git request, each with its own detail file: only that
@@ -382,6 +386,7 @@ pub const App = struct {
         app.pending.deinit(app.gpa);
         app.block.deinit(app.gpa);
         app.detail.deinit(app.gpa);
+        app.side.deinit(app.gpa);
         app.grab.deinit(app.gpa);
         app.detail_asked.deinit(app.gpa);
         app.repos_asked.deinit(app.gpa);
@@ -2852,6 +2857,12 @@ pub const App = struct {
     }
 
     /// Where babylon writes ticket `id`'s detail for the board to read.
+    /// Where babylon writes the words of ticket `id` for the plan's right side.
+    pub fn sidePath(app: *const App, id: u32, buf: []u8) ?[]const u8 {
+        const dir = app.board_dir orelse return null;
+        return std.fmt.bufPrint(buf, "{s}/detail-{d}-s{d}.txt", .{ dir, std.posix.system.getpid(), id }) catch null;
+    }
+
     pub fn detailPath(app: *const App, id: u32, buf: []u8) ?[]const u8 {
         const dir = app.board_dir orelse return null;
         return std.fmt.bufPrint(buf, "{s}/detail-{d}-{d}.txt", .{ dir, std.posix.system.getpid(), id }) catch null;

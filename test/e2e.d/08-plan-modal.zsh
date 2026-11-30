@@ -32,25 +32,25 @@ check "and a send-back's reason whole in it, on as many rows as it takes" see 'l
 key j j j j j
 check "and j scrolls it no further than its last line" see 'the whole of it'
 key Escape
-check "Escape puts it away" gone 'the whole of it'
+check "Escape puts it away" gone 'q close'
 key ' '
 see 'the whole of it'
 key q
-check "q closes it too" gone 'the whole of it'
+check "q closes it too" gone 'q close'
 nofile() { [[ -z $(print -l $tmp/run/babylon/detail-*-7.txt(N)) ]] }
 check "leaving no file of it behind" await nofile
 close_at() { local l=$(settled | grep -m1 "q close"); print $(( ${#${l%%q close*}} + 1 )) $(settled | grep -n -m1 "q close" | cut -d: -f1) }
 key ' '
 see 'the whole of it'
 mouse 0 ${(z)$(close_at)} M
-check "a click on the modal's close button puts it away" gone 'the whole of it'
+check "a click on the modal's close button puts it away" gone 'q close'
 key ' '
 see 'the whole of it'
 foot_at=(${(z)$(close_at)})
 mouse 0 $(( foot_at[1] - 20 )) $(( foot_at[2] - 3 )) M
 check "a click inside the modal leaves it open" eval 'settled | grep -qE "the whole of it"'
 mouse 0 70 39 M
-check "and a click outside it closes it" gone 'the whole of it'
+check "and a click outside it closes it" gone 'q close'
 $bin -L $in plan 7
 check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it, gone into the repo holding it" see 'Made ─ › tlon'
 check "so that its row is picked, its keys in the foot" see '⏎ start'
@@ -63,7 +63,7 @@ $bin -L $in plan 8
 zselect -t 10
 kill -CONT $arena_pid
 zselect -t 10
-check "an Escape typed before arena plan moved the pick put the modal away, not Plan after" gone 'the whole of it'
+check "an Escape typed before arena plan moved the pick put the modal away, not Plan after" gone 'q close'
 key ' '
 check "and the pick is on the new ticket, in the standing alone it is in" see '⏎ go'
 key ' '
@@ -87,7 +87,7 @@ key -l 7
 key Enter
 check "# in normal mode and a ticket's number open that ticket's modal over Plan" see 'the whole of it'
 key Escape
-check "Esc puts the modal away" gone 'the whole of it'
+check "Esc puts the modal away" gone 'q close'
 zselect -t 10
 key Escape
 check "and Escape comes back out of the repo it went into" see "ideas, not yet steps"
