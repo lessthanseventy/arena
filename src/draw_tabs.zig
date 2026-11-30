@@ -234,6 +234,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (win == .move) try win_move.paint(app, w, r, sheet, mine.start + at, ly, f.x + 1, f.rail, true) else try rowLine(app, w, r, row, f.x + 1, ly, f.rail, app.planRowLit(row));
     }
     bench.tap = null;
+    if (whole or f.rail >= 30) try lately(app, w, r, f, mine.len);
 
     // the right: the thing's rows, or its lines
     const row = picked orelse return;
@@ -369,6 +370,37 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
             rest = said[split.? + 2 ..];
             ink = r.dim;
         }
+    }
+}
+
+/// The fewest rows under the left's list worth a heading and what happened lately.
+const lately_least = 4;
+
+/// Under the left's `used` rows and a blank one, in the rows the list leaves: the orchestrator's
+/// last moves, newest first, each with how long ago, its ticket and why (or what, with no why).
+fn lately(app: *const App, w: *Writer, r: theme.Roles, f: Frame, used: usize) !void {
+    const body = f.body();
+    if (body < used + 1 + lately_least) return;
+    const events = app.board.?.pulse();
+    if (events.len == 0) return;
+    const x = f.x + 2;
+    const width: usize = f.rail -| 2;
+    var y = f.y + 1 + @as(u16, @intCast(used + 1));
+    try heading(w, r, x, y, width, "lately");
+    var left = body - used - 2;
+    var before: []const u8 = "";
+    for (events) |event| {
+        if (left == 0) break;
+        const said = if (event.why.len > 0) event.why else event.what;
+        // one move is often several writes with one why
+        if (std.mem.eql(u8, said, before)) continue;
+        before = said;
+        left -= 1;
+        y += 1;
+        var age_buf: [8]u8 = undefined;
+        const age = sheets.ago(&age_buf, event.at, app.epoch);
+        try bench.say(w, x, y, age, r.dim, r.panel, false);
+        try draw.sayCut(w, x + 6, y, said, width -| 6, if (event.ticket != null) r.text else r.dim, r.panel, false);
     }
 }
 

@@ -2036,3 +2036,21 @@ test "with the pick on what is being made, the frame's left lists every one of t
     try std.testing.expect(grid.find(at + 1, 0, 4, "▌") != null);
     try std.testing.expect(grid.find(at, 0, 4, "▌") == null);
 }
+
+test "under the left's list, where it leaves room, is what the orchestrator did lately, a why said once" {
+    var buf: [4096]u8 = undefined;
+    var json: Writer = .fixed(&buf);
+    try json.writeAll("{\"tickets\":[],\"needs_you\":[],\"pulse\":[" ++
+        "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"what\":\"#7 to done\",\"why\":\"seven landed\"}," ++
+        "{\"at\":\"2026-11-23T07:07:00Z\",\"ticket\":7,\"what\":\"#7 changed\",\"why\":\"seven landed\"}," ++
+        "{\"at\":\"2026-11-23T07:00:00Z\",\"ticket\":null,\"what\":\"told a session\",\"why\":\"\"}]," ++
+        "\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
+    var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shot.grid, "lately ──").?;
+    try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
+    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "told a session") != null);
+    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
+}
