@@ -1629,6 +1629,11 @@ test "a null where babylon meant a text, or a status arena does not know, does n
     try std.testing.expectEqualStrings("ticket", b.cards()[0].kind);
     try std.testing.expectEqual(Status.backlog, b.cards()[1].status);
     try std.testing.expectEqual(@as(usize, 1), b.cards()[1].labels.len);
+    // the unknown status's card is in no column; only the todo one is drawn
+    var out: [4]*const Card = undefined;
+    var drawn: usize = 0;
+    for (statuses) |status| drawn += b.column(status, null, "", &out);
+    try std.testing.expectEqual(@as(usize, 1), drawn);
 }
 
 test "a board says its version: none reads as 1, and one above this arena's is refused" {
