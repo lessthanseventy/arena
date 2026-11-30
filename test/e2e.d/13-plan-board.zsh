@@ -209,6 +209,14 @@ key Tab
 key Tab
 click ${(z)$(spot '◇ A dark mode')}
 check "a click on a kept idea opens its card" see 'q close'
+sed 's/"state":"idea"}\]/"state":"idea"},{"epic":901,"title":"A light mode","state":"idea"}]/' $tmp/board.tabs >$tmp/run/babylon/board.json
+see '◇ A light mode'
+: >$tmp/babylon
+click ${(z)$(spot '◇ A light mode')}
+check "with a card open, a click on another thing opens that one's in its place" await last 'detail 901'
+check "the card still up" shows 'q close'
+cp $tmp/board.tabs $tmp/run/babylon/board.json
+gone '◇ A light mode'
 key Escape
 gone 'q close'
 key Tab

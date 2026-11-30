@@ -163,6 +163,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         var sheet: sheets.Sheet = undefined;
         const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
         const other = if (under) |row| row.kind == .need and !win_move.isOpen(app, row) else false;
+        const was = open.detail;
         open.help = false;
         open.detail = null;
         open.item_open = false;
@@ -177,6 +178,13 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             open.plan_pick = row.pick orelse return true;
             try win_move.open(app, &row);
         }
+        // and one on another thing of the rail opens that thing's card in its place
+        if (was != null and !other) if (under) |row| if (row.win == .rail) {
+            open.plan_pick = row.pick orelse return true;
+            if (row.ticket) |id| if (id != was.?) {
+                _ = try app.openDetail(id);
+            };
+        };
         return true;
     }
     try plan_ctl.planClick(app, m);
