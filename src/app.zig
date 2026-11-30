@@ -285,6 +285,11 @@ pub const App = struct {
     epoch: i64 = 0,
     /// The machine's load, read from the kernel every few seconds; none until read.
     load: ?queues.Load = null,
+    /// Whether the terminal has focus, from its focus reports.
+    term_focus: bool = true,
+    /// The pane `@arena_insert` is set on, and the second it was last set, while the human types into it.
+    insert_pane: ?u32 = null,
+    insert_at: i64 = 0,
 
     /// babylon's refusals of what the feed ran for its items, said in their place.
     refusals: std.ArrayList(feed.Refusal) = .empty,
@@ -4430,7 +4435,10 @@ pub const App = struct {
                     }
                 },
                 .graphics => |reply| if (app.paneById(app.asker)) |pane| try app.sendKeys(pane, reply),
-                .focus => {},
+                .focus => |on| {
+                    app.term_focus = on;
+                    try app.insertSync();
+                },
             }
         }
         return 0;
@@ -4444,18 +4452,46 @@ pub const App = struct {
         app.settleMode();
     }
 
-    pub fn forward(app: *App, bytes: []const u8) !void {
+    fn typedPane(app: *const App) ?*Pane {
         const win = if (app.claudeColumn()) |a| a.win else blk: {
-            const s = app.sessionById(app.bound()) orelse return;
-            break :blk s.focused() orelse return;
+            const s = app.sessionById(app.bound()) orelse return null;
+            break :blk s.focused() orelse return null;
         };
-        const pane = (if (app.claudeColumn() != null) app.paneById(app.home.?.claude.?) else null) orelse win.activePane() orelse return;
+        return (if (app.claudeColumn() != null) app.paneById(app.home.?.claude.?) else null) orelse win.activePane();
+    }
+
+    pub fn forward(app: *App, bytes: []const u8) !void {
+        const pane = app.typedPane() orelse return;
         if (bytes.len == 0) return;
         pane.term.screens.active.clearSelection();
         pane.term.scrollViewport(.bottom);
         app.dirty = true;
         try app.sendKeys(pane, bytes);
+        try app.markInsert(pane.id);
         if (app.claudeColumn() != null) app.claude_at = app.now - claude_live_ms + 150;
+    }
+
+    /// Tells babylon the human is typing into `pane`: its pane option `@arena_insert` is the unix
+    /// second of the last key, which babylon reads to hold its nudge off. Not set while the
+    /// terminal is out of focus.
+    fn markInsert(app: *App, pane: u32) !void {
+        if (!app.term_focus) return;
+        if (app.insert_pane == pane and app.insert_at == app.epoch) return;
+        if (app.insert_pane) |was| if (was != pane) try app.send(.ignore, "set-option -pu -t %{d} @arena_insert", .{was});
+        app.insert_pane = pane;
+        app.insert_at = app.epoch;
+        try app.send(.ignore, "set-option -p -t %{d} @arena_insert {d}", .{ pane, app.epoch });
+    }
+
+    /// Unsets `@arena_insert` once the keys are no longer typed into the pane it was set on: normal
+    /// mode, an overlay, another pane, or the terminal out of focus.
+    pub fn insertSync(app: *App) !void {
+        const was = app.insert_pane orelse return;
+        if (app.term_focus and app.typing()) {
+            if (app.typedPane()) |pane| if (pane.id == was) return;
+        }
+        app.insert_pane = null;
+        try app.send(.ignore, "set-option -pu -t %{d} @arena_insert", .{was});
     }
 
     /// The repo colour of the ticket claimed by the Claude in `pane`, if one is.
