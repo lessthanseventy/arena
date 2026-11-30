@@ -199,14 +199,6 @@ marked() {
   inner send-keys -t $1 Enter
   await eval "inner capture-pane -pJ -t $1 | grep -qF $m"
 }
-# a resize arena has answered: its redraw is in what it wrote, and the picture has settled
-resized() {
-  local was=$(outer display -p -t o '#{window_width}x#{window_height}') n=$(stat -c %s $tmp/raw)
-  outer resize-window -t o "$@"
-  [[ $(outer display -p -t o '#{window_width}x#{window_height}') == $was ]] && return 0
-  await eval "(( \$(stat -c %s $tmp/raw) > $n ))"
-  settled >/dev/null
-}
 see() { await shows "$1" }
 normal() { shows "^NORMAL" || key C-Space; see "^NORMAL" }
 gone() { await hides "$1" }
