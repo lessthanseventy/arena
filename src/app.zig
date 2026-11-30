@@ -1354,13 +1354,18 @@ pub const App = struct {
         return app.halfHome() and app.home.?.alone and !app.side_folded;
     }
 
-    /// Whether the orchestrator's column is beside the open board, unless folded: while the
-    /// orchestrator runs, with its window, and at home always, with what babylon says of it. At
-    /// half a screen it is beside nothing: the plan or the board has the screen, or it has.
+    /// The width from which the orchestrator's column is beside the plan always: under it the
+    /// plan would keep too little to read, and the column is there once it is asked for.
+    pub const beside_from = 160;
+
+    /// Whether the orchestrator's column is beside the open board, unless folded: always where
+    /// there is the room, and under `beside_from` once it has been given the keys, until they
+    /// go back to the plan. At half a screen it is beside nothing: the plan has the screen, or
+    /// it has.
     pub fn sided(app: *const App) bool {
         const view = app.home orelse return false;
-        if (app.halfHome() and !view.alone) return false;
-        return !app.side_folded;
+        if (app.side_folded) return false;
+        return view.alone or app.term_w >= beside_from or !plan_ctl.hasPlan(app);
     }
 
     /// The orchestrator's drawer opened over home, from the right edge: the whole width at half a
@@ -1379,13 +1384,13 @@ pub const App = struct {
         try app.toSide();
     }
 
-    /// The drawer closed: Plan has the keys, in the session arena was in before it opened.
+    /// The keyboard back on the plan, in the session arena was in before the column took it. The
+    /// column stays beside the plan: the orchestrator is always there, and only folding hides it.
     pub fn closeDrawer(app: *App) !void {
         const view = &app.home.?;
         view.alone = false;
         view.focus = .plan;
         app.normal = false;
-        app.side_folded = true;
         app.dirty = true;
         app.reflow();
         if (view.back) |id| try app.switchTo(id);
@@ -3128,7 +3133,6 @@ pub const App = struct {
         view.help = false;
         view.detail = null;
         view.giving = null;
-        app.side_folded = true;
         view.alone = false;
         view.focus = .plan;
         app.reflow();
@@ -3277,6 +3281,8 @@ pub const App = struct {
         app.dirty = true;
         if (!app.sided()) {
             app.side_folded = false;
+            // under `beside_from` unfolding alone would show nothing
+            if (!app.halfHome()) view.alone = true;
             return app.toSide();
         }
         app.side_folded = true;
@@ -4367,6 +4373,10 @@ pub const App = struct {
 
     pub fn onChord(app: *App, letter: u8) !void {
         if (letter == '!') return if (app.prompt == null) app.startReport();
+        if (letter == 'l' and app.menu == null and app.prompt == null and plan_ctl.planShown(app) and !app.sided()) {
+            const view = &app.home.?;
+            if (view.focus == .plan and !view.boxed()) return app.openDrawer();
+        }
         if (app.menu == null and app.prompt == null and app.sideDue()) {
             const view = &app.home.?;
             const s = app.sessionById(app.bound()).?;

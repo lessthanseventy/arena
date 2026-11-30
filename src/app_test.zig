@@ -178,14 +178,15 @@ test "home: the board with the orchestrator's column focused, its own keys while
     app.normal = true;
     try app.goHome();
     try expect(app.home.?.focus == .plan);
-    try expect(!app.drawerOpen() and !app.sided() and !app.columnFocused());
+    // at half a screen the plan has it all, the column one key away
+    try expect(app.halfHome() and !app.sided() and !app.columnFocused());
     try expect(app.orchestratorState() == .off);
 
     try app.openDrawer();
     try expect(app.drawerOpen() and app.sided() and app.columnFocused() and !app.normal);
     try expect(!app.typing());
     try app.closeDrawer();
-    try expect(!app.drawerOpen() and app.home.?.focus == .plan and !app.columnFocused());
+    try expect(app.drawerOpen() and app.home.?.focus == .plan and !app.columnFocused());
 
     try app.openDrawer();
     app.home.?.focus = .orchestrator;
@@ -197,6 +198,30 @@ test "home: the board with the orchestrator's column focused, its own keys while
     try expect(app.home == null);
     try app.restore(was);
     try expect(app.home != null and app.columnFocused());
+}
+
+test "the column is beside the plan from 160 columns, and under that once Alt+l or the fold key asks for it" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    const expect = std.testing.expect;
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"a","status":"todo"}],"plan":{"next":[]}}
+    );
+    app.term_w = App.beside_from;
+    try app.goHome();
+    try expect(app.sided() and app.home.?.focus == .plan);
+
+    app.term_w = App.beside_from - 1;
+    try expect(!app.sided());
+    try app.onChord('l');
+    try expect(app.home != null and app.sided() and app.columnFocused());
+    try app.closeDrawer();
+    try expect(app.home != null and !app.sided());
+
+    try app.foldSide();
+    try expect(app.sided() and app.home.?.focus == .plan);
+    try app.foldSide();
+    try expect(!app.sided());
 }
 
 test "a stalled Claude outranks one waiting, says its error, and draws its own glyph" {

@@ -90,7 +90,7 @@ inner send-keys -t orchestrator:orch C-c
 await eval '[[ $(inner display -p -t orchestrator:orch "#{pane_current_command}") == sh ]]'
 
 menu p s
-check "Ctrl+Space leaves insert, the foot saying how to close it" see 'o close · i type · ⌃space menu'
+check "Ctrl+Space leaves insert, the foot saying how to go back to the plan" see 'o the plan · i type · ⌃space menu'
 key o
 check "o among its keys closes it" gone '╭─ ○ orchestrator'
 menu p o
@@ -103,7 +103,7 @@ key Escape
 outer resize-window -t o -x 105
 check "at half the screen the plan keeps the screen, with a link to the orchestrator in its head" see '◆ +babylon.*◈ orchestrator'
 menu p o
-check "o opens the drawer over the whole width" see '╭─ ○ orchestrator .* o close'
+check "o opens the drawer over the whole width" see '╭─ ○ orchestrator .* o the plan'
 key M-h
 check "and Alt+h closes it" gone '╭─ ○ orchestrator'
 outer resize-window -t o -x 121

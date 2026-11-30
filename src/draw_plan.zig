@@ -173,17 +173,19 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     return head;
 }
 
-/// The orchestrator's state in Plan's head, a click on it opening the drawer.
+/// The orchestrator's state in Plan's head, a click on it opening its column; with the column
+/// not on screen, the key that brings it.
 fn orchPiece(app: *const App, buf: []u8) []const u8 {
     const win = app.orchestratorWindow();
     var when: [16]u8 = undefined;
+    const key: []const u8 = if (app.sided()) "" else " · o opens";
     return (switch (app.orchestratorState()) {
-        .working => std.fmt.bufPrint(buf, "◆ orch working {s}", .{ago(&when, app.epoch, win.?.since)}),
-        .waiting => std.fmt.bufPrint(buf, "◆ orch waits on you", .{}),
-        .stalled => std.fmt.bufPrint(buf, "◆ orch stalled", .{}),
-        .idle => std.fmt.bufPrint(buf, "◆ orch idle", .{}),
-        .restarting => std.fmt.bufPrint(buf, "◆ orch restarting", .{}),
-        .off => std.fmt.bufPrint(buf, "◆ orch off", .{}),
+        .working => std.fmt.bufPrint(buf, "◆ orch working {s}{s}", .{ ago(&when, app.epoch, win.?.since), key }),
+        .waiting => std.fmt.bufPrint(buf, "◆ orch waits on you{s}", .{key}),
+        .stalled => std.fmt.bufPrint(buf, "◆ orch stalled{s}", .{key}),
+        .idle => std.fmt.bufPrint(buf, "◆ orch idle{s}", .{key}),
+        .restarting => std.fmt.bufPrint(buf, "◆ orch restarting{s}", .{key}),
+        .off => std.fmt.bufPrint(buf, "◆ orch off{s}", .{key}),
     }) catch "◆ orch";
 }
 

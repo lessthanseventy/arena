@@ -312,11 +312,14 @@ pub fn heading(app: *const App) vt.Style {
     return style;
 }
 
-const fold_hint = " ` fold ";
-const close_hint = " o close ";
+const here_hint = " o type here ";
+const plan_hint = " o the plan ";
 
+/// What `o` does from where the keyboard is, in the column's head.
 pub fn sideHint(app: *const App) []const u8 {
-    return if (app.drawerOpen()) close_hint else fold_hint;
+    // by where the keys were, not by a box over the plan: the column's cells do not change under one
+    const view = app.home orelse return here_hint;
+    return if (view.focus == .orchestrator and app.sided()) plan_hint else here_hint;
 }
 
 /// The feed's pick while the plan has the keys: dim ink, inverted.

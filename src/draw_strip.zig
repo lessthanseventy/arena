@@ -244,11 +244,11 @@ pub fn modeRow(app: *const App, w: *Writer) !void {
     try pen.set(w, .{}, null);
     for (0..app.view_w) |_| try w.writeAll(" ");
     try modeCorner(app, w, &pen);
-    if (app.overview == null and app.drawerOpen()) return keysLine(app, w, &pen, if (app.columnFocused() and !app.normal) "⌃space menu" else drawer_hint);
+    if (app.overview == null and app.columnFocused()) return keysLine(app, w, &pen, if (app.normal) drawer_hint else "⌃space menu");
     if (app.normal) try keysLine(app, w, &pen, type_hint);
 }
 
-const drawer_hint = "o close · i type · ⌃space menu";
+const drawer_hint = "o the plan · i type · ⌃space menu";
 
 /// With the pointer on the row of dots, each window's number and name in their place, the one in
 /// view a chip and any other with something to say its mark. False when they do not fit.

@@ -7,15 +7,22 @@ zselect -t 1100
 cp $tmp/board.kept $tmp/board.two
 print -r -- "${$(<$tmp/board.two)%\}}"',"orchestrator":{"on":true,"running":true}}' | board_json
 : >$tmp/babylon
+outer resize-window -t o -x 170
 $bin -L $in plan 8
 see "$plan_up"
-check "with the orchestrator running, Plan has its window beside it" see '╭─ ○ orchestrator · idle '
+check "with the room, Plan has the orchestrator's window beside it" see '╭─ ○ orchestrator · idle '
 check "arena in its session to have it live" await in_session orchestrator
 check "Plan keeps the keys: its column is unlit, the cursor in no pane" eval '! orch_lit && shown_cursor 0'
 key M-l
 check "Alt+l from Plan focuses it, lit as the focused column" await orch_lit
 key 'echo side' Enter
 check "what is typed then reaches its pane" see '│side +│'
+key M-h
+check "Alt+h gives Plan the keys, and the column stays beside it" await eval '! orch_lit && shown_cursor 0 && shows "╭─ ○ orchestrator · idle "'
+outer resize-window -t o -x 121
+check "under 160 columns Plan has the screen, the orchestrator a mark in its head" await eval 'hides "╭─ ○ orchestrator" && shows "◆ orch idle"'
+key M-l
+check "and Alt+l brings its column beside Plan with the keys" await orch_lit
 in_mode() { [[ -n $(inner display -p -t orchestrator:orch '#{pane_mode}') ]] }
 cp $tmp/run/babylon/board.json $tmp/board.chatty
 print -r -- "${$(<$tmp/board.chatty)%\}}"',"auto":{"on":true,"cap":2,"working":1}}' | board_json
@@ -46,6 +53,8 @@ check "a sentence typed to a pane in a mode takes it out and reaches the pane wh
 : >$tmp/babylon
 check "and none of it Plan, which stays open" eval '[[ ! -s $tmp/babylon ]] && shows "$plan_up"'
 print -rn -- $'\e[?1000h\e[?1006h' >$tmp/clicks
+# keys sent to a pane left in a mode by a failed step above are the mode's, and tmux never returns
+in_mode && inner send-keys -X -t orchestrator:orch cancel
 inner send-keys -t orchestrator:orch "stty -echo -icanon; cat $tmp/clicks; timeout 2 cat -v; printf '\\033[?1006l\\033[?1000l'; stty sane" Enter
 await mousing orchestrator:orch
 mouse 64 100 10 M
