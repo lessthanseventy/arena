@@ -19,14 +19,14 @@
  │                                                              │         ○ #1113                                         waits on #1112 │
  │                                                              │           ○ #1114                                       waits on #1113 │
  │                                                              │ ◆ stacks first-class                                         ▱▱▱▱▱ 0/3 │
- │                                                              │   ◆ #1434 doing row                                    being made  now │
- │                                                              │   ◆ #1443 planning block                                   queued  now │
+ │                                                              │   ◆ #1434 doing row                               ◐○○○ being made  now │
+ │                                                              │   ◆ #1443 planning block                              ●◌○○ queued  now │
  │                                                              │     ○ #1460 stack fix                                   waits on #1443 │
  │                                                              │ ▪ standing alone                                                     7 │
  │                                                              │   ◆ #1136 … ◷ waiting for the human's look at the #1135 plan (ask #51) │
- │                                                              │   ◆ #1117 A check row in Your move opens what it asks… being made  now │
- │                                                              │   ◆ #1138 Urgent: arena can't get back to Plan:…       being made  now │
- │                                                              │   ◆ #1139 zsh completion for `babylon`: verbs, flags,…  verifying  now │
+ │                                                              │   ◆ #1117 A check row in Your move opens what it… ◐○○○ being made  now │
+ │                                                              │   ◆ #1138 Urgent: arena can't get back to Plan:…  ◐○○○ being made  now │
+ │                                                              │   ◆ #1139 zsh completion for `babylon`: verbs,…    ●●◐○ verifying  now │
  │                                                              │   ○ #1144 One page: what arena is (docs/what-arena-is.md): four…       │
  │                                                              │   ○ #1129 A to-try card's y/n answer the first open check, not a…      │
  │                                                              │   ○ #1137 Nothing moves you off Plan on its own: a doc opens in the…   │

@@ -486,8 +486,57 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
         try bench.say(w, name_x, y, said, draw.repoHue(r, line.repo).hue, bg, false);
         name_x += cellCount(said) + 1;
     };
-    const room = (right_x -| bar_w) -| name_x -| 1;
+    var pip_w: usize = 0;
+    if (row.kind == .now and right_x > name_x + 24) if (app.board.?.plan()) |given| {
+        pip_w = stages + 1;
+        try pips(app, w, r, stageOf(given.now[row.item]), right_x - pip_w, y, bg);
+    };
+    const room = (right_x -| bar_w -| pip_w) -| name_x -| 1;
     try draw.sayCut(w, name_x, y, line.name, room, r.text, bg, row.kind == .goal or line.mark == .group);
+}
+
+/// The steps a ticket being made goes through, a pip each: built, reviewed, gated, landed.
+const stages = 4;
+
+const Stage = struct {
+    at: usize,
+    how: enum { moving, waits, yours, failed },
+};
+
+/// Where a ticket being made is among its `stages`, and how it stands there. A failed one is
+/// shown at its review: babylon says that it failed in the pipeline, not at which step.
+fn stageOf(item: tickets.NowItem) Stage {
+    const stage = item.stage orelse "";
+    const eql = std.mem.eql;
+    if (eql(u8, stage, "failed")) return .{ .at = 1, .how = .failed };
+    if (eql(u8, stage, "held")) return .{ .at = 3, .how = .yours };
+    if (eql(u8, stage, "reviewing")) return .{ .at = 1, .how = .moving };
+    if (eql(u8, stage, "verifying")) return .{ .at = 2, .how = .moving };
+    if (eql(u8, stage, "queued")) return .{ .at = 1, .how = .waits };
+    if (eql(u8, item.state, "landing")) return .{ .at = 3, .how = .moving };
+    if (item.stalled != null or item.paused) return .{ .at = 0, .how = .yours };
+    return .{ .at = 0, .how = if (item.waiting_on != null) .waits else .moving };
+}
+
+const turning = [_][]const u8{ "◐", "◓", "◑", "◒" };
+
+/// A ticket's stages as pips from `x`: those behind it filled in the made colour, the one it is
+/// at in the colour of how it stands there (turning while it moves and motion is on), those
+/// ahead hollow and dim.
+fn pips(app: *const App, w: *Writer, r: theme.Roles, stage: Stage, x: usize, y: u16, bg: @TypeOf(r.text)) !void {
+    for (0..stages) |i| {
+        const at_x = x + i;
+        if (i < stage.at) {
+            try bench.say(w, at_x, y, "●", r.landed, bg, false);
+        } else if (i > stage.at) {
+            try bench.say(w, at_x, y, "○", r.dim, bg, false);
+        } else switch (stage.how) {
+            .moving => try bench.say(w, at_x, y, turning[if (app.motion) @intCast(@mod(@divFloor(app.now, 200), turning.len)) else 0], r.building, bg, true),
+            .waits => try bench.say(w, at_x, y, "◌", r.queued, bg, false),
+            .yours => try bench.say(w, at_x, y, "▲", r.you, bg, true),
+            .failed => try bench.say(w, at_x, y, "✗", r.failed, bg, true),
+        }
+    }
 }
 
 fn showsId(kind: sheets.Kind) bool {
@@ -662,4 +711,14 @@ test "a failed stage is red on a row still being made, what is held is the human
     try std.testing.expectEqual(r.you, wordHue(r, "stalled 12m"));
     try std.testing.expectEqual(r.text, wordHue(r, "a reply is refused like a write's"));
     try std.testing.expectEqual(r.failed, wordHue(r, "sent back · the gate"));
+}
+
+test "a ticket being made is at one of four stages: building, in review, in the gate, landing, and stands there moving, waiting, the human's or failed" {
+    const S = Stage;
+    try std.testing.expectEqual(S{ .at = 0, .how = .moving }, stageOf(.{ .ticket = 1, .state = "building" }));
+    try std.testing.expectEqual(S{ .at = 1, .how = .waits }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "queued" }));
+    try std.testing.expectEqual(S{ .at = 1, .how = .moving }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "reviewing" }));
+    try std.testing.expectEqual(S{ .at = 2, .how = .moving }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "verifying" }));
+    try std.testing.expectEqual(S{ .at = 3, .how = .yours }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "held" }));
+    try std.testing.expectEqual(S{ .at = 1, .how = .failed }, stageOf(.{ .ticket = 1, .state = "building", .stage = "failed" }));
 }

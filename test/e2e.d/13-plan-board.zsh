@@ -33,7 +33,7 @@ check "the right holds the picked goal's steps" see '#704 +Wire the lanes +waits
 check "the bottom border has the keys for the picked row" see '╰ j k pick   tab tabs   → open   space card   d drive   \+ new step'
 key j
 check "j picks the next thing down the rail, the right showing its tickets" see '┬─ standing alone: in no goal'
-check "its rows, each with its state" see '#702 +Second landing +verifying'
+check "its rows, each with its state" see '#702 +Second landing +●●◐○ verifying'
 check "and next ones, with no word for being next" see '○ #7 +Lights +│'
 key k
 check "k picks the one above" see '┬─ #600 Ship the lanes'
@@ -118,7 +118,7 @@ key Enter
 check "a on a step asks which goal it goes into: j to no goal and ⏎ takes it out of its goal, through babylon" await last 'update 704 --epic none'
 key h
 key j
-check "j to standing alone, the right listing what stands alone" see '#702 +Second landing +verifying'
+check "j to standing alone, the right listing what stands alone" see '#702 +Second landing +●●◐○ verifying'
 key l
 check "l goes into it, the pick on the first ticket" see '▌◆ #702 Second'
 key g
