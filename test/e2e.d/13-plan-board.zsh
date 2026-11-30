@@ -31,6 +31,15 @@ check "its rail lists each open goal, a bar and its landed of total" see '▌◆
 check "then what stands alone, in no goal, with its count" see '▪ standing alone +3'
 check "the right holds the picked goal's steps" see '#704 +Wire the lanes +waits on #701'
 check "the bottom border has the keys for the picked row" see '╰ j k pick   tab tabs   → open   space card   d drive   \+ new step'
+key m
+check "m opens the menu on the picked goal, its card first" see '◆ #600 Ship the lanes'
+see 'Its card +␣'
+key g
+check "g holds what is done to a goal" see 'Drive +d'
+key Escape
+check "and Escape closes the menu from inside a group" gone 'Drive +d'
+key m t p
+check "a ticket action from the menu is asked of babylon" await last 'update 600 --priority high'
 key j
 check "j picks the next thing down the rail, the right showing its tickets" see '┬─ standing alone: in no goal'
 check "its rows, each with its state" see '#702 +Second landing +●●◐○ verifying'

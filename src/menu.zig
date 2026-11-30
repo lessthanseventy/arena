@@ -27,7 +27,16 @@ pub const Action = enum {
     confirm_close,
     confirm_close_session,
     cancel,
+    /// Of the leader menu: into the item's `sub`.
+    group,
+    /// Of the leader menu: the item's `press`, as a key of the plan's.
+    plan,
+    new_goal,
+    auto,
 };
+
+/// The leader menu's levels: its root, and a group of actions under each of the root's keys.
+pub const Group = enum { root, ticket, session, goal, pane, window, view, babylon };
 
 pub const Item = struct {
     /// One cell wide.
@@ -40,6 +49,23 @@ pub const Item = struct {
     group: bool = false,
     /// The first of the second column; the items after it are in that column too.
     column: bool = false,
+    /// Of a `.group` item: the group it goes into.
+    sub: Group = .root,
+    /// Of a `.plan` item: the key of the plan's it presses.
+    press: []const u8 = "",
+    /// Not to be had on what is picked now: drawn dim, and picking it does nothing.
+    off: bool = false,
+
+    /// The item's key as the menu writes it, three cells wide; an item that is off has none.
+    pub fn keyCell(item: Item, buf: *[5]u8) []const u8 {
+        if (item.off) return "   ";
+        const name: []const u8 = switch (item.key) {
+            '\r' => "⏎",
+            ' ' => "␣",
+            else => &.{item.key},
+        };
+        return std.fmt.bufPrint(buf, "{s}  ", .{name}) catch unreachable;
+    }
 };
 
 pub const main = [_]Item{
@@ -90,8 +116,16 @@ pub const Menu = struct {
     selected: usize = 0,
     /// Whether the view is wide enough for the items to stand in two columns.
     two: bool = false,
+    /// What the box is headed with; the session's name when empty.
+    title: []const u8 = "",
+    /// Of the leader menu: the level open. None for a menu that is not the leader's.
+    group: ?Group = null,
 
-    pub const Result = union(enum) { none, close, act: Action };
+    pub const Result = union(enum) { none, close, back, act: Item };
+
+    fn picks(item: Item) Result {
+        return if (item.off) .none else .{ .act = item };
+    }
 
     /// Rows the box takes: under the last item a blank row, the key hints and the border.
     pub fn height(m: Menu) u16 {
@@ -136,18 +170,20 @@ pub const Menu = struct {
         return @intCast(at);
     }
 
-    /// One key press, as the terminal sent it: j, k and the arrows move, Enter picks, an item's
-    /// own key picks it, Escape closes.
+    /// One key press, as the terminal sent it: an item's own key picks it, Enter the selected
+    /// one, the arrows move (j and k too, where no item has them), Escape closes, and Backspace
+    /// in a group of the leader menu is back to its root.
     pub fn press(m: *Menu, key: []const u8) Result {
+        if (key.len == 1) for (m.items) |item| {
+            if (item.key == key[0]) return picks(item);
+        };
         if (nav.isDown(key) or nav.isUp(key)) {
             m.selected = nav.movedPick(m.selected, m.items.len, key);
             return .none;
         }
-        if (nav.isOpen(key)) return .{ .act = m.items[m.selected].action };
+        if (nav.isOpen(key)) return picks(m.items[m.selected]);
         if (std.mem.eql(u8, key, "\x1b")) return .close;
-        if (key.len == 1) for (m.items) |item| {
-            if (item.key == key[0]) return .{ .act = item.action };
-        };
+        if (m.group != null and m.group.? != .root and nav.anyKey(key, &.{ "\x7f", "\x08" })) return .back;
         return .none;
     }
 
@@ -155,7 +191,7 @@ pub const Menu = struct {
     pub fn click(m: Menu, x: usize, y: usize) Result {
         if (x == 0 or x >= m.boxWidth() - 1) return .none;
         const col = if (m.columns() == 2) (x - 1) / cell else 0;
-        for (m.items, 0..) |item, i| if (m.columnOf(i) == col and m.row(i) == y) return .{ .act = item.action };
+        for (m.items, 0..) |item, i| if (m.columnOf(i) == col and m.row(i) == y) return picks(item);
         return .none;
     }
 };
@@ -278,16 +314,33 @@ test "keys move and stop at the ends, pick, and close" {
     _ = m.press("k");
     try std.testing.expectEqual(@as(usize, 0), m.selected);
     _ = m.press("j");
-    try std.testing.expectEqual(Action.rename_window, m.press("\r").act);
-    try std.testing.expectEqual(Action.new_session, m.press("S").act);
+    try std.testing.expectEqual(Action.rename_window, m.press("\r").act.action);
+    try std.testing.expectEqual(Action.new_session, m.press("S").act.action);
     try std.testing.expectEqual(Menu.Result.close, m.press("\x1b"));
     try std.testing.expectEqual(Menu.Result.none, m.press("?"));
+    try std.testing.expectEqual(Menu.Result.none, m.press("\x7f"));
+}
+
+test "an item's own key wins over moving, an item that is off picks nothing, and Backspace is back from a group" {
+    const items = [_]Item{
+        .{ .icon = "↓", .label = "Move down", .key = 'j', .action = .plan, .press = "J" },
+        .{ .icon = "×", .label = "Close", .key = 'x', .action = .plan, .press = ">", .off = true },
+    };
+    var m: Menu = .{ .items = &items, .group = .ticket };
+    try std.testing.expectEqualStrings("J", m.press("j").act.press);
+    try std.testing.expectEqual(Menu.Result.none, m.press("x"));
+    try std.testing.expectEqual(Menu.Result.none, m.click(5, 5));
+    try std.testing.expectEqual(Menu.Result.back, m.press("\x7f"));
+    m.group = .root;
+    try std.testing.expectEqual(Menu.Result.none, m.press("\x7f"));
+    var buf: [5]u8 = undefined;
+    try std.testing.expectEqualStrings("⏎  ", (Item{ .icon = "", .label = "", .key = '\r', .action = .plan }).keyCell(&buf));
 }
 
 test "a click picks the item on its row; rules, padding and border pick nothing" {
     const c: Menu = .{ .items = &confirm };
-    try std.testing.expectEqual(Action.confirm_close, c.click(5, 4).act);
-    try std.testing.expectEqual(Action.cancel, c.click(5, 5).act);
+    try std.testing.expectEqual(Action.confirm_close, c.click(5, 4).act.action);
+    try std.testing.expectEqual(Action.cancel, c.click(5, 5).act.action);
     try std.testing.expectEqual(Menu.Result.none, c.click(5, 0));
     try std.testing.expectEqual(Menu.Result.none, c.click(5, 2));
     try std.testing.expectEqual(Menu.Result.none, c.click(5, 6));
@@ -295,14 +348,14 @@ test "a click picks the item on its row; rules, padding and border pick nothing"
     try std.testing.expectEqual(@as(u16, 9), c.height());
 
     const m: Menu = .{ .items = &main };
-    try std.testing.expectEqual(Action.close_window, m.click(5, 11).act);
+    try std.testing.expectEqual(Action.close_window, m.click(5, 11).act.action);
     try std.testing.expectEqual(Menu.Result.none, m.click(5, 12));
-    try std.testing.expectEqual(Action.split_right, m.click(5, 13).act);
+    try std.testing.expectEqual(Action.split_right, m.click(5, 13).act.action);
 
     const two: Menu = .{ .items = &main, .two = true };
-    try std.testing.expectEqual(Action.close_window, two.click(5, 11).act);
-    try std.testing.expectEqual(Action.new_session, two.click(35, 4).act);
-    try std.testing.expectEqual(Action.detach, two.click(35, 12).act);
+    try std.testing.expectEqual(Action.close_window, two.click(5, 11).act.action);
+    try std.testing.expectEqual(Action.new_session, two.click(35, 4).act.action);
+    try std.testing.expectEqual(Action.detach, two.click(35, 12).act.action);
     try std.testing.expectEqual(Menu.Result.none, two.click(35, 13));
     try std.testing.expectEqual(Menu.Result.none, two.click(two.boxWidth() - 1, 4));
     try std.testing.expect(two.height() <= 23);

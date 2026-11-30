@@ -548,6 +548,12 @@ pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
 /// rail, `Tab` and shift-`Tab` go round the tabs, `l` or right goes into the picked thing and
 /// `h` or left back out of it; Enter goes, and space or `t` opens the ticket.
 pub fn planKey(app: *App, key: []const u8) !void {
+    return planDo(app, key, true);
+}
+
+/// What `key` does on the plan. Typed, a key of the picked Needs-you item's answers it; pressed
+/// by the menu (`typed` false) it never does.
+pub fn planDo(app: *App, key: []const u8, typed: bool) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (is(key, &.{"u"}) and try undoNext(app)) return;
@@ -571,7 +577,8 @@ pub fn planKey(app: *App, key: []const u8) !void {
         return;
     }
     const picked = sheet.picked(view.plan_pick);
-    if (picked) |row| if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
+    if (is(key, &.{"m"})) return app.openLeader(.root);
+    if (picked) |row| if (typed and row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and !is(key, &.{ "j", "k", "h", "l", "/", "r", "?", "q", "\x1b", "`", "g", "u", ",", "]", "[", " ", "o", "O", "\t", "\x1b[Z", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D" }) and try win_move.answer(app, row, key)) return;
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and goDeeper(app)) return;
     if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) {
         _ = comeBack(app);
@@ -768,7 +775,7 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
         if (app.oneColumn() and m.x >= orch.x and m.x < orch.x + orch.w) return app.openDrawer();
         if (draw_plan.planHeadHit(app, m.x)) |hit| switch (hit) {
             .orch => try app.openDrawer(),
-            .menu => app.openMenu(&menu.main),
+            .menu => app.openLeader(.root),
             .unpushed => try win_repos.open(app),
             .claudes => try win_now.open(app),
             .machine => {},
@@ -1188,7 +1195,7 @@ pub fn goalClick(app: *App, m: keys.Mouse) !void {
     for (goalButtons(rect)) |button| if (m.x >= button.x and m.x < button.x + button.w) return goalKey(app, button.key);
 }
 
-fn toggleAuto(app: *App) !void {
+pub fn toggleAuto(app: *App) !void {
     try app.send(.ignore, captured("babylon auto {s}"), .{if (app.auto() == null) "on" else "off"});
 }
 

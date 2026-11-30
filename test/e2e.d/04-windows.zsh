@@ -85,12 +85,21 @@ key M-k
 see '╭─ 2 two '
 
 normal; key m
-check "normal m opens the menu" see 'New window +n'
+check "normal m opens the menu on what the keys go to, a group of actions under each letter" see '◆ alpha: two'
+check "the groups in two columns" see '▸ +Ticket +t +▸ +Window +w'
+key s
+check "a group's letter goes into it" see '◆ session'
+check "what cannot be had here is listed without its key" see 'Go to its pane +│'
+key BSpace
+check "Backspace is back to the root" see '▸ +Ticket +t'
+key w
+check "w holds the window's menu" see 'New window +n'
 key Escape
 check "Escape closes it" gone 'New window +n'
+gone '◆ alpha: two'
 
 normal; key m
-key v
+key w v
 check "the menu splits the pane" await panes 2
 check "and the split is drawn" see 'echo e2e.* │sh-[0-9.]+\$ +│'
 wrote() { grep -q -- "$1" $tmp/raw }
@@ -103,7 +112,7 @@ mouse 0 54 5 m
 check "dragging the line resizes the panes" await first 40
 
 normal; key m
-key r
+key w r
 key 'renamed' Enter
 check "the menu renames the window" see '╭─ 2 renamed '
 

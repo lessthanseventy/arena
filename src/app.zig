@@ -6,6 +6,7 @@ const queues = @import("queues.zig");
 const layout = @import("layout.zig");
 const keys = @import("keys.zig");
 const menu = @import("menu.zig");
+const leader = @import("leader.zig");
 const color = @import("color.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
@@ -279,6 +280,9 @@ pub const App = struct {
     quit: bool = false,
     /// The strip's normal-mode keys shown over it, until the next key.
     strip_help: bool = false,
+    /// The open leader menu's items and heading: `menu.items` and `menu.title` point in here.
+    leader_items: [leader.max]menu.Item = undefined,
+    leader_title: [96]u8 = undefined,
     /// tmux ended the client, as it does when the session it was on ends.
     ended: bool = false,
     /// Milliseconds on a clock that only goes forward, set each turn of the loop.
@@ -3881,6 +3885,16 @@ pub const App = struct {
         app.dirty = true;
     }
 
+    /// The leader menu at `group`, for what is picked now.
+    pub fn openLeader(app: *App, group: menu.Group) void {
+        app.menu = .{
+            .items = leader.items(app, group, &app.leader_items),
+            .title = leader.title(app, group, &app.leader_title),
+            .group = group,
+        };
+        app.dirty = true;
+    }
+
     /// Whether the menu, a prompt or the overview has the keys and lies over the strip.
     pub fn overlay(app: *const App) bool {
         return app.menu != null or app.prompt != null or app.overview != null or app.home != null;
@@ -3957,7 +3971,7 @@ pub const App = struct {
             'o' => try app.openDrawer(),
             'O' => app.openOverview(),
 
-            'm' => app.openMenu(&menu.main),
+            'm' => app.openLeader(.root),
             '/', 's' => app.openSwitcher(),
             'n' => try app.showInbox(),
             '?' => {
@@ -3999,7 +4013,9 @@ pub const App = struct {
             i += len;
             // a prompt opened over any of them, as the report's is, has the keys first
             const asking = app.prompt != null;
-            if (app.normal and !asking) {
+            if (app.menu != null and !asking) {
+                try app.menuResult(app.menu.?.press(key));
+            } else if (app.normal and !asking) {
                 if (app.strip_help) {
                     app.strip_help = false;
                     app.dirty = true;
@@ -4075,7 +4091,7 @@ pub const App = struct {
                         if (prompt.selected + 1 < app.switcherRows(prompt.text(), &rows)) prompt.selected += 1;
                     },
                 }
-            } else if (app.menu) |*open| try app.menuResult(open.press(key)) else unreachable;
+            } else unreachable;
         }
     }
 
@@ -4127,9 +4143,22 @@ pub const App = struct {
         switch (result) {
             .none => {},
             .close => app.menu = null,
-            .act => |action| {
+            .back => app.openLeader(.root),
+            .act => |item| {
                 app.menu = null;
-                switch (action) {
+                switch (item.action) {
+                    .group => app.openLeader(item.sub),
+                    .plan => {
+                        if (!plan_ctl.planShown(app)) try app.goHome();
+                        if (!plan_ctl.hasPlan(app)) return;
+                        app.home.?.focus = .plan;
+                        try plan_ctl.planDo(app, item.press, false);
+                    },
+                    .new_goal => {
+                        if (app.home == null) try app.goHome();
+                        try plan_ctl.openGoal(app);
+                    },
+                    .auto => try plan_ctl.toggleAuto(app),
                     .new_window => try app.newWindow(),
                     .rename_window => app.prompt = .{ .what = .window },
                     .rename_session => app.prompt = .{ .what = .session },

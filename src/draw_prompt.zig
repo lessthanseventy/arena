@@ -127,7 +127,10 @@ pub fn menuBox(app: *const App, w: *Writer, shown: menu.Menu) !void {
 
     try b.edge("╭", "╮");
     try b.blank();
-    if (open.items.ptr == &menu.confirm) {
+    if (open.title.len > 0) {
+        var tb: [96]u8 = undefined;
+        try b.line(heading(app), std.fmt.bufPrint(&buf, "  ◆ {s}", .{clipMark(&tb, open.title, open.boxWidth() - 8)}) catch "  ◆", dim, "");
+    } else if (open.items.ptr == &menu.confirm) {
         const name = clipMark(&cb, if (win) |found| found.name else "window", 20);
         try b.line(heading(app), std.fmt.bufPrint(&buf, "  Close {s}?", .{name}) catch "  Close?", dim, "");
     } else if (open.items.ptr == &menu.confirm_session) {
@@ -140,20 +143,19 @@ pub fn menuBox(app: *const App, w: *Writer, shown: menu.Menu) !void {
     try b.blank();
     if (open.columns() == 2) {
         var bufs: [2][96]u8 = undefined;
-        var keys: [2][3]u8 = undefined;
+        var keys: [2][5]u8 = undefined;
         const rows = open.height() - 3;
         for (b.row..rows) |r| {
             var cells: [2]MenuCell = .{ .{}, .{} };
             for (open.items, 0..) |item, i| {
                 const col = open.columnOf(i);
-                const picked = i == open.selected;
+                const picked = i == open.selected and !item.off;
                 if (open.row(i) == r) {
-                    keys[col] = .{ item.key, ' ', ' ' };
                     cells[col] = .{
-                        .left_style = if (picked) chip(app) else .{},
+                        .left_style = if (picked) chip(app) else if (item.off) dim else .{},
                         .left = std.fmt.bufPrint(&bufs[col], "  {s}  {s}", .{ item.icon, item.label }) catch item.label,
                         .right_style = if (picked) chip(app) else dim,
-                        .right = &keys[col],
+                        .right = item.keyCell(&keys[col]),
                     };
                 } else if (open.ruled(i) and open.row(i) == r + 1) {
                     cells[col] = .{ .left_style = dim, .left = rule_two };
@@ -163,12 +165,14 @@ pub fn menuBox(app: *const App, w: *Writer, shown: menu.Menu) !void {
         }
     } else for (open.items, 0..) |item, i| {
         if (open.ruled(i)) try b.line(dim, rule, dim, "");
-        const picked = i == open.selected;
+        const picked = i == open.selected and !item.off;
         const left = std.fmt.bufPrint(&buf, "  {s}  {s}", .{ item.icon, item.label }) catch item.label;
-        try b.line(if (picked) chip(app) else .{}, left, if (picked) chip(app) else dim, &.{ item.key, ' ', ' ' });
+        var kb: [5]u8 = undefined;
+        try b.line(if (picked) chip(app) else if (item.off) dim else .{}, left, if (picked) chip(app) else dim, item.keyCell(&kb));
     }
     try b.blank();
-    try b.line(dim, "  ↑↓ move   ⏎ pick   esc close", dim, "");
+    const deep = if (open.group) |g| g != .root else false;
+    try b.line(dim, if (deep) "  ↑↓ move   ⏎ pick   ⌫ back   esc close" else "  ↑↓ move   ⏎ pick   esc close", dim, "");
     try b.edge("╰", "╯");
 }
 

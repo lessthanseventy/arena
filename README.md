@@ -191,7 +191,7 @@ In normal mode:
 | `b` | home, the plan |
 | `n` | the needs-you inbox |
 | `g` | the gate's modal, for the run in progress |
-| `m` | the menu |
+| `m` | the menu: what is picked and its keys, then a group of actions under each letter (`t` ticket, `s` session, `g` goal, `p` pane, `w` window, `v` view, `b` babylon); `m` on the plan too |
 | `?` | these keys |
 | `Q` | leave; the sessions keep running |
 
@@ -214,7 +214,8 @@ With the mouse:
 - Drag in a pane to select text, which is copied when you let go. Two clicks copy a word.
   Where the program in the pane uses the mouse itself, it gets the mouse instead.
 - The wheel scrolls the pane under it; sideways it steps through windows.
-- Right-click, or `≡` in the foot row, opens the menu.
+- Right-click, or `≡` in the foot row, opens the menu. In it a letter goes into a group or does
+  what its row says, Backspace is back to the root, and Escape closes it from anywhere.
 
 ## Notes
 

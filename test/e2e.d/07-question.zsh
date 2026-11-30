@@ -57,7 +57,7 @@ check "Alt+/ finds text in the history" await highlit
 key Escape
 
 normal; key m
-key b
+key w b
 check "the menu opens the browser in a window of its own, in view" see '╭─ [0-9] browser ─'
 check "running terminal-browser on its start page, for new tabs too" see '│browser-stub 1 terminal-browser://start'
 key Enter

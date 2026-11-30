@@ -568,7 +568,7 @@ pub fn onMouse(app: *App, m: keys.Mouse) !void {
         try app.menuResult(if (inside and m.leftPress()) open.click(m.x - at.x, m.y - at.y) else .close);
         return;
     }
-    if (!try mouseHit(app, m) and m.rightPress()) app.openMenu(&menu.main);
+    if (!try mouseHit(app, m) and m.rightPress()) app.openLeader(.root);
 }
 
 /// Whether the mouse event was for something. On the strip: a click goes to that window, dot
@@ -600,7 +600,7 @@ fn mouseHit(app: *App, m: keys.Mouse) !bool {
         switch (part) {
             .home => try app.goHome(),
             .go => app.openSwitcher(),
-            .menu => app.openMenu(&menu.main),
+            .menu => app.openLeader(.root),
             .window => |at| try app.focusTo(at),
         }
         return true;
