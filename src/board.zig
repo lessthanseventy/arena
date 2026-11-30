@@ -7,13 +7,27 @@ const text_mod = @import("text.zig");
 pub var passes: if (builtin.is_test) usize else void = if (builtin.is_test) 0 else {};
 
 /// `try` is landed and waiting on the human's hands: drawn in the done column, above the done cards.
-pub const Status = enum { todo, doing, review, @"try", done, backlog };
+pub const Status = enum {
+    todo,
+    doing,
+    review,
+    @"try",
+    done,
+    backlog,
+
+    /// A status this arena does not know reads as `backlog`, which no column draws, so a new one
+    /// babylon adds hides its card instead of failing the board.
+    pub fn jsonParse(gpa: std.mem.Allocator, source: anytype, options: std.json.ParseOptions) !Status {
+        const word = try std.json.innerParse([]const u8, gpa, source, options);
+        return std.meta.stringToEnum(Status, word) orelse .backlog;
+    }
+};
 pub const statuses = [_]Status{ .todo, .doing, .review, .done };
 
 /// A decision a session is waiting on its human for.
 pub const Ask = struct {
     id: u32,
-    question: []const u8,
+    question: []const u8 = "",
     options: []const []const u8 = &.{},
     asked_at: ?[]const u8 = null,
 };
@@ -34,7 +48,7 @@ pub const Overlap = struct {
 /// One step of a to-try ticket: `result` is null until tried, then `ok` or `no`.
 pub const Check = struct {
     n: u32,
-    text: []const u8,
+    text: []const u8 = "",
     result: ?[]const u8 = null,
     said: []const u8 = "",
 
@@ -75,7 +89,7 @@ pub fn holds(query: []const u8, id: u32, title: []const u8, repo: []const u8) bo
 pub const Card = struct {
     id: u32,
     repo: ?[]const u8 = null,
-    title: []const u8,
+    title: []const u8 = "",
     /// The ticket's short name, which a row shows; an older babylon sends none.
     short: ?[]const u8 = null,
     kind: []const u8 = "ticket",
@@ -295,7 +309,7 @@ pub const Orchestrator = struct { on: bool = true, running: bool = true };
 pub const Action = struct {
     /// babylon's pause row gives none; one missing must not lose the whole board.
     key: []const u8 = "",
-    label: []const u8,
+    label: []const u8 = "",
     /// What pressing it does, in babylon's words.
     does: []const u8 = "",
     argv: ?[]const []const u8 = null,
@@ -305,7 +319,7 @@ pub const Action = struct {
 /// One check of a to-try item, with the actions babylon gives it.
 pub const TryStep = struct {
     n: u32,
-    text: []const u8,
+    text: []const u8 = "",
     /// `look` for a check to be done by reading the landed change; then `range` is its git range.
     kind: []const u8 = "",
     range: []const u8 = "",
@@ -318,10 +332,10 @@ pub const TryStep = struct {
 /// One thing that is the human's move, as babylon words it: its first row and its actions.
 pub const Need = struct {
     id: []const u8,
-    kind: []const u8,
+    kind: []const u8 = "",
     ticket: ?u32 = null,
     repo: []const u8 = "",
-    text: []const u8,
+    text: []const u8 = "",
     /// What the item is and why it waits on the human, in babylon's words.
     about: []const u8 = "",
     /// The file or link of the ask the row is of, a look's or a decision's.
@@ -417,7 +431,7 @@ pub const NowItem = struct {
 };
 
 pub const NextAction = struct {
-    label: []const u8,
+    label: []const u8 = "",
     argv: []const []const u8 = &.{},
 };
 
@@ -686,8 +700,35 @@ pub const Board = struct {
     restart: ?[]const u8 = null,
     repo_states: []const RepoState = &.{},
 
+    /// A JSON null is taken out, so the field it was in takes its default: babylon sending null
+    /// for a text it meant empty must not lose the whole board.
+    fn dropNulls(value: *std.json.Value) void {
+        switch (value.*) {
+            .object => |*obj| {
+                var i = obj.count();
+                while (i > 0) {
+                    i -= 1;
+                    if (obj.values()[i] == .null) obj.orderedRemoveAt(i) else dropNulls(&obj.values()[i]);
+                }
+            },
+            .array => |*list| {
+                var i = list.items.len;
+                while (i > 0) {
+                    i -= 1;
+                    if (list.items[i] == .null) _ = list.orderedRemove(i) else dropNulls(&list.items[i]);
+                }
+            },
+            else => {},
+        }
+    }
+
     pub fn parse(gpa: std.mem.Allocator, text: []const u8) !Board {
-        var parsed = try std.json.parseFromSlice(File, gpa, text, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
+        var tree = try std.json.parseFromSlice(std.json.Value, gpa, text, .{});
+        defer tree.deinit();
+        dropNulls(&tree.value);
+        const clean = try std.json.Stringify.valueAlloc(gpa, tree.value, .{});
+        defer gpa.free(clean);
+        var parsed = try std.json.parseFromSlice(File, gpa, clean, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
         errdefer parsed.deinit();
         if (parsed.value.v > version) return error.BoardNewer;
         const arena = parsed.arena.allocator();
@@ -1574,6 +1615,20 @@ test "waiting_on says whom a card or a now row waits on, ticket or words" {
     try std.testing.expectEqualStrings("◷ waiting for the human", b.cards()[1].waiting_on.?.say(&buf));
     try std.testing.expectEqual(@as(?WaitingOn, null), b.cards()[2].waiting_on);
     try std.testing.expectEqualStrings("◷ waiting on #829", b.plan().?.now[0].waiting_on.?.say(&buf));
+}
+
+test "a null where babylon meant a text, or a status arena does not know, does not lose the board" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"title":null,"kind":null,"status":"todo","body":null},
+        \\ {"id":2,"title":"new","status":"parked","labels":[null,"a"]}],
+        \\ "needs_you":[{"id":"n","kind":null,"repo":null,"text":null}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqual(@as(usize, 2), b.cards().len);
+    try std.testing.expectEqualStrings("", b.cards()[0].title);
+    try std.testing.expectEqualStrings("ticket", b.cards()[0].kind);
+    try std.testing.expectEqual(Status.backlog, b.cards()[1].status);
+    try std.testing.expectEqual(@as(usize, 1), b.cards()[1].labels.len);
 }
 
 test "a board says its version: none reads as 1, and one above this arena's is refused" {
