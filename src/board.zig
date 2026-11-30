@@ -1583,9 +1583,21 @@ test "a board says its version: none reads as 1, and one above this arena's is r
     try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":2,\"tickets\":[]}"));
 }
 
-/// babylon's golden board, which its own suite builds and holds to: read where babylon's checkout
-/// sits beside this one.
-const golden_path = "../babylon/test/fixtures/board.golden.json";
+/// babylon's golden board, which its own suite builds and holds to, in babylon's checkout.
+const golden_file = "babylon/test/fixtures/board.golden.json";
+
+/// The golden board's text: from the human's checkout of babylon, whose main is what runs, and
+/// else from the checkout beside this one. Beside babylon's gate copy of arena sits its gate copy
+/// of babylon, which is at whatever that gate last ran and not at main.
+fn goldenText(gpa: std.mem.Allocator) ![]u8 {
+    const dir = std.Io.Dir.cwd();
+    if (std.c.getenv("HOME")) |home| {
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}/projects/" ++ golden_file, .{std.mem.span(home)});
+        if (dir.readFileAlloc(std.testing.io, path, gpa, .limited(1 << 22))) |text| return text else |_| {}
+    }
+    return dir.readFileAlloc(std.testing.io, "../" ++ golden_file, gpa, .limited(1 << 22));
+}
 
 /// The paths of the fields arena reads that babylon's JSON has somewhere, and of those it lacks
 /// somewhere: a field missing from one item of a list may be in another.
@@ -1636,8 +1648,8 @@ const Fields = struct {
 
 test "babylon's golden board parses, with every field arena reads in it but those named" {
     const gpa = std.testing.allocator;
-    const text = std.Io.Dir.cwd().readFileAlloc(std.testing.io, golden_path, gpa, .limited(1 << 22)) catch |err| {
-        std.debug.print("skipped: no golden board at {s} ({t})\n", .{ golden_path, err });
+    const text = goldenText(gpa) catch |err| {
+        std.debug.print("skipped: no golden board at ~/projects/{s} or ../{s} ({t})\n", .{ golden_file, golden_file, err });
         return error.SkipZigTest;
     };
     defer gpa.free(text);
