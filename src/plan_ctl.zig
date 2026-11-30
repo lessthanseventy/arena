@@ -54,7 +54,7 @@ const auto_confirm_ms = app_mod.auto_confirm_ms;
 pub fn boardKept(app: *App, what: []const u8, err: anyerror) !void {
     if (app.board_kept) return;
     var said: [128]u8 = undefined;
-    const line = try std.fmt.bufPrint(&said, "babylon's board {s}: {s} · showing the last good one", .{ what, @errorName(err) });
+    const line = if (err == error.BoardNewer) newer_said ++ " · showing the last good one" else try std.fmt.bufPrint(&said, "babylon's board {s}: {s} · showing the last good one", .{ what, @errorName(err) });
     app.clearReportSaid();
     app.report_said = try app.gpa.dupe(u8, line);
     app.report_failed = true;
@@ -62,6 +62,8 @@ pub fn boardKept(app: *App, what: []const u8, err: anyerror) !void {
     app.board_kept = true;
     app.dirty = true;
 }
+
+pub const newer_said = "babylon's board is newer than this arena";
 
 /// The foot's say of a kept board goes, and only that say: a notice said since stays.
 pub fn boardBack(app: *App) void {

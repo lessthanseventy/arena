@@ -1183,6 +1183,26 @@ test "home with a board that did not parse says why, closes on q, and draws the 
     try expect(plan_ctl.planShown(&app));
 }
 
+test "a board whose v is above the one arena knows keeps the last good board and view, and says it is newer" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    var buf: [128]u8 = undefined;
+    try plan_ctl.setBoard(&app,
+        \\{"v":2,"tickets":[]}
+    );
+    try std.testing.expectEqualStrings("babylon's board is newer than this arena", app.boardWhy(&buf));
+    try plan_ctl.setBoard(&app,
+        \\{"v":1,"tickets":[],"plan":{"now":[{"ticket":1,"repo":null}]}}
+    );
+    app.home = .{ .plan_pick = 1 };
+    try plan_ctl.setBoard(&app,
+        \\{"v":2,"tickets":[],"plan":{"now":[{"ticket":2,"repo":null}]}}
+    );
+    try std.testing.expectEqual(@as(u32, 1), app.board.?.plan().?.now[0].ticket);
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.plan_pick);
+    try std.testing.expectEqualStrings("babylon's board is newer than this arena · showing the last good one", app.report_said.?);
+}
+
 test "a board that does not parse once there is one leaves it and the view as they were, says so in the foot, and the next good one takes the say back" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.deinit();

@@ -599,7 +599,11 @@ pub const Project = struct {
     }
 };
 
+/// The major version of the board's shape this arena reads; a board above it is kept from.
+pub const version = 1;
+
 const File = struct {
+    v: u32 = 1,
     tickets: []Card,
     projects: []Project = &.{},
     backlog: []Card = &.{},
@@ -667,6 +671,7 @@ pub const Board = struct {
     pub fn parse(gpa: std.mem.Allocator, text: []const u8) !Board {
         var parsed = try std.json.parseFromSlice(File, gpa, text, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
         errdefer parsed.deinit();
+        if (parsed.value.v > version) return error.BoardNewer;
         const arena = parsed.arena.allocator();
         dropUnsafeRepos(&parsed.value);
         for (parsed.value.tickets) |*card| {
@@ -1545,13 +1550,97 @@ test "waiting_on says whom a card or a now row waits on, ticket or words" {
     try std.testing.expectEqualStrings("◷ waiting on #829", b.plan().?.now[0].waiting_on.?.say(&buf));
 }
 
-test "babylon's own board parses with its plan, a planning ticket of no repo in now too" {
-    var b = try Board.parse(std.testing.allocator, @embedFile("fixtures/board.json"));
+test "a board says its version: none reads as 1, and one above this arena's is refused" {
+    var old = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
+    defer old.deinit();
+    try std.testing.expectEqual(@as(u32, 1), old.parsed.value.v);
+    try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":2,\"tickets\":[]}"));
+}
+
+/// babylon's golden board, which its own suite builds and holds to: read where babylon's checkout
+/// sits beside this one.
+const golden_path = "../babylon/test/fixtures/board.golden.json";
+
+/// The paths of the fields arena reads that babylon's JSON has somewhere, and of those it lacks
+/// somewhere: a field missing from one item of a list may be in another.
+const Fields = struct {
+    had: std.ArrayList([]const u8) = .empty,
+    lacked: std.ArrayList([]const u8) = .empty,
+
+    fn note(list: *std.ArrayList([]const u8), gpa: std.mem.Allocator, path: []const u8) !void {
+        for (list.items) |seen| if (std.mem.eql(u8, seen, path)) return;
+        try list.append(gpa, path);
+    }
+
+    /// The fields of `T` in `value`, babylon's JSON for one, by their path from `at`; a field
+    /// that is a struct, or a list of them, is walked in what babylon gave for it.
+    fn walk(f: *Fields, comptime T: type, comptime at: []const u8, value: std.json.Value, gpa: std.mem.Allocator) !void {
+        const obj = switch (value) {
+            .object => |o| o,
+            else => return,
+        };
+        const info = @typeInfo(T).@"struct";
+        inline for (info.field_names, info.field_types) |name, F| {
+            const path = at ++ "." ++ name;
+            if (obj.get(name)) |v| {
+                try note(&f.had, gpa, path);
+                try f.walkIn(F, path, v, gpa);
+            } else try note(&f.lacked, gpa, path);
+        }
+    }
+
+    fn walkIn(f: *Fields, comptime F: type, comptime at: []const u8, value: std.json.Value, gpa: std.mem.Allocator) !void {
+        switch (@typeInfo(F)) {
+            .optional => |o| try f.walkIn(o.child, at, value, gpa),
+            .pointer => |p| if (p.size == .slice and p.child != u8 and value == .array) for (value.array.items) |item| try f.walkIn(p.child, at, item, gpa),
+            .@"struct" => if (F != std.json.Value and !@hasField(F, "map")) try f.walk(F, at, value, gpa),
+            else => {},
+        }
+    }
+
+    /// The paths lacked everywhere, one space after each, in `w`.
+    fn missing(f: *const Fields, w: *std.Io.Writer) !void {
+        for (f.lacked.items) |path| {
+            for (f.had.items) |seen| {
+                if (std.mem.eql(u8, seen, path)) break;
+            } else try w.print("{s} ", .{path});
+        }
+    }
+};
+
+test "babylon's golden board parses, with every field arena reads in it but those named" {
+    const gpa = std.testing.allocator;
+    const text = std.Io.Dir.cwd().readFileAlloc(std.testing.io, golden_path, gpa, .limited(1 << 22)) catch |err| {
+        std.debug.print("skipped: no golden board at {s} ({t})\n", .{ golden_path, err });
+        return error.SkipZigTest;
+    };
+    defer gpa.free(text);
+    var b = try Board.parse(gpa, text);
     defer b.deinit();
-    const given = b.plan().?;
-    try std.testing.expectEqual(@as(u32, 1136), given.now[0].ticket);
-    try std.testing.expectEqual(@as(?[]const u8, null), given.now[0].repo);
-    try std.testing.expect(given.next.len > 0 and given.goals.len > 0);
+    try std.testing.expect(b.plan() != null);
+
+    var raw = try std.json.parseFromSlice(std.json.Value, gpa, text, .{});
+    defer raw.deinit();
+    var fields: Fields = .{};
+    defer fields.had.deinit(gpa);
+    defer fields.lacked.deinit(gpa);
+    try fields.walk(File, "board", raw.value, gpa);
+    var said: std.Io.Writer.Allocating = .init(gpa);
+    defer said.deinit();
+    try fields.missing(&said.writer);
+    // proposal is set at parse, not read; babylon's board may carry no submitted_at; the rest are
+    // kinds of thing the golden board's seed may have none of
+    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
+    while (lacked.next()) |path| {
+        var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
+        while (allowed.next()) |named| {
+            if (std.mem.eql(u8, named, path)) break;
+        } else {
+            std.debug.print("babylon's golden board has no {s}\n", .{path});
+            return error.TestExpectedEqual;
+        }
+    }
 }
 
 test "a now row reads its card's wait, and one babylon's pause holds is paused: neither is stalled" {

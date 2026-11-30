@@ -3430,7 +3430,10 @@ pub const App = struct {
     /// Why home has no plan to draw, in `buf`: babylon's file is not there or did not parse, or
     /// carries no plan.
     pub fn boardWhy(app: *const App, buf: []u8) []const u8 {
-        if (app.board_error) |err| return std.fmt.bufPrint(buf, "babylon's board didn't parse: {s}", .{@errorName(err)}) catch "babylon's board didn't parse";
+        if (app.board_error) |err| {
+            if (err == error.BoardNewer) return plan_ctl.newer_said;
+            return std.fmt.bufPrint(buf, "babylon's board didn't parse: {s}", .{@errorName(err)}) catch "babylon's board didn't parse";
+        }
         if (app.board == null) return "waiting for babylon's board";
         return "babylon's board has no plan yet";
     }

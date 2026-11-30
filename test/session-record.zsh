@@ -120,6 +120,10 @@ send start '{source: "startup"}'
 claim "a missing cwd with a live pane is kept" test -e $work/run/sessions/moved.json
 claim "a missing cwd with a pane that is gone is swept" test ! -e $work/run/sessions/deadpane.json
 
+# the record as it stands before its end, its times and paths fixed, for the shell's tests to load
+mkdir -p $root/test/fixtures
+jq --arg work $work '.since = 1767225600 | .at = 1767225600 | .cwd |= "/home/you" + ltrimstr($work)' $rec >$root/test/fixtures/session.golden.json
+claim "the golden record is written" test -s $root/test/fixtures/session.golden.json
 print '{"ctx":41,"model":"Opus 5.5"}' > $work/run/sessions/s1.meter
 send end '{}'
 claim "the end removes the record" test ! -e $rec

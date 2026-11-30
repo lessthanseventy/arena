@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "id": "s1",
+  "state": "done",
+  "since": 1767225600,
+  "at": 1767225600,
+  "cwd": "/home/you/repo/lib",
+  "repo": "repo",
+  "socket": "/tmp/tmux-1000/default",
+  "pane": "%7",
+  "said": "and another",
+  "doing": null,
+  "prompts": 4,
+  "goal": "a bar that knows",
+  "next": "wire the inotify"
+}
