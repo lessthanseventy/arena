@@ -3,7 +3,9 @@
 # runs in tmux servers of this script's own, on a copy of the live board with the machine's
 # palette, takes the keys given, and its screen is drawn to a PNG in the terminal's font.
 # babylon is a stand-in that only reads (detail, show) and records everything else it is asked.
-# usage: zsh test/look.zsh OUT.png [-s COLSxROWS] [-b BOARD.json] [key …]
+# usage: zsh test/look.zsh OUT.png [-s COLSxROWS] [-b BOARD.json] [-f N:MS] [-r FROM-TO] [key …]
+#   -f N:MS takes N pictures MS apart with motion on and lays them one under another, for what
+#   moves: a still cannot say whether a mark turns. -r keeps only those rows of each (from 1).
 #   keys are tmux's names (j, Enter, Tab, M-b …); `sleep:300` waits that many ms between keys.
 #   The plan is opened first. The text of the screen is left beside the PNG as OUT.txt.
 set -eu
@@ -13,13 +15,17 @@ out=${1:?usage: zsh test/look.zsh OUT.png [-s COLSxROWS] [-b BOARD.json] [key �
 shift
 size=220x51
 board=${XDG_RUNTIME_DIR:-/run/user/$UID}/babylon/board.json
-while [[ ${1:-} == -[sb] ]]; do
+frames=1 every=0 keep=
+while [[ ${1:-} == -[sbfr] ]]; do
   case $1 in
   -s) size=$2 ;;
   -b) board=$2 ;;
+  -f) frames=${2%:*} every=${2#*:} ;;
+  -r) keep=${2/-/,} ;;
   esac
   shift 2
 done
+((frames > 1)) && still= || still=ARENA_REDUCED_MOTION=1
 cols=${size%x*} rows=${size#*x}
 bin=${ARENA_BIN:-$root/zig-out/bin/arena}
 [[ -x $bin ]] || { print -u2 "look: no arena at $bin (mise run build)"; exit 2 }
@@ -53,7 +59,7 @@ chmod +x $tmp/bin/babylon
 
 inner new-session -d -s look -n one -x 100 -y 30 sh
 outer new-session -d -s o -x $cols -y $rows \
-  "env -u TMUX PATH=$tmp/bin:$PATH HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in look 2>$tmp/err; cat"
+  "env -u TMUX PATH=$tmp/bin:$PATH HOME=$tmp XDG_RUNTIME_DIR=$tmp/run $still $bin -L $in look 2>$tmp/err; cat"
 zselect -t 60 || true
 outer send-keys -t o M-b
 zselect -t 60 || true
@@ -65,14 +71,20 @@ done
 zselect -t 40 || true
 
 outer capture-pane -p -t o >${out:r}.txt
-outer capture-pane -e -p -t o >$tmp/screen.ansi
+shown=$rows
+[[ -n $keep ]] && shown=$((${keep#*,} - ${keep%,*} + 1))
 {
   print '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#000}'
   print 'pre{margin:22px;font:11pt/normal "ComicShannsMono Nerd Font","Comic Shanns Mono",monospace;color:#ddd;white-space:pre}</style>'
-  nix shell nixpkgs#aha -c aha --no-header --black <$tmp/screen.ansi | { print -n '<pre>'; cat; print '</pre>' }
+  for n in {1..$frames}; do
+    outer capture-pane -e -p -t o >$tmp/screen.ansi
+    [[ -n $keep ]] && { sed -n "${keep}p" $tmp/screen.ansi >$tmp/kept.ansi; mv $tmp/kept.ansi $tmp/screen.ansi }
+    nix shell nixpkgs#aha -c aha --no-header --black <$tmp/screen.ansi | { print -n '<pre>'; cat; print '</pre>' }
+    ((n < frames)) && zselect -t $((every / 10)) || true
+  done
 } >$tmp/screen.html
 browse() { agent-browser --session arena-look-$$ "$@" >/dev/null }
-browse set viewport $((cols * 9 + 60)) $((rows * 19 + 60))
+browse set viewport $((cols * 9 + 60)) $(((shown * 19 + 50) * frames + 20))
 browse open file://$tmp/screen.html
 browse screenshot ${out:A}
 browse close
