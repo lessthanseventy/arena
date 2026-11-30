@@ -2,7 +2,7 @@
 # Screenshots every direction's screens off-screen: arena-mock draws each frame as a page of cells
 # at the human's Ghostty size (220×51 in an 1820×979 window, 22px padding, Comic Shanns 11pt), and a
 # headless browser of this script's own session takes it.
-# usage: zsh docs/redesign/shoot.zsh [direction …]   (from the repo, after `zig build`)
+# usage: zsh docs/redesign/shoot.zsh [direction …]   (from the repo, after `zig build mock`)
 set -eu
 here=${0:A:h}
 mock=${here:h:h}/zig-out/bin/arena-mock

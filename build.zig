@@ -29,8 +29,17 @@ pub fn build(b: *std.Build) void {
     run_cmd.addPassthruArgs();
     b.step("run", "Run arena").dependOn(&run_cmd.step);
 
+    // The tests build arena's own code in debug, where a one-line change costs seconds, and keep
+    // the terminal engine optimized: it rarely changes, and stays cached.
+    const test_mod = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = b.option(std.builtin.OptimizeMode, "test-optimize", "how the tests build arena's own code (debug by default)") orelse .Debug,
+    });
+    test_mod.addImport("ghostty-vt", ghostty.module("ghostty-vt"));
+    test_mod.addOptions("build_options", options);
     const test_filters = b.option([]const []const u8, "test-filter", "run only the tests whose name contains this (repeatable)") orelse &.{};
-    const tests = b.addTest(.{ .root_module = exe_mod, .filters = test_filters });
+    const tests = b.addTest(.{ .root_module = test_mod, .filters = test_filters });
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&b.addRunArtifact(tests).step);
 
@@ -39,6 +48,7 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    b.installArtifact(b.addExecutable(.{ .name = "arena-mock", .root_module = mock_mod }));
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mock_mod, .filters = test_filters })).step);
+    const mock_step = b.step("mock", "Build arena-mock, which draws the design screenshots, and run its tests");
+    mock_step.dependOn(&b.addInstallArtifact(b.addExecutable(.{ .name = "arena-mock", .root_module = mock_mod }), .{}).step);
+    mock_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = mock_mod, .filters = test_filters })).step);
 }

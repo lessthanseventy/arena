@@ -69,7 +69,8 @@ always did; arena draws them and leaves them running when it quits.
   - Plan's head says the orchestrator's state (`◆ orch working 12s`, `waits on you`, `stalled`,
     `restarting`, `off`), and a click on it opens the drawer. `o` opens the orchestrator's drawer
     from any view, started first when it is not running; it is the orchestrator's chat over the
-    right 60 cells of Plan (the whole width at half a screen), drawn over it so Plan does not move.
+    right 60 cells of Plan, or two fifths of it where that is narrower (the whole width at half a
+    screen), drawn over it so Plan does not move.
     What is typed, the wheel and the mouse are the chat's while it is open. `o` or `Esc`
     closes it. When the orchestrator's session ends, as babylon restarts it, the drawer
     comes back on the new one.
@@ -233,8 +234,11 @@ With the mouse:
 ## Working on it
 
 ```sh
-mise run check   # the unit tests, then test/e2e.zsh
+mise run check   # the unit tests and the build, then test/e2e.zsh; beside them the hooks' tests and the plugin's
 ```
+
+The tests build arena's own code in debug and the terminal engine optimized, so a change and its
+test are seconds apart; `-Dtest-optimize=safe` tests it as it is installed.
 
 `test/e2e.zsh` runs arena inside one private tmux server, standing in for the terminal, against
 sessions in another, and reads the screen. It touches neither your tmux server nor your
