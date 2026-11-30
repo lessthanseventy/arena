@@ -1208,6 +1208,36 @@ test "with a Needs you item's card open, its line shows that item marked ▸ and
     try std.testing.expect(y_seen);
 }
 
+test "beside an open card the frame stays as the rail alone: its tabs, its things, no rule" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"arena":1}}}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.view_w = 48;
+    app.view_h = 30;
+    app.roles = bench.roles();
+    app.home = .{ .focus = .plan, .detail = 7 };
+    var buf: [1 << 18]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const slot = plan_ctl.planSlot(&app, .rail);
+    try std.testing.expect(slot.w < 60);
+    var line: [1024]u8 = undefined;
+
+    const top = try screenRow(out.buffered(), app.term_w, slot.y, &line);
+    try std.testing.expect(std.mem.indexOf(u8, top[0..@min(top.len, slot.x + slot.w)], "Making") != null);
+    try std.testing.expect(std.mem.indexOf(u8, top[0..@min(top.len, slot.x + slot.w)], "┬") == null);
+    var named = false;
+    for (slot.y + 1..slot.y + slot.h) |y| {
+        const row = try screenRow(out.buffered(), app.term_w, y, &line);
+        named = named or std.mem.indexOf(u8, row, "standing alone") != null;
+    }
+    try std.testing.expect(named);
+}
+
 pub const grid_board =
     \\{"tickets":[
     \\{"id":701,"repo":"arena","status":"doing","stage":"landed","title":"A step that is building right now and long, with more words to push it past the edge of any window"},

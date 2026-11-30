@@ -21,6 +21,7 @@ outer resize-window -t o -x 121 -y 40
 click ${(z)$(spot '#934  Foot')}
 check "a click on a Your move item opens its card in the middle column" await shows 'q close'
 check "with its check and its y" shows 'y ✓ it works'
+check "and the frame stays beside it, as the rail alone" shows 'Want ─ Making ─ Made ─+╮ +│'
 check "while the Needs you line stays, the open one marked" shows '▸▲ #934'
 see '2 need you .*#934  Foot.*\+1'
 check "and no close untried anywhere" gone 'close untried'

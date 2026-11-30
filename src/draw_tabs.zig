@@ -42,11 +42,22 @@ pub const Frame = struct {
     fn body(f: Frame) usize {
         return f.h -| 2;
     }
+
+    /// Whether the rail is all the frame holds: its rule is the frame's own right edge.
+    fn railOnly(f: Frame) bool {
+        return f.rule() + 2 >= f.x + f.w;
+    }
 };
 
-/// The frame where it sits: wide, the rail is 42 cells, else 36, and on a narrow screen half.
+/// Under this many cells the frame is the rail alone: beside an open card there is no room for
+/// a right pane, and the card is the picked thing's detail.
+const rail_only_below = 60;
+
+/// The frame where it sits: wide, the rail is 42 cells, else 36, and on a narrow screen half;
+/// under `rail_only_below` cells the rail is the whole of it.
 pub fn frame(app: *const App, sheet: *const sheets.Sheet) Frame {
     const at = plan_ctl.planSlot(app, .rail);
+    if (at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = at.w -| 3 };
     const least: u16 = if (at.w >= 150) 42 else if (at.w >= 90) 36 else at.w / 2;
     var widest: usize = 0;
     const mine = sheet.span(.rail);
@@ -111,7 +122,8 @@ fn shownNeed(app: *const App, sheet: *const sheets.Sheet) usize {
 
 fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView) !void {
     const f = frame(app, sheet);
-    if (f.h < 4 or f.w < 40) return;
+    if (f.h < 4 or f.w < 24) return;
+    const whole = !f.railOnly();
     const picked = sheet.picked(view.plan_pick);
     const focused = !app.columnFocused() and (if (picked) |row| row.win == .rail else false);
     const edge = if (focused) r.accent else r.dim;
@@ -122,7 +134,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     try bench.say(w, f.x, f.y, "╭", edge, r.panel, false);
     try draw.repeat(w, f.x + 1, f.y, "─", f.w -| 3, edge, r.panel);
     try bench.say(w, end - 1, f.y, "╮", edge, r.panel, false);
-    try bench.say(w, f.rule(), f.y, "┬", edge, r.panel, false);
+    if (whole) try bench.say(w, f.rule(), f.y, "┬", edge, r.panel, false);
     for (std.enums.values(tabs.Tab)) |tab| {
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
@@ -149,12 +161,12 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
 
     for (f.y + 1..f.y + f.h - 1) |yy| {
         try bench.say(w, f.x, yy, "│", edge, r.panel, false);
-        try bench.say(w, f.rule(), yy, "│", r.dim, r.panel, false);
+        if (whole) try bench.say(w, f.rule(), yy, "│", r.dim, r.panel, false);
         try bench.say(w, end - 1, yy, "│", edge, r.panel, false);
     }
     try bench.say(w, f.x, f.y + f.h - 1, "╰", edge, r.panel, false);
     try draw.repeat(w, f.x + 1, f.y + f.h - 1, "─", f.w -| 3, edge, r.panel);
-    try bench.say(w, f.rule(), f.y + f.h - 1, "┴", edge, r.panel, false);
+    if (whole) try bench.say(w, f.rule(), f.y + f.h - 1, "┴", edge, r.panel, false);
     try bench.say(w, end - 1, f.y + f.h - 1, "╯", edge, r.panel, false);
     var key_list: [16]keybar.Key = undefined;
     var keys_buf: [256]u8 = undefined;
@@ -178,6 +190,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
 
     // the right: the thing's rows, or its lines
     const row = picked orelse return;
+    if (!whole) return;
     const rx = f.rightX();
     const rw = f.rightW();
     app.grab.pane(.{ .x = rx, .y = f.y + 1, .w = @intCast(rw), .h = @intCast(body) });
