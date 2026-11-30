@@ -220,7 +220,14 @@ at() { [[ $(inner list-clients -F '#{session_name}:#{window_name}') == $1 ]] }
 col() { local l=$(settled | sed -n 24p); local pre=${l%%$1*}; print $(( ${#pre} + 1 )) }
 
 # what the plan sections share
-last() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == $1 ]] }
+# The last thing babylon was asked to do. The plan's right side reads a picked ticket's detail on
+# its own, whenever the pick comes to one, so a read is no one's last act: a detail is looked for
+# among all that was asked, and anything else among what was not a read.
+last() {
+  [[ -f $tmp/babylon ]] || return 1
+  if [[ $1 == detail\ * ]]; then grep -qxF -- "$1" $tmp/babylon; return; fi
+  [[ $(grep -v '^detail ' $tmp/babylon | tail -1) == $1 ]]
+}
 plan_up='╭─ Want ─ Making ─ Made'
 plan_home() { normal; key b; see "$plan_up" }
 plan_at() { $bin -L $in plan $1; see "$plan_up" }
