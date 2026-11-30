@@ -111,11 +111,12 @@ key j
 key Enter
 check "r then j and ⏎ narrow the plan to one repo" await gone 'Lights'
 check "the repo's rows are the ones left" see 'First building'
+check "and the board's head counts none next" see '0 next'
 key r
 key k
 key Enter
+check "and the dropdown's every shows every one again" await shows '1 next'
 key j
-check "and the dropdown's every shows every one again" await shows 'Lights'
 repeat 12 key k
 key '<'
 check "< on a landed row opens its ticket again" await last 'update 703 --status todo'
