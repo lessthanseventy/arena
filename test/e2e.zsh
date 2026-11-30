@@ -5,6 +5,23 @@ zmodload zsh/zselect zsh/datetime
 
 root=${0:A:h:h}
 
+# A run tests what the checkout held when it began: the binary, these scripts and the hooks are
+# copied aside and run from the copy, so a build or an edit beside a run changes nothing in it.
+# The copy is named for the run's pid, which the exec keeps: the run that made it removes it, and
+# one left by a run killed outright goes when the next run finds its pid gone.
+if [[ -z $E2E_FROZEN ]]; then
+  for stale in ${TMPDIR:-/tmp}/arena-e2e-frozen-<->(N/); do
+    kill -0 ${stale##*-} 2>/dev/null || rm -rf $stale
+  done
+  export E2E_FROZEN=${TMPDIR:-/tmp}/arena-e2e-frozen-$$ E2E_SOURCE=$root
+  mkdir -p $E2E_FROZEN/zig-out/bin
+  cp $root/zig-out/bin/arena $E2E_FROZEN/zig-out/bin/ && cp -r $root/test $root/hooks $E2E_FROZEN/ || exit 2
+  exec zsh $E2E_FROZEN/test/e2e.zsh "$@"
+fi
+# the checkout itself, for what is asked of git
+src=$E2E_SOURCE
+thaw() { [[ $E2E_FROZEN == *-$$ ]] && rm -rf $E2E_FROZEN }
+
 # A whole run is one child per section, each a run of its own with E2E_ONLY set to that section, so
 # each has its own tmp and its own pair of tmux servers. At most half the cores run at once: a
 # section polls for ten seconds, and a busy machine would fail it for being slow. Each child's
@@ -21,6 +38,7 @@ if [[ -z $E2E_ONLY ]]; then
     local p
     for p in $pids; do pkill -TERM -P $p 2>/dev/null; kill $p 2>/dev/null; done
     rm -rf $logs
+    thaw
   }
   trap stop EXIT
   trap 'exit 129' HUP
@@ -91,6 +109,7 @@ cleanup() {
   inner kill-server 2>/dev/null
   rm -f ${TMUX_TMPDIR:-/tmp}/tmux-$UID/{$in,$out}
   rm -rf $tmp
+  thaw
 }
 trap cleanup EXIT
 # zsh runs the EXIT trap on an exit, not on a signal that kills it
@@ -117,10 +136,12 @@ screen() {
 }
 # what the hook names this checkout's branch: babylon's gate runs on a detached one
 worked_on() {
-  local b=$(git -C $root branch --show-current)
-  print -r -- ${b:-detached $(git -C $root rev-parse --short HEAD)}
+  local b=$(git -C $src branch --show-current)
+  print -r -- ${b:-detached $(git -C $src rev-parse --short HEAD)}
 }
 key() { outer send-keys -t o "$@" }
+# the menu, then the keys that walk it: `menu t p` is Ctrl+Space, the ticket group, priority
+menu() { key C-Space "$@" }
 # button, column and row from 1, then M to press or move and m to let go. A spot not found on the
 # screen is no cell: arena would take the broken report for typing and pass it to the pane.
 mouse() {

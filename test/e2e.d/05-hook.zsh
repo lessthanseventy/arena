@@ -77,7 +77,7 @@ rm $tmp/asked
 repeat 5 said prompt
 check "and Haiku is not asked again" holds test ! -e $tmp/asked
 print -r -- '{"type":"assistant","message":{"usage":{"input_tokens":4,"cache_read_input_tokens":253118,"cache_creation_input_tokens":68}}}' >>$transcript
-claude alpha:one stop '{"last_assistant_message": "## **Done.** It loads\nmore", "cwd": "'$root'", "transcript_path": "'$transcript'",
+claude alpha:one stop '{"last_assistant_message": "## **Done.** It loads\nmore", "cwd": "'$src'", "transcript_path": "'$transcript'",
   "background_tasks": [{"id": "a1", "type": "subagent", "status": "running", "description": "Explore the rail"},
     {"id": "b1", "type": "shell", "status": "running", "command": "sleep 9\nmore"}, {"id": "b0", "type": "shell", "status": "done", "command": "x"}]}'
 check "a stop keeps the first line of its answer, plain" is_opt said 'Done. It loads'
