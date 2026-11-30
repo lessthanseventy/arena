@@ -37,7 +37,8 @@ tmp=$(mktemp -d /tmp/arena-look.XXXXXX)
 in=arena-look-in-$$ outn=arena-look-out-$$
 # arena runs babylon through its tmux server (run-shell), so the server too must find the
 # stand-in first: started with the caller's PATH it reaches the live babylon and changes it
-inner() { PATH=$tmp/bin:$PATH tmux -L $in -f /dev/null "$@" }
+# and should a babylon other than the stand-in be found all the same, it has no node to reach
+inner() { PATH=$tmp/bin:$PATH BABYLON_URL=http://127.0.0.1:9/ tmux -L $in -f /dev/null "$@" }
 outer() { tmux -L $outn -f /dev/null "$@" }
 cleanup() {
   outer kill-server 2>/dev/null || true
@@ -54,14 +55,14 @@ cp $board $tmp/run/babylon/board.json
 cat >$tmp/bin/babylon <<STUB
 #!/bin/sh
 echo "\$@" >>$tmp/asked
-case "\$1" in detail|show) [ -n "$real" ] && exec env HOME=$HOME XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-} "$real" "\$@" ;; esac
+case "\$1" in detail|show) [ -n "$real" ] && exec env -u BABYLON_URL HOME=$HOME XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-} "$real" "\$@" ;; esac
 exit 0
 STUB
 chmod +x $tmp/bin/babylon
 
 inner new-session -d -s look -n one -x 100 -y 30 sh
 outer new-session -d -s o -x $cols -y $rows \
-  "env -u TMUX PATH=$tmp/bin:$PATH HOME=$tmp XDG_RUNTIME_DIR=$tmp/run $still $bin -L $in look 2>$tmp/err; cat"
+  "env -u TMUX PATH=$tmp/bin:$PATH BABYLON_URL=http://127.0.0.1:9/ HOME=$tmp XDG_RUNTIME_DIR=$tmp/run $still $bin -L $in look 2>$tmp/err; cat"
 zselect -t 60 || true
 outer send-keys -t o M-b
 zselect -t 60 || true
