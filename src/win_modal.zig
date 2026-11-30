@@ -469,7 +469,7 @@ fn benchFacts(app: *const App, w: *Writer, r: theme.Roles, card: *const tickets.
     const claimed_text = if (card.claimedAt()) |t| std.fmt.bufPrint(&cbuf, "held {s}", .{ago(&claimed, app.epoch, @intCast(@max(1, t)))}) catch "" else "";
     const items = [_]struct { label: []const u8, lead: color.RGB, words: color.RGB, filled: bool }{
         .{ .label = if (card.repo) |repo| repo else "no repo", .lead = mark.hue, .words = mark.hue, .filled = false },
-        .{ .label = if (high) "● high" else if (low) "○ low" else "◉ med", .lead = if (high) r.failed else r.dim, .words = r.text, .filled = false },
+        .{ .label = if (high) "● high" else if (low) "○ low" else "◉ med", .lead = if (high) r.you else r.dim, .words = r.text, .filled = false },
         if (state) |s| .{ .label = s.label, .lead = s.lead, .words = s.words, .filled = s.filled } else .{ .label = @tagName(card.status), .lead = r.dim, .words = r.text, .filled = false },
         .{ .label = if (card.model) |m| modelName(m) else "", .lead = r.dim, .words = r.text, .filled = false },
         .{ .label = held, .lead = r.dim, .words = r.text, .filled = false },

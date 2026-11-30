@@ -79,7 +79,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const said = if (alone) feed.withoutRepo(need.text, need.repo) else [2][]const u8{ need.text, "" };
     var text_buf: [512]u8 = undefined;
     const text = std.fmt.bufPrint(&text_buf, "{s}{s}", .{ said[0], said[1] }) catch need.text;
-    try draw.sayCut(w, x, y, text, end -| x -| 1, if (failed) r.failed else r.text, bg, false);
+    try draw.sayCut(w, x, y, text, end -| x -| 1, r.text, bg, false);
 }
 
 fn firstOffered(app: *const App, need: tickets.Need) ?tickets.Action {

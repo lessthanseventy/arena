@@ -39,6 +39,16 @@ pub const Theme = struct {
 };
 
 /// Workbench's roles, each a palette colour (docs/redesign/workbench.md, "Palette roles").
+///
+/// What a colour says, so each says one thing: `failed` is a thing that failed or was sent back,
+/// or a key that destroys, never words that mention failing and never what merely waits; `you`
+/// is the human's: what waits on them (held, stalled, to try) and what is picked; `building` is
+/// in motion now; `queued` waits its turn; `landed` is made and holds; a repo's hue and the
+/// accent name things; `dim` is structure: labels, rules, times.
+///
+/// Rank is by weight, three steps and no more in a pane: its one title bold in `text`; a
+/// section's heading bold in the accent with a rule; what is read in `text`; labels and captions
+/// `dim`.
 pub const Roles = struct {
     ground: RGB,
     panel: RGB,

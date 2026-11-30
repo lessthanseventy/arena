@@ -126,11 +126,11 @@ fn working(app: *App, w: *Writer, r: theme.Roles) !void {
         }
         try bench.say(w, x, rect.y, " · ", r.dim, r.ground, false);
         const held = line.mark == .held;
-        try bench.say(w, x + 3, rect.y, tabs.glyph(line.mark), if (held) r.failed else draw.repoHue(r, line.repo).hue, r.ground, true);
+        try bench.say(w, x + 3, rect.y, tabs.glyph(line.mark), if (held) r.you else draw.repoHue(r, line.repo).hue, r.ground, true);
         const room: usize = @min(cellCount(line.name), (end -| cellCount(more)) -| (x + 5 + tail));
         try draw.sayCut(w, x + 5, rect.y, line.name, room, r.text, r.ground, false);
         x += 5 + @min(room, cellCount(line.name)) + 1;
-        try bench.say(w, x, rect.y, line.state, stateHue(r, line.mark), r.ground, false);
+        try bench.say(w, x, rect.y, line.state, stateInk(r, line), r.ground, false);
         x += cellCount(line.state) + 1;
         try bench.say(w, x, rect.y, line.time, r.dim, r.ground, false);
         x += cellCount(line.time);
@@ -270,9 +270,17 @@ fn stateHue(r: theme.Roles, mark: tabs.Mark) @TypeOf(r.text) {
         .moving, .planning => r.building,
         .waiting, .draft => r.queued,
         .landed, .works => r.landed,
-        .held, .not_right => r.failed,
+        .held => r.you,
+        .not_right => r.failed,
         else => r.dim,
     };
+}
+
+/// A row's state words in their colour: a stage that failed is red whatever the row's mark, since
+/// a thing still being made can have failed its gate; else the mark's.
+fn stateInk(r: theme.Roles, line: tabs.Line) @TypeOf(r.text) {
+    if (std.mem.startsWith(u8, line.state, "failed") or std.mem.startsWith(u8, line.state, "sent back")) return r.failed;
+    return stateHue(r, line.mark);
 }
 
 /// The colour of what a field or a line of a ticket's words says: green for what is made or
@@ -285,7 +293,8 @@ fn wordHue(r: theme.Roles, said: []const u8) @TypeOf(r.text) {
             return false;
         }
     }.any;
-    if (has(said, &.{ "sent back", "failed", "✗", "stalled", "not right", "refused" })) return r.failed;
+    if (has(said, &.{ "sent back", "failed", "✗", "not right" })) return r.failed;
+    if (has(said, &.{ "stalled", "held for you", "paused" })) return r.you;
     if (has(said, &.{ "landed", "✔", "✓", "works", "passed", "made", "installed" })) return r.landed;
     if (has(said, &.{ "waits", "after #", "paused", "held", "queued", "not tried" })) return r.queued;
     if (has(said, &.{ "building", "being made", "reviewing", "verifying", "landing", "starting" })) return r.building;
@@ -450,7 +459,8 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     const hue = switch (line.mark) {
         .to_try => r.you,
         .works, .landed => r.landed,
-        .not_right, .held => r.failed,
+        .not_right => r.failed,
+        .held => r.you,
         .group, .none, .closed => r.dim,
         else => draw.repoHue(r, line.repo).hue,
     };
@@ -460,7 +470,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     const right = rightOf(line, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
     const right_x = x + width -| (cellCount(right) + 1);
-    try bench.say(w, right_x, y, right, stateHue(r, line.mark), bg, false);
+    try bench.say(w, right_x, y, right, stateInk(r, line), bg, false);
     if (line.bar) {
         var bar_buf: [32]u8 = undefined;
         var bw: Writer = .fixed(&bar_buf);
@@ -642,4 +652,14 @@ test "a commit's forty digits are cut to seven and other words are left, and a l
     try std.testing.expectEqual(@as(usize, 10), leadOf("Done when: a request is refused"));
     try std.testing.expectEqual(@as(usize, 0), leadOf("the README calls these guards: not walls"));
     try std.testing.expectEqual(@as(usize, 0), leadOf("A long sentence that only much later has one: a colon"));
+}
+
+test "a failed stage is red on a row still being made, what is held is the human's colour, and words that mention failing are not red" {
+    const r = bench.roles();
+    try std.testing.expectEqual(r.failed, stateInk(r, .{ .mark = .moving, .state = "failed" }));
+    try std.testing.expectEqual(r.building, stateInk(r, .{ .mark = .moving, .state = "reviewing" }));
+    try std.testing.expectEqual(r.you, stateInk(r, .{ .mark = .held, .state = "paused" }));
+    try std.testing.expectEqual(r.you, wordHue(r, "stalled 12m"));
+    try std.testing.expectEqual(r.text, wordHue(r, "a reply is refused like a write's"));
+    try std.testing.expectEqual(r.failed, wordHue(r, "sent back · the gate"));
 }

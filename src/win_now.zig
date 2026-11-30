@@ -113,7 +113,7 @@ fn paintTicket(app: *App, w: *Writer, r: theme.Roles, item: tickets.NowItem, x0:
     const hue = repoHue(r, item.repo);
     const held = if (item.holder()) |pane| app.paneWindow(pane) else null;
     var mark: [4]u8 = undefined;
-    const lead = if (item.stalled != null) r.failed else r.building;
+    const lead = if (item.stalled != null) r.you else r.building;
     if (held) |at| {
         const win = at.session.wins.items[at.index];
         const n = std.unicode.utf8Encode(draw.agentGlyph(app, win), &mark) catch 0;
@@ -131,7 +131,7 @@ fn paintTicket(app: *App, w: *Writer, r: theme.Roles, item: tickets.NowItem, x0:
     const right = std.fmt.bufPrint(&right_buf, "{s}{s}  {s}  {s}", .{ if (item.stalled != null) "◇ stuck · " else "", stage, place, since }) catch "";
     const right_x = x0 + ww -| cellCount(right);
     const title_x = x0 + 3 + cellCount(id);
-    try bench.say(w, right_x, y, right, if (item.stalled != null) r.failed else r.dim, bg, false);
+    try bench.say(w, right_x, y, right, if (item.stalled != null) r.you else r.dim, bg, false);
     try draw.sayCut(w, title_x, y, item.name(), right_x -| title_x -| 1, r.text, bg, false);
 }
 
@@ -139,8 +139,7 @@ fn paintTicket(app: *App, w: *Writer, r: theme.Roles, item: tickets.NowItem, x0:
 fn paintOther(app: *App, w: *Writer, r: theme.Roles, claude: App.Agent, x0: usize, y: u16, ww: usize, bg: color.RGB) !void {
     const win = claude.win;
     const lead = switch (win.claude) {
-        .stalled => r.failed,
-        .waiting => r.you,
+        .stalled, .waiting => r.you,
         .done => r.landed,
         .working, .background => r.building,
         .none => r.dim,
