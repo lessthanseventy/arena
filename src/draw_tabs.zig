@@ -53,7 +53,7 @@ pub const Frame = struct {
 
 /// Under this many cells the frame is the rail alone: beside an open card there is no room for
 /// a right pane, and the card is the picked thing's detail.
-const rail_only_below = 60;
+pub const rail_only_below = 60;
 
 /// The frame where it sits. The rail's width goes by the frame's alone, never by what is in
 /// it, so the rule between the two stays put from tab to tab: 60 cells in a frame of 200, 54

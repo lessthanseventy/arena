@@ -1201,6 +1201,8 @@ pub const App = struct {
         const view = app.home orelse return null;
         if (!app.key_typed or view.boxed() or view.focus != .plan or app.menu != null or app.prompt != null) return null;
         const card = plan_ctl.pickedCard(app) orelse return null;
+        // with no Claude on it a peek holds only what the pane beside the list already says
+        if (card.holder() == null and plan_ctl.planSlot(app, .rail).w >= @import("draw_tabs.zig").rail_only_below) return null;
         return .{ .ticket = card.id };
     }
 

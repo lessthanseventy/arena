@@ -267,8 +267,7 @@ pub fn clip(text: []const u8, max: usize) []const u8 {
     return text[0..it.i];
 }
 
-/// `text` in `max` cells: whole when it fits, else cut at a word boundary within six cells of the
-/// end when there is one, and ended with `…`. `buf` holds the result.
+/// `text` in `max` cells, as `text_mod.cut` cuts it.
 pub fn clipMark(buf: []u8, text: []const u8, max: usize) []const u8 {
     return text_mod.cut(buf, text, max);
 }

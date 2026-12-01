@@ -121,13 +121,21 @@ pub fn hang(text: []const u8) usize {
     return end;
 }
 
-/// `text` in `max` cells: whole when it fits, else broken at a word and ended with `…`; a single
-/// word longer than `max` is cut. `buf` holds the result.
+/// `text` in `max` cells: whole when it fits, else broken at a word and ended with `…`. Where
+/// the word that does not fit is so long that breaking before it leaves over half the room
+/// empty (a path, a link), that word is cut instead. `buf` holds the result.
 pub fn cut(buf: []u8, text: []const u8, max: usize) []const u8 {
     if (cells(text) <= max) return text;
     if (max <= 1) return if (max == 0) "" else "…";
-    const head = breakLine(text, max - 1).line;
+    const at_word = breakLine(text, max - 1).line;
+    const head = if (cells(at_word) * 2 < max - 1) clip(text, max - 1) else at_word;
     return std.fmt.bufPrint(buf, "{s}…", .{head}) catch head;
+}
+
+test "a cut keeps the start of a long word where breaking before it would leave the line near empty" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("told uds:/run/user/1000/cc-sock…", cut(&buf, "told uds:/run/user/1000/cc-socks/3217573.sock", 32));
+    try std.testing.expectEqualStrings("the gate answers…", cut(&buf, "the gate answers everything", 20));
 }
 
 test "a line breaks at a space, so a word that does not fit goes whole to the next line" {
