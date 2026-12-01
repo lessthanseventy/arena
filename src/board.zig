@@ -86,6 +86,18 @@ pub fn holds(query: []const u8, id: u32, title: []const u8, repo: []const u8) bo
         std.ascii.findIgnoreCase(repo, q) != null;
 }
 
+/// A ticket's open review comments, by kind.
+pub const OpenComments = struct {
+    note: u32 = 0,
+    must_answer: u32 = 0,
+    must_change: u32 = 0,
+
+    /// The ones the ticket cannot land with.
+    pub fn must(c: OpenComments) u32 {
+        return c.must_answer + c.must_change;
+    }
+};
+
 pub const Card = struct {
     id: u32,
     repo: ?[]const u8 = null,
@@ -128,6 +140,9 @@ pub const Card = struct {
     session_note: []const u8 = "",
     /// Why babylon sent it back, or what its pipeline last said of it.
     stage_note: []const u8 = "",
+    /// The reviewer's one line to the human on a pass, empty when there is none.
+    advice: []const u8 = "",
+    open_comments: ?OpenComments = null,
     /// What babylon says of how a done ticket landed, null for one landed before it did.
     landing: ?text_mod.Landing = null,
     /// The orchestrator's open proposal about it, the oldest when there are several; set as the
@@ -338,6 +353,8 @@ pub const Need = struct {
     text: []const u8 = "",
     /// What the item is and why it waits on the human, in babylon's words.
     about: []const u8 = "",
+    /// Of a held or to-try item: the reviewer's one line to the human, empty when there is none.
+    advice: []const u8 = "",
     /// The file or link of the ask the row is of, a look's or a decision's.
     doc: ?[]const u8 = null,
     /// Of a `try` item: what the machine did, since when it waits, and its checks.

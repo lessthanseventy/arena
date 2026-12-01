@@ -34,6 +34,7 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     lines.fieldWhole(indent, "why", row.why, room);
     lines.fieldWhole(indent, "waits", row.wait, room);
     if (row.stage.len > 0) lines.field(indent, "stage", "{s}", .{row.stage});
+    if (card) |c| commentsField(lines, c, indent);
     if (row.steps.len > 0) lines.field(indent, "", "{s}", .{row.steps});
     if (row.claude.len > 0) lines.field(indent, "Claude", "{s}", .{row.claude});
     lines.fieldWhole(indent, "now", row.doing, @max(ww -| @as(usize, indent) -| 2, 8));
@@ -42,6 +43,17 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
         const sign: []const u8 = if (!check.tried()) "○" else if (std.mem.eql(u8, check.result.?, "ok")) "✓" else "✗";
         lines.field(indent, if (i == 0) "checks" else "", "{s} {s}{s}", .{ sign, check.text, if (check.byLead()) " · " ++ tickets.Check.by_lead_said else "" });
     }
+}
+
+/// A line saying how many open review comments `card` has, by kind; none when it has none.
+pub fn commentsField(lines: *sheets.Lines, card: *const tickets.Card, indent: u8) void {
+    const open = card.open_comments orelse return;
+    if (open.must() + open.note == 0) return;
+    var said: [96]u8 = undefined;
+    var sw: std.Io.Writer = .fixed(&said);
+    const parts = [_]struct { n: u32, what: []const u8 }{ .{ .n = open.must_change, .what = "must change" }, .{ .n = open.must_answer, .what = "must answer" }, .{ .n = open.note, .what = if (open.note == 1) "note" else "notes" } };
+    for (parts) |part| if (part.n > 0) sw.print("{s}{d} {s}", .{ if (sw.end > 0) " · " else "", part.n, part.what }) catch {};
+    lines.field(indent, "comments", "{s}", .{sw.buffered()});
 }
 
 /// `waits #N` or `after #N`, for the first wait of `on`; empty for none.

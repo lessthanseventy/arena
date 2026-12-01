@@ -394,6 +394,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
     var n: usize = 0;
     var blank = true;
     var in_gate = false;
+    var in_comments = false;
     var headed = false;
     var lines = std.mem.splitScalar(u8, app.side.items, '\n');
     _ = lines.next();
@@ -419,22 +420,36 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
         }
         // the field above the words says the stage already
         if (std.mem.startsWith(u8, line, "stage:")) continue;
+        if (!std.mem.startsWith(u8, line, "  ")) in_comments = false;
+        if (std.mem.eql(u8, line, "comments:")) {
+            in_comments = true;
+            if (at + 1 >= rows) return true;
+            if (at >= skip) try heading(w, r, x, top + @as(u16, @intCast(at - skip)), "comments", app.sized_text);
+            at += 1;
+            blank = false;
+            continue;
+        }
         blank = false;
         const landed = std.mem.startsWith(u8, line, "landed on");
-        const meta = n < 6 and (n == 0 or landed or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic"));
-        if (!meta and !headed) {
+        const meta = isMeta(n, line);
+        if (!meta and !headed and !in_comments) {
             headed = true;
             if (at + 1 >= rows) return true;
             if (at >= skip) try heading(w, r, x, top + @as(u16, @intCast(at - skip)), "its words", app.sized_text);
             at += 1;
         }
         var short_buf: [512]u8 = undefined;
-        const said = if (landed) shortSha(&short_buf, line) else line;
+        // a comment's lines come indented under it; wrapped, only the first would be
+        const said = if (landed) shortSha(&short_buf, line) else if (in_comments) std.mem.trimStart(u8, line, " ") else line;
         // what it landed as is the news; the follow-ups filed with it are a note under it
         const split = if (landed) std.mem.indexOf(u8, said, "; ") else null;
-        const lead = if (meta) 0 else leadOf(said);
+        // a comment's first line: "[kind, open, who] where", its kind in the kind's colour
+        const comment = in_comments and std.mem.startsWith(u8, line, "  [");
+        const kind_end = if (comment) (std.mem.indexOfAny(u8, said, ",]") orelse 0) else 0;
+        const lead = if (comment) kind_end else if (meta) 0 else leadOf(said);
+        const lead_ink = if (!comment) r.accent else if (std.mem.indexOf(u8, said[0..kind_end], "must_change") != null) r.failed else if (std.mem.indexOf(u8, said[0..kind_end], "must_answer") != null) r.you else r.dim;
         var rest = if (split) |i| said[0..i] else said;
-        var ink = if (landed) r.landed else if (meta) r.dim else r.text;
+        var ink = if (landed) r.landed else if (meta or comment) r.dim else r.text;
         var first = true;
         var noted = false;
         while (true) {
@@ -444,7 +459,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
                 if (at >= skip) {
                     const ly = top + @as(u16, @intCast(at - skip));
                     try bench.say(w, x, ly, broke.line, ink, r.panel, false);
-                    if (first and lead > 0 and lead <= broke.line.len) try bench.say(w, x, ly, broke.line[0..lead], r.accent, r.panel, true);
+                    if (first and lead > 0 and lead <= broke.line.len) try bench.say(w, x, ly, broke.line[0..lead], lead_ink, r.panel, true);
                 }
                 first = false;
                 rest = broke.rest;
@@ -457,6 +472,52 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
         }
     }
     return false;
+}
+
+/// Whether line `n` under a ticket's name, in babylon's words of it, is one of its facts: its
+/// repo and state, its labels, its goal, what blocks it and where it landed.
+fn isMeta(n: usize, line: []const u8) bool {
+    if (n >= 6) return false;
+    if (n == 0) return true;
+    for ([_][]const u8{ "landed on", "labels:", "in epic", "blocked by", "blocks #" }) |lead| if (std.mem.startsWith(u8, line, lead)) return true;
+    return false;
+}
+
+/// Moves a ticket's open comments, in babylon's words of it, from after its own words to
+/// before them: what a reviewer says must change is not left pages down.
+pub fn commentsFirst(gpa: std.mem.Allocator, text: *std.ArrayList(u8)) !void {
+    var words: ?usize = null;
+    var from: ?usize = null;
+    var to: usize = text.items.len;
+    var at: usize = 0;
+    var n: usize = 0;
+    var lines = std.mem.splitScalar(u8, text.items, '\n');
+    _ = lines.next();
+    at = lines.index orelse return;
+    while (lines.next()) |raw| : (n += 1) {
+        const start = at;
+        at = lines.index orelse text.items.len;
+        const line = std.mem.trimEnd(u8, raw, " \r");
+        if (from != null) {
+            if (line.len > 0 and !std.mem.startsWith(u8, line, "  ")) {
+                to = start;
+                break;
+            }
+            continue;
+        }
+        if (std.mem.eql(u8, line, "comments:")) {
+            from = start;
+            continue;
+        }
+        if (words == null and line.len > 0 and !std.mem.startsWith(u8, line, "stage:") and !isMeta(n, line)) words = start;
+    }
+    const w = words orelse return;
+    const f = from orelse return;
+    if (f <= w) return;
+    const block = try gpa.dupe(u8, text.items[f..to]);
+    defer gpa.free(block);
+    std.mem.copyBackwards(u8, text.items[w + block.len .. to], text.items[w..f]);
+    @memcpy(text.items[w..][0..block.len], block);
 }
 
 /// A section's name on the right: capitals in the accent, `small` where the terminal sizes text.
@@ -628,6 +689,11 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
         const said = std.fmt.bufPrint(&id_buf, "#{d}", .{id}) catch "";
         try bench.say(w, name_x, y, said, draw.repoHue(r, line.repo).hue, bg, false);
         name_x += cellCount(said) + 1;
+        if (app.cardById(id)) |card| if (card.open_comments) |open| if (open.must() > 0) {
+            const count = std.fmt.bufPrint(&id_buf, "!{d}", .{open.must()}) catch "";
+            try bench.say(w, name_x, y, count, r.failed, bg, true);
+            name_x += cellCount(count) + 1;
+        };
     };
     var pip_w: usize = 0;
     if (row.kind == .now and right_x > name_x + 24) if (app.board.?.plan()) |given| {

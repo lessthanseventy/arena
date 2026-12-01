@@ -2048,6 +2048,70 @@ test "a picked goal's right side is that goal alone: its title and bar, then its
     try std.testing.expect(anyRow(&shot.grid, "everything being made") == null);
 }
 
+test "a ticket's open comments are counted on its row and in its pane, and a to-try item says the reviewer's advice" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":81,"repo":"arena","title":"first in flight","kind":"ticket","status":"doing",
+        \\"open_comments":{"note":1,"must_answer":0,"must_change":2}}],
+        \\"plan":{"now":[{"ticket":81,"repo":"arena","title":"first in flight","state":"building","since":"2026-11-23T07:05:00Z"}]},
+        \\"needs_you":[{"id":"try:81","kind":"try","ticket":81,"text":"try it","about":"It landed and waits on your try.",
+        \\"advice":"Small and safe; I would try it once."}]}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.side.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&grid, "reviewer Small and safe; I would try it once.") != null);
+
+    // past the working line, onto Making's first row
+    try plan_ctl.planKey(&app, "j");
+    try plan_ctl.planKey(&app, "j");
+    app.side_of = 81;
+    try app.side.appendSlice(std.testing.allocator,
+        \\#81 first in flight
+        \\arena · doing · med
+        \\
+        \\What it is for.
+        \\
+        \\comments:
+        \\  [must_change, open, reviewer] src/a.zig:3
+        \\    This cannot land as it is.
+        \\
+        \\stages (newest first):
+        \\  1 gate ok 3s
+    );
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&grid, "#81 !2 first in flight") != null);
+
+    try std.testing.expect(anyRow(&grid, "comments 2 must change · 1 note") != null);
+    const head = anyRow(&grid, "COMMENTS").?;
+    try std.testing.expectEqual(head + 1, anyRow(&grid, "[must_change, open, reviewer] src/a.zig:3").?);
+    try std.testing.expectEqual(head + 2, anyRow(&grid, "This cannot land as it is.").?);
+}
+
+test "a ticket's comments are moved from after its words to before them" {
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    try text.appendSlice(std.testing.allocator, "#81 name\narena · doing\n\nstage: gate\n\nIts words.\nMore words.\n\ncomments:\n  [note, open, r] a.zig:1\n    Said.\n\nstages (newest first):\n  1 gate ok\n");
+    try draw_tabs.commentsFirst(std.testing.allocator, &text);
+    try std.testing.expectEqualStrings("#81 name\narena · doing\n\nstage: gate\n\ncomments:\n  [note, open, r] a.zig:1\n    Said.\n\nIts words.\nMore words.\n\nstages (newest first):\n  1 gate ok\n", text.items);
+    const moved = try std.testing.allocator.dupe(u8, text.items);
+    defer std.testing.allocator.free(moved);
+    try draw_tabs.commentsFirst(std.testing.allocator, &text);
+    try std.testing.expectEqualStrings(moved, text.items);
+}
+
 test "the right pane's text pages on while there is more of it, and back" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();

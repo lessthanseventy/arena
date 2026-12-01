@@ -132,6 +132,7 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 else => "● not tried yet",
             }});
             if (card) |c| if (installFailed(c)) lines.field(0, "install", "✗ failed", .{});
+            if (card) |c| win_detail.commentsField(lines, c, 0);
         },
         .need => {
             const need = b.needsYou()[row.item];
@@ -139,6 +140,10 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             lines.add(.{});
             if (need.about.len > 0) {
                 lines.wrap(need.about, @max(ww -| 2, 8), 0);
+                lines.add(.{});
+            }
+            if (need.advice.len > 0) {
+                lines.fieldWhole(0, "reviewer", need.advice, @max(ww -| 2, 8));
                 lines.add(.{});
             }
             var offered: usize = 0;
