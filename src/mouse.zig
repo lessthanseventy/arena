@@ -165,6 +165,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         const other = if (under) |row| row.kind == .need and !win_move.isOpen(app, row) else false;
         const was = open.detail;
         open.help = false;
+        open.legend = false;
         open.detail = null;
         open.item_open = false;
         open.repos = false;

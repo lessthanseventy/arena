@@ -339,6 +339,10 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
         app.grab.cover();
         try helpBox(app, w);
     }
+    if (view.legend) {
+        app.grab.cover();
+        try draw.legendBox(app, w);
+    }
 }
 
 /// Where the typed-into Claude's cursor is in the middle column, set by `claudeBox` each frame.

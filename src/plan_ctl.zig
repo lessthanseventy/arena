@@ -665,6 +665,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (isUp(key)) view.plan_pick -|= 1;
     if (isDown(key) or isUp(key)) return app.toSide();
     if (is(key, &.{"?"})) view.help = true;
+    if (is(key, &.{"??"})) view.legend = true;
     if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, view.tab.step(is(key, &.{"\t"})));
     // straight to a pane, from anywhere in the plan
     if (is(key, &.{ "N", "M", "T" })) {

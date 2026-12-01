@@ -353,6 +353,8 @@ pub const HomeView = struct {
     settings_normal: bool = false,
     /// The board's keys shown over it, until the next key.
     help: bool = false,
+    /// What the head's marks and the plan's odd words mean, boxed as the keys are.
+    legend: bool = false,
     /// The feed's pick, by its place: Your move's items, then next's and auto's line, then
     /// landing's tickets, then building's.
     pick: usize = 0,
@@ -388,7 +390,7 @@ pub const HomeView = struct {
 
     /// Whether a box lies over the board, the keys its own.
     pub fn boxed(view: HomeView) bool {
-        return view.help or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
+        return view.help or view.legend or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
     }
 
     /// The thing gone right into, while the rail is its rows.

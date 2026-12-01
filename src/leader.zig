@@ -178,6 +178,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("◇", "Scope", 'r', "r", true);
             l.plan("/", "Find", '/', "/", true);
             l.plan("?", "The keys", '?', "?", true);
+            l.plan("≡", "What the marks mean", 'm', "??", true);
             l.add(.{ .icon = "▦", .label = "Overview", .key = 'o', .action = .overview, .group = true });
             l.plan("↑", "The repos", 'u', "u", true);
             l.plan("◈", "The Claudes", 'c', "c", true);

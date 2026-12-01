@@ -460,10 +460,34 @@ const plan_keys = [_][2][]const u8{
     .{ "its own keys", "with the pick on a needs-you item, the keys written on it answer it" },
     .{ "/", "find" },
     .{ "esc, q", "out of a thing; the plan itself stays" },
-    .{ "? .", "these keys; go to anything" },
+    .{ "? .", "these keys, and ? again for what the marks mean; go to anything" },
     .{ "ctrl+space", "the menu, for everything else: t what is done to a ticket, s its session, g goals, p the panes, w windows, v the view, b babylon, . go to anything" },
     .{ "◆ ○ ⏸ ✔ ●  ✗", "being made, next or waiting, held, landed or works, to try, not right" },
 };
+
+const plan_marks = [_][2][]const u8{
+    .{ "◆ all ▾", "which projects are shown: all of them, or one. Change it: menu, v, r" },
+    .{ "↑ 30 unpushed", "commits landed on this computer and not pushed yet. See them and push: menu, b, p" },
+    .{ "◐ auto 1/4", "auto is on: babylon starts Claudes on what is next; 1 is building of the 4 allowed at once. Settings: menu, v, comma" },
+    .{ "tools 1/6", "the same count for work on the tools themselves (babylon, arena, menard), which have slots of their own" },
+    .{ "✓ 17 today", "tickets that landed today" },
+    .{ "▲ 2", "things that wait on you: the line under the head lists them, and 1 goes to it" },
+    .{ "◆ orch idle", "the orchestrator, the Claude that runs the others, and what it is doing. Open it: o" },
+    .{ "≡", "the menu: ctrl+space" },
+    .{ "working · +1", "what is being made now, and how many more did not fit on the line. See them all: 2" },
+    .{ "200 not tried", "a thing that landed is on Made until you say it works (y) or is not right (n); needs you counts only what stops work" },
+    .{ "●●◐○ ●✗○○", "a ticket's four stages: build, review, gate, land. Filled is done, turning is now, ✗ was sent back" },
+    .{ "waits: load", "nothing new starts while the machine is busier than its limit" },
+    .{ "held %868", "the Claude working it, by its pane's number" },
+    .{ "next 19", "its place in the line of what auto starts next" },
+    .{ "ready · next", "ready: nothing blocks it. next: it is in the line auto starts from" },
+    .{ "follow-ups", "tickets a review filed for later that nobody has placed yet" },
+};
+
+/// What the head's marks and the plan's odd words mean, boxed as the keys are.
+pub fn legendBox(app: *App, w: *Writer) !void {
+    return keysBox(app, w, &plan_marks, " what the marks mean ", 0, app.boardW());
+}
 
 /// The plan's keys, boxed over its middle until the next key.
 pub fn helpBox(app: *App, w: *Writer) !void {

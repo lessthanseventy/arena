@@ -3353,7 +3353,8 @@ pub const App = struct {
         if (view.settings_pick != null) return plan_ctl.settingsKey(app, key);
         if (view.giving != null) return modal_ctl.giveKey(app, key);
         if (view.into != null) return win_into.key(app, key);
-        if (view.help) {
+        if (view.help or view.legend) {
+            view.legend = view.help and anyKey(key, &.{"?"});
             view.help = false;
             return;
         }
