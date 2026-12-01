@@ -208,18 +208,19 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     if (whole) try bench.say(w, f.rule(), f.y, "┬", edge, r.panel, false);
     // with the pick on a Needs-you item the rail lists those, which are no tab's
     const on_needs = if (picked) |row| row.kind == .need else false;
+    const on_work = if (picked) |row| row.win == .work else false;
     for (std.enums.values(tabs.Tab)) |tab| {
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
         const label = std.fmt.bufPrint(&buf, " {s} ", .{tab.label()}) catch "";
-        const current = tab == view.tab and !on_needs;
+        const current = tab == view.tab and !on_needs and !on_work;
         try bench.say(w, at.x, f.y, label, if (current) r.on_accent else r.dim, if (current) r.accent else r.panel, current);
     }
     const b = &app.board.?;
     var head_buf: [160]u8 = undefined;
-    if (on_needs) {
+    if (on_needs or on_work) {
         const from = tabAt(f, .made).x + tabAt(f, .made).w + 1;
-        if (from + 14 < f.rule()) try bench.say(w, from, f.y, " ▲ needs you ", r.on_accent, r.accent, true);
+        if (from + 14 < f.rule()) try bench.say(w, from, f.y, if (on_needs) " ▲ needs you " else " ◆ being made ", r.on_accent, r.accent, true);
     } else if (view.deepThing()) |d| {
         const from = tabAt(f, .made).x + tabAt(f, .made).w + 1;
         var crumb: [168]u8 = undefined;
@@ -573,8 +574,12 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     };
     try bench.say(w, x + 1, y, tabs.glyph(line.mark), hue, bg, true);
 
-    var right_buf: [64]u8 = undefined;
-    const right = rightOf(line, &right_buf);
+    // a state as long as a sentence would run over the name and out of the list
+    var state_buf: [96]u8 = undefined;
+    var ended = line;
+    ended.state = draw.clipMark(&state_buf, line.state, @max(width / 3, 8));
+    var right_buf: [128]u8 = undefined;
+    const right = rightOf(ended, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
     const right_x = x + width -| (cellCount(right) + 1);
     try bench.say(w, right_x, y, right, stateInk(r, line), bg, false);

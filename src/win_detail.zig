@@ -26,8 +26,9 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     lines.wrap(if (card) |c| c.title else row.title, @max(ww -| @as(usize, indent) -| 2, 8), indent);
     lines.add(.{});
     if (card) |c| if (c.epic_id) |epic| if (app.cardById(epic)) |goal| lines.field(indent, "goal", "◆ #{d} {s}", .{ goal.id, goal.name() });
-    if (row.why.len > 0) lines.field(indent, "why", "{s}", .{row.why});
-    if (row.wait.len > 0) lines.field(indent, "waits", "{s}", .{row.wait});
+    const room = @max(ww -| @as(usize, indent) -| 2, 8);
+    lines.fieldWhole(indent, "why", row.why, room);
+    lines.fieldWhole(indent, "waits", row.wait, room);
     if (row.stage.len > 0) lines.field(indent, "stage", "{s}", .{row.stage});
     if (row.claude.len > 0) lines.field(indent, "Claude", "{s}", .{row.claude});
     const c = card orelse return;

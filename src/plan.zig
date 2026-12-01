@@ -54,6 +54,19 @@ pub const Lines = struct {
         }
     }
 
+    /// `label` then `text` whole, broken at words over as many lines of `room` cells as it
+    /// takes, the lines after the first in under the value.
+    pub fn fieldWhole(l: *Lines, indent: u8, label: []const u8, text: []const u8, room: usize) void {
+        var rest = text;
+        var head = label;
+        while (rest.len > 0) {
+            const part = text_mod.breakLine(rest, @max(room -| 9, 8));
+            l.add(.{ .text = l.print("{s: <9}{s}", .{ head, part.line }), .label = 9, .indent = indent });
+            rest = part.rest;
+            head = "";
+        }
+    }
+
     /// `label` then the value `fmt` prints, the values lined up.
     pub fn field(l: *Lines, indent: u8, label: []const u8, comptime fmt: []const u8, args: anytype) void {
         l.add(.{ .text = l.print("{s: <9}" ++ fmt, .{label} ++ args), .label = 9, .indent = indent });
