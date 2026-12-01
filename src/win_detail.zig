@@ -27,7 +27,7 @@ pub const Window = struct {
 /// blank row, then goal, why, waits, stage and checks, each only when there is one.
 pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, indent: u8) void {
     const card = app.cardById(row.ticket);
-    lines.wrap(if (card) |c| c.title else row.title, @max(ww -| @as(usize, indent) -| 2, 8), indent);
+    lines.name(if (card) |c| c.title else row.title, @max(ww -| @as(usize, indent) -| 2, 8), indent, app.sized_text);
     lines.add(.{});
     if (card) |c| if (c.epic_id) |epic| if (app.cardById(epic)) |goal| lines.field(indent, "goal", "◆ #{d} {s}", .{ goal.id, goal.name() });
     const room = @max(ww -| @as(usize, indent) -| 2, 8);

@@ -311,6 +311,11 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     for (lines.items[0..@min(lines.n, body)], 0..) |line, i| {
         const ly = f.y + 1 + @as(u16, @intCast(i));
         const x = tx + line.indent;
+        if (line.size == .under) continue;
+        if (line.size == .big and i + 1 < body) {
+            try bench.sayBig(w, x, ly, line.text, r.text, r.panel);
+            continue;
+        }
         const label = line.text[0..@min(line.label, line.text.len)];
         if (label.len > 0) try bench.say(w, x, ly, label, r.dim, r.panel, false);
         const value = line.text[label.len..];
@@ -435,14 +440,16 @@ fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, width: usize, name: []c
 }
 
 /// A goal's title on the right, whole, on as many of two lines as it takes.
-fn goalTitle(title: []const u8, width: usize) struct { lines: [2][]const u8, n: usize } {
-    const first = text_mod.breakLine(title, width);
-    return .{ .lines = .{ first.line, first.rest }, .n = if (first.rest.len > 0) 2 else 1 };
+fn goalTitle(title: []const u8, width: usize, big: bool) struct { lines: [2][]const u8, n: usize } {
+    const room = if (big) bench.bigRoom(width) else width;
+    const first = text_mod.breakLine(title, room);
+    return .{ .lines = .{ first.line, if (big) text_mod.clip(first.rest, room) else first.rest }, .n = if (first.rest.len > 0) 2 else 1 };
 }
 
-/// The rows a goal's pane has above its steps: its title, its bar and a blank one.
-fn goalTop(title: []const u8, width: usize) usize {
-    return goalTitle(title, width).n + 2;
+/// The rows a goal's pane has above its steps: its title, its bar and a blank one. A `big`
+/// title's lines are two rows each.
+fn goalTop(title: []const u8, width: usize, big: bool) usize {
+    return goalTitle(title, width, big).n * (1 + @as(usize, @intFromBool(big))) + 2;
 }
 
 /// The right side of a picked goal, and nothing but that goal: its title whole, how far it has
@@ -454,13 +461,14 @@ fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.R
     const rx = f.rightX();
     const rw = f.rightW();
     const inner = rw -| 2;
-    const head = goalTitle(goal.title, inner);
-    const top = head.n + 2;
+    const big = app.sized_text;
+    const head = goalTitle(goal.title, inner, big);
+    const top = goalTop(goal.title, inner, big);
     if (f.body() < top + 2) return;
     var y: u16 = f.y + 1;
     for (head.lines[0..head.n]) |line| {
-        try draw.sayCut(w, rx + 1, y, line, inner, r.text, r.panel, true);
-        y += 1;
+        if (big) try bench.sayBig(w, rx + 1, y, line, r.text, r.panel) else try draw.sayCut(w, rx + 1, y, line, inner, r.text, r.panel, true);
+        y += if (big) 2 else 1;
     }
     var words: tabs.Words = .{};
     const said = tabs.describe(b, row, app.epoch, &words);
@@ -812,7 +820,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     var at: usize = line;
     if (picked.kind == .goal) {
         const title = (app.board.?.plan() orelse return).goals[picked.item].title;
-        const top = goalTop(title, f.rightW() -| 2);
+        const top = goalTop(title, f.rightW() -| 2, app.sized_text);
         if (line < top or f.body() < top + 2) return;
         var buf: [sheets.max_rows]tabs.PartLine = undefined;
         const lines = tabs.grouped(&app.board.?, rows.rows[0..rows.n], app.epoch, &buf, f.body() - top);

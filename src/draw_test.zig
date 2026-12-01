@@ -69,6 +69,19 @@ test "a big title's every line has the row under it" {
     try std.testing.expectEqual(app_mod.App.CardHead.Kind.under, head.kinds[4]);
 }
 
+test "a pane's name is big only where the terminal sizes text, and keeps the row under each line" {
+    var plain: sheets.Lines = .{};
+    plain.name("one two three four", 15, 0, false);
+    try std.testing.expectEqual(@as(usize, 2), plain.n);
+    try std.testing.expect(plain.items[0].size == .plain);
+    var big: sheets.Lines = .{};
+    big.name("one two three four", 15, 0, true);
+    try std.testing.expectEqual(@as(usize, 6), big.n);
+    try std.testing.expectEqualStrings("one two", big.items[0].text);
+    try std.testing.expect(big.items[0].size == .big and big.items[1].size == .under);
+    try std.testing.expectEqualStrings("three", big.items[2].text);
+}
+
 test "auto's piece keeps one width asking and not" {
     var a: [64]u8 = undefined;
     var b: [64]u8 = undefined;

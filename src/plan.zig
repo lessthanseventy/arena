@@ -21,7 +21,9 @@ pub const max_detail = 24;
 
 /// A line of an opened row's block: its text, where its label ends (the label is drawn dim) and
 /// how many cells in it starts.
-pub const Line = struct { text: []const u8 = "", label: usize = 0, indent: u8 = 0 };
+/// `size`: a `big` line's letters are two rows tall, and the `under` line after it is the row
+/// they reach down into, where nothing is drawn.
+pub const Line = struct { text: []const u8 = "", label: usize = 0, indent: u8 = 0, size: enum { plain, big, under } = .plain };
 
 /// The detail lines of one ticket, which `win_detail.fill` fills.
 pub const Lines = struct {
@@ -50,6 +52,19 @@ pub const Lines = struct {
         while (rest.len > 0) {
             const part = text_mod.breakLine(rest, room);
             l.add(.{ .text = part.line, .indent = indent });
+            rest = part.rest;
+        }
+    }
+
+    /// The name of the thing a pane shows: `wrap`, or where the terminal sizes text (`big`) the
+    /// name at one and a half times the size.
+    pub fn name(l: *Lines, text: []const u8, room: usize, indent: u8, big: bool) void {
+        if (!big) return l.wrap(text, room, indent);
+        var rest = text;
+        while (rest.len > 0) {
+            const part = text_mod.breakLine(rest, @import("parts.zig").bigRoom(room));
+            l.add(.{ .text = part.line, .indent = indent, .size = .big });
+            l.add(.{ .size = .under });
             rest = part.rest;
         }
     }

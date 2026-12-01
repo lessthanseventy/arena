@@ -98,7 +98,7 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
         },
         .idea => {
             const idea = given.ideas[row.item];
-            lines.wrap(idea.title, @max(ww -| 2, 8), 0);
+            lines.name(idea.title, @max(ww -| 2, 8), 0, app.sized_text);
             lines.add(.{});
             var state: [64]u8 = undefined;
             lines.field(0, "state", "{s}", .{sheets.Sheet.ideaLabel(&state, idea, app.epoch)});
@@ -117,7 +117,7 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
         .made => {
             const thing = given.madeOf(row.ticket orelse 0) orelse return;
             const card = app.cardById(thing.ticket);
-            lines.wrap(if (card) |c| c.title else thing.short, @max(ww -| 2, 8), 0);
+            lines.name(if (card) |c| c.title else thing.short, @max(ww -| 2, 8), 0, app.sized_text);
             lines.add(.{});
             if (thing.changed) |words| {
                 lines.wrap(words, @max(ww -| 2, 8), 0);
