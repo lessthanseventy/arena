@@ -109,7 +109,9 @@ cleanup() {
   outer kill-server 2>/dev/null
   [[ -n $inner_pid ]] && kill $inner_pid 2>/dev/null
   inner kill-server 2>/dev/null
-  rm -f ${TMUX_TMPDIR:-/tmp}/tmux-$UID/{$in,$out}
+  # and a section's own server beside them, should it have stopped before ending it
+  tmux -L ${out}q kill-server 2>/dev/null
+  rm -f ${TMUX_TMPDIR:-/tmp}/tmux-$UID/{$in,$out,${out}q}
   rm -rf $tmp
   thaw
 }
@@ -119,8 +121,8 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # a run killed outright cleaned nothing up: its servers go once its pid has
-for stale in ${TMUX_TMPDIR:-/tmp}/tmux-$UID/arena-e2e-*-(in|out)-<->(N); do
-  kill -0 ${stale##*-} 2>/dev/null && continue
+for stale in ${TMUX_TMPDIR:-/tmp}/tmux-$UID/arena-e2e-(*-|)(in|out)-<->(|q)(N); do
+  kill -0 ${${stale##*-}%q} 2>/dev/null && continue
   tmux -L ${stale:t} kill-server 2>/dev/null
   rm -f $stale
 done

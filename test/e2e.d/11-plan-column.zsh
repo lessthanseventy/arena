@@ -27,6 +27,9 @@ tmux -L ${out}q send-keys x C-u
 zselect -t 60
 check "and typed in, it leaves the column's pane its height ($tall rows)" eval '(( tall > 12 && $(orch_rows) == tall ))'
 tmux -L ${out}q kill-server
+# kill-server leaves the socket file behind
+rm -f ${TMUX_TMPDIR:-/tmp}/tmux-$UID/${out}q
+check "and its server gone, its socket file is too" eval '[[ ! -e ${TMUX_TMPDIR:-/tmp}/tmux-$UID/${out}q ]]'
 key M-h
 check "Alt+h gives Plan the keys, and the column stays beside it" await eval '! orch_lit && shown_cursor 0 && shows "╭─ ○ orchestrator · idle "'
 outer resize-window -t o -x 121
