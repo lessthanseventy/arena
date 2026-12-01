@@ -31,6 +31,8 @@ check "with no exit" hides '^EXIT'
 check "and Plan still open where it was" see "$plan_up"
 install_build
 check "and the next good build is run" await shows 'arena updated'
+only_live() { [[ $(inner show-options -sv @arena_clients | wc -w) == $(inner list-clients -f '#{client_control_mode}' | wc -l) ]] }
+check "the server's list of arenas names only the clients still on it" await only_live
 key M-b
 key M-q
 gone "$plan_up"

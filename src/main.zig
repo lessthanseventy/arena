@@ -385,9 +385,10 @@ fn hasSession(init: std.process.Init, tmux: []const []const u8, target: ?[]const
 }
 
 /// The server option each arena adds its client's name to: a control-mode client not named
-/// there, as iTerm's, is no arena. A name outlives its client there, so it marks only a
-/// client still on the server.
+/// there, as iTerm's, is no arena. Each arena that attaches leaves there only the names of
+/// clients still on the server.
 const clients_option = "@arena_clients";
+const live_clients = "#{L:#{?#{m:* #{client_name} *,#{" ++ clients_option ++ "}}, #{client_name} ,}}";
 
 const usage =
     \\usage: arena [-L socket] [session]
@@ -810,12 +811,17 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     var target_buf: [16]u8 = undefined;
     while (true) {
         var kept: ?App.Kept = null;
+        const began = std.Io.Timestamp.now(io, .awake).toMilliseconds();
         const outcome = try attached(init, argv.items, tty, open, &kept, if (watch) |*w| w else null, told_of);
         told_of = null;
         switch (outcome) {
             .left => return .shown,
             .never => return if (shown) .shown else .none,
-            .lost => shown = true,
+            .lost => {
+                shown = true;
+                // a server that drops each client at once is not attached to in a spin
+                if (std.Io.Timestamp.now(io, .awake).toMilliseconds() - began < 1000) std.Io.sleep(io, .fromMilliseconds(250), .awake) catch {};
+            },
             .update => {
                 try update.save(init, kept);
                 return .update;
@@ -906,9 +912,10 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     const flags = std.os.linux.fcntl(child.stdin.?.handle, std.os.linux.F.GETFL, 0);
     _ = std.os.linux.fcntl(child.stdin.?.handle, std.os.linux.F.SETFL, flags | @as(u32, @bitCast(std.os.linux.O{ .NONBLOCK = true })));
     try app.send(.ignore, "set-option -saF " ++ clients_option ++ " ' #{{client_name}} '", .{});
+    try app.send(.ignore, "set-option -sF " ++ clients_option ++ " '{s}'", .{live_clients});
     app.utc_offset = utcOffset(gpa, init.io);
     app.motion = init.environ_map.get("ARENA_REDUCED_MOTION") == null;
-    if (init.environ_map.get("ARENA_LOOK_MS")) |ms| app.look_after = try std.fmt.parseInt(i64, ms, 10);
+    if (init.environ_map.get("ARENA_LOOK_MS")) |ms| app.look_after = std.fmt.parseInt(i64, ms, 10) catch app.look_after;
     var theme_file: ThemeFile = .{
         .path = if (init.environ_map.get("HOME")) |home| try std.fs.path.join(gpa, &.{ home, ".config/ficciones/theme/palette.sh" }) else null,
     };
