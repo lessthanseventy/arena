@@ -3289,12 +3289,13 @@ pub const App = struct {
     fn columnKey(app: *App, key: []const u8) !void {
         const view = &app.home.?;
         if (anyKey(key, &.{ "h", "\x1b[D", "\x1bOD" })) view.focus = .plan;
-        if (anyKey(key, &.{"q"})) return app.closeBoard();
+        if (anyKey(key, &.{ "q", "\x1b" })) return if (app.drawerOpen()) app.closeDrawer() else {
+            view.focus = .plan;
+        };
         if (anyKey(key, &.{","})) return plan_ctl.openSettings(app);
         if (isOpen(key) and app.orchestratorState() == .off) {
             return app.tellBabylon("babylon orchestrator", .{});
         }
-        if (anyKey(key, &.{"\x1b"})) return if (app.drawerOpen()) app.closeDrawer() else app.closeBoard();
         if (try win_top.press(app, key)) return;
         if (try win_feed.press(app, key)) return;
         if (try win_foot.press(app, key)) return;

@@ -18,13 +18,13 @@ key Escape
 check "Escape clears it" gone '/ TLON'
 key h
 check "h comes back out of the repo to the tab's things" see 'ideas, not yet steps'
-key -l 'qecho dropped-after-q'
+key q
+check "q at the tab's own things leaves Plan open" holds shows "$plan_up"
+key M-b
 zselect -t 100
 key -l 'echo kept-after-q'
 kept_after_plan() { inner capture-pane -p -t alpha | grep -qF 'echo kept-after-q' }
-check "what is typed in the read after the one closing Plan is the pane's" await kept_after_plan
-dropped_after_plan() { ! inner capture-pane -p -t alpha | grep -qF 'dropped-after-q' }
-check "and what is typed in the same read as the q closing Plan is dropped" dropped_after_plan
+check "what is typed after Alt+b closes Plan is the pane's" await kept_after_plan
 key C-u
 $bin -L $in plan 7
 zselect -t 100

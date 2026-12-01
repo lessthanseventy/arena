@@ -564,6 +564,8 @@ pub fn planKey(app: *App, key: []const u8) !void {
     if (is(key, &.{"1"})) return planDo(app, "N");
     if (is(key, &.{"2"})) return planDo(app, "M");
     if (is(key, &.{"3"})) return planDo(app, "T");
+    if (is(key, &.{"?"})) return planDo(app, "?");
+    if (is(key, &.{"."})) return app.openSwitcher();
     if (moves or isOpen(key)) return planDo(app, key);
 }
 
@@ -702,9 +704,10 @@ pub fn planDo(app: *App, key: []const u8) !void {
         if (row.kind == .need) return win_move.open(app, row);
         return planAct(app, row, key);
     }
+    // at the tab's own things there is nothing to come back from: the plan stays
     if (isBack(key)) {
-        if (comeBack(app)) return;
-        return app.closeBoard();
+        _ = comeBack(app);
+        return;
     }
     if (is(key, &.{"`"})) return app.foldSide();
     if (is(key, &.{"g"})) {

@@ -172,7 +172,9 @@ pub fn menuBox(app: *const App, w: *Writer, shown: menu.Menu) !void {
     }
     try b.blank();
     const deep = if (open.group) |g| g != .root else false;
-    try b.line(dim, if (deep) "  ↑↓ move   ⏎ pick   ⌫ back   esc close" else "  ↑↓ move   ⏎ pick   esc close", dim, "");
+    var said_buf: [96]u8 = undefined;
+    const said = std.fmt.bufPrint(&said_buf, "  ✗ {s}", .{open.said}) catch "";
+    try b.line(dim, if (open.said.len > 0) said else if (deep) "  ↑↓ move   ⏎ pick   ⌫ back   esc close" else "  ↑↓ move   ⏎ pick   esc close", dim, "");
     try b.edge("╰", "╯");
 }
 

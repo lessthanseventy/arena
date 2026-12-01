@@ -70,14 +70,14 @@ menu p o
 check "o opens the drawer again, with the keys" await orch_lit
 key M-h
 key h
-key Escape
+key M-b
 check "closing Plan goes back to the session the human was in" await in_session alpha
 plan_at 8
 menu v '`'
 see '╭─ ○ orchestrator · idle '
 key h
-key Escape
-check "Escape closes a Plan with the column beside it, going back to the session the human was in" await in_session alpha
+key M-b
+check "Alt+b closes a Plan with the column beside it, going back to the session the human was in" await in_session alpha
 server=$(inner display -p '#{pid}')
 inner kill-session -t '=orchestrator'
 await in_session alpha

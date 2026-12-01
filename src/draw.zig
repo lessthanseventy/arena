@@ -460,7 +460,8 @@ const plan_keys = [_][2][]const u8{
     .{ "1 2 3", "to needs you, to what is being made, to the tab's list" },
     .{ "its own keys", "with the pick on a needs-you item, the keys written on it answer it" },
     .{ "/", "find" },
-    .{ "esc, q", "out of a thing, else close home" },
+    .{ "esc, q", "out of a thing; the plan itself stays" },
+    .{ "? .", "these keys; go to anything" },
     .{ "ctrl+space", "the menu, for everything else: t what is done to a ticket, s its session, g goals, p the panes, w windows, v the view, b babylon, . go to anything" },
     .{ "◆ ○ ⏸ ✔ ●  ✗", "being made, next or waiting, held, landed or works, to try, not right" },
 };

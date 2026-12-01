@@ -56,12 +56,12 @@ pub const Item = struct {
     sub: Group = .root,
     /// Of a `.plan` item: the key of the plan's it presses.
     press: []const u8 = "",
-    /// Not to be had on what is picked now: drawn dim, and picking it does nothing.
+    /// Not to be had on what is picked now: drawn dim, and picking it says `why`.
     off: bool = false,
+    why: []const u8 = "",
 
-    /// The item's key as the menu writes it, three cells wide; an item that is off has none.
+    /// The item's key as the menu writes it, three cells wide.
     pub fn keyCell(item: Item, buf: *[5]u8) []const u8 {
-        if (item.off) return "   ";
         const name: []const u8 = switch (item.key) {
             '\r' => "⏎",
             ' ' => "␣",
@@ -123,11 +123,15 @@ pub const Menu = struct {
     title: []const u8 = "",
     /// Of the leader menu: the level open. None for a menu that is not the leader's.
     group: ?Group = null,
+    /// Why the item last picked is off, in the foot until the next key.
+    said: []const u8 = "",
 
     pub const Result = union(enum) { none, close, back, act: Item };
 
-    fn picks(item: Item) Result {
-        return if (item.off) .none else .{ .act = item };
+    fn picks(m: *Menu, item: Item) Result {
+        if (!item.off) return .{ .act = item };
+        m.said = if (item.why.len > 0) item.why else "not for what is picked";
+        return .none;
     }
 
     /// Rows the box takes: under the last item a blank row, the key hints and the border.
@@ -177,14 +181,15 @@ pub const Menu = struct {
     /// one, the arrows move (j and k too, where no item has them), Escape closes, and Backspace
     /// in a group of the leader menu is back to its root.
     pub fn press(m: *Menu, key: []const u8) Result {
+        m.said = "";
         if (key.len == 1) for (m.items) |item| {
-            if (item.key == key[0]) return picks(item);
+            if (item.key == key[0]) return m.picks(item);
         };
         if (nav.isDown(key) or nav.isUp(key)) {
             m.selected = nav.movedPick(m.selected, m.items.len, key);
             return .none;
         }
-        if (nav.isOpen(key)) return picks(m.items[m.selected]);
+        if (nav.isOpen(key)) return m.picks(m.items[m.selected]);
         if (std.mem.eql(u8, key, "\x1b")) return .close;
         if (m.group != null and m.group.? != .root and nav.anyKey(key, &.{ "\x7f", "\x08" })) return .back;
         return .none;
@@ -194,7 +199,7 @@ pub const Menu = struct {
     pub fn click(m: Menu, x: usize, y: usize) Result {
         if (x == 0 or x >= m.boxWidth() - 1) return .none;
         const col = if (m.columns() == 2) (x - 1) / cell else 0;
-        for (m.items, 0..) |item, i| if (m.columnOf(i) == col and m.row(i) == y) return picks(item);
+        for (m.items, 0..) |item, i| if (m.columnOf(i) == col and m.row(i) == y) return if (item.off) .none else .{ .act = item };
         return .none;
     }
 };

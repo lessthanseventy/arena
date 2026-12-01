@@ -13,8 +13,8 @@ x=$(col '◆ home')
 mouse 0 $x 24 M
 mouse 0 $x 24 m
 check "a click on ◆ home in the foot row goes home" see "$plan_up"
-key Escape
-check "and Escape closes it again" gone "$plan_up"
+key M-b
+check "and Alt+b closes it again" gone "$plan_up"
 
 inner new-session -d -s orchestrator -n orch sh
 inner select-window -t alpha:one
@@ -53,7 +53,7 @@ check "with no arena running, arena plan and an id starts one with the plan's pi
 untold() { ! grep -q 'arena plan' $tmp/other-out }
 check "and a control-mode client that is no arena is told nothing" untold
 key h
-key Escape M-q
+key M-b M-q
 check "which leaves as any other" see 'EXIT 0'
 none() { $bin -L $in "$@" 2>/dev/null; [[ $? == 3 ]] }
 check "with no arena running, arena show exits 3" none show %0

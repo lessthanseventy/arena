@@ -195,7 +195,8 @@ test "home: the board with the orchestrator's column focused, its own keys while
     try expect(!was.view.help and was.view.focus == .orchestrator);
     app.home.?.help = false;
     _ = try app.onInput("q");
-    try expect(app.home == null);
+    try expect(app.home != null and app.home.?.focus == .plan);
+    try app.closeBoard();
     try app.restore(was);
     try expect(app.home != null and app.columnFocused());
 }

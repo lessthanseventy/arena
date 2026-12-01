@@ -78,7 +78,7 @@ $bin -L $in show $two
 check "and a show with Plan open opens it in the column too, the tab the pick is on" await shows 'want › (renamed|two)'
 key Escape
 key Escape
-key Escape
+key M-b
 gone "$plan_up"
 lists
 key -l '#'
@@ -91,5 +91,7 @@ zselect -t 10
 key Escape
 check "and Escape comes back out of the repo it went into" see "ideas, not yet steps"
 key Escape
-check "and then closes Plan" gone "$plan_up"
+check "and Escape again leaves Plan open" holds shows "$plan_up"
+key M-b
+check "which Alt+b closes" gone "$plan_up"
 leave "plan modal"
