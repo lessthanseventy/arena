@@ -17,6 +17,8 @@ pub const Window = struct {
     wait: []const u8 = "",
     stage: []const u8 = "",
     claude: []const u8 = "",
+    /// Its stages, named.
+    steps: []const u8 = "",
     /// What its Claude is at now.
     doing: []const u8 = "",
 };
@@ -32,6 +34,7 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     lines.fieldWhole(indent, "why", row.why, room);
     lines.fieldWhole(indent, "waits", row.wait, room);
     if (row.stage.len > 0) lines.field(indent, "stage", "{s}", .{row.stage});
+    if (row.steps.len > 0) lines.field(indent, "", "{s}", .{row.steps});
     if (row.claude.len > 0) lines.field(indent, "Claude", "{s}", .{row.claude});
     lines.fieldWhole(indent, "now", row.doing, @max(ww -| @as(usize, indent) -| 2, 8));
     const c = card orelse return;

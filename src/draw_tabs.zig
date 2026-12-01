@@ -622,6 +622,23 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
 /// The steps a ticket being made goes through, a pip each: built, reviewed, gated, landed.
 const stages = 4;
 
+/// A ticket's stages named, each after the pip a row draws for it, in `buf`.
+pub fn stagesSaid(item: tickets.NowItem, buf: []u8) []const u8 {
+    const at = stageOf(item);
+    const names = [stages][]const u8{ "build", "review", "gate", "land" };
+    var w: Writer = .fixed(buf);
+    for (names, 0..) |name, i| {
+        const pip: []const u8 = if (i < at.at) "●" else if (i > at.at) "○" else switch (at.how) {
+            .moving => "◐",
+            .waits => "◌",
+            .yours => "▲",
+            .failed => "✗",
+        };
+        w.print("{s}{s} {s}", .{ if (i > 0) "  " else "", pip, name }) catch break;
+    }
+    return w.buffered();
+}
+
 const Stage = struct {
     at: usize,
     how: enum { moving, waits, yours, failed },
