@@ -184,7 +184,7 @@ fn orchPiece(app: *const App, buf: []u8) []const u8 {
         .waiting => std.fmt.bufPrint(buf, "◆ orch waits on you{s}", .{key}),
         .stalled => std.fmt.bufPrint(buf, "◆ orch stalled{s}", .{key}),
         .idle => std.fmt.bufPrint(buf, "◆ orch idle{s}", .{key}),
-        .restarting => std.fmt.bufPrint(buf, "◆ orch restarting{s}", .{key}),
+        .restarting => if (app.orchestrator().?.failed) |why| std.fmt.bufPrint(buf, "◆ orch failed: {s}{s}", .{ @import("text.zig").clip(why, 40), key }) else std.fmt.bufPrint(buf, "◆ orch restarting{s}", .{key}),
         .off => std.fmt.bufPrint(buf, "◆ orch off{s}", .{key}),
     }) catch "◆ orch";
 }

@@ -317,7 +317,23 @@ pub const Next = struct {
 };
 
 /// babylon's orchestrator: `running` while its session is there, `on` while babylon keeps it so.
-pub const Orchestrator = struct { on: bool = true, running: bool = true };
+pub const Orchestrator = struct {
+    on: bool = true,
+    running: bool = true,
+    /// Why its last start failed, while it has.
+    failed: ?[]const u8 = null,
+    /// When it last did something, for each project it leads and for none.
+    last_acted: []const struct { at: []const u8 = "", project: ?[]const u8 = null } = &.{},
+
+    /// The second it last did anything at all.
+    pub fn actedAt(o: Orchestrator) ?i64 {
+        var newest: ?i64 = null;
+        for (o.last_acted) |acted| if (epochOf(acted.at)) |at| {
+            if (newest == null or at > newest.?) newest = at;
+        };
+        return newest;
+    }
+};
 
 /// What one of the human's moves offers: `argv` runs it, or with none, `needs` says what the
 /// human must give first (`words`, `pick`) or the surface must do itself (`surface`).
@@ -1665,7 +1681,14 @@ test "the orchestrator's state is read as babylon gives it, and a file without i
         \\{"tickets":[],"orchestrator":{"on":false,"running":false}}
     );
     defer kept_off.deinit();
-    try std.testing.expectEqual(@as(?Orchestrator, .{ .on = false, .running = false }), kept_off.orchestrator());
+    try std.testing.expect(!kept_off.orchestrator().?.on and !kept_off.orchestrator().?.running);
+    var acted = try Board.parse(gpa,
+        \\{"tickets":[],"orchestrator":{"on":true,"running":false,"failed":"no claude on PATH",
+        \\"last_acted":[{"at":"2026-12-01T15:00:00Z","project":null},{"at":"2026-12-01T15:03:56Z","project":"Ficciones"}]}}
+    );
+    defer acted.deinit();
+    try std.testing.expectEqualStrings("no claude on PATH", acted.orchestrator().?.failed.?);
+    try std.testing.expectEqual(epochOf("2026-12-01T15:03:56Z"), acted.orchestrator().?.actedAt());
     var old = try Board.parse(gpa, sample);
     defer old.deinit();
     try std.testing.expectEqual(@as(?Orchestrator, null), old.orchestrator());

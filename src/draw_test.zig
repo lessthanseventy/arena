@@ -111,6 +111,21 @@ pub fn homeApp(board: *tickets.Board) App {
     return app;
 }
 
+test "the orchestrator's head says why its start failed and when it last acted, the last first to give way" {
+    var failed = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"orchestrator":{"on":true,"running":false,"failed":"no claude on PATH",
+        \\"last_acted":[{"at":"2026-12-01T15:00:00Z","project":null}]}}
+    );
+    defer failed.deinit();
+    var app = homeApp(&failed);
+    defer app.grab.deinit(std.testing.allocator);
+    app.epoch = tickets.epochOf("2026-12-01T15:03:00Z").?;
+    var buf: [256]u8 = undefined;
+    try std.testing.expectEqualStrings(" ◌ orchestrator · failed: no claude on PATH · acted 3m ago ", @import("draw.zig").sideHead(&app, &buf, 80));
+    try std.testing.expectEqualStrings(" ◌ orchestrator · failed: no claude on PATH ", @import("draw.zig").sideHead(&app, &buf, 52));
+    try std.testing.expectEqualStrings(" ◌ ", @import("draw.zig").sideHead(&app, &buf, 20));
+}
+
 test "a stalled orchestrator's head says stalled in the frame" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"orchestrator":{"on":true,"running":true}}

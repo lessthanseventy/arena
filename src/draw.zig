@@ -406,16 +406,16 @@ pub fn codepoints(text: []const u8, out: []u21) usize {
 pub fn sideHead(app: *const App, buf: []u8, col_w: usize) []const u8 {
     var out: Writer = .fixed(buf);
     const room = col_w -| 4;
-    var full = true;
-    while (true) {
+    // what is said gives way to the room: first when it last acted, then all but its mark
+    var said: u2 = 2;
+    while (true) : (said -= 1) {
         out.end = 0;
-        sideHeadInto(app, &out, full);
-        if (!full or cellCount(out.buffered()) <= room) return out.buffered();
-        full = false;
+        sideHeadInto(app, &out, said > 0, said > 1);
+        if (said == 0 or cellCount(out.buffered()) <= room) return out.buffered();
     }
 }
 
-fn sideHeadInto(app: *const App, out: *Writer, full: bool) void {
+fn sideHeadInto(app: *const App, out: *Writer, full: bool, acted: bool) void {
     const win = app.orchestratorWindow();
     const state = app.orchestratorState();
     const mark: u21 = switch (state) {
@@ -438,9 +438,14 @@ fn sideHeadInto(app: *const App, out: *Writer, full: bool) void {
         .waiting => out.writeAll("waits on you") catch {},
         .stalled => out.writeAll("stalled") catch {},
         .idle => out.writeAll("idle") catch {},
-        .restarting => out.writeAll("restarting") catch {},
+        .restarting => if (app.orchestrator().?.failed) |why| out.print("failed: {s}", .{why}) catch {} else out.writeAll("restarting") catch {},
         .off => out.writeAll("off") catch {},
     }
+    if (acted) if (app.orchestrator()) |o| if (o.actedAt()) |at| {
+        var acted_buf: [16]u8 = undefined;
+        const since = ago(&acted_buf, app.epoch, @intCast(@max(1, at)));
+        if (since.len > 0) out.print(" · acted {s} ago", .{since}) catch {};
+    };
     if (win) |it| if (it.ctx > 0) out.print(" · ctx {d}%", .{@min(it.ctx, 999)}) catch {};
     out.writeAll(" ") catch {};
 }
