@@ -782,17 +782,23 @@ test "Made's rail is each project's goals with what landed of them, then what la
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .made, null, .{});
-    try std.testing.expectEqual(@as(usize, 5), s.n);
-    try std.testing.expectEqualStrings("landed · 2 not tried yet", s.rows[0].text);
-    try std.testing.expectEqualStrings("Ficciones", s.rows[1].text);
+    // the golden board gains projects and rows: Ficciones' own rows are held, not the board's total
+    try std.testing.expect(std.mem.startsWith(u8, s.rows[0].text, "landed · "));
+    const at = for (s.rows[0..s.n], 0..) |row, i| {
+        if (std.mem.eql(u8, row.text, "Ficciones")) break i;
+    } else return error.NoFicciones;
+    try std.testing.expect(at + 2 < s.n);
     var words: Words = .{};
-    try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[2].kind);
-    const goal = describe(&b, s.rows[2], 0, &words);
+    try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[at + 1].kind);
+    const goal = describe(&b, s.rows[at + 1], 0, &words);
     try std.testing.expectEqualStrings("Pasting works everywhere", goal.name);
     try std.testing.expectEqual(Mark.to_try, goal.mark);
     try std.testing.expect(goal.bar and goal.done == 2 and goal.total == 2);
-    try std.testing.expectEqualStrings("in no goal", s.rows[3].text);
-    try std.testing.expectEqual(@as(?u32, 8), s.rows[4].ticket);
+    try std.testing.expectEqualStrings("in no goal", s.rows[at + 2].text);
+    const game = for (s.rows[at + 3 .. s.n]) |row| {
+        if (row.ticket == 8) break true;
+    } else false;
+    try std.testing.expect(game);
 
     const steps = railOf(&b, .made, .{ .kind = .made_goal, .ticket = 5 }, .{});
     try std.testing.expectEqual(@as(usize, 2), steps.n);
