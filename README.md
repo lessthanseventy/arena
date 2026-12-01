@@ -46,7 +46,7 @@ always did; arena draws them and leaves them running when it quits.
 - **Home is the plan**, from [babylon](https://github.com/lessthanseventy/babylon)'s tickets, which every
   Claude on the machine shares: what is running, what comes next and why, how far each goal has
   got, and what landed. `arena` with no session named opens it, and `b` in the session list, a click on
-  `◆ home` in the foot row and `arena inbox` go there. Plan has the whole width: there is no side
+  `◆ plan` in the foot row and `arena inbox` go there. Plan has the whole width: there is no side
   rail, and the orchestrator is a drawer on `o`, not a column. At half a screen it is one column
   of fixed slots.
 

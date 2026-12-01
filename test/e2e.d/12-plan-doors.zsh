@@ -8,11 +8,11 @@ board_json <<BOARD
 "goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
 shows '^(SESSIONS|KEYS)' && key -l i
-see '⌃space menu|◆ home'
-x=$(col '◆ home')
+see '⌃space menu|◆ plan'
+x=$(col '◆ plan')
 mouse 0 $x 24 M
 mouse 0 $x 24 m
-check "a click on ◆ home in the foot row goes home" see "$plan_up"
+check "a click on ◆ plan in the foot row goes home" see "$plan_up"
 key M-b
 check "and Alt+b closes it again" gone "$plan_up"
 

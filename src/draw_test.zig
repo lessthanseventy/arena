@@ -998,7 +998,7 @@ test "the foot row has home, the session with a dot and number per window, go to
     var out: Writer = .fixed(&buf);
     try dots(&wide, &out, &s);
     const long = try screenRow(out.buffered(), 220, 24, &row);
-    try std.testing.expect(std.mem.startsWith(u8, long, " ◆ home b"));
+    try std.testing.expect(std.mem.startsWith(u8, long, " ◆ plan b"));
     try std.testing.expect(std.mem.indexOf(u8, long, "arena         ● 1 ◉ 2 ○ 3") != null);
     try std.testing.expect(std.mem.indexOf(u8, long, "│  s go to  ≡") != null);
     try std.testing.expect(std.mem.endsWith(u8, long, "⌃space menu"));
@@ -1008,7 +1008,7 @@ test "the foot row has home, the session with a dot and number per window, go to
     out = .fixed(&buf);
     try dots(&half, &out, &s);
     const short = try screenRow(out.buffered(), 110, 24, &row);
-    try std.testing.expect(std.mem.startsWith(u8, short, " ◆ home b"));
+    try std.testing.expect(std.mem.startsWith(u8, short, " ◆ plan b"));
     try std.testing.expect(std.mem.indexOf(u8, short, "arena    ●◉○ │ s go to  ≡") != null);
     try std.testing.expect(std.mem.indexOf(u8, short, "INSERT") == null);
 }

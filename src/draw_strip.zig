@@ -133,7 +133,7 @@ pub const Column = struct {
     }
 };
 
-/// Under the strip, the foot row: `◆ home b ▲ N`, the session with a dot per window (the filled one
+/// Under the strip, the foot row: `◆ plan b ▲ N`, the session with a dot per window (the filled one
 /// is the window in view, any other with something to say shows its mark), `s go to` and `≡`,
 /// the mode at its right end. Every part keeps its cells.
 pub fn dots(app: *const App, w: *Writer, s: *const Session) !void {
@@ -150,7 +150,7 @@ pub fn dots(app: *const App, w: *Writer, s: *const Session) !void {
     if (app.board != null) {
         try footAt(app, w, layout.Foot.home);
         try pen.set(w, ink(app, "amber", 4), null);
-        try w.writeAll("◆ home b");
+        try w.writeAll("◆ plan b");
         if (app.needsCount() > 0) {
             try footAt(app, w, layout.Foot.needs);
             try pen.set(w, heading(app), null);

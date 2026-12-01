@@ -313,7 +313,7 @@ outer resize-window -t o -x 105 -y 40
 check "at half the screen the tabs are still one frame, in the column" await shows "$plan_up"
 outer resize-window -t o -x 121 -y 24
 key M-b
-see '^ ◆ home'
+see '^ ◆ plan'
 lists
 shows '╭─ 1 one' || key M-1
 see '╭─ 1 one'

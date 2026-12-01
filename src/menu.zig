@@ -91,7 +91,7 @@ pub const main = [_]Item{
     .{ .icon = "↓", .label = "Move session down", .key = 'J', .action = .session_down },
     .{ .icon = "→", .label = "Go to", .key = 'p', .action = .jump },
     .{ .icon = "▦", .label = "Overview", .key = 'o', .action = .overview },
-    .{ .icon = "◆", .label = "Home", .key = 't', .action = .home },
+    .{ .icon = "◆", .label = "The plan", .key = 't', .action = .home },
     .{ .icon = "!", .label = "Report this", .key = '!', .action = .report },
     .{ .icon = "⎋", .label = "Detach", .key = 'q', .action = .detach },
 };
