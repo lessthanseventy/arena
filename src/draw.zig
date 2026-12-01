@@ -708,6 +708,11 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
     }
     try grabOverlay(app, w);
     if (app.report_said) |text| try reportSaid(app, w, text);
+    if (app.tmuxSilent()) |secs| {
+        var said: [48]u8 = undefined;
+        // the spaces clear the hint this is written over, which a short count would leave the end of
+        try reportSaid(app, w, std.fmt.bufPrint(&said, "tmux not answering · {d}s            ", .{secs}) catch "tmux not answering");
+    }
     if (app.start_refused) |text| if (plan_ctl.planShown(app)) try reportSaid(app, w, text);
     const asking = if (app.prompt) |prompt| prompt.multiline() else false;
     if (asking != app.words_keys) {

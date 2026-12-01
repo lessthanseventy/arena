@@ -962,9 +962,13 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         update.kept_out = false;
     }
 
+    var was_silent: ?i64 = null;
     while (!app.quit) {
         const now = std.Io.Timestamp.now(io, .awake).toMilliseconds();
         app.now = now;
+        const silent = app.tmuxSilent();
+        if (silent != was_silent) app.dirty = true;
+        was_silent = silent;
         app.epoch = std.Io.Timestamp.now(io, .real).toSeconds();
         try app.insertSync();
         if (now - listed_at >= list_ms) {

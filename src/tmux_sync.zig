@@ -79,6 +79,7 @@ pub fn onLine(app: *App, line: []u8) !void {
                 },
                 else => {},
             };
+            app.unanswered_since = if (app.pending.items.len > 0) app.now else null;
             if (kind == .switched) return onSwitched(app, event == .failed);
             // what a failed command answers is tmux's error, not what was asked for
             if (event == .failed) {

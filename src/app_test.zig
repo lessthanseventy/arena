@@ -3889,6 +3889,33 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     try std.testing.expectEqual(@as(usize, 1), app.board.?.needsYou().len);
 }
 
+test "a command tmux leaves unanswered for three seconds is said, and an answer unsays it" {
+    var devnull = try std.Io.Dir.openFileAbsolute(std.testing.io, "/dev/null", .{ .mode = .write_only });
+    defer devnull.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = devnull };
+    defer app.pending.deinit(app.gpa);
+    app.now = 1000;
+    try std.testing.expectEqual(@as(?i64, null), app.tmuxSilent());
+    try app.send(.ignore, "refresh-client", .{});
+    app.now = 3999;
+    try std.testing.expectEqual(@as(?i64, null), app.tmuxSilent());
+    app.now = 6500;
+    try std.testing.expectEqual(@as(?i64, 5), app.tmuxSilent());
+    try app.send(.ignore, "refresh-client", .{});
+    try std.testing.expectEqual(@as(?i64, 5), app.tmuxSilent());
+    defer app.guard.deinit(app.gpa);
+    var begin = "%begin 1 1 1".*;
+    var end = "%end 1 1 1".*;
+    try @import("tmux_sync.zig").onLine(&app, &begin);
+    try @import("tmux_sync.zig").onLine(&app, &end);
+    try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
+    try std.testing.expectEqual(@as(?i64, null), app.tmuxSilent());
+    app.now = 9400;
+    try std.testing.expectEqual(@as(?i64, null), app.tmuxSilent());
+    app.now = 9500;
+    try std.testing.expectEqual(@as(?i64, 3), app.tmuxSilent());
+}
+
 test "a ticket babylon's pause holds has no item for its Claude waiting in its pane" {
     const gpa = std.testing.allocator;
     var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = undefined };

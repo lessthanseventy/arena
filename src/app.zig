@@ -244,6 +244,8 @@ pub const App = struct {
     /// The strip's height: the terminal's, less the row of dots under it.
     view_h: u16 = 23,
     pending: std.ArrayList(Pending) = .empty,
+    /// When tmux last answered with a command still unanswered, or when the first such was sent.
+    unanswered_since: ?i64 = null,
     /// The open reply's guard, its time and number, which its end repeats.
     guard: std.ArrayList(u8) = .empty,
     in_block: bool = false,
@@ -473,6 +475,17 @@ pub const App = struct {
         }
         if (app.ended) return;
         try app.pending.append(app.gpa, kind);
+        if (app.unanswered_since == null) app.unanswered_since = app.now;
+    }
+
+    /// tmux answers a command at once: this long without an answer and it is not answering.
+    pub const silent_ms = 3000;
+
+    /// How many seconds tmux has left a command unanswered, once that is long enough to say. The
+    /// bytes kept for tmux do not show it: its client goes on reading while its server is stopped.
+    pub fn tmuxSilent(app: *const App) ?i64 {
+        const since = app.unanswered_since orelse return null;
+        return if (app.now - since >= silent_ms) @divTrunc(app.now - since, 1000) else null;
     }
 
     /// `line` to tmux: what it takes now is written, and the rest kept behind what is kept already.

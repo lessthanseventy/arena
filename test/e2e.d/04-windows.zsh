@@ -36,6 +36,12 @@ await drained
 kill -CONT $server
 beta_at() { [[ $(inner display -p -t beta: '#{window_name}') == $1 ]] }
 check "Alt+2 typed before tmux has switched sessions selects the window of the session asked for" await beta_at second
+kill -STOP $server
+key -l i
+check "a tmux that has stopped answering is said in the foot" await shows 'tmux not answering · [0-9]+s'
+kill -CONT $server
+check "and no longer once it answers" gone 'tmux not answering'
+key BSpace
 key M-k
 inner kill-window -t beta:second
 # wheel 64 and 65 are up and down, 66 and 67 left and right
