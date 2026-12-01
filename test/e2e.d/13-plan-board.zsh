@@ -52,6 +52,10 @@ check "its rows, each with its state" see '#702 +Second landing +●●◐○ ve
 check "and next ones, with no word for being next" see '○ #7 +Lights +│'
 key k
 check "k picks the one above" see '┬─ goal #600 '
+key l j j
+check "inside a goal, a step already made is picked" see '▌✔ #705 '
+check "and its ⏎ is said to open its card, not to start it" see '← back   ⏎ its card   space card'
+key h
 
 key Tab
 check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'

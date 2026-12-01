@@ -827,8 +827,13 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
     if (picked) |row| {
         if (row.win == .rail and tabs.opens(row.kind) and !view.deep) add(out, &n, "→", "open", "l");
         switch (row.kind) {
-            .now, .next, .todo, .step => {
+            .now, .next, .todo => {
                 add(out, &n, "⏎", if (row.kind == .now) "go" else "start", "\r");
+                add(out, &n, "space", "card", " ");
+            },
+            // ⏎ on a goal's step opens its card whatever its state: it starts nothing
+            .step => {
+                add(out, &n, "⏎", "its card", "\r");
                 add(out, &n, "space", "card", " ");
             },
             .idea => add(out, &n, "⏎", "plan", "\r"),
