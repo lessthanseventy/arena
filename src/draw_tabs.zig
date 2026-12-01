@@ -731,7 +731,12 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 add(out, &n, "space", "card", " ");
             },
             .idea => add(out, &n, "⏎", "plan", "\r"),
-            .goal, .backlog, .made => add(out, &n, "space", "card", " "),
+            .made => {
+                add(out, &n, "y", "works", "y");
+                add(out, &n, "n", "not right", "n");
+                add(out, &n, "space", "card", " ");
+            },
+            .goal, .backlog => add(out, &n, "space", "card", " "),
             .need => add(out, &n, "⏎", "open", "\r"),
             else => {},
         }

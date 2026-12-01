@@ -57,7 +57,7 @@ check "and with no verdict word" see '  #3 +Fresh lights +│'
 check "one that works" see '✔ #4 +Door chime +works'
 check "and one that is not right" see '✗ #5 +Slow redraw +not right'
 check "the picked thing's lines on the right, its verdict among them" see 'verdict +● not tried yet'
-check "and the keys of a made thing" see '╰ ⌃space menu   space card ─'
+check "and the keys of a made thing" see '╰ ⌃space menu   y works   n not right   space card'
 key j
 check "j picks the next landed thing" see 'verdict +✔ works'
 key j

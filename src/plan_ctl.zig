@@ -559,6 +559,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
         if (!planSheet(app, &sheet)) return;
         if (sheet.picked(@min(view.plan_pick, sheet.picks -| 1))) |row| {
             if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and try win_move.answer(app, row, key)) return;
+            if (row.kind == .made and is(key, &.{ "y", "n" })) return planDo(app, key);
         }
     }
     if (is(key, &.{"1"})) return planDo(app, "N");
@@ -620,6 +621,20 @@ pub fn answer(app: *App, key: []const u8) !void {
     }
 }
 
+/// The human's word on a landed thing: that it works is sent at once and can be taken back;
+/// that it is not right asks for the sentence babylon files as a want.
+fn verdict(app: *App, id: u32, works: bool) !void {
+    if (works) {
+        try app.tellBabylon("babylon verdict {d} works", .{id});
+        return setUndo(app, "#{d} back to not tried", .{id}, "babylon verdict {d} untried", .{id});
+    }
+    var prompt: menu.Prompt = .{ .what = .tried };
+    prompt.target_len = (std.fmt.bufPrint(&prompt.target, "{d}:wrong", .{id}) catch return).len;
+    app.prompt = prompt;
+    app.normal = false;
+    app.dirty = true;
+}
+
 fn setUndo(app: *App, comptime said_fmt: []const u8, said_args: anytype, comptime cmd_fmt: []const u8, cmd_args: anytype) void {
     var undo: App.Undo = .{};
     undo.said_len = (std.fmt.bufPrint(&undo.said_buf, said_fmt, said_args) catch return).len;
@@ -655,6 +670,11 @@ pub fn planDo(app: *App, key: []const u8) !void {
         return;
     }
     const picked = sheet.picked(view.plan_pick);
+    if (is(key, &.{ "y", "n" })) {
+        const row = picked orelse return;
+        if (row.kind != .made) return;
+        return verdict(app, row.ticket orelse return, is(key, &.{"y"}));
+    }
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and goDeeper(app)) return;
     if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) {
         _ = comeBack(app);

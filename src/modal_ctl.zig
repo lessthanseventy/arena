@@ -619,6 +619,11 @@ pub fn sendTried(app: *App, prompt: menu.Prompt) !void {
     const item = prompt.item();
     const colon = std.mem.indexOfScalar(u8, item, ':') orelse return;
     var refusal: [24]u8 = undefined;
+    if (std.mem.eql(u8, item[colon + 1 ..], "wrong")) {
+        app.undo = null;
+        _ = try app.runMarked("sent", &.{ "babylon", "verdict", item[0..colon], "wrong", prompt.text() }, false, null);
+        return;
+    }
     const key = std.fmt.bufPrint(&refusal, "try:{s}", .{item[0..colon]}) catch return;
     _ = try app.runNeed(key, &.{ "babylon", "tried", item[0..colon], item[colon + 1 ..], "no", prompt.text() });
 }

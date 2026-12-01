@@ -130,7 +130,10 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.planOr("✎", "Edit", 'e', "e", p.has(.edit) or p.idea, "only a ticket not yet done");
             l.planOr("→", "Into a goal", 'a', "a", p.has(.goal) and p.is(&.{ .step, .todo, .next }), "only a ticket to do");
             l.planOr("○", "To to-do", 't', "t", p.has(.to_todo), "only from the backlog");
-            l.planOr("◇", "To next", 'n', "w", p.has(.to_next), "only a ticket to do");
+            if (p.is(&.{.made})) {
+                l.planOr("✔", "It works", 'y', "y", true, "");
+                l.planOr("✗", "It is not right", 'n', "n", true, "");
+            } else l.planOr("◇", "To next", 'n', "w", p.has(.to_next), "only a ticket to do");
             l.planOr("◆", "To the top of next", 'N', "W", p.has(.to_next), "only a ticket to do");
             l.planOr("−", "Out of next", 'o', "x", p.is(&.{.next}), "it is not in next");
             l.planOr("↓", "Move down", 'j', "J", moves, "only a row in next or to do");

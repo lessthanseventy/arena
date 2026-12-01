@@ -1434,6 +1434,7 @@ const moves_board =
     \\"plan":{"driving":326,"next":[{"ticket":2,"repo":"arena","title":"free","why":"x"}],"goals":[
     \\{"epic":326,"title":"board","landed":1,"total":2,"steps":[{"ticket":760,"state":"todo"}]},
     \\{"epic":500,"title":"orchestrator","landed":0,"total":1,"steps":[{"ticket":9,"state":"todo"}]}],
+    \\"made":[{"ticket":77,"repo":"arena","short":"landed thing","verdict":"untried"}],
     \\"landed_today":{"count":0,"newest":[]},
     \\"not_planned":{"count":1,"follow_ups":0,"by_repo":{"arena":1}}}}
 ;
@@ -1570,6 +1571,33 @@ test "d on a goal of Making runs babylon drive, and on one of its steps does not
     try pickTicket(&app, .goal, 500);
     try plan_ctl.planDo(&app, "d");
     try expectSent(sent, &got, "babylon drive 500");
+}
+
+test "on a made thing y sends that it works and can be taken back; n asks for the sentence and sends it whole" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .made);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    var got: [4096]u8 = undefined;
+    try pickTicket(&app, .made, 77);
+
+    try app.homeKey("y");
+    try expectSent(sent, &got, "babylon verdict 77 works");
+    try std.testing.expectEqualStrings("#77 back to not tried", app.undo.?.said());
+    try plan_ctl.planDo(&app, "u");
+    try expectSent(sent, &got, "babylon verdict 77 untried");
+
+    try app.homeKey("n");
+    var prompt = app.prompt.?;
+    try std.testing.expectEqualStrings("77:wrong", prompt.item());
+    @memcpy(prompt.buf[0..8], "too slow");
+    prompt.len = 8;
+    try modal_ctl.sendTried(&app, prompt);
+    try expectSent(sent, &got, "'babylon' 'verdict' '77' 'wrong' 'too slow'");
 }
 
 test "a close is asked before it is sent and can be taken back by name; a priority is chosen, not stepped" {
