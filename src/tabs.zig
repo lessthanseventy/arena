@@ -119,6 +119,12 @@ fn latelyThings(s: *sheets.Sheet, b: *const tickets.Board, see: See) void {
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing has happened yet" });
 }
 
+/// Whether babylon starts nothing new until what is in flight has landed.
+fn draining(b: *const tickets.Board) bool {
+    const auto = b.autoState() orelse return false;
+    return auto.on and auto.drain.on;
+}
+
 const name_cells = 24;
 
 /// `text` with the number of ticket `id` said by its short name, cut to leave the rest of the
@@ -583,7 +589,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
                 "sent back"
             else if (stage.len > 0)
                 stage
-            else if (std.mem.eql(u8, item.state, "landing")) "landing" else "being made";
+            else if (std.mem.eql(u8, item.state, "landing")) "landing" else if (draining(b)) "finishing" else "being made";
             return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, item.since, epoch) };
         },
         .next => {

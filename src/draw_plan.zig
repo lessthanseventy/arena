@@ -42,7 +42,7 @@ const draw_prompt = @import("draw_prompt.zig");
 const win_into = @import("win_into.zig");
 const plan_ctl = @import("plan_ctl.zig");
 
-const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, orch: [40]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
 
 /// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
 /// the machine, the Claudes, today, Your move, the orchestrator and the menu.
@@ -145,7 +145,11 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     for (tries) |try_| {
         const tools = try_.tools;
         head.keep = try_.keep;
-        const plain: []const u8 = if (app.auto()) |state| (if (tools and state.tools != null)
+        const plain: []const u8 = if (app.auto()) |state| (if (state.drain.on and state.drain.drained)
+            std.fmt.bufPrint(&bufs.auto, "◐ drained: {s}", .{@import("text.zig").clip(state.drain.why orelse "", 24)})
+        else if (state.drain.on)
+            std.fmt.bufPrint(&bufs.auto, "◐ draining: {s} · {d} in flight", .{ @import("text.zig").clip(state.drain.why orelse "", 24), state.drain.in_flight })
+        else if (tools and state.tools != null)
             std.fmt.bufPrint(&bufs.auto, "◐ auto {d}/{d} · tools {d}/{d}", .{ state.working, state.cap, state.tools.?.working, state.tools.?.cap })
         else
             std.fmt.bufPrint(&bufs.auto, "◐ auto {d}/{d}", .{ state.working, state.cap })) catch "◐" else "◐ auto";

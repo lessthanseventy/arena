@@ -33,6 +33,7 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     const room = @max(ww -| @as(usize, indent) -| 2, 8);
     lines.fieldWhole(indent, "why", row.why, room);
     lines.fieldWhole(indent, "waits", row.wait, room);
+    if (card) |c| if (c.unblocks > 0) lines.field(indent, "unblocks", "{d} waiting behind it", .{c.unblocks});
     if (row.stage.len > 0) lines.field(indent, "stage", "{s}", .{row.stage});
     if (card) |c| commentsField(lines, c, indent);
     if (row.steps.len > 0) lines.field(indent, "", "{s}", .{row.steps});

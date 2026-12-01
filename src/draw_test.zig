@@ -2326,6 +2326,36 @@ test "Lately lists what the orchestrator did, a why said once" {
     try std.testing.expect(shot.grid.find(head + 3, 0, 60, "seven landed") == null);
 }
 
+test "the plan's head says why the orchestrator's start failed, a reason of some length whole" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"orchestrator":{"on":true,"running":false,"failed":"no claude on PATH at all, none"},
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(shot.grid.find(0, 0, 120, "◆ orch failed: no claude on PATH at all, none") != null or shot.grid.find(1, 0, 120, "◆ orch failed: no claude on PATH at all, none") != null);
+}
+
+test "a drain is said in the head and on what is being made, and a ticket's pane says how many wait behind it" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":81,"repo":"arena","title":"first in flight","kind":"ticket","status":"doing","unblocks":4}],
+        \\"needs_you":[],"auto":{"on":true,"cap":4,"working":1,"drain":{"on":true,"why":"replan","in_flight":3,"drained":false}},
+        \\"plan":{"now":[{"ticket":81,"repo":"arena","title":"first in flight","state":"building","since":"2026-11-23T07:05:00Z"}],
+        \\"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(shot.grid.find(0, 0, 120, "◐ draining: replan · 3 in flight") != null or shot.grid.find(1, 0, 120, "◐ draining: replan · 3 in flight") != null);
+    try std.testing.expect(anyRow(&shot.grid, "finishing") != null);
+    var lines: sheets.Lines = .{};
+    @import("win_detail.zig").fill(&shot.app, &lines, .{ .ticket = 81, .title = "first in flight" }, 60, 0);
+    var said = false;
+    for (lines.items[0..lines.n]) |line| said = said or std.mem.eql(u8, line.text, "unblocks 4 waiting behind it");
+    try std.testing.expect(said);
+}
+
 test "Lately says a ticket by its short name where it has one, cut to leave the verb its room, and by its number where it has none" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":9,"repo":"arena","title":"The clipboard outlives its app","short":"clipboard","kind":"ticket","status":"doing"},

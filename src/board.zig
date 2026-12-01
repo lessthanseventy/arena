@@ -129,6 +129,8 @@ pub const Card = struct {
     branch: ?[]const u8 = null,
     /// The open tickets it waits on.
     blocked_by: []const u32 = &.{},
+    /// How many open tickets wait behind it.
+    unblocks: u32 = 0,
     epic_id: ?u32 = null,
     labels: []const []const u8 = &.{},
     /// Where it is on its way to main: queued, verifying, reviewing, landing, landed or failed.
@@ -245,6 +247,11 @@ pub const Auto = struct {
     tools: ?Tools = null,
     idle: ?Idle = null,
     repo_caps: std.json.ArrayHashMap(u32) = .{},
+    drain: Drain = .{},
+
+    /// babylon starting nothing new until what is in flight has landed: `why` it does, how many
+    /// are still `in_flight`, and `drained` once none is.
+    pub const Drain = struct { on: bool = false, why: ?[]const u8 = null, in_flight: u32 = 0, drained: bool = false };
 };
 
 /// babylon's pause before a reboot: `tickets` are the ones whose sessions it told to stop, `left`
