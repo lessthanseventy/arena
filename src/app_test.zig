@@ -3815,7 +3815,7 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
     defer app.pending.deinit(gpa);
     app.board = try tickets.Board.parse(gpa,
-        \\{"tickets":[{"id":7,"repo":"arena","title":"a","status":"doing"}],"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"t","actions":[]}]}
+        \\{"tickets":[{"id":7,"repo":"arena","title":"a","status":"doing"}],"plan":{},"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"t","actions":[]}]}
     );
     defer app.board.?.deinit();
     var info = "wants to run: ls\t\t\t\tt7-x".*;
@@ -3843,6 +3843,13 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     app.home = .{ .focus = .plan };
     try std.testing.expect(try win_feed.act(&app, .{ .line = 0, .ticket = 7, .need = 1 }, "\r"));
     try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
+    // the plan's own list of what needs you opens it the same way
+    app.home = .{ .focus = .plan, .plan_pick = 1 };
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 30;
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
     var got: [128]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "select-pane") == null);
@@ -3853,6 +3860,28 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     bare.claude = .done;
     try plan_ctl.syncWaiting(&app);
     try std.testing.expectEqual(@as(usize, 1), app.board.?.needsYou().len);
+}
+
+test "a ticket babylon's pause holds has no item for its Claude waiting in its pane" {
+    const gpa = std.testing.allocator;
+    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = undefined };
+    app.board = try tickets.Board.parse(gpa,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"a","status":"doing"},{"id":8,"repo":"arena","title":"b","status":"doing"}],
+        \\"plan":{},"pause":{"on":true,"tickets":[7]},"needs_you":[]}
+    );
+    defer app.board.?.deinit();
+    var held_info = "wants to run: ls\t\t\t\tt7-x".*;
+    var free_info = "wants to run: ls\t\t\t\tt8-y".*;
+    var held: Window = .{ .id = 3, .name = @constCast("w"), .claude = .waiting, .info = &held_info };
+    var free: Window = .{ .id = 4, .name = @constCast("v"), .index = 2, .claude = .waiting, .info = &free_info };
+    var slots = [_]*Window{ &held, &free };
+    var s: Session = .{ .id = 1, .name = @constCast("arena"), .wins = .fromOwnedSlice(&slots) };
+    var list = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&list);
+    try plan_ctl.syncWaiting(&app);
+    const needs = app.board.?.needsYou();
+    try std.testing.expectEqual(@as(usize, 1), needs.len);
+    try std.testing.expectEqual(@as(?u32, 8), needs[0].ticket);
 }
 
 test "a stalled ticket is a stuck item in Needs you with ⏎ open pane, and it goes when the ticket is not stalled" {

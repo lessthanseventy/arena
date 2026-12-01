@@ -157,6 +157,8 @@ pub fn syncWaiting(app: *App) !void {
     for (app.sessions.items) |s| for (s.wins.items) |win| {
         if (win.claude != .waiting) continue;
         const ticket = if (branchTicket(win.text(.branch))) |digits| std.fmt.parseInt(u32, digits, 10) catch null else null;
+        // babylon's pause stopped it on purpose: there is nothing here for the human to answer
+        if (ticket) |id| if (b.paused(id)) continue;
         const on = win.text(.doing);
         if (ticket == null) try texts.writer.print("{s}:{d} ", .{ s.name, win.index });
         try texts.writer.writeAll("waits in its pane");
