@@ -56,13 +56,15 @@ pub const Lines = struct {
         }
     }
 
-    /// The name of the thing a pane shows: `wrap`, or where the terminal sizes text (`big`) the
-    /// name at one and a half times the size.
+    /// The name of the thing a pane shows: `wrap`, or where the terminal sizes text (`big`) and
+    /// the name fits two lines of it, the name at one and a half times the size.
     pub fn name(l: *Lines, text: []const u8, room: usize, indent: u8, big: bool) void {
-        if (!big) return l.wrap(text, room, indent);
+        const letters = @import("parts.zig").bigRoom(room);
+        // a long name in a narrow pane would fill the pane with itself
+        if (!big or text_mod.cells(text) > 2 * letters) return l.wrap(text, room, indent);
         var rest = text;
         while (rest.len > 0) {
-            const part = text_mod.breakLine(rest, @import("parts.zig").bigRoom(room));
+            const part = text_mod.breakLine(rest, letters);
             l.add(.{ .text = part.line, .indent = indent, .size = .big });
             l.add(.{ .size = .under });
             rest = part.rest;

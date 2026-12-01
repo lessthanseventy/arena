@@ -75,11 +75,14 @@ test "a pane's name is big only where the terminal sizes text, and keeps the row
     try std.testing.expectEqual(@as(usize, 2), plain.n);
     try std.testing.expect(plain.items[0].size == .plain);
     var big: sheets.Lines = .{};
-    big.name("one two three four", 15, 0, true);
-    try std.testing.expectEqual(@as(usize, 6), big.n);
-    try std.testing.expectEqualStrings("one two", big.items[0].text);
+    big.name("one two three four", 24, 0, true);
+    try std.testing.expectEqual(@as(usize, 4), big.n);
+    try std.testing.expectEqualStrings("one two three", big.items[0].text);
     try std.testing.expect(big.items[0].size == .big and big.items[1].size == .under);
-    try std.testing.expectEqualStrings("three", big.items[2].text);
+    try std.testing.expectEqualStrings("four", big.items[2].text);
+    var long: sheets.Lines = .{};
+    long.name("one two three four five six", 15, 0, true);
+    try std.testing.expect(long.items[0].size == .plain);
 }
 
 test "auto's piece keeps one width asking and not" {
