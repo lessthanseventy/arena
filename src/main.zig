@@ -1066,7 +1066,10 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         }
     }
 
-    if (!app.ended) return .left;
+    if (!app.ended) {
+        tmux_sync.releaseOrch(&app, true) catch {};
+        return .left;
+    }
     kept.* = app.kept();
     return if (app.listed) .lost else .never;
 }

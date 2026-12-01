@@ -17,6 +17,16 @@ key M-l
 check "Alt+l from Plan focuses it, lit as the focused column" await orch_lit
 key 'echo side' Enter
 check "what is typed then reaches its pane" see '│side +│'
+orch_rows() { inner display -p -t orchestrator:orch '#{pane_height}' }
+tall=$(orch_rows)
+# a real client, as a second terminal is: tmux's window-size latest follows the client last typed in
+tmux -L ${out}q -f /dev/null new-session -d -x 60 -y 12 "env -u TMUX tmux -L $in -f /dev/null attach -t orchestrator"
+smaller_there() { inner list-clients -t orchestrator -F '#{client_control_mode} #{client_height}' | grep -qx '0 12' }
+check "a smaller terminal attached to the orchestrator's session is there" await smaller_there
+tmux -L ${out}q send-keys x C-u
+zselect -t 60
+check "and typed in, it leaves the column's pane its height ($tall rows)" eval '(( tall > 12 && $(orch_rows) == tall ))'
+tmux -L ${out}q kill-server
 key M-h
 check "Alt+h gives Plan the keys, and the column stays beside it" await eval '! orch_lit && shown_cursor 0 && shows "╭─ ○ orchestrator · idle "'
 outer resize-window -t o -x 121

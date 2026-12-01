@@ -211,6 +211,8 @@ pub const App = struct {
     /// The window of a session arena is not attached to that was given the column's size with
     /// `resize-window`, and the size it had, until the column lets it go.
     column_sized: ?struct { id: u32, w: u16, h: u16 } = null,
+    /// The orchestrator's window while arena holds its size itself, tmux's `window-size` off it.
+    orch_sized: ?u32 = null,
     key_at: i64 = 0,
     /// The last input was a key that moves the pick: only then does a peek follow the pick.
     key_typed: bool = false,

@@ -376,6 +376,15 @@ fn notify(app: *App) !void {
     };
 }
 
+/// Gives the orchestrator's window back to tmux's own sizing once arena is off its session, or
+/// `always` as arena leaves.
+pub fn releaseOrch(app: *App, always: bool) !void {
+    const id = app.orch_sized orelse return;
+    if (!always) if (app.cur()) |s| if (s.orchestrator()) return;
+    app.orch_sized = null;
+    try app.send(.ignore, "set-option -wu -t @{d} window-size", .{id});
+}
+
 /// Asks tmux to size the current session's windows to their columns, and for the screen of
 /// every pane not yet captured. A window just asked to change size is captured after tmux
 /// reports the new layout, at the size it will be drawn.
@@ -393,6 +402,7 @@ pub fn settle(app: *App) !void {
         try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d}", .{ was.id, was.w, was.h });
         try app.send(.ignore, "set-option -wu -t @{d} window-size", .{was.id});
     };
+    try releaseOrch(app, false);
     for (app.sessions.items) |s| {
         for (s.wins.items, 0..) |win, i| {
             const shown = if (column) |a| a.win == win else false;
@@ -408,7 +418,12 @@ pub fn settle(app: *App) !void {
                 win.asked_w = cols;
                 win.asked_h = rows;
                 // arena's client sizes only windows of the session it is attached to
-                if (s.id == app.current) {
+                if (s.id == app.current and s.orchestrator()) {
+                    // tmux gives a window to the client last typed in: resize-window takes the
+                    // orchestrator's from that, so another terminal attached to it leaves the column whole
+                    app.orch_sized = win.id;
+                    try app.send(.ignore, "resize-window -t @{d} -x {d} -y {d}", .{ win.id, cols, rows });
+                } else if (s.id == app.current) {
                     try app.send(.ignore, "refresh-client -C @{d}:{d}x{d}", .{ win.id, cols, rows });
                 } else {
                     if (app.column_sized == null) app.column_sized = .{ .id = win.id, .w = win.w, .h = win.h };
