@@ -66,7 +66,11 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " for " else "", since });
             var said: [64]u8 = undefined;
             const wait = if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
-            const doing = if (item.session) |at| lines.print("{s}{s}{s}", .{ at.doing orelse "", if (at.doing != null and at.said != null) " · " else "", at.said orelse "" }) else "";
+            const doing = if (item.session) |at| blk: {
+                const tool = at.doing orelse "";
+                const words = at.said orelse "";
+                break :blk lines.print("{s}{s}{s}", .{ tool, if (tool.len > 0 and words.len > 0) " · " else "", words });
+            } else "";
             win_detail.fill(app, lines, .{ .ticket = item.ticket, .title = item.name(), .wait = wait, .stage = stage, .claude = claudeLine(app, lines, item), .doing = doing, .steps = lines.print("{s}", .{@import("draw_tabs.zig").stagesSaid(item, &said)}) }, ww, 0);
         },
         .next => {
