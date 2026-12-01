@@ -76,7 +76,7 @@ menu t j
 check "move down on a repo's ticket moves it down its repo's order through babylon" await last 'move 7 down --repo tlon'
 key Escape
 $bin -L $in plan 12
-see '┬─ #12 Someday'
+see '┬─ ticket #12 '
 : >$tmp/babylon
 menu t t
 check "t on a backlog row moves it to todo through babylon" await last 'update 12 --status todo'

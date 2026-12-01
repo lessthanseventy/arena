@@ -26,7 +26,7 @@ board_json <<'BOARD'
 "landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
 BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
-check "the plan opens on Making: the tabs in the border of one frame, the picked thing's title over its right" await shows '╭─ Want ─ Making ─ Made .*┬─ #600 Ship the lanes'
+check "the plan opens on Making: the tabs in the border of one frame, what the picked thing is over its right" await shows '╭─ Want ─ Making ─ Made .*┬─ goal #600 '
 check "its rail lists each open goal, a bar and its landed of total" see '▌◆ Ship the lanes +━──── 1/3'
 check "then what stands alone, in no goal, with its count" see '▪ standing alone +3'
 check "the right holds the picked goal's steps" see '#704 +Wire the lanes +waits on #701'
@@ -49,7 +49,7 @@ check "j picks the next thing down the rail, the right showing its tickets" see 
 check "its rows, each with its state" see '#702 +Second landing +●●◐○ verifying'
 check "and next ones, with no word for being next" see '○ #7 +Lights +│'
 key k
-check "k picks the one above" see '┬─ #600 Ship the lanes'
+check "k picks the one above" see '┬─ goal #600 '
 
 key Tab
 check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'
@@ -163,7 +163,7 @@ key h
 key Tab
 key Tab
 key k k
-check "Want's pick is on its idea" see '┬─ #900 A dark mode'
+check "Want's pick is on its idea" see '┬─ idea #900 '
 : >$tmp/babylon
 key Enter
 check "⏎ on an idea plans it into steps, through babylon" await last 'idea 900 --plan'
@@ -213,7 +213,7 @@ key Tab
 key Tab
 check "and Tab twice is Making again, its pick where it was left" see '▌▪ standing alone'
 click ${(z)$(spot '◆ Ship the lanes')}
-check "a click on a rail row picks it" see '┬─ #600 Ship the lanes'
+check "a click on a rail row picks it" see '┬─ goal #600 '
 click ${(z)$(spot '▪ standing alone')}
 check "and on another picks that" see '┬─ standing alone: in no goal'
 click ${(z)$(spot '▪ standing alone')}

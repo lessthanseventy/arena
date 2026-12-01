@@ -228,7 +228,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     }
     if (picked) |row| {
         var title_buf: [160]u8 = undefined;
-        const title = tabs.title(b, row.*, &title_buf);
+        const title = tabs.paneHead(b, row.*, &title_buf);
         if (title.len > 0) {
             var said: [168]u8 = undefined;
             try draw.sayCut(w, f.rightX(), f.y, std.fmt.bufPrint(&said, " {s} ", .{title}) catch "", f.rightW(), r.text, r.panel, true);

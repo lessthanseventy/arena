@@ -3,7 +3,7 @@
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
- ╭─ Want ─ Making ─ Made ───────────────────────────┬─ #1141 suggest tool ───────────────────────────────────────────────────────────────╮
+ ╭─ Want ─ Making ─ Made ───────────────────────────┬─ made #1141 ───────────────────────────────────────────────────────────────────────╮
  │ landed · 1 not tried yet                         │ The orchestrator's suggest tool: 1–6 suggestions it writes after each turn,        │
  │▌  #1141 suggest tool                             │ carried in board.json                                                              │
  │ ✔ #1133 checks answered in chat            works │                                                                                    │

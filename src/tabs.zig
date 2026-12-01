@@ -537,6 +537,21 @@ pub fn title(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 {
     };
 }
 
+/// What heads the pane of the picked `row`: the kind of thing and its number. Its name is the
+/// pane's own first line, said once.
+pub fn paneHead(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 {
+    const given = b.plan() orelse return "";
+    const kind: []const u8 = switch (row.kind) {
+        .need => return "needs you",
+        .alone, .repo, .shelf => return title(b, row, buf),
+        .goal => return std.fmt.bufPrint(buf, "goal #{d}", .{given.goals[row.item].epic}) catch "",
+        .idea => return std.fmt.bufPrint(buf, "idea #{d}", .{given.ideas[row.item].epic}) catch "",
+        .made => "made",
+        else => if (if (row.ticket) |id| cardOf(b, id) else null) |card| (if (card.isEpic()) "goal" else "ticket") else "ticket",
+    };
+    return std.fmt.bufPrint(buf, "{s} #{d}", .{ kind, row.ticket orelse return "" }) catch "";
+}
+
 /// `#id name` then `tail`, in `buf`: the name cut at a whole character where they do not fit.
 fn idName(buf: []u8, id: u32, name: []const u8, tail: []const u8) []const u8 {
     const head = std.fmt.bufPrint(buf, "#{d} ", .{id}) catch return "";
