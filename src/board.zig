@@ -603,8 +603,16 @@ pub const LandedToday = struct { count: u32 = 0, newest: []u32 = &.{} };
 
 /// A thing that landed, as Made lists it: its ticket's short name, what changed in plain words
 /// when babylon has them, and the human's verdict on it: `works`, `not_right`, else `untried`.
+/// A picture or a note kept for a landed ticket: `line` says what it shows.
+pub const Evidence = struct {
+    path: []const u8 = "",
+    kind: []const u8 = "",
+    line: []const u8 = "",
+};
+
 pub const Made = struct {
     ticket: u32,
+    evidence: []Evidence = &.{},
     short: []const u8 = "",
     repo: ?[]const u8 = null,
     at: ?[]const u8 = null,
@@ -618,6 +626,7 @@ pub const Made = struct {
 /// A landed step as `plan.made_by_goal` carries it.
 pub const MadeStep = struct {
     ticket: u32,
+    evidence: []Evidence = &.{},
     short: []const u8 = "",
     repo: ?[]const u8 = null,
     verdict: []const u8 = "not_tried",
@@ -688,7 +697,7 @@ pub const Plan = struct {
     }
 
     fn fromStep(step: MadeStep) Made {
-        return .{ .ticket = step.ticket, .short = step.short, .repo = step.repo, .at = step.landed_at, .verdict = step.verdict, .live = step.installed };
+        return .{ .ticket = step.ticket, .evidence = step.evidence, .short = step.short, .repo = step.repo, .at = step.landed_at, .verdict = step.verdict, .live = step.installed };
     }
 };
 

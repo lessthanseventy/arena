@@ -2063,6 +2063,25 @@ test "a picked goal's right side is that goal alone: its title and bar, then its
     try std.testing.expect(anyRow(&shot.grid, "everything being made") == null);
 }
 
+test "a landed thing's pane lists its evidence: a picture and a note, each by its line, or its file's name with none" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"made":[{"ticket":6,"repo":"arena","short":"The clipboard holds",
+        \\"evidence":[{"kind":"png","line":"The copy outliving its app","path":"/e/6/copy.png"},
+        \\{"kind":"txt","line":"","path":"/e/6/how-it-was-tried.txt"}]}]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    var lines: sheets.Lines = .{};
+    @import("side.zig").fill(&app, .{ .kind = .made, .ticket = 6 }, 60, &lines);
+    var seen: [2]bool = .{ false, false };
+    for (lines.items[0..lines.n]) |line| {
+        if (std.mem.eql(u8, line.text, "picture  The copy outliving its app")) seen[0] = true;
+        if (std.mem.eql(u8, line.text, "note     how-it-was-tried.txt")) seen[1] = true;
+    }
+    try std.testing.expect(seen[0] and seen[1]);
+}
+
 test "a ticket's open comments are counted on its row and in its pane, and a to-try item says the reviewer's advice" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":81,"repo":"arena","title":"first in flight","kind":"ticket","status":"doing",

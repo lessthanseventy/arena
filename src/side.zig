@@ -133,6 +133,11 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             }});
             if (card) |c| if (installFailed(c)) lines.field(0, "install", "✗ failed", .{});
             if (card) |c| win_detail.commentsField(lines, c, 0);
+            for (thing.evidence, 0..) |item, i| {
+                if (i == 0) lines.add(.{});
+                const note = std.mem.eql(u8, item.kind, "txt");
+                lines.fieldWhole(0, if (note) "note" else "picture", if (item.line.len > 0) item.line else std.fs.path.basename(item.path), @max(ww -| 2, 8));
+            }
         },
         .need => {
             const need = b.needsYou()[row.item];
