@@ -4457,7 +4457,7 @@ test "< on a done card's modal asks before reopening, n keeps it done and y reop
     try eq(App.ModalAction{ .card = .reopen }, shown[shown.len - 1].action);
     try std.testing.expect(!std.meta.eql(shown[0].action, App.ModalAction{ .card = .reopen }));
 
-    try modal_ctl.modalKey(&app, "<");
+    try modal_ctl.modalKey(&app, "r");
     try std.testing.expect(app.home.?.reopening);
     var got: [512]u8 = undefined;
     try eq(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &got, 0));
@@ -4467,7 +4467,7 @@ test "< on a done card's modal asks before reopening, n keeps it done and y reop
     try std.testing.expect(app.home.?.detail != null);
     try eq(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &got, 0));
 
-    try modal_ctl.modalKey(&app, "<");
+    try modal_ctl.modalKey(&app, "r");
     try modal_ctl.modalKey(&app, "y");
     try expectSent(sent, &got, "babylon update 7 --status todo");
 }
