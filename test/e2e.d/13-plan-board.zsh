@@ -295,9 +295,8 @@ check "and the dropdown's all shows every one again" await shows '◆ all ▾'
 check "so that the repos are back" see '▪ standing alone +3'
 
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
-check "with projects the head holds one scope chip, all" await shows '◆ all ▾'
 menu v r
-check "r opens the scope dropdown, a row to all and each project" see 'Shop +.*in flight'
+check "with projects r opens the scope dropdown, a row to all and each project" await shows 'Shop +.*in flight'
 key j
 key Enter
 check "j and ⏎ narrow to the project: the chip names it" await shows '◆ Shop ▾'
@@ -307,6 +306,9 @@ key k
 key Enter
 check "the dropdown's all shows all again" await shows '◆ all ▾'
 cp $tmp/board.tabs $tmp/run/babylon/board.json
+menu v r
+check "and without projects the dropdown has no project in it" gone 'Shop +.*in flight'
+key Escape
 
 outer resize-window -t o -x 105 -y 40
 check "at half the screen the tabs are still one frame, in the column" await shows "$plan_up"
