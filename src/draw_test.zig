@@ -1333,6 +1333,37 @@ pub fn planGridPicked(board: *tickets.Board, width: u16, tab: tabs.Tab, scope: u
     return .{ .app = app, .grid = try bench.Grid.init(out.buffered()) };
 }
 
+test "babylon's refusal of a Needs-you item is said on its row and, with the pick on it, whole in the frame's foot" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[{"id":"push:arena","kind":"push","ticket":null,"repo":"arena","text":"arena: 2 unpushed",
+        \\"actions":[{"key":"⏎","label":"push","argv":["babylon","push","arena"]}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    try app.refuse("push:arena", "origin has commits main lacks");
+    defer {
+        for (app.refusals.items) |r| {
+            app.gpa.free(r.id);
+            app.gpa.free(r.text);
+        }
+        app.refusals.deinit(app.gpa);
+    }
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&grid, "✗ refused") != null);
+    try std.testing.expect(anyRow(&grid, "✗ origin has commits main lacks") != null);
+}
+
 test "the plan's foot says what was sent to babylon, for a while and no longer" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();

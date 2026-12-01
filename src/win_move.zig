@@ -67,6 +67,13 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
             try bench.say(w, at_x, y, flight.said(), r.checking, bg, true);
             end = at_x;
         }
+    } else if (app.refusalOf(need.id) != null) {
+        const refused = "✗ refused";
+        const at_x = right -| (cellCount(refused) + 2);
+        if (at_x > x + 8) {
+            try bench.say(w, at_x, y, refused, r.failed, bg, true);
+            end = at_x;
+        }
     } else if (firstOffered(app, need)) |first| if (!opened) {
         var hint_buf: [96]u8 = undefined;
         const hint = if (isDrive(need)) "⏎ making" else std.fmt.bufPrint(&hint_buf, "{s} {s}", .{ first.key, first.label }) catch "";

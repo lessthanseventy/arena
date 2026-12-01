@@ -102,7 +102,11 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     try needs(app, w, r, sheet);
     try working(app, w, r, sheet);
     try tabFrame(app, w, r, sheet, view);
-    if (app.sent_refused) |why| try footSay(w, frame(app, sheet), why, "✗", r.failed, r.panel);
+    if (app.sent_refused) |why| {
+        try footSay(w, frame(app, sheet), why, "✗", r.failed, r.panel);
+    } else if (sheet.picked(view.plan_pick)) |row| if (row.kind == .need) {
+        if (app.refusalOf(app.board.?.needsYou()[row.item].id)) |why| try footSay(w, frame(app, sheet), why, "✗", r.failed, r.panel);
+    };
     var ask_buf: [240]u8 = undefined;
     if (plan_ctl.askingText(app, &ask_buf)) |question| try footSay(w, frame(app, sheet), question, "?", r.on_accent, r.accent);
 }
