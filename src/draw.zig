@@ -471,17 +471,17 @@ const plan_marks = [_][2][]const u8{
     .{ "◐ auto 1/4", "auto is on: babylon starts Claudes on what is next; 1 is building of the 4 allowed at once. Settings: menu, v, comma" },
     .{ "tools 1/6", "the same count for work on the tools themselves (babylon, arena, menard), which have slots of their own" },
     .{ "✓ 17 today", "tickets that landed today" },
-    .{ "▲ 2", "things that wait on you: the line under the head lists them, and 1 goes to it" },
+    .{ "▲ 2", "what is your move: questions, proposals, things sent back or held, and notices. The line under the head lists them, and 1 goes to it" },
     .{ "◆ orch idle", "the orchestrator, the Claude that runs the others, and what it is doing. Open it: o" },
     .{ "≡", "the menu: ctrl+space" },
     .{ "working · +1", "what is being made now, and how many more did not fit on the line. See them all: 2" },
-    .{ "200 not tried", "a thing that landed is on Made until you say it works (y) or is not right (n); needs you counts only what stops work" },
+    .{ "200 not tried", "a thing that landed is on Made until you say it works (y) or is not right (n)" },
     .{ "●●◐○ ●✗○○", "a ticket's four stages: build, review, gate, land. Filled is done, turning is now, ✗ was sent back" },
     .{ "waits: load", "nothing new starts while the machine is busier than its limit" },
     .{ "held %868", "the Claude working it, by its pane's number" },
     .{ "next 19", "its place in the line of what auto starts next" },
     .{ "ready · next", "ready: nothing blocks it. next: it is in the line auto starts from" },
-    .{ "follow-ups", "tickets a review filed for later that nobody has placed yet" },
+    .{ "follow-ups", "tickets a review filed for later that are in to-do and in no goal" },
 };
 
 /// What the head's marks and the plan's odd words mean, boxed as the keys are.
