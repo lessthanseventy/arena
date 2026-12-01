@@ -5,8 +5,15 @@ work=$(mktemp -d)
 trap 'rm -rf $work' EXIT
 mkdir -p $work/bin $work/run $work/repo/lib
 git -C $work/repo init -q
+mkdir -p $work/opt
+# keeps each pane option set in a file, and shows it again
 print -r -- '#!/bin/sh
-case "$*" in *%dead*) exit 1 ;; esac' > $work/bin/tmux
+case "$*" in *%dead*) exit 1 ;; esac
+case "$1 $2" in
+"set -p") printf "%s" "$6" > "'$work'/opt/$5" ;;
+"show -pqv") cat "'$work'/opt/$5" 2>/dev/null ;;
+esac
+exit 0' > $work/bin/tmux
 chmod +x $work/bin/tmux
 export PATH=$work/bin:$PATH XDG_RUNTIME_DIR=$work/run TMUX=/tmp/tmux-1000/default,1,0 TMUX_PANE=%7
 rec=$work/run/sessions/s1.json
@@ -124,6 +131,35 @@ claim "a missing cwd with a pane that is gone is swept" test ! -e $work/run/sess
 mkdir -p $root/test/fixtures
 jq --arg work $work '.since = 1767225600 | .at = 1767225600 | .cwd |= "/home/you" + ltrimstr($work)' $rec >$root/test/fixtures/session.golden.json
 claim "the golden record is written" test -s $root/test/fixtures/session.golden.json
+
+send prompt '{prompt: "locked"}'
+exec {held}>$work/run/sessions/.s1.lock
+flock $held
+send tool '{tool_name: "Bash", tool_input: {command: "ls", description: "Behind the lock"}}'
+exec {held}>&-
+is .doing null "a hook that cannot take the record's lock leaves the record as it is"
+
+send waiting '{message: "Claude needs your permission to use Bash\nto run this:\n\trm"}'
+claim "what it waits for is one line" test "$(wc -l < $work/opt/@arena_claude_doing)" = 0
+claim "with its words kept" test "$(<$work/opt/@arena_claude_doing)" = "allow Bash to run this:  rm"
+
+send tool '{tool_name: "Bash", tool_input: {command: "sleep 9"}, tool_response: {backgroundTaskId: "b1"}}'
+exec {held}>$work/run/sessions/.pane7.running.lock
+flock $held
+send tool '{tool_name: "Bash", tool_input: {command: "sleep 8"}, tool_response: {backgroundTaskId: "b2"}}'
+exec {held}>&-
+claim "the list of what runs is not written by a hook that cannot take its lock" test "$(jq -c 'map(.id)' $work/opt/@arena_claude_running)" = '["b1"]'
+send tool '{tool_name: "Bash", tool_input: {command: "sleep 8"}, tool_response: {backgroundTaskId: "b2"}}'
+claim "and is by the next that can" test "$(jq -c 'map(.id)' $work/opt/@arena_claude_running)" = '["b1","b2"]'
+
+: > $work/run/sessions/.s9.Ab12Cd
+touch -d '10 minutes ago' $work/run/sessions/.s9.Ab12Cd
+: > $work/run/sessions/.s9.Zz99Zz
+send start '{source: "resume"}'
+claim "a start sweeps a temp file a killed hook left" test ! -e $work/run/sessions/.s9.Ab12Cd
+claim "but not one a hook may still be writing" test -e $work/run/sessions/.s9.Zz99Zz
+rm -f $work/run/sessions/.s9.Zz99Zz
+
 print '{"ctx":41,"model":"Opus 5.5"}' > $work/run/sessions/s1.meter
 send end '{}'
 claim "the end removes the record" test ! -e $rec

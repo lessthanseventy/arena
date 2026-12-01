@@ -38,10 +38,12 @@ record() {
 		cwd=$(printf '%s' "$json" | jq -r '.cwd // empty')
 		top=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || top=$cwd
 		[ -d "$sessions" ] || mkdir -m 700 "$sessions" 2>/dev/null
-		exec 9>"$sessions/.$sid.lock" && flock -w 2 9 2>/dev/null
+		# without the lock nothing is written: a write over another's would lose its goal and next
+		{ exec 9>"$sessions/.$sid.lock" && flock -w 2 9; } 2>/dev/null || exit 0
 		prev=$(jq -c . "$sessions/$sid.json" 2>/dev/null)
 		[ -n "$prev" ] || prev='{}'
 		tmp=$(mktemp "$sessions/.$sid.XXXXXX") || exit 0
+		trap 'rm -f "$tmp"; exit 0' HUP INT TERM
 		if printf '%s' "$json" | jq --argjson prev "$prev" --arg event "${event:-}" --arg state "$1" \
 			--arg repo "${top##*/}" --arg socket "${TMUX%%,*}" --arg pane "$pane" --argjson now "$now" '
 			def short: gsub("\\s+"; " ") | if length > 72 then .[:71] + "…" else . end;
@@ -70,7 +72,7 @@ record() {
 }
 event=${1:-}
 # A line of the hook's JSON, picked out by jq, at most 80 characters. arena reads it between tabs.
-text() { command -v jq >/dev/null && printf '%s' "$json" | jq -r "$1"' | tostring | gsub("\t"; " ") | .[0:80]' 2>/dev/null; }
+text() { command -v jq >/dev/null && printf '%s' "$json" | jq -r "$1"' | tostring | gsub("[\t\r\n]"; " ") | .[0:80]' 2>/dev/null; }
 transcript=$(printf '%s' "$json" | jq -r '.transcript_path // ""' 2>/dev/null)
 # What the conversation is about: the name it was renamed to, else the topic `retitle` last gave
 # it, else the title Claude Code gave it at its start. grep first, as a transcript runs to
@@ -106,7 +108,7 @@ retitle() {
 	began=$(grep '"type":"ai-title"' "$transcript" | head -1 | jq -r '.aiTitle // ""' 2>/dev/null)
 	now=$(tmux show -pqv -t "$pane" @arena_claude_title 2>/dev/null)
 	topic=$(printf 'Began as: %s\nCalled now: %s\nLatest requests, oldest first:\n%s\n' "$began" "$now" "$prompts" |
-		env -u TMUX_PANE ARENA_RETITLE=1 timeout 90 claude -p --model haiku --tools "" --no-session-persistence \
+		env -u TMUX_PANE ARENA_RETITLE=1 timeout 90 claude -p --safe-mode --model haiku --tools "" --no-session-persistence \
 			"Above is how a user's conversation with a coding agent began, what it is called now, and what \
 they asked since. Short replies like 'yes' or 'go ahead' continue the work before them. If what it is \
 called now still fits the latest requests, reply with it unchanged. Otherwise reply with a title of 2 to 4 \
@@ -155,8 +157,19 @@ keep() {
 		"\(length) shell\(if length > 1 then "s" else "" end): " + (map(.description) | join(" · "))
 	end')"
 }
-# The JSON of `running` with $1, a jq filter on the hook's JSON, done to it as $list.
-change() { printf '%s' "$json" | jq -c --argjson list "$(running)" "$1" 2>/dev/null; }
+# Does $1, a jq filter on the hook's JSON, to the JSON of `running` as $list, keeps what it
+# gives and prints it. The list is read, changed and kept under a lock: of two hooks at once,
+# each would drop what the other listed. One that cannot take it changes nothing; the next stop
+# lists anew.
+listed() {
+	[ -d "$sessions" ] || mkdir -m 700 "$sessions" 2>/dev/null
+	(
+		{ exec 8>"$sessions/.pane${pane#%}.running.lock" && flock -w 2 8; } 2>/dev/null || exit 1
+		l=$(printf '%s' "$json" | jq -c --argjson list "$(running)" "$1" 2>/dev/null) && [ -n "$l" ] || exit 1
+		keep "$l"
+		printf '%s' "$l"
+	)
+}
 case ${1:-} in
 start)
 	# A Claude killed before its SessionEnd (no hook runs) leaves a record. One whose cwd is gone and
@@ -181,6 +194,8 @@ EOF
 			rm -f "$f" "$sessions/$id.meter" "$sessions/$id.nudged" "$sessions/.$id.lock"
 		)
 	done
+	# a hook killed mid-write leaves its temp file; one this old is no longer being written
+	find "$sessions" -maxdepth 1 -type f -name '.*.??????' -mmin +1 -delete 2>/dev/null
 	if [ -e "$sessions/$sid.json" ]; then
 		# a resumed session is in a new pane, maybe on a new server: where it is changes, what it was doing does not
 		[ -n "$sid" ] && tmp=$(mktemp "$sessions/.$sid.XXXXXX") &&
@@ -198,8 +213,8 @@ EOF
 prompt)
 	mark=working
 	if [ -n "$(text '.prompt // "" | select(test("^(<(task-notification|agent-message)|Another Claude session)"))')" ]; then
-		l=$(change '[.prompt | scan("<task-id>([^<]+)</task-id>|<agent-message from=\"([^\"]+)\"") | .[] | select(.)] as $done |
-			$list | map(select(.id as $id | $done | index($id) | not))') && keep "$l"
+		listed '[.prompt | scan("<task-id>([^<]+)</task-id>|<agent-message from=\"([^\"]+)\"") | .[] | select(.)] as $done |
+			$list | map(select(.id as $id | $done | index($id) | not))' >/dev/null
 		[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = "$mark" ] || opt @arena_claude_since "$now"
 		opt @arena_claude "$mark"
 		record working
@@ -215,7 +230,8 @@ prompt)
 	# every fifth prompt the topic is asked again, apart from the turn
 	n=$(($(tmux show -pqv -t "$pane" @arena_claude_prompts 2>/dev/null || echo 0) + 1))
 	opt @arena_claude_prompts "$n"
-	[ $((n % 5)) -eq 0 ] && (retitle) </dev/null >/dev/null 2>&1 &
+	# one at a time: a topic still being asked is not asked again beside it
+	[ $((n % 5)) -eq 0 ] && ({ exec 7>"$sessions/.pane${pane#%}.retitle.lock" && flock -n 7; } && retitle) </dev/null >/dev/null 2>&1 &
 	;;
 # A subagent's tool is its own: the session's state and what it is doing stay as they are, and
 # with nothing listed running it is shown as what runs. A shell or subagent the session starts
@@ -228,12 +244,12 @@ tool)
 	fi
 	mark=working
 	opt @arena_claude_doing "$(text "$tool_text")"
-	l=$(change 'if .tool_response.backgroundTaskId then
+	listed 'if .tool_response.backgroundTaskId then
 			$list + [{id: .tool_response.backgroundTaskId, type: "shell",
 				description: (.tool_input.description // .tool_input.command // "" | split("\n")[0])}]
 		elif .tool_response.status == "async_launched" then
 			$list + [{id: .tool_response.agentId, type: "subagent", description: (.tool_response.description // "")}]
-		else empty end') && [ -n "$l" ] && keep "$l"
+		else empty end' >/dev/null
 	;;
 waiting)
 	mark=waiting
@@ -256,9 +272,8 @@ stop)
 	[ -n "$began" ] && opt @arena_claude_took "$((now - began))"
 	t=$(title) && [ -n "$t" ] && opt @arena_claude_title "$t"
 	opt @arena_claude_said "$(text '[.last_assistant_message // "" | tostring | splits("\n") | gsub("^[#>*\\s-]+|[*`]"; "") | select(test("\\S"))][0] // ""')"
-	l=$(change '[.background_tasks[]? | select(.status | IN("completed", "failed", "killed", "done") | not) |
+	l=$(listed '[.background_tasks[]? | select(.status | IN("completed", "failed", "killed", "done") | not) |
 		{id, type, description: (.description // .command // "" | split("\n")[0])}]') && {
-		keep "$l"
 		# what is listed is what runs: the grep above stands only where jq is missing
 		if [ "$l" = '[]' ]; then mark='done'; else mark=background; fi
 	}
@@ -266,7 +281,8 @@ stop)
 	branch
 	;;
 end)
-	[ -z "$sid" ] || rm -f "$sessions/$sid.json" "$sessions/$sid.meter" "$sessions/$sid.nudged" "$sessions/.$sid.lock"
+	[ -z "$sid" ] || rm -f "$sessions/$sid.json" "$sessions/$sid.meter" "$sessions/$sid.nudged" "$sessions/.$sid.lock" "$sessions/.pane${pane#%}.retitle.lock"
+	rm -f "$sessions/.pane${pane#%}.running.lock"
 	for o in @arena_claude @arena_claude_since @arena_claude_prompt @arena_claude_doing @arena_claude_title \
 		@arena_claude_topic @arena_claude_prompts @arena_claude_said @arena_claude_tokens @arena_claude_agents @arena_claude_background \
 		@arena_claude_running \
