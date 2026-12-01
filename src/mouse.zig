@@ -81,6 +81,10 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             }
             return true;
         }
+        if (!m.sideways() and !view.boxed() and @import("draw_tabs.zig").overPane(app, m.x, m.y)) {
+            plan_ctl.paneScroll(app, 3, m.code & 1 != 0);
+            return true;
+        }
         if (navStep(app)) try app.homeKey(if (m.code & 1 == 0) "k" else "j");
         return true;
     }

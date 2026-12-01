@@ -308,11 +308,24 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     const tw = rw -| 1;
     var lines: sheets.Lines = .{};
     side.fill(app, row.*, tw, &lines);
-    for (lines.items[0..@min(lines.n, body)], 0..) |line, i| {
-        const ly = f.y + 1 + @as(u16, @intCast(i));
+    const of = @as(u64, @backingInt(row.kind)) << 48 | @as(u64, row.ticket orelse 0) << 16 | (@as(u64, row.item) & 0xffff);
+    if (app.side_scroll_of != of) {
+        app.side_scroll_of = of;
+        app.side_scroll = 0;
+    }
+    const skip = app.side_scroll;
+    const was_more = app.side_more;
+    app.side_page = @max(body -| 2, 1);
+    app.side_more = lines.n > skip + body;
+    defer if (app.side_more != was_more) {
+        app.dirty = true;
+    };
+    for (@min(skip, lines.n)..@min(lines.n, skip + body)) |i| {
+        const line = lines.items[i];
+        const ly = f.y + 1 + @as(u16, @intCast(i - skip));
         const x = tx + line.indent;
         if (line.size == .under) continue;
-        if (line.size == .big and i + 1 < body) {
+        if (line.size == .big and i - skip + 1 < body) {
             try bench.sayBig(w, x, ly, line.text, r.text, r.panel);
             continue;
         }
@@ -321,7 +334,10 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const value = line.text[label.len..];
         try draw.sayCut(w, x + cellCount(label), ly, value, tw -| line.indent -| cellCount(label), if (i == 0 or line.label == 0) r.text else wordHue(r, value), r.panel, i == 0);
     }
-    if (row.ticket == app.side_of and lines.n + 2 < body) try ticketWords(app, w, r, tx, f.y + 1 + @as(u16, @intCast(lines.n + 1)), tw, body - lines.n - 1);
+    const above = (lines.n + 1) -| skip;
+    if (row.ticket == app.side_of and above + 1 < body) {
+        if (try ticketWords(app, w, r, tx, f.y + 1 + @as(u16, @intCast(above)), tw, body - above, skip -| (lines.n + 1))) app.side_more = true;
+    }
 }
 
 /// The colour of a row's state words, by its mark: what is being made, what waits, what is made,
@@ -366,9 +382,14 @@ fn wordHue(r: theme.Roles, said: []const u8) @TypeOf(r.text) {
 
 /// The words babylon has of the right side's ticket, under its fields from row `y` in `rows`
 /// rows: its repo, state and labels dim, where it landed and its stage in their colour, its own
-/// words as written, and of the gate's last lines the one that says how it went.
-fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, width: usize, rows: usize) !void {
-    if (app.side.items.len == 0) return bench.say(w, x, y, "…", r.dim, r.panel, false);
+/// words as written, and of the gate's last lines the one that says how it went. Its first
+/// `skip` rows are scrolled away; true when rows of it are left under the last one drawn.
+fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, width: usize, room: usize, skip: usize) !bool {
+    if (app.side.items.len == 0) {
+        try bench.say(w, x, top, "…", r.dim, r.panel, false);
+        return false;
+    }
+    const rows = room + skip;
     var at: usize = 0;
     var n: usize = 0;
     var blank = true;
@@ -381,10 +402,13 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
         if (std.mem.startsWith(u8, line, "the gate's last lines")) in_gate = true;
         if (in_gate) {
             if (std.mem.indexOf(u8, line, "Result:") == null and std.mem.indexOf(u8, line, " passed") == null and std.mem.indexOf(u8, line, " failed") == null) continue;
-            if (at >= rows) return;
+            if (at >= rows) return true;
             const said = std.mem.trimStart(u8, line[if (std.mem.indexOf(u8, line, "] ")) |i| i + 2 else 0..], " ");
-            try bench.say(w, x, y + @as(u16, @intCast(at)), "gate     ", r.dim, r.panel, false);
-            try draw.sayCut(w, x + 9, y + @as(u16, @intCast(at)), said, width -| 9, wordHue(r, said), r.panel, false);
+            if (at >= skip) {
+                const ly = top + @as(u16, @intCast(at - skip));
+                try bench.say(w, x, ly, "gate     ", r.dim, r.panel, false);
+                try draw.sayCut(w, x + 9, ly, said, width -| 9, wordHue(r, said), r.panel, false);
+            }
             at += 1;
             continue;
         }
@@ -400,8 +424,8 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
         const meta = n < 6 and (n == 0 or landed or std.mem.startsWith(u8, line, "labels:") or std.mem.startsWith(u8, line, "in epic"));
         if (!meta and !headed) {
             headed = true;
-            if (at + 1 >= rows) return;
-            try heading(w, r, x, y + @as(u16, @intCast(at)), "its words", app.sized_text);
+            if (at + 1 >= rows) return true;
+            if (at >= skip) try heading(w, r, x, top + @as(u16, @intCast(at - skip)), "its words", app.sized_text);
             at += 1;
         }
         var short_buf: [512]u8 = undefined;
@@ -415,11 +439,13 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
         var noted = false;
         while (true) {
             while (rest.len > 0) {
-                if (at >= rows) return;
+                if (at >= rows) return true;
                 const broke = text_mod.breakLine(rest, @max(width, 8));
-                const ly = y + @as(u16, @intCast(at));
-                try bench.say(w, x, ly, broke.line, ink, r.panel, false);
-                if (first and lead > 0 and lead <= broke.line.len) try bench.say(w, x, ly, broke.line[0..lead], r.accent, r.panel, true);
+                if (at >= skip) {
+                    const ly = top + @as(u16, @intCast(at - skip));
+                    try bench.say(w, x, ly, broke.line, ink, r.panel, false);
+                    if (first and lead > 0 and lead <= broke.line.len) try bench.say(w, x, ly, broke.line[0..lead], r.accent, r.panel, true);
+                }
                 first = false;
                 rest = broke.rest;
                 at += 1;
@@ -430,6 +456,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
             ink = r.dim;
         }
     }
+    return false;
 }
 
 /// A section's name on the right: capitals in the accent, `small` where the terminal sizes text.
@@ -734,8 +761,17 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             else => {},
         }
     }
-    _ = app;
+    if (app.side_more) add(out, &n, "pgdn", "more", plan_ctl.page_down);
+    if (app.side_scroll > 0) add(out, &n, "pgup", "back", plan_ctl.page_up);
     return out[0..n];
+}
+
+/// Whether (`x`, `y`) is in the plan's right pane.
+pub fn overPane(app: *App, x: u16, y: u16) bool {
+    var sheet: sheets.Sheet = undefined;
+    if (!plan_ctl.planShown(app) or !plan_ctl.planSheet(app, &sheet)) return false;
+    const f = frame(app, &sheet);
+    return x >= f.rightX() and x < f.rightX() + f.rightW() and y > f.y and y < f.y + f.h - 1;
 }
 
 /// What a click on the foot's menu key presses: Ctrl+Space, as a terminal sends it.

@@ -247,6 +247,12 @@ pub const App = struct {
     /// The ticket whose words the plan's right side shows under its fields, 0 for none, and those
     /// words once babylon has written them: empty while they are on their way.
     side_of: u32 = 0,
+    /// The rows the plan's right pane is scrolled down, the thing it was scrolled for, a
+    /// page of it, and whether the last frame left rows of it below the pane.
+    side_scroll: usize = 0,
+    side_scroll_of: u64 = 0,
+    side_page: usize = 1,
+    side_more: bool = false,
     side: std.ArrayList(u8) = .empty,
     /// The repos view's git requests not yet taken in, the latest of each repo (by name hash).
     repos_asked: std.ArrayList(RepoAsk) = .empty,

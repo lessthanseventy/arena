@@ -551,10 +551,22 @@ pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
 /// a thing and back, ⏎ and space, tab, `1` `2` `3` to Needs you, what is being made and the
 /// tab's list, `/` and Escape. With the pick on a Needs-you item its own keys answer it, its
 /// digits before the panes'. Everything else is in the menu.
+pub const page_down = "\x1b[6~";
+pub const page_up = "\x1b[5~";
+
+/// The plan's right pane `rows` further down its text, while there is more of it, or back up.
+pub fn paneScroll(app: *App, rows: usize, down: bool) void {
+    if (down and !app.side_more) return;
+    if (down) app.side_scroll += rows else app.side_scroll -|= rows;
+    app.dirty = true;
+}
+
 pub fn planKey(app: *App, key: []const u8) !void {
     app.clearSentRefused();
     const view = &app.home.?;
     const is = anyKey;
+    if (is(key, &.{page_down})) return paneScroll(app, app.side_page, true);
+    if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
     if (!moves) {
         var sheet: sheets.Sheet = undefined;

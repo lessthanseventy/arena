@@ -497,6 +497,7 @@ pub fn helpBox(app: *App, w: *Writer) !void {
 const strip_keys = [_][2][]const u8{
     .{ "j k", "the session below or above; ⏎ types in it, space opens the Claude" },
     .{ "] [", "the next or previous Claude that waits or is done" },
+    .{ "pgdn pgup", "the right pane's text a page on or back, as the wheel over it does" },
     .{ "h l  1…9", "the window left or right; that window" },
     .{ "H L  J K", "move the window; move the session" },
     .{ "; '", "the window narrower, wider" },

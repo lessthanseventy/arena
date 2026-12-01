@@ -2048,6 +2048,47 @@ test "a picked goal's right side is that goal alone: its title and bar, then its
     try std.testing.expect(anyRow(&shot.grid, "everything being made") == null);
 }
 
+test "the right pane's text pages on while there is more of it, and back" {
+    var board = try tickets.Board.parse(std.testing.allocator, working_board);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.side.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 20;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .made };
+    app.side_folded = true;
+    app.side_of = 70;
+    try app.side.appendSlice(std.testing.allocator, "#70 delta landed in full\n\n");
+    for (0..40) |n| try app.side.print(std.testing.allocator, "line {d} of its words\n\n", .{n});
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&grid, "line 0 of its words") != null);
+    try std.testing.expect(anyRow(&grid, "line 39 of its words") == null);
+    try std.testing.expect(app.side_more);
+
+    var pages: usize = 0;
+    while (app.side_more and pages < 40) : (pages += 1) {
+        try plan_ctl.planKey(&app, plan_ctl.page_down);
+        out = .fixed(&buf);
+        try planView(&app, &out, app.home.?);
+    }
+    grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(pages > 1 and pages < 40);
+    try std.testing.expect(anyRow(&grid, "line 39 of its words") != null);
+    try std.testing.expect(anyRow(&grid, "line 0 of its words") == null);
+    const at_end = app.side_scroll;
+    try plan_ctl.planKey(&app, plan_ctl.page_down);
+    try std.testing.expectEqual(at_end, app.side_scroll);
+
+    for (0..pages) |_| try plan_ctl.planKey(&app, plan_ctl.page_up);
+    try std.testing.expectEqual(@as(usize, 0), app.side_scroll);
+}
+
 test "a ticket's words from babylon are under its fields on the right, the gate's last lines cut to its result" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();
