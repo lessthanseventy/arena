@@ -578,6 +578,8 @@ pub const Made = struct {
     changed: ?[]const u8 = null,
     verdict: []const u8 = "untried",
     live: bool = false,
+    /// What it still takes to be live: a restart, a switch.
+    needs: [][]const u8 = &.{},
 };
 
 /// A landed step as `plan.made_by_goal` carries it.
@@ -955,6 +957,7 @@ pub const Board = struct {
             for (given.made) |*thing| {
                 thing.short = try cleanLine(arena, thing.short);
                 if (thing.changed) |words| thing.changed = try cleanLine(arena, words);
+                for (thing.needs) |*need| need.* = try cleanLine(arena, need.*);
                 if (thing.repo) |repo| thing.repo = try cleanLine(arena, repo);
             }
             for (given.ideas) |*idea| {

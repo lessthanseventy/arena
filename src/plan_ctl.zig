@@ -562,6 +562,13 @@ pub fn planKey(app: *App, key: []const u8) !void {
             if (row.kind == .made and is(key, &.{ "y", "n" })) return planDo(app, key);
         }
     }
+    if (is(key, &.{"G"})) {
+        var sheet: sheets.Sheet = undefined;
+        if (!planSheet(app, &sheet)) return;
+        const row = sheet.picked(@min(view.plan_pick, sheet.picks -| 1)) orelse return;
+        if (sheet.pickRange(row.win)) |range| view.plan_pick = range.first + range.n - 1;
+        return app.toSide();
+    }
     if (is(key, &.{"1"})) return planDo(app, "N");
     if (is(key, &.{"2"})) return planDo(app, "M");
     if (is(key, &.{"3"})) return planDo(app, "T");

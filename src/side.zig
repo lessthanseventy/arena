@@ -119,6 +119,7 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             }
             const landed = sheets.ago(&age, thing.at, app.epoch);
             lines.field(0, "landed", "{s}{s}{s}", .{ landed, if (landed.len > 0) " · " else "", if (thing.live) "live" else "not live yet" });
+            for (thing.needs) |need| lines.fieldWhole(0, "needs", need, @max(ww -| 2, 8));
             lines.field(0, "verdict", "{s}", .{switch (@import("tabs.zig").verdictOf(thing.verdict)) {
                 .works => "✔ works",
                 .not_right => "✗ not right",
