@@ -216,14 +216,12 @@ pub const App = struct {
     /// A cell's size in pixels, as the terminal says it: none from one that does not.
     cell_w: u16 = 0,
     cell_h: u16 = 0,
-    /// The picked landed thing's picture: its file, and its size in pixels once read.
-    pic_path: [512]u8 = undefined,
-    pic_len: usize = 0,
-    pic_w: u32 = 0,
-    pic_h: u32 = 0,
-    /// Where the frame being drawn wants the picture, and where the terminal has it.
-    pic_want: ?@import("picture.zig").Place = null,
-    pic_shown: ?@import("picture.zig").Place = null,
+    /// The picked landed thing's pictures.
+    pics: [@import("picture.zig").max]@import("picture.zig").Pic = undefined,
+    pics_n: usize = 0,
+    /// Where the frame being drawn wants each picture, and where the terminal has it.
+    pic_want: [@import("picture.zig").max]?@import("picture.zig").Place = @splat(null),
+    pic_shown: [@import("picture.zig").max]?@import("picture.zig").Place = @splat(null),
     /// The orchestrator's window while arena holds its size itself, tmux's `window-size` off it.
     orch_sized: ?u32 = null,
     key_at: i64 = 0,
@@ -269,6 +267,8 @@ pub const App = struct {
     /// The rows the plan's right pane is scrolled down, the thing it was scrolled for, a
     /// page of it, and whether the last frame left rows of it below the pane.
     side_scroll: usize = 0,
+    /// The line of the next picture a page down would cut or pass: the page stops there.
+    side_stop: ?usize = null,
     side_scroll_of: u64 = 0,
     side_page: usize = 1,
     side_more: bool = false,

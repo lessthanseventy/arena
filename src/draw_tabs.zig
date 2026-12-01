@@ -321,6 +321,9 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     const was_more = app.side_more;
     app.side_page = @max(body -| 2, 1);
     app.side_more = lines.n > skip + body;
+    app.side_stop = for (lines.items[0..lines.n], 0..) |line, i| {
+        if (line.size == .picture and i > skip and i <= skip + app.side_page and i - skip + line.rows > body) break i;
+    } else null;
     defer if (app.side_more != was_more) {
         app.dirty = true;
     };
@@ -331,10 +334,10 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (line.size == .under) continue;
         if (line.size == .picture) {
             const picture = @import("picture.zig");
-            const path = app.pic_path[0..app.pic_len];
+            const path = app.pics[line.pic].path[0..app.pics[line.pic].len];
             // a picture cut by the pane's end is not drawn: the terminal would draw it over the border
             if (i - skip + line.rows <= body) if (picture.cells(app, path, tw -| 2)) |size| {
-                app.pic_want = .{ .x = x, .y = ly, .cols = size.cols, .rows = size.rows, .of = std.hash.Wyhash.hash(0, path) };
+                app.pic_want[line.pic] = .{ .x = x, .y = ly, .cols = size.cols, .rows = size.rows, .of = std.hash.Wyhash.hash(0, path) };
             };
             continue;
         }
@@ -833,6 +836,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 add(out, &n, "y", "works", "y");
                 add(out, &n, "n", "not right", "n");
                 add(out, &n, "space", "card", " ");
+                if (plan_ctl.madePicture(app, row.*) != null) add(out, &n, "v", "picture", "v");
             },
             .goal, .backlog, .made_goal => add(out, &n, "space", "card", " "),
             .event => if (row.ticket != null) add(out, &n, "⏎", "its card", "\r"),

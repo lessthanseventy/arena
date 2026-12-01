@@ -645,7 +645,7 @@ pub const page_up = "\x1b[5~";
 /// The plan's right pane `rows` further down its text, while there is more of it, or back up.
 pub fn paneScroll(app: *App, rows: usize, down: bool) void {
     if (down and !app.side_more) return;
-    if (down) app.side_scroll += rows else app.side_scroll -|= rows;
+    if (down) app.side_scroll = app.side_stop orelse app.side_scroll + rows else app.side_scroll -|= rows;
     app.dirty = true;
 }
 
@@ -662,6 +662,10 @@ pub fn planKey(app: *App, key: []const u8) !void {
         if (sheet.picked(@min(view.plan_pick, sheet.picks -| 1))) |row| {
             if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item]) and try win_move.answer(app, row, key)) return;
             if (row.kind == .made and is(key, &.{ "y", "n" })) return planDo(app, key);
+            if (row.kind == .made and is(key, &.{"v"})) {
+                if (madePicture(app, row.*)) |path| _ = try app.runMarked("sent", &.{ "xdg-open", path }, false, null);
+                return;
+            }
         }
     }
     if (is(key, &.{"G"})) {
@@ -731,6 +735,13 @@ pub fn answer(app: *App, key: []const u8) !void {
             if (plainName(was)) setUndo(app, "#{d} back to {s}", .{ id, was }, "babylon update {d} --priority {s}", .{ id, was });
         },
     }
+}
+
+/// The picture or animation of the landed thing on `row` that a viewer opens at its full size.
+pub fn madePicture(app: *const App, row: sheets.Row) ?[]const u8 {
+    const b = if (app.board) |*b| b else return null;
+    const thing = (b.plan() orelse return null).madeOf(row.ticket orelse return null) orelse return null;
+    return @import("picture.zig").opens(thing.evidence);
 }
 
 /// The human's word on a landed thing: that it works is sent at once and can be taken back;

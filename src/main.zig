@@ -1039,7 +1039,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             if (whole) last_frame = now;
             app.dirty = false;
             frame.clearRetainingCapacity();
-            if (what == .all) app.pic_want = null;
+            if (what == .all) app.pic_want = @splat(null);
             try draw.frame(&app, &frame.writer, what);
             if (what == .all) try picture.sync(&app, &frame.writer);
             try tty.writeStreamingAll(io, frame.written());

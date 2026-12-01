@@ -1436,7 +1436,8 @@ const moves_board =
     \\"plan":{"driving":326,"next":[{"ticket":2,"repo":"arena","title":"free","why":"x"}],"goals":[
     \\{"epic":326,"title":"board","landed":1,"total":2,"steps":[{"ticket":760,"state":"todo"}]},
     \\{"epic":500,"title":"orchestrator","landed":0,"total":1,"steps":[{"ticket":9,"state":"todo"}]}],
-    \\"made":[{"ticket":77,"repo":"arena","short":"landed thing","verdict":"untried"}],
+    \\"made":[{"ticket":77,"repo":"arena","short":"landed thing","verdict":"untried",
+    \\"evidence":[{"kind":"txt","path":"/e/77/how.txt"},{"kind":"gif","path":"/e/77/it moves.gif"}]}],
     \\"landed_today":{"count":0,"newest":[]},
     \\"not_planned":{"count":1,"follow_ups":0,"by_repo":{"arena":1}}}}
 ;
@@ -1575,6 +1576,17 @@ test "d on a goal of Making runs babylon drive, and on one of its steps does not
     try expectSent(sent, &got, "babylon drive 500");
 }
 
+test "a page down the pane stops at a picture it would cut or pass" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.side_more = true;
+    app.side_stop = 33;
+    plan_ctl.paneScroll(&app, 44, true);
+    try std.testing.expectEqual(@as(usize, 33), app.side_scroll);
+    app.side_stop = null;
+    plan_ctl.paneScroll(&app, 44, true);
+    try std.testing.expectEqual(@as(usize, 77), app.side_scroll);
+}
+
 test "on a made thing y sends that it works and can be taken back; n asks for the sentence and sends it whole" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1586,6 +1598,9 @@ test "on a made thing y sends that it works and can be taken back; n asks for th
     defer app.board.?.deinit();
     var got: [4096]u8 = undefined;
     try pickTicket(&app, .made, 77);
+
+    try app.homeKey("v");
+    try expectSent(sent, &got, "'xdg-open' '/e/77/it moves.gif'");
 
     try app.homeKey("y");
     try expectSent(sent, &got, "babylon verdict 77 works");

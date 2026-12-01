@@ -2113,6 +2113,39 @@ test "a landed thing's pane lists its evidence: a picture and a note, each by it
     try std.testing.expect(seen[0] and seen[1]);
 }
 
+test "a landed thing's pane has a place for each of its pictures the terminal can draw, and none for a gif" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"made":[{"ticket":6,"repo":"arena","short":"The clipboard holds",
+        \\"evidence":[{"kind":"png","line":"before","path":"/e/6/before.png"},
+        \\{"kind":"gif","line":"it moving","path":"/e/6/moving.gif"},
+        \\{"kind":"png","line":"after","path":"/e/6/after.png"},
+        \\{"kind":"png","line":"later","path":"/e/6/later.png"}]}]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.sized_text = true;
+    app.cell_w = 10;
+    app.cell_h = 20;
+    for ([_][]const u8{ "/e/6/before.png", "/e/6/after.png", "/e/6/later.png" }, 0..) |path, i| {
+        app.pics[i] = .{ .len = path.len, .w = 400, .h = 200 };
+        @memcpy(app.pics[i].path[0..path.len], path);
+    }
+    app.pics_n = 3;
+    var lines: sheets.Lines = .{};
+    @import("side.zig").fill(&app, .{ .kind = .made, .ticket = 6 }, 60, &lines);
+    var places: [4]u8 = undefined;
+    var n: usize = 0;
+    for (lines.items[0..lines.n]) |line| if (line.size == .picture) {
+        try std.testing.expectEqual(@as(u16, 10), line.rows);
+        places[n] = line.pic;
+        n += 1;
+    };
+    try std.testing.expectEqualSlices(u8, &.{ 0, 1, 2 }, places[0..n]);
+    // every row a picture lies over is a line of the pane, so what follows starts under the last
+    try std.testing.expect(lines.n > 3 * 11);
+}
+
 test "a decision's pane says the option recommended and the risks above its options, and marks that option" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{},"needs_you":[{"id":"ask:4","kind":"ask","ticket":9,"text":"#9 arena  asks: which way?",

@@ -139,11 +139,14 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 const note = std.mem.eql(u8, item.kind, "txt");
                 lines.fieldWhole(0, if (note) "note" else "picture", if (item.line.len > 0) item.line else std.fs.path.basename(item.path), @max(ww -| 2, 8));
             }
-            if (picture.first(thing.evidence)) |path| if (picture.cells(app, path, ww -| 2)) |size| {
+            for (thing.evidence) |item| {
+                if (!picture.draws(item)) continue;
+                const at = picture.slot(app, item.path) orelse continue;
+                const size = picture.cells(app, item.path, ww -| 2) orelse continue;
                 lines.add(.{});
-                lines.add(.{ .size = .picture, .rows = size.rows });
+                lines.add(.{ .size = .picture, .rows = size.rows, .pic = @intCast(at) });
                 for (1..size.rows) |_| lines.add(.{});
-            };
+            }
         },
         .need => {
             const need = b.needsYou()[row.item];
