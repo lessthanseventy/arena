@@ -95,6 +95,18 @@ key o
 check "o among its keys closes it" gone '╭─ ○ orchestrator'
 menu p o
 check "o opens it again" await orch_lit
+menu p s
+click ${(z)$(spot 'i type · ⌃space menu')}
+check "a click on the foot's i type puts the keys in its input" see '^ *⌃space menu *$'
+# the plan's own foot has a ⌃space menu too: the column's is the one alone on its row
+at=(${(z)$(spot '     ⌃space menu')})
+click $((at[1] + 6)) $at[2]
+key p s
+check "a click on its ⌃space menu opens the menu, whose keys then lead back" see 'o the plan · i type · ⌃space menu'
+click ${(z)$(spot 'o the plan · i type')}
+check "and a click on its o the plan closes it" gone '╭─ ○ orchestrator'
+menu p o
+await orch_lit
 key M-h
 check "Alt+h closes it from insert" gone '╭─ ○ orchestrator'
 menu v o

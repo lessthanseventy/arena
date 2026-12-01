@@ -250,6 +250,24 @@ pub fn modeRow(app: *const App, w: *Writer) !void {
 
 const drawer_hint = "o the plan · i type · ⌃space menu";
 
+pub const HintKey = enum { plan, type, menu };
+
+/// The key of the focused column's foot that holds cell `x` of the screen's last row.
+pub fn hintAt(app: *const App, x: u16) ?HintKey {
+    if (app.overview != null or !app.columnFocused()) return null;
+    const text: []const u8 = if (app.normal) drawer_hint else "⌃space menu";
+    var at = app.term_w - app.view_w + (app.view_w -| cellCount(text)) / 2;
+    var parts = std.mem.splitSequence(u8, text, " · ");
+    const all = [_]HintKey{ .plan, .type, .menu };
+    var i: usize = if (app.normal) 0 else 2;
+    while (parts.next()) |part| : (i += 1) {
+        const cells = cellCount(part);
+        if (x >= at and x < at + cells) return all[i];
+        at += cells + 3;
+    }
+    return null;
+}
+
 /// With the pointer on the row of dots, each window's number and name in their place, the one in
 /// view a chip and any other with something to say its mark. False when they do not fit.
 fn tabs(app: *const App, w: *Writer, pen: *Pen, s: *const Session) !bool {

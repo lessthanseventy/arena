@@ -58,7 +58,20 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
 
     const view = &app.home.?;
     if (m.x >= app.term_w - app.view_w and app.sided() and !view.boxed()) {
-        if (m.y >= app.view_h) return true;
+        if (m.y >= app.view_h) {
+            if (m.leftPress() and m.y == app.view_h) if (@import("draw_strip.zig").hintAt(app, m.x)) |key| switch (key) {
+                .plan => if (app.drawerOpen()) try app.closeDrawer() else {
+                    view.focus = .plan;
+                    app.dirty = true;
+                },
+                .type => {
+                    app.normal = false;
+                    app.dirty = true;
+                },
+                .menu => app.openLeader(.root),
+            };
+            return true;
+        }
         if (m.leftPress() and try win_foot.click(app, m)) return true;
         if (try win_top.mouse(app, m)) return true;
         if (m.leftPress() and try win_feed.click(app, m)) return true;
