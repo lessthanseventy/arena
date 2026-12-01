@@ -405,8 +405,18 @@ pub const WaitingOn = struct {
     }
 };
 
+/// What the Claude on a ticket is at, as babylon read it from the session.
+pub const Doing = struct {
+    state: []const u8 = "",
+    /// The tool it is in, when it is in one.
+    doing: ?[]const u8 = null,
+    /// The last thing it said.
+    said: ?[]const u8 = null,
+};
+
 /// One ticket in `plan.now`: building under a Claude's pane, or in the pipeline at a stage.
 pub const NowItem = struct {
+    session: ?Doing = null,
     ticket: u32,
     /// None for a ticket of no repo, as a planning ticket is.
     repo: ?[]const u8 = null,

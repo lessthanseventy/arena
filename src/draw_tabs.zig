@@ -486,7 +486,19 @@ fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.R
     for (0..10) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
     try bench.say(w, rx + 1, y, bw.buffered(), draw.repoHue(r, said.repo).hue, r.panel, false);
     var count_buf: [48]u8 = undefined;
-    try bench.say(w, rx + 12, y, std.fmt.bufPrint(&count_buf, "{d} of {d} made", .{ goal.landed, goal.total }) catch "", if (goal.landed == goal.total) r.landed else r.dim, r.panel, false);
+    var on: usize = 0;
+    for (b.plan().?.now) |item| {
+        for (goal.steps) |step| if (step.ticket == item.ticket) {
+            on += 1;
+        };
+    }
+    const made = std.fmt.bufPrint(&count_buf, "{d} of {d} made", .{ goal.landed, goal.total }) catch "";
+    try bench.say(w, rx + 12, y, made, if (goal.landed == goal.total) r.landed else r.dim, r.panel, false);
+    if (goal.landed < goal.total) {
+        var on_buf: [32]u8 = undefined;
+        const who = if (on == 0) " · no one is on it" else std.fmt.bufPrint(&on_buf, " · {d} being made now", .{on}) catch "";
+        try draw.sayCut(w, rx + 12 + cellCount(made), y, who, inner -| (11 + cellCount(made)), if (on == 0) r.dim else r.building, r.panel, false);
+    }
     y += 2;
 
     var buf: [sheets.max_rows]tabs.PartLine = undefined;

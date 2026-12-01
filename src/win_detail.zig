@@ -17,6 +17,8 @@ pub const Window = struct {
     wait: []const u8 = "",
     stage: []const u8 = "",
     claude: []const u8 = "",
+    /// What its Claude is at now.
+    doing: []const u8 = "",
 };
 
 /// The block under an opened row, `indent` cells in a window `ww` cells wide: the title wrapped, a
@@ -31,6 +33,7 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     lines.fieldWhole(indent, "waits", row.wait, room);
     if (row.stage.len > 0) lines.field(indent, "stage", "{s}", .{row.stage});
     if (row.claude.len > 0) lines.field(indent, "Claude", "{s}", .{row.claude});
+    lines.fieldWhole(indent, "now", row.doing, @max(ww -| @as(usize, indent) -| 2, 8));
     const c = card orelse return;
     for (c.checks, 0..) |check, i| {
         const sign: []const u8 = if (!check.tried()) "○" else if (std.mem.eql(u8, check.result.?, "ok")) "✓" else "✗";
