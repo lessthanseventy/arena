@@ -184,6 +184,8 @@ fn askAll(app: *App, comptime fetched: bool) !void {
 }
 
 fn takeStatus(app: *App) void {
+    // an answer comes only to an ask: with none out there is no file to open
+    if (app.status_out_n == 0) return;
     var rows: Repos = undefined;
     for (list(app, &rows)) |s| {
         var buf: [std.fs.max_path_bytes]u8 = undefined;
