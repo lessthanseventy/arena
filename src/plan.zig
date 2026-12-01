@@ -17,14 +17,15 @@ pub const Style = enum { normal, dim, heading, attention };
 pub const Window = enum { move, work, rail };
 
 /// The most detail lines an opened row holds.
-pub const max_detail = 24;
+/// Room for a pane's own lines and the rows of every picture it can draw.
+pub const max_detail = 24 + 6 * 25;
 
 /// A line of an opened row's block: its text, where its label ends (the label is drawn dim) and
 /// how many cells in it starts.
 /// `size`: a `big` line's letters are two rows tall, and the `under` line after it is the row
 /// they reach down into, where nothing is drawn.
-/// A `picture` line is the first of the `rows` lines its picture is drawn over.
-pub const Line = struct { text: []const u8 = "", label: usize = 0, indent: u8 = 0, size: enum { plain, big, under, picture } = .plain, rows: u16 = 0 };
+/// A `picture` line is the first of the `rows` lines picture `pic` is drawn over.
+pub const Line = struct { text: []const u8 = "", label: usize = 0, indent: u8 = 0, size: enum { plain, big, under, picture } = .plain, rows: u16 = 0, pic: u8 = 0 };
 
 /// The detail lines of one ticket, which `win_detail.fill` fills.
 pub const Lines = struct {
