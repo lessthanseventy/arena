@@ -162,6 +162,26 @@ claim "a start sweeps a temp file a killed hook left" test ! -e $work/run/sessio
 claim "but not one a hook may still be writing" test -e $work/run/sessions/.s9.Zz99Zz
 rm -f $work/run/sessions/.s9.Zz99Zz
 
+print -r -- '#!/bin/sh
+printf "%s\n" "$*" > "'$work'/claude.args"
+echo "A New Title"' > $work/bin/claude
+chmod +x $work/bin/claude
+print -r -- '{"type":"user","message":{"content":"build the thing"}}' > $work/transcript.jsonl
+asked() {
+  local n=0
+  until [[ -e $work/claude.args ]] || (( n++ >= 50 )); do sleep 0.1; done
+  [[ -e $work/claude.args ]]
+}
+print -n 4 > $work/opt/@arena_claude_prompts
+ARENA_TITLE_MODEL=sonnet send prompt "{prompt: \"again\", transcript_path: \"$work/transcript.jsonl\"}"
+claim "the fifth prompt asks a model for the topic" asked
+claim "the model the setting names" grep -q -- '--model sonnet ' $work/claude.args
+rm -f $work/claude.args
+print -n 9 > $work/opt/@arena_claude_prompts
+ARENA_TITLE_MODEL= send prompt "{prompt: \"again\", transcript_path: \"$work/transcript.jsonl\"}"
+sleep 1
+claim "and none when the setting is empty" test ! -e $work/claude.args
+
 print '{"ctx":41,"model":"Opus 5.5"}' > $work/run/sessions/s1.meter
 : > $work/run/sessions/s1.checkpoint
 send end '{}'

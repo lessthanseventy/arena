@@ -96,7 +96,9 @@ title() {
 # last prompts typed, unless it has been renamed. Without TMUX_PANE that Claude's own hooks here
 # mark nothing.
 retitle() {
-	[ -f "$transcript" ] && command -v claude >/dev/null || return 0
+	# set empty, no model is called and the title stays Claude Code's own
+	model=${ARENA_TITLE_MODEL-haiku}
+	[ -n "$model" ] && [ -f "$transcript" ] && command -v claude >/dev/null || return 0
 	grep -q '"type":"custom-title"' "$transcript" && return 0
 	# a message sent while it works is queued, not a user record; the summary a compaction leaves is not one
 	prompts=$(grep -E '"type":"user"|"operation":"enqueue"' "$transcript" | tail -400 | jq -r '
@@ -108,7 +110,7 @@ retitle() {
 	began=$(grep '"type":"ai-title"' "$transcript" | head -1 | jq -r '.aiTitle // ""' 2>/dev/null)
 	now=$(tmux show -pqv -t "$pane" @arena_claude_title 2>/dev/null)
 	topic=$(printf 'Began as: %s\nCalled now: %s\nLatest requests, oldest first:\n%s\n' "$began" "$now" "$prompts" |
-		env -u TMUX_PANE ARENA_RETITLE=1 timeout 90 claude -p --safe-mode --model haiku --tools "" --no-session-persistence \
+		env -u TMUX_PANE ARENA_RETITLE=1 timeout 90 claude -p --safe-mode --model "$model" --tools "" --no-session-persistence \
 			"Above is how a user's conversation with a coding agent began, what it is called now, and what \
 they asked since. Short replies like 'yes' or 'go ahead' continue the work before them. If what it is \
 called now still fits the latest requests, reply with it unchanged. Otherwise reply with a title of 2 to 4 \

@@ -229,6 +229,8 @@ With the mouse:
 - Colours come from `~/.config/ficciones/theme/palette.sh` when that file exists, and are read
   again when it changes. Without it arena uses your terminal's own colours.
 - Set `ARENA_REDUCED_MOTION` to stop the border turning and the strips sliding.
+- A session's topic is asked of a small model every fifth prompt. `ARENA_TITLE_MODEL` names it
+  (`haiku` by default); set empty, no model is called and the title stays Claude Code's own.
 - Copying goes through the terminal's clipboard escape (OSC 52), so the terminal has to allow it.
 - Marks are up to two seconds behind: arena asks tmux for them on a timer.
 - A program that draws kitty graphics the way it must under tmux, wrapped for passthrough and
