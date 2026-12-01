@@ -3695,6 +3695,50 @@ test "the plan's pick stays on its Your move item when one above it leaves, so t
     try std.testing.expectEqualStrings("ask:89", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
 }
 
+test "the plan's pick stays on its thing when Needs you grows above it, takes the list's last when its own leaves, and the tab's first thing when Needs you empties" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const head =
+        \\{"tickets":[],"backlog":[{"id":1427,"repo":"babylon","kind":"epic","title":"Stacks","status":"backlog"},
+        \\{"id":1428,"repo":"babylon","kind":"epic","title":"Rails","status":"backlog"}],"needs_you":[
+    ;
+    const tried = "{\"id\":\"try:1452\",\"kind\":\"try\",\"ticket\":1452,\"repo\":\"arena\",\"text\":\"#1452 arena  to try\",\"actions\":[]}";
+    const ask = "{\"id\":\"ask:89\",\"kind\":\"ask\",\"ticket\":1437,\"repo\":\"babylon\",\"text\":\"#1437 babylon  asks: Which?\",\"actions\":[{\"key\":\"1\",\"label\":\"One\",\"argv\":[\"babylon\",\"answer\",\"89\",\"1\"]}]}";
+    const tail =
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":1427,"title":"Stacks","state":"idea","steps":0},
+        \\{"epic":1428,"title":"Rails","state":"idea","steps":0}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    var app = try tryApp(sent, head ++ ask ++ tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.roles = @import("parts.zig").roles();
+    app.home.?.focus = .plan;
+    const view = &app.home.?;
+    view.tab = .want;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.rail).?.first + 1;
+    try std.testing.expectEqual(@as(?u32, 1428), sheet.picked(view.plan_pick).?.ticket);
+
+    try plan_ctl.setBoard(&app, head ++ tried ++ "," ++ ask ++ tail);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(sheets.Window.rail, sheet.picked(view.plan_pick).?.win);
+    try std.testing.expectEqual(@as(?u32, 1428), sheet.picked(view.plan_pick).?.ticket);
+
+    view.plan_pick = sheet.pickRange(.move).?.first + 1;
+    try plan_ctl.setBoard(&app, head ++ tried ++ tail);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqualStrings("try:1452", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
+
+    try plan_ctl.setBoard(&app, head ++ tail);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(sheets.Window.rail, sheet.picked(view.plan_pick).?.win);
+    try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
+}
+
 test "⏎ on a Claude with no ticket in the Claudes list shows its window, space opens its popup, and its peek is its window" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],

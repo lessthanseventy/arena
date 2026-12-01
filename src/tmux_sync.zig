@@ -343,7 +343,9 @@ fn onPanes(app: *App, body: []const u8) !void {
         if (!s.placed) s.scroll = app.target(s);
         s.placed = true;
     }
+    const held = plan_ctl.hold(app);
     try plan_ctl.syncWaiting(app);
+    plan_ctl.putBack(app, held);
     try notify(app);
     app.follow_active = false;
     if (app.cur()) |s| try app.see(s);

@@ -91,6 +91,66 @@ fn scopeAgain(app: *App, b: *const tickets.Board) usize {
 
 /// The board file's text as read now: the board it holds takes the place of the one before;
 /// there is none when there is no file, and one that does not parse leaves a board there was.
+/// What the plan's pick is on, kept across a change of the rows: the lists shift under a bare
+/// place when a thing arrives or leaves above it.
+pub const Held = struct {
+    win: sheets.Window = .rail,
+    ticket: ?u32 = null,
+    need_buf: [128]u8 = undefined,
+    need_len: usize = 0,
+    /// Its place among its own list's rows.
+    at: usize = 0,
+    on: bool = false,
+
+    fn need(h: *const Held) ?[]const u8 {
+        return if (h.need_len > 0) h.need_buf[0..h.need_len] else null;
+    }
+};
+
+pub fn hold(app: *const App) Held {
+    var h: Held = .{};
+    const view = app.home orelse return h;
+    var sheet: sheets.Sheet = undefined;
+    if (app.board == null or !planSheet(app, &sheet)) return h;
+    const row = sheet.picked(view.plan_pick) orelse return h;
+    const range = sheet.pickRange(row.win) orelse return h;
+    h = .{ .win = row.win, .ticket = row.ticket, .at = view.plan_pick - range.first, .on = true };
+    if (row.kind == .need) {
+        const id = app.board.?.needsYou()[row.item].id;
+        if (id.len <= h.need_buf.len) {
+            @memcpy(h.need_buf[0..id.len], id);
+            h.need_len = id.len;
+        }
+    }
+    return h;
+}
+
+/// The pick put back on what `h` held. Gone, the next thing of its list has its place, or the
+/// list's last; with its list empty, the first thing of the tab, so the pick is never on nothing
+/// and never in a list it was not in while that list has a thing.
+pub fn putBack(app: *App, h: Held) void {
+    if (!h.on) return;
+    const view = if (app.home) |*v| v else return;
+    var sheet: sheets.Sheet = undefined;
+    if (app.board == null or !planSheet(app, &sheet)) return;
+    for (sheet.rows[0..sheet.n]) |row| {
+        const pick = row.pick orelse continue;
+        if (row.win != h.win) continue;
+        const same = if (h.need()) |id|
+            row.kind == .need and std.mem.eql(u8, app.board.?.needsYou()[row.item].id, id)
+        else
+            row.kind != .need and h.ticket != null and row.ticket == h.ticket;
+        if (!same) continue;
+        view.plan_pick = pick;
+        return;
+    }
+    if (sheet.pickRange(h.win)) |range| {
+        view.plan_pick = range.first + @min(h.at, range.n - 1);
+    } else if (sheet.pickRange(.rail)) |range| {
+        view.plan_pick = range.first;
+    } else view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
+}
+
 pub fn setBoard(app: *App, text: ?[]const u8) !void {
     var failed: ?anyerror = null;
     var fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
@@ -105,8 +165,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
     boardBack(app);
     var old = app.board;
     if (old) |*ob| if (app.home) |view| keepScope(app, ob, view.plan_repo);
-    var id_buf: [128]u8 = undefined;
-    const picked_need = app.pickedNeedId(&id_buf);
+    const held = hold(app);
     app.board_error = failed;
     app.board = fresh;
     if (app.home) |*view| view.plan_repo = if (app.board) |*nb| scopeAgain(app, nb) else 0;
@@ -116,7 +175,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         app.home = .{ .back = view.back };
     };
     try syncWaiting(app);
-    if (picked_need) |id| app.pickNeed(id);
+    putBack(app, held);
     try app.frameSync();
     // the feed's height may change, and the orchestrator's window with it
     app.want_list = true;

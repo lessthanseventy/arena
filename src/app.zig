@@ -2773,30 +2773,6 @@ pub const App = struct {
         }
     }
 
-    /// The id of the Your move item the plan's pick is on, copied into `buf`.
-    pub fn pickedNeedId(app: *const App, buf: []u8) ?[]const u8 {
-        const view = app.home orelse return null;
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return null;
-        const row = sheet.picked(view.plan_pick) orelse return null;
-        if (row.kind != .need) return null;
-        const id = app.board.?.needsYou()[row.item].id;
-        if (id.len > buf.len) return null;
-        @memcpy(buf[0..id.len], id);
-        return buf[0..id.len];
-    }
-
-    /// The plan's pick put on the row of Your move item `id`, when it is still there.
-    pub fn pickNeed(app: *App, id: []const u8) void {
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return;
-        for (sheet.rows[0..sheet.n]) |row| {
-            if (row.kind != .need or !std.mem.eql(u8, app.board.?.needsYou()[row.item].id, id)) continue;
-            app.home.?.plan_pick = row.pick orelse return;
-            return;
-        }
-    }
-
     fn toggleHome(app: *App) !void {
         app.orchestrating = false;
         app.dirty = true;
