@@ -132,9 +132,15 @@ const Part = struct {
     buf: [8192]u8 = undefined,
     used: usize = 0,
 
+    /// A line always lands while there is a row for it: with the text buffer full it holds what
+    /// fits, as the items' `starts` count on every line added being there.
     fn add(p: *Part, kind: Kind, failed: bool, comptime fmt: []const u8, args: anytype) void {
         if (p.n == p.lines.len) return;
-        const text = std.fmt.bufPrint(p.buf[p.used..], fmt, args) catch return;
+        var out: std.Io.Writer = .fixed(p.buf[p.used..]);
+        out.print(fmt, args) catch {};
+        var text = out.buffered();
+        // a cut may fall inside a character
+        while (text.len > 0 and !std.unicode.utf8ValidateSlice(text)) text = text[0 .. text.len - 1];
         p.used += text.len;
         p.lines[p.n] = .{ .kind = kind, .failed = failed, .text = text };
         p.n += 1;
@@ -871,4 +877,16 @@ test "the feed holds only Your move: what is building, queued, next or landed ha
             try std.testing.expect(std.mem.indexOf(u8, f.line(i).text, gone) == null);
         }
     }
+}
+
+test "a line added with the text buffer full still lands, with what fits of it" {
+    var p: Part = .{};
+    var long: [1200]u8 = undefined;
+    for (0..600) |i| @memcpy(long[2 * i ..][0..2], "é");
+    for (0..12) |_| p.add(.item, false, "{s}", .{long[0..]});
+    try std.testing.expectEqual(@as(usize, 12), p.n);
+    try std.testing.expectEqual(@as(usize, 1200), p.lines[0].text.len);
+    try std.testing.expect(p.lines[6].text.len < 1200);
+    try std.testing.expect(std.unicode.utf8ValidateSlice(p.lines[6].text));
+    try std.testing.expectEqual(@as(usize, 0), p.lines[11].text.len);
 }
