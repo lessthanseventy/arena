@@ -299,7 +299,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const label = line.text[0..@min(line.label, line.text.len)];
         if (label.len > 0) try bench.say(w, x, ly, label, r.dim, r.panel, false);
         const value = line.text[label.len..];
-        try draw.sayCut(w, x + cellCount(label), ly, value, rw -| line.indent -| cellCount(label), if (i == 0) r.text else wordHue(r, value), r.panel, i == 0);
+        try draw.sayCut(w, x + cellCount(label), ly, value, rw -| line.indent -| cellCount(label), if (i == 0 or line.label == 0) r.text else wordHue(r, value), r.panel, i == 0);
     }
     if (row.ticket == app.side_of and lines.n + 2 < body) try ticketWords(app, w, r, rx, f.y + 1 + @as(u16, @intCast(lines.n + 1)), rw, body - lines.n - 1);
 }
@@ -736,7 +736,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 add(out, &n, "n", "not right", "n");
                 add(out, &n, "space", "card", " ");
             },
-            .goal, .backlog => add(out, &n, "space", "card", " "),
+            .goal, .backlog, .made_goal => add(out, &n, "space", "card", " "),
             .need => add(out, &n, "⏎", "open", "\r"),
             else => {},
         }
