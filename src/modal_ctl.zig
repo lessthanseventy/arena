@@ -495,7 +495,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
                 .send_back => "s",
                 else => continue,
             };
-            const label = if (action == .close and card.status == .backlog) (if (card.isEpic()) "close idea…" else "close ticket…") else app.buttonLabel("", card.id, action.label());
+            const label = if (action == .close and card.status == .backlog) (if (card.isEpic()) "close idea…" else "close ticket…") else if (action == .close) "close ticket" else app.buttonLabel("", card.id, action.label());
             const button: ModalButton = .{ .action = .{ .card = action }, .key = key, .label = label, .x = x, .y = foot };
             if (x + button.width() > right or n == out.len) break;
             out[n] = button;
