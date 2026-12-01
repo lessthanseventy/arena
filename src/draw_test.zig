@@ -1970,7 +1970,7 @@ test "the working line says how many are being made and each one's name, state a
     try std.testing.expectEqual(anyRow(&shot.grid, "nothing needs you").? + 1, at);
     try std.testing.expect(shot.grid.find(at, 0, 120, "first in flight") != null);
     try std.testing.expect(shot.grid.find(at, 0, 120, "5m") != null);
-    try std.testing.expect(shot.grid.find(at, 0, 120, "second in flight stalled") != null);
+    try std.testing.expect(shot.grid.find(at, 0, 120, "second in flight stuck: ") != null);
 
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);

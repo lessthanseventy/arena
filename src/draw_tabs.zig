@@ -336,7 +336,7 @@ fn wordHue(r: theme.Roles, said: []const u8) @TypeOf(r.text) {
         }
     }.any;
     if (has(said, &.{ "sent back", "failed", "✗", "not right" })) return r.failed;
-    if (has(said, &.{ "stalled", "held for you", "paused" })) return r.you;
+    if (has(said, &.{ "stuck", "held for you", "paused" })) return r.you;
     if (has(said, &.{ "landed", "✔", "✓", "works", "passed", "made", "installed" })) return r.landed;
     if (has(said, &.{ "waits", "after #", "paused", "held", "queued", "not tried" })) return r.queued;
     if (has(said, &.{ "building", "being made", "reviewing", "verifying", "landing", "starting" })) return r.building;
@@ -824,7 +824,7 @@ test "a failed stage is red on a row still being made, what is held is the human
     try std.testing.expectEqual(r.failed, stateInk(r, .{ .mark = .moving, .state = "failed" }));
     try std.testing.expectEqual(r.building, stateInk(r, .{ .mark = .moving, .state = "reviewing" }));
     try std.testing.expectEqual(r.you, stateInk(r, .{ .mark = .held, .state = "paused" }));
-    try std.testing.expectEqual(r.you, wordHue(r, "stalled 12m"));
+    try std.testing.expectEqual(r.you, wordHue(r, "stuck: idle 12m"));
     try std.testing.expectEqual(r.text, wordHue(r, "a reply is refused like a write's"));
     try std.testing.expectEqual(r.failed, wordHue(r, "sent back · the gate"));
 }

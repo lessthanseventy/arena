@@ -432,7 +432,17 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .now => {
             const item = given.now[row.item];
             const stage = item.stage orelse "";
-            const state: []const u8 = if (item.paused) "paused" else if (item.stalled != null) "stalled" else if (item.waiting_on) |on| on.say(&words.state) else if (stage.len > 0) stage else if (std.mem.eql(u8, item.state, "landing")) "landing" else "being made";
+            const state: []const u8 = if (item.paused)
+                "paused"
+            else if (item.stalled) |why|
+                std.fmt.bufPrint(&words.state, "stuck: {s}", .{why}) catch "stuck"
+            else if (item.waiting_on) |on|
+                on.say(&words.state)
+            else if (std.mem.eql(u8, stage, "failed"))
+                "sent back"
+            else if (stage.len > 0)
+                stage
+            else if (std.mem.eql(u8, item.state, "landing")) "landing" else "being made";
             return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, item.since, epoch) };
         },
         .next => {

@@ -63,9 +63,9 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 const when = sheets.ago(&back_age, back.at, app.epoch);
                 const ago_word = if (when.len == 0 or std.mem.eql(u8, when, "now")) "" else " ago";
                 break :blk lines.print("sent back{s}{s}{s}{s}{s}", .{ if (when.len > 0) " " else "", when, ago_word, if (back.cause.len > 0) " · " else "", back.cause });
-            } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " · " else "", since });
+            } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " for " else "", since });
             var said: [64]u8 = undefined;
-            const wait = if (item.stalled) |why| lines.print("stalled · {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
+            const wait = if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
             win_detail.fill(app, lines, .{ .ticket = item.ticket, .title = item.name(), .wait = wait, .stage = stage, .claude = claudeLine(app, lines, item) }, ww, 0);
         },
         .next => {
