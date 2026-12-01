@@ -3868,6 +3868,15 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     app.view_h = 30;
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
+    // and so does a click on the row already picked
+    app.home = .{ .focus = .plan, .plan_pick = 1 };
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const row_y = for (2..30) |y| {
+        if (plan_ctl.planRowAt(&app, &sheet, 8, @intCast(y))) |at| if (sheet.rows[at].pick == 1) break @as(u16, @intCast(y));
+    } else return error.NoRow;
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = 8, .y = row_y, .release = false });
+    try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
     var got: [128]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "select-pane") == null);

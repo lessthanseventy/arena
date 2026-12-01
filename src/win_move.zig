@@ -125,6 +125,14 @@ pub fn answer(app: *App, row: *const sheets.Row, pressed: []const u8) !bool {
 
 /// Space, ⏎ or a click on a Your move row: its ticket's card opens in the middle column, with
 /// its checks and the item's buttons; a draft opens its own modal.
+/// A click that opens an item which is a Claude waiting in its pane, or a ticket whose Claude has
+/// stopped: it goes to that pane, as Enter does. Whether the item was one.
+pub fn go(app: *App, row: *const sheets.Row) !bool {
+    const need = app.board.?.needsYou()[row.item];
+    if (!std.mem.eql(u8, need.kind, "pane") and !std.mem.eql(u8, need.kind, "stuck")) return false;
+    return win_feed.act(app, itemOf(need, row.item, null), "\r");
+}
+
 pub fn open(app: *App, row: *const sheets.Row) !void {
     const need = app.board.?.needsYou()[row.item];
     if (isDrive(need)) return plan_ctl.openMaking(app);

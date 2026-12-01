@@ -894,6 +894,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         const again = view.plan_pick == pick;
         view.plan_pick = pick;
         app.dirty = true;
+        if (row.kind == .need and (again or row.win == .move)) if (try win_move.go(app, &row)) return;
         if (row.win == .move) return win_move.open(app, &row);
         const kept_idea = row.kind == .idea and sheets.Sheet.ideaState(app.board.?.plan().?.ideas[row.item]) == .idea;
         if (row.kind == .backlog or kept_idea) {
