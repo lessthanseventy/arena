@@ -162,6 +162,14 @@ claim "a start sweeps a temp file a killed hook left" test ! -e $work/run/sessio
 claim "but not one a hook may still be writing" test -e $work/run/sessions/.s9.Zz99Zz
 rm -f $work/run/sessions/.s9.Zz99Zz
 
+send tool '{tool_name: "Bash", tool_input: {command: "make"}}'
+written=$(stat -c %i $rec)
+send tool '{tool_name: "Bash", tool_input: {command: "make"}, tool_response: {stdout: "ok"}}'
+claim "a tool call's later event, saying what its first did, leaves the record as it is" test $(stat -c %i $rec) = $written
+send tool '{tool_name: "Bash", tool_input: {command: "make test"}}'
+claim "and the next call writes it" test $(stat -c %i $rec) != $written
+is .doing "Bash make test" "with what it does"
+
 print -r -- '#!/bin/sh
 printf "%s\n" "$*" > "'$work'/claude.args"
 echo "A New Title"' > $work/bin/claude

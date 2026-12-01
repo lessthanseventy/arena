@@ -28,14 +28,20 @@ now=$(date +%s)
 [ "${1:-}" = end ] || tmux set -p -t "$pane" @arena_claude_at "$now" 2>/dev/null
 opt() { tmux set -p -t "$pane" "$1" "$2" 2>/dev/null; }
 sessions="${XDG_RUNTIME_DIR:-/tmp}/sessions"
-sid=$(printf '%s' "$json" | jq -r '.session_id // empty' 2>/dev/null)
+# A tool and what it is used on: its command's first line, its file's name, its pattern.
+tool_text='.tool_name + " " + (.tool_input | .command // (.file_path // .path // "" | split("/") | last) // .pattern // .description // .url // "" | tostring | split("\n")[0])'
+# every event's fields in one jq: a tool call runs this hook three times
+{ IFS= read -r sid && IFS= read -r transcript && IFS= read -r cwd && IFS= read -r agent && IFS= read -r doing && IFS= read -r starts; } <<EOF
+$(printf '%s' "$json" | jq -r '(.session_id // ""), (.transcript_path // ""), (.cwd // ""), (.agent_id // ""),
+	('"$tool_text"' | tostring | gsub("[\t\r\n]"; " ") | .[0:80]),
+	(if (.tool_response | type) == "object" and (.tool_response.backgroundTaskId != null or .tool_response.status == "async_launched") then "1" else "" end)' 2>/dev/null)
+EOF
 case $sid in "" | */* | .*) sid= ;; esac
 # The session's record, in state $1 (idle | working | done | waiting | stalled). `session set` writes goal
 # and next into the same file, so it is read and written under the lock or they are lost.
 record() {
 	[ -n "$sid" ] || return 0
 	(
-		cwd=$(printf '%s' "$json" | jq -r '.cwd // empty')
 		top=$(git -C "${cwd:-.}" rev-parse --show-toplevel 2>/dev/null) || top=$cwd
 		[ -d "$sessions" ] || mkdir -m 700 "$sessions" 2>/dev/null
 		# without the lock nothing is written: a write over another's would lose its goal and next
@@ -73,7 +79,6 @@ record() {
 event=${1:-}
 # A line of the hook's JSON, picked out by jq, at most 80 characters. arena reads it between tabs.
 text() { command -v jq >/dev/null && printf '%s' "$json" | jq -r "$1"' | tostring | gsub("[\t\r\n]"; " ") | .[0:80]' 2>/dev/null; }
-transcript=$(printf '%s' "$json" | jq -r '.transcript_path // ""' 2>/dev/null)
 # What the conversation is about: the name it was renamed to, else the topic `retitle` last gave
 # it, else the title Claude Code gave it at its start. grep first, as a transcript runs to
 # hundreds of megabytes.
@@ -124,7 +129,6 @@ Install Fix." 2>/dev/null |
 }
 # The branch, "detached" and its commit, or "no repo".
 branch() {
-	cwd=$(printf '%s' "$json" | jq -r '.cwd // ""' 2>/dev/null)
 	[ -d "$cwd" ] || return 0
 	if ! git -C "$cwd" rev-parse --git-dir >/dev/null 2>&1; then
 		b='no repo'
@@ -140,8 +144,6 @@ tokens() {
 	grep '"type":"assistant"' "$transcript" | tail -1 | jq -r '.message.usage |
 		(.input_tokens // 0) + (.cache_read_input_tokens // 0) + (.cache_creation_input_tokens // 0)' 2>/dev/null
 }
-# A tool and what it is used on: its command's first line, its file's name, its pattern.
-tool_text='.tool_name + " " + (.tool_input | .command // (.file_path // .path // "" | split("/") | last) // .pattern // .description // .url // "" | tostring | split("\n")[0])'
 # What runs in the background is kept in @arena_claude_running, as JSON: an entry of id, type
 # and description for each shell and subagent started, until a notification says it finished or
 # a stop lists what runs. arena shows that list from @arena_claude_agents, the subagents'
@@ -239,14 +241,16 @@ prompt)
 # with nothing listed running it is shown as what runs. A shell or subagent the session starts
 # in the background is listed.
 tool)
-	if [ -n "$(text '.agent_id // ""')" ]; then
+	if [ -n "$agent" ]; then
 		opt @arena_claude_stirred "$now"
 		[ "$(running)" = '[]' ] && opt @arena_claude_background "$(text '"agent " + (.agent_type // "") + ": " + ('"$tool_text"')')"
 		exit 0
 	fi
 	mark=working
-	opt @arena_claude_doing "$(text "$tool_text")"
-	listed 'if .tool_response.backgroundTaskId then
+	# a call's second and third events say what its first did: the record is not written again
+	[ "$(tmux show -pqv -t "$pane" @arena_claude_doing 2>/dev/null)" = "$doing" ] && same=1
+	opt @arena_claude_doing "$doing"
+	[ -n "$starts" ] && listed 'if .tool_response.backgroundTaskId then
 			$list + [{id: .tool_response.backgroundTaskId, type: "shell",
 				description: (.tool_input.description // .tool_input.command // "" | split("\n")[0])}]
 		elif .tool_response.status == "async_launched" then
@@ -296,7 +300,9 @@ end)
 	;;
 *) exit 0 ;;
 esac
-[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = "$mark" ] || opt @arena_claude_since "$now"
+was=$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)
+[ "$was" = "$mark" ] || opt @arena_claude_since "$now"
 opt @arena_claude "$mark"
+[ -n "${same:-}" ] && [ "$was" = "$mark" ] && exit 0
 case $mark in background) record working ;; *) record "$mark" ;; esac
 exit 0
