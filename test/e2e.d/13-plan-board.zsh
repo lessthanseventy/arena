@@ -37,7 +37,9 @@ see 'Its card +␣'
 key g
 check "g holds what is done to a goal" see 'Drive +d'
 key Escape
-check "and Escape closes the menu from inside a group" gone 'Drive +d'
+check "Escape in a group goes back to the menu's root" see '▸ +Ticket +t'
+key Escape
+check "and Escape there closes the menu" gone '▸ +Ticket +t'
 menu t p
 check "priority from the menu asks which, on the plan's foot" see '\? priority of #600 .*, now med:  l low · m med · h high · n keep'
 key h
@@ -143,12 +145,12 @@ check "j to a next ticket" see '▌○ #7 Lights +│'
 menu t j
 check "the menu's move down moves it down next, through babylon" await last 'next 7 --at 2'
 check "and the menu stays, for the next place" see 'Move down +j'
-key Escape
+key Escape Escape
 check "the pick going with it" see '▌○ #9 Doors'
 : >$tmp/babylon
 menu t k
 check "move up on that row moves it back up" await last 'next 9 --at 1'
-key Escape
+key Escape Escape
 check "the pick going with it" see '▌○ #7 Lights'
 : >$tmp/babylon
 menu t u

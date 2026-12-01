@@ -190,8 +190,9 @@ pub const Menu = struct {
             return .none;
         }
         if (nav.isOpen(key)) return m.picks(m.items[m.selected]);
-        if (std.mem.eql(u8, key, "\x1b")) return .close;
-        if (m.group != null and m.group.? != .root and nav.anyKey(key, &.{ "\x7f", "\x08" })) return .back;
+        const deep = m.group != null and m.group.? != .root;
+        if (std.mem.eql(u8, key, "\x1b")) return if (deep) .back else .close;
+        if (deep and nav.anyKey(key, &.{ "\x7f", "\x08" })) return .back;
         return .none;
     }
 

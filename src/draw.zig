@@ -452,7 +452,7 @@ pub fn rowHasText(row: anytype) bool {
 }
 
 const plan_keys = [_][2][]const u8{
-    .{ "tab, shift-tab", "the next tab, or the one before: Want, what is asked for; Making, what is being built; Made, what landed" },
+    .{ "tab shift-tab", "the next tab, or the one before: Want, what is asked for; Making, what is being built; Made, what landed" },
     .{ "j k, arrows", "pick a row: needs you's items, then the rail's things" },
     .{ "l h, → ←", "into the picked thing, its rows the rail and the right its ticket; and back out to the tab's things" },
     .{ "⏎, click it", "go: building or stuck, its Claude; next, start it; in the pipeline, its card; an idea, plan it; a group, into it" },
@@ -498,8 +498,18 @@ fn keysBox(app: *App, w: *Writer, list: []const [2][]const u8, title: []const u8
     const x = left + (width -| bw) / 2;
     const edge = ink(app, "amber", 4);
     var pen: Pen = .{};
-    var y: u16 = @min(3, app.view_h -| (list.len + 3));
-    if (y == 0 or bw < 32) return;
+    if (bw < 32) return;
+    var rows: usize = 0;
+    for (list) |pair| {
+        var rest = pair[1];
+        rows += @intFromBool(rest.len == 0);
+        while (rest.len > 0) : (rows += 1) rest = text_mod.breakLine(rest, inner - 14).rest;
+    }
+    // on a screen too short for every line whole, a line each, cut
+    const whole = rows + 3 < app.view_h;
+    if (!whole) rows = list.len;
+    var y: u16 = @min(3, app.view_h -| (rows + 3));
+    if (y == 0) return;
     try pen.set(w, edge, null);
     try w.print("\x1b[{d};{d}H╭─", .{ y, x + 1 });
     try pen.set(w, heading(app), null);
@@ -508,15 +518,22 @@ fn keysBox(app: *App, w: *Writer, list: []const [2][]const u8, title: []const u8
     for (cellCount(title) + 1..bw - 2) |_| try w.writeAll("─");
     try w.writeAll("╮");
     for (list) |pair| {
-        y += 1;
-        try pen.set(w, edge, null);
-        try w.print("\x1b[{d};{d}H│ ", .{ y, x + 1 });
-        try pen.set(w, heading(app), null);
-        try fitted(w, pair[0], 14);
-        try pen.set(w, .{}, null);
-        try fitted(w, pair[1], inner -| 14);
-        try pen.set(w, edge, null);
-        try w.writeAll(" │");
+        var rest = pair[1];
+        var key = pair[0];
+        while (rest.len > 0 or key.len > 0) {
+            const broken: text_mod.Line = if (whole) text_mod.breakLine(rest, inner - 14) else .{ .line = rest, .rest = "", .gap = 0 };
+            rest = broken.rest;
+            y += 1;
+            try pen.set(w, edge, null);
+            try w.print("\x1b[{d};{d}H│ ", .{ y, x + 1 });
+            try pen.set(w, heading(app), null);
+            try fitted(w, key, 14);
+            try pen.set(w, .{}, null);
+            try fitted(w, broken.line, inner - 14);
+            try pen.set(w, edge, null);
+            try w.writeAll(" │");
+            key = "";
+        }
     }
     y += 1;
     try boxLine(w, &pen, edge, ink(app, "dim", 8), x, y, "any key puts this away", inner);

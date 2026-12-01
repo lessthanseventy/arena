@@ -96,7 +96,9 @@ check "Backspace is back to the root" see '▸ +Ticket +t'
 key w
 check "w holds the window's menu" see 'New window +n'
 key Escape
-check "Escape closes it" gone 'New window +n'
+check "Escape goes back to the root" see '▸ +Ticket +t'
+key Escape
+check "and Escape there closes it" gone '▸ +Ticket +t'
 gone '◆ alpha: two'
 
 key C-Space
