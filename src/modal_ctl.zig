@@ -680,10 +680,21 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
         },
         .reopen_no => view.reopening = false,
         .option => |choice| {
-            const ask = (modalCard(app) orelse return).ask orelse return;
+            const asked = modalCard(app) orelse return;
+            const ask = asked.ask orelse return;
             if (choice > ask.options.len) return;
-            try app.answerAsk(ask.id, choice);
             view.detail = null;
+            // through its Needs-you item where babylon lists one, so the row says it was sent
+            // and a refusal is said, as an answer from the list is
+            const key = [1]u8{'0' + choice};
+            const need = app.board.?.askNeed(asked.id) orelse return app.answerAsk(ask.id, choice);
+            for (need.actions) |answer| {
+                const argv = answer.argv orelse continue;
+                if (!std.mem.eql(u8, answer.key, &key) or answer.needs != null) continue;
+                if (app.takeOff(need.id, need.ticket, answer.label)) _ = try app.runNeed(need.id, argv);
+                return;
+            }
+            try app.answerAsk(ask.id, choice);
         },
         .words => {
             const w = askWords(app, modalCard(app) orelse return) orelse return;

@@ -1051,7 +1051,9 @@ test "a backlog ticket's card with an open ask lists its options, and 1 answers 
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon answer 9 1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'answer' '9' '1'") != null);
+    try std.testing.expectEqualStrings("x…", app.flying("ask:9", 4).?.said());
+    try std.testing.expect(app.sentSaid() != null);
 }
 
 test "a ticket with an open ask and a try sheet: the ask's row shows the ask and 1 answers it, the try row shows the sheet" {
@@ -1112,7 +1114,7 @@ test "a ticket with an open ask and a try sheet: the ask's row shows the ask and
     try modal_ctl.modalKey(&app, "1");
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
-    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "babylon answer 9 1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'answer' '9' '1'") != null);
 }
 
 test "a send-back with an open ask on one ticket: the card opened from the send-back row marks that row open, and from the ask row the ask's" {
