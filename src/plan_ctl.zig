@@ -151,6 +151,26 @@ pub fn putBack(app: *App, h: Held) void {
     } else view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
 }
 
+/// Closes what is open on a thing the board no longer has: an item's card, a draft, a goal or
+/// repo gone into. Whether it left a thing gone into, whose rows the rail no longer lists.
+fn closeGone(app: *App) bool {
+    const view = if (app.home) |*v| v else return false;
+    const b = if (app.board) |*b| b else return false;
+    if (view.item_open and app.itemNeed() == null) view.item_open = false;
+    if (view.draft) |epic| {
+        const ideas = if (b.plan()) |given| given.ideas else &.{};
+        const there = for (ideas) |idea| {
+            if (idea.epic == epic and sheets.Sheet.ideaState(idea) == .draft) break true;
+        } else false;
+        if (!there) closeDraft(app);
+    }
+    if (view.deepThing()) |d| if (!tabs.holds(b, d)) {
+        view.deep = false;
+        return true;
+    };
+    return false;
+}
+
 pub fn setBoard(app: *App, text: ?[]const u8) !void {
     var failed: ?anyerror = null;
     var fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
@@ -175,7 +195,14 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         app.home = .{ .back = view.back };
     };
     try syncWaiting(app);
+    const left = closeGone(app);
     putBack(app, held);
+    if (left and held.win == .rail) {
+        var sheet: sheets.Sheet = undefined;
+        if (planSheet(app, &sheet)) if (sheet.pickRange(.rail)) |range| {
+            app.home.?.plan_pick = range.first;
+        };
+    }
     try app.frameSync();
     // the feed's height may change, and the orchestrator's window with it
     app.want_list = true;

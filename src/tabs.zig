@@ -327,6 +327,11 @@ fn settled(given: *const tickets.Plan, d: Deep) ?Deep {
     return there;
 }
 
+/// Whether the thing gone into is still on the board.
+pub fn holds(b: *const tickets.Board, d: Deep) bool {
+    return settled(b.plan() orelse return false, d) != null;
+}
+
 /// What a repo is held by while gone into: its name's hash, as the view keeps only numbers.
 pub fn repoKey(name: []const u8) u32 {
     return @truncate(std.hash.Wyhash.hash(0, name));

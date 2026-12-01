@@ -3739,6 +3739,48 @@ test "the plan's pick stays on its thing when Needs you grows above it, takes th
     try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
 }
 
+test "what is open on a thing the board no longer has closes: a draft, an item's card, a goal gone into" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const head =
+        \\{"tickets":[],"backlog":[{"id":1427,"repo":"babylon","kind":"epic","title":"Stacks","status":"backlog"},
+        \\{"id":1429,"repo":"babylon","title":"a step","status":"backlog","epic_id":1427}],"needs_you":[
+    ;
+    const draft = "{\"id\":\"ask:88\",\"kind\":\"draft\",\"ticket\":1427,\"repo\":\"\",\"text\":\"#1427 Stacks\",\"actions\":[{\"key\":\"y\",\"label\":\"go\",\"argv\":[\"babylon\",\"adopt\",\"1427\"]}]},";
+    const push = "{\"id\":\"push:arena\",\"kind\":\"push\",\"ticket\":null,\"repo\":\"arena\",\"text\":\"arena: 2 unpushed\",\"actions\":[]}";
+    const ideas = "],\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"ideas\":[{\"epic\":1427,\"title\":\"Stacks\",\"state\":\"draft\",\"steps\":1}],";
+    const no_ideas = "],\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"ideas\":[],";
+    const tail =
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    var app = try tryApp(sent, head ++ draft ++ push ++ ideas ++ tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.roles = @import("parts.zig").roles();
+    app.home.?.focus = .plan;
+    app.normal = false;
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.move).?.first;
+    try app.homeKey(" ");
+    try std.testing.expectEqual(@as(?u32, 1427), view.draft);
+    try plan_ctl.setBoard(&app, head ++ push ++ no_ideas ++ tail);
+    try std.testing.expectEqual(@as(?u32, null), view.draft);
+
+    defer app.detail_asked.deinit(std.testing.allocator);
+    try app.openItem(0);
+    try std.testing.expect(view.item_open);
+    view.deep = true;
+    view.deep_kind = .goal;
+    view.deep_ticket = 999;
+    try plan_ctl.setBoard(&app, head[0 .. head.len - 1] ++ "[" ++ no_ideas ++ tail);
+    try std.testing.expect(!view.item_open);
+    try std.testing.expect(!view.deep);
+}
+
 test "⏎ on a Claude with no ticket in the Claudes list shows its window, space opens its popup, and its peek is its window" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],
