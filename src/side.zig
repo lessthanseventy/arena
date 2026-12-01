@@ -157,6 +157,9 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 lines.fieldWhole(0, "reviewer", need.advice, @max(ww -| 2, 8));
                 lines.add(.{});
             }
+            for (need.actions) |action| if (need.recommends(action)) lines.wrap(lines.print("Recommended: {s} {s}", .{ action.key, action.label }), @max(ww -| 2, 8), 0);
+            if (need.risks) |risks| if (risks.len > 0) lines.fieldWhole(0, "risks", risks, @max(ww -| 2, 8));
+            if (need.recommend != null or need.risks != null) lines.add(.{});
             var offered: usize = 0;
             for (need.actions) |action| offered += @intFromBool(app.offered(action));
             if (offered > 0) {
@@ -165,7 +168,8 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 lines.wrap(if (std.mem.eql(u8, need.kind, "sendback")) "Nothing to answer here: it was sent back. ⏎ opens its card, which says what went wrong and what can be done." else "Nothing to answer here. ⏎ opens its card.", @max(ww -| 2, 8), 0);
             }
             for (need.actions) |action| if (app.offered(action)) {
-                if (action.does.len > 0) lines.field(0, action.key, "{s} · {s}", .{ action.label, action.does }) else lines.field(0, action.key, "{s}", .{action.label});
+                const mark: []const u8 = if (need.recommends(action)) " · recommended" else "";
+                if (action.does.len > 0) lines.field(0, action.key, "{s} · {s}{s}", .{ action.label, action.does, mark }) else lines.field(0, action.key, "{s}{s}", .{ action.label, mark });
             };
             if (need.machine.len > 0) {
                 lines.add(.{});

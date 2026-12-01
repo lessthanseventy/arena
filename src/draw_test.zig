@@ -2082,6 +2082,29 @@ test "a landed thing's pane lists its evidence: a picture and a note, each by it
     try std.testing.expect(seen[0] and seen[1]);
 }
 
+test "a decision's pane says the option recommended and the risks above its options, and marks that option" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{},"needs_you":[{"id":"ask:4","kind":"ask","ticket":9,"text":"#9 arena  asks: which way?",
+        \\"recommend":2,"risks":"Undoing it means a second migration.",
+        \\"actions":[{"key":"1","label":"keep the table","argv":["babylon","answer","4","1"]},
+        \\{"key":"2","label":"split it","argv":["babylon","answer","4","2"]},
+        \\{"key":"w","label":"in words","needs":"words"}]}]}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    var lines: sheets.Lines = .{};
+    @import("side.zig").fill(&app, .{ .kind = .need, .item = 0 }, 60, &lines);
+    var at: [4]?usize = .{ null, null, null, null };
+    for (lines.items[0..lines.n], 0..) |line, i| {
+        if (std.mem.eql(u8, line.text, "Recommended: 2 split it")) at[0] = i;
+        if (std.mem.eql(u8, line.text, "risks    Undoing it means a second migration.")) at[1] = i;
+        if (std.mem.endsWith(u8, line.text, "keep the table")) at[2] = i;
+        if (std.mem.endsWith(u8, line.text, "split it · recommended")) at[3] = i;
+    }
+    try std.testing.expect(at[0].? < at[1].? and at[1].? < at[2].? and at[2].? < at[3].?);
+}
+
 test "a ticket's open comments are counted on its row and in its pane, and a to-try item says the reviewer's advice" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":81,"repo":"arena","title":"first in flight","kind":"ticket","status":"doing",

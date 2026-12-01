@@ -371,6 +371,10 @@ pub const Need = struct {
     about: []const u8 = "",
     /// Of a held or to-try item: the reviewer's one line to the human, empty when there is none.
     advice: []const u8 = "",
+    /// Of a decision: the option its session recommends, by its number from 1, which is its action's key.
+    recommend: ?u32 = null,
+    /// Of a decision or a proposal: what could go wrong, in its session's words.
+    risks: ?[]const u8 = null,
     /// The file or link of the ask the row is of, a look's or a decision's.
     doc: ?[]const u8 = null,
     /// Of a `try` item: what the machine did, since when it waits, and its checks.
@@ -382,6 +386,12 @@ pub const Need = struct {
     orch: bool = false,
     /// Babylon says it is only status: arena draws it on the head, not in Your move.
     status: bool = false,
+
+    /// Whether `action` is the option the item's session recommends.
+    pub fn recommends(need: Need, action: Action) bool {
+        const n = need.recommend orelse return false;
+        return n == (std.fmt.parseInt(u32, action.key, 10) catch return false);
+    }
 
     /// The item's text without the mark babylon leads it with: the row draws its own.
     pub fn said(need: Need) []const u8 {
@@ -1889,7 +1899,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     try fields.missing(&said.writer);
     // proposal is set at parse, not read; babylon's board may carry no submitted_at; the rest are
     // kinds of thing the golden board's seed may have none of
-    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    const may_lack = "board.needs_you.recommend board.needs_you.risks board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
