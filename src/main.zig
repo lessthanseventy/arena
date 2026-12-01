@@ -473,6 +473,41 @@ test "a key sent after tmux has gone ends the session instead of failing" {
     try std.testing.expectEqual(@as(usize, 0), app.pending.items.len);
 }
 
+test "a tmux that has stopped reading does not stop a send, and takes what was kept once it reads again" {
+    var fds: [2]i32 = undefined;
+    try std.testing.expectEqual(@as(usize, 0), std.os.linux.pipe2(&fds, .{ .CLOEXEC = true, .NONBLOCK = true }));
+    const io = std.testing.io;
+    const reader: std.Io.File = .{ .handle = fds[0], .flags = .{ .nonblocking = true } };
+    const writer: std.Io.File = .{ .handle = fds[1], .flags = .{ .nonblocking = true } };
+    defer reader.close(io);
+    defer writer.close(io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = writer };
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.to_tmux.deinit(std.testing.allocator);
+    // a pipe holds 64K: far more than that is sent with nobody reading
+    for (0..4000) |n| try app.send(.ignore, "send-keys -t %1 a-line-of-keys-{d:0>8}", .{n});
+    try std.testing.expectEqual(@as(usize, 4000), app.pending.items.len);
+    try std.testing.expect(app.to_tmux.items.len > 0);
+    try std.testing.expect(!app.ended);
+
+    var got: std.ArrayList(u8) = .empty;
+    defer got.deinit(std.testing.allocator);
+    var buf: [65536]u8 = undefined;
+    while (true) {
+        const rc = std.os.linux.read(fds[0], &buf, buf.len);
+        if (std.os.linux.errno(rc) == .AGAIN) {
+            if (app.to_tmux.items.len == 0) break;
+            try app.drain();
+            continue;
+        }
+        try got.appendSlice(std.testing.allocator, buf[0..rc]);
+        try app.drain();
+    }
+    try std.testing.expectEqual(@as(usize, 4000), std.mem.count(u8, got.items, "\n"));
+    try std.testing.expect(std.mem.endsWith(u8, got.items, "a-line-of-keys-00003999\n"));
+    try std.testing.expect(std.mem.startsWith(u8, got.items, "send-keys -t %1 a-line-of-keys-00000000\n"));
+}
+
 test "forty quick repo picks leave one file per repo, and a ticket's pending detail still arrives" {
     const io = std.testing.io;
     const dir = "arena-test-detail-1292";
@@ -856,6 +891,8 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
 
     var app: App = .{ .gpa = gpa, .io = io, .tmux_in = child.stdin.? };
     defer app.deinit();
+    const flags = std.os.linux.fcntl(child.stdin.?.handle, std.os.linux.F.GETFL, 0);
+    _ = std.os.linux.fcntl(child.stdin.?.handle, std.os.linux.F.SETFL, flags | @as(u32, @bitCast(std.os.linux.O{ .NONBLOCK = true })));
     try app.send(.ignore, "set-option -saF " ++ clients_option ++ " ' #{{client_name}} '", .{});
     app.utc_offset = utcOffset(gpa, init.io);
     app.motion = init.environ_map.get("ARENA_REDUCED_MOTION") == null;
@@ -884,6 +921,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     var fds = [_]posix.pollfd{
         .{ .fd = posix.STDIN_FILENO, .events = posix.POLL.IN, .revents = 0 },
         .{ .fd = child.stdout.?.handle, .events = posix.POLL.IN, .revents = 0 },
+        .{ .fd = child.stdin.?.handle, .events = 0, .revents = 0 },
     };
     var typed: std.ArrayList(u8) = .empty;
     var held_at: i64 = 0;
@@ -989,8 +1027,10 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             idle_ms;
         const lone = keys.lone(typed.items);
         const pick_ms = try app.pickStep();
+        fds[2].events = if (app.to_tmux.items.len > 0) posix.POLL.OUT else 0;
         _ = try posix.poll(&fds, @intCast(@min(wait_ms, idle_ms, @max(1, app.lookStep()), @max(1, pick_ms), @max(1, app.claudeStep()), if (lone) @as(i64, keys.lone_wait_ms) else idle_ms)));
 
+        if (fds[2].revents & posix.POLL.OUT != 0) try app.drain();
         if (fds[0].revents & posix.POLL.IN != 0) {
             const n = try posix.read(posix.STDIN_FILENO, &buf);
             if (n == 0) return .left;

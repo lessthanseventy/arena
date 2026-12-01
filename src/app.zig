@@ -139,6 +139,8 @@ pub const App = struct {
     gpa: Allocator,
     io: std.Io,
     tmux_in: std.Io.File,
+    /// What is still to be written to tmux.
+    to_tmux: std.ArrayList(u8) = .empty,
     sessions: std.ArrayList(*Session) = .empty,
     current: ?u32 = null,
     /// The session being left while its strip slides out.
@@ -413,6 +415,7 @@ pub const App = struct {
         app.block.deinit(app.gpa);
         app.detail.deinit(app.gpa);
         app.side.deinit(app.gpa);
+        app.to_tmux.deinit(app.gpa);
         app.grab.deinit(app.gpa);
         app.detail_asked.deinit(app.gpa);
         app.repos_asked.deinit(app.gpa);
@@ -447,20 +450,52 @@ pub const App = struct {
     }
 
     pub fn send(app: *App, kind: Pending, comptime fmt: []const u8, args: anytype) !void {
-        var buf: [256]u8 = undefined;
-        var w = app.tmux_in.writerStreaming(app.io, &buf);
-        w.interface.print(fmt ++ "\n", args) catch |e| return app.sendFailed(&w, e);
-        w.interface.flush() catch |e| return app.sendFailed(&w, e);
+        var buf: [1024]u8 = undefined;
+        if (std.fmt.bufPrint(&buf, fmt ++ "\n", args)) |line| {
+            try app.toTmux(line);
+        } else |_| {
+            const line = try std.fmt.allocPrint(app.gpa, fmt ++ "\n", args);
+            defer app.gpa.free(line);
+            try app.toTmux(line);
+        }
+        if (app.ended) return;
         try app.pending.append(app.gpa, kind);
     }
 
-    // tmux gone between a key and its hangup is the `.lost` path, not an error exit.
-    fn sendFailed(app: *App, w: *std.Io.File.Writer, e: std.Io.Writer.Error) !void {
-        if (w.err) |err| if (err == error.BrokenPipe) {
-            app.ended = true;
-            return;
-        };
-        return e;
+    /// `line` to tmux: what it takes now is written, and the rest kept behind what is kept already.
+    fn toTmux(app: *App, line: []const u8) !void {
+        const took = if (app.to_tmux.items.len == 0) try app.writeNow(line) else 0;
+        if (took < line.len and !app.ended) try app.to_tmux.appendSlice(app.gpa, line[took..]);
+    }
+
+    /// How many of `bytes` tmux took now. tmux gone between a key and its hangup is the
+    /// `.lost` path, not an error exit.
+    fn writeNow(app: *App, bytes: []const u8) !usize {
+        const linux = std.os.linux;
+        var done: usize = 0;
+        while (done < bytes.len) {
+            const rc = linux.write(app.tmux_in.handle, bytes[done..].ptr, bytes.len - done);
+            switch (linux.errno(rc)) {
+                .SUCCESS => done += rc,
+                .INTR => {},
+                .AGAIN => break,
+                .PIPE => {
+                    app.ended = true;
+                    break;
+                },
+                else => return error.WriteFailed,
+            }
+        }
+        return done;
+    }
+
+    /// Writes to tmux what it will take now of what was kept for it: a tmux that has stopped
+    /// reading must not stop arena's loop with it.
+    pub fn drain(app: *App) !void {
+        const took = try app.writeNow(app.to_tmux.items);
+        const left = app.to_tmux.items.len - took;
+        std.mem.copyForwards(u8, app.to_tmux.items[0..left], app.to_tmux.items[took..]);
+        app.to_tmux.items.len = if (app.ended) 0 else left;
     }
 
     pub fn sessionById(app: *const App, id: ?u32) ?*Session {
