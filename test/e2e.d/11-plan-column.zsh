@@ -20,7 +20,7 @@ check "what is typed then reaches its pane" see '│side +│'
 key M-h
 check "Alt+h gives Plan the keys, and the column stays beside it" await eval '! orch_lit && shown_cursor 0 && shows "╭─ ○ orchestrator · idle "'
 outer resize-window -t o -x 121
-check "under 160 columns Plan has the screen, the orchestrator a mark in its head" await eval 'hides "╭─ ○ orchestrator" && shows "◆ orch idle"'
+check "under 160 columns Plan has the screen, the orchestrator a mark in its head" await eval 'hides "╭─ ○ orchestrator" && shows "◆ orch idle · o opens"'
 key M-l
 check "and Alt+l brings its column beside Plan with the keys" await orch_lit
 in_mode() { [[ -n $(inner display -p -t orchestrator:orch '#{pane_mode}') ]] }

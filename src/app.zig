@@ -2448,7 +2448,10 @@ pub const App = struct {
     /// A new terminal size, with its cells' in pixels when the terminal says (0 when not):
     /// every strip is put in place again once tmux has been told.
     pub fn resized(app: *App, cols: u16, rows: u16, cell_w: u16, cell_h: u16) !void {
+        // the column that has the keys stays when the screen narrows under it
+        const had_keys = app.sided() and app.columnFocused();
         app.term_w = cols;
+        if (had_keys) app.home.?.alone = true;
         app.view_h = @max(1, rows -| 1);
         app.fit();
         // A tmux without the pixels patch refuses the second, and keeps the first.

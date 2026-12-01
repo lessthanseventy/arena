@@ -224,6 +224,23 @@ test "the column is beside the plan from 160 columns, and under that once Alt+l 
     try expect(!app.sided());
 }
 
+test "the column that has the keys stays beside the plan when the screen narrows under 160" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"a","status":"todo"}],"plan":{"next":[]}}
+    );
+    app.term_w = App.beside_from;
+    try app.goHome();
+    app.home.?.focus = .orchestrator;
+    try app.resized(App.beside_from - 1, 40, 0, 0);
+    try std.testing.expect(app.sided() and app.columnFocused());
+}
+
 test "a stalled Claude outranks one waiting, says its error, and draws its own glyph" {
     var stalled: Window = .{ .id = 1, .name = @constCast("a"), .claude = .stalled, .info = @constCast("\t\t\tYou are out of usage credits.") };
     var waiting: Window = .{ .id = 2, .name = @constCast("b"), .claude = .waiting };
