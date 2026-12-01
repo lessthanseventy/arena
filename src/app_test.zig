@@ -4759,6 +4759,8 @@ test "a wrapped untried check's pick, y and n buttons sit on its first row and n
     for (modal_ctl.modalButtons(&app, &buttons)) |b| switch (b.action) {
         .pick, .row_ok, .row_no => |pos| if (pos == 2) {
             try std.testing.expectEqual(y, b.y);
+            if (b.action == .row_ok) try std.testing.expectEqualStrings("✓", b.label);
+            if (b.action == .row_no) try std.testing.expectEqualStrings("✗", b.label);
             seen += 1;
         },
         else => {},

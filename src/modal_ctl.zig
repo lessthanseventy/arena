@@ -134,11 +134,14 @@ pub fn askHandoff(app: *App, card: *const tickets.Card) !void {
 }
 
 const blank: [200]u8 = @splat(' ');
+const row_ok_label = "✓";
+const row_no_label = "✗";
 
 /// The cells of an untried check's `y` and `n` buttons and the gap between them.
 fn pairWidth() usize {
-    const ok: ModalButton = .{ .action = .{ .row_ok = 0 }, .key = "y", .label = "", .x = 0, .y = 0 };
-    return ok.width() + 1 + ok.width();
+    const ok: ModalButton = .{ .action = .{ .row_ok = 0 }, .key = "y", .label = row_ok_label, .x = 0, .y = 0 };
+    const no: ModalButton = .{ .action = .{ .row_no = 0 }, .key = "n", .label = row_no_label, .x = 0, .y = 0 };
+    return ok.width() + 1 + no.width();
 }
 
 /// The cells of a check's first row the pick button leaves for its text, in a modal `rect_w` wide.
@@ -555,8 +558,8 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             const y = rect.y + 1 + @as(u16, @intCast(line));
             if (y >= foot or n + 3 > out.len) break;
             const pos8: u8 = pos;
-            const ok: ModalButton = .{ .action = .{ .row_ok = pos8 }, .key = "y", .label = "", .x = 0, .y = y };
-            const no: ModalButton = .{ .action = .{ .row_no = pos8 }, .key = "n", .label = "", .x = 0, .y = y };
+            const ok: ModalButton = .{ .action = .{ .row_ok = pos8 }, .key = "y", .label = row_ok_label, .x = 0, .y = y };
+            const no: ModalButton = .{ .action = .{ .row_no = pos8 }, .key = "n", .label = row_no_label, .x = 0, .y = y };
             const pair = ok.width() + 1 + no.width();
             if (room < pair + 8) break;
             const left = rect.x + 2 + @as(u16, @intCast(room)) - pair;
