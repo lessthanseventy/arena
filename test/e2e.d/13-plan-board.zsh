@@ -55,9 +55,9 @@ check "k picks the one above" see '┬─ goal #600 '
 
 key Tab
 check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'
-check "and with no verdict word, only how long ago it landed" see '  #3 +Fresh lights +[0-9]+[a-z][0-9]* +│'
-check "one that works" see '✔ #4 +Door chime +works'
-check "and one that is not right" see '✗ #5 +Slow redraw +not right'
+check "and with no verdict word, only how long ago it landed" see '▌  Fresh lights +[0-9]+[a-z][0-9]* +│'
+check "one that works" see '✔ Door chime +works'
+check "and one that is not right" see '✗ Slow redraw +not right'
 check "the picked thing's lines on the right, its verdict among them" see 'verdict +● not tried yet'
 check "and the keys of a made thing" see '╰ ⌃space menu   y works   n not right   space card'
 key j
@@ -65,7 +65,7 @@ check "j picks the next landed thing" see 'verdict +✔ works'
 key j
 check "and the next" see 'verdict +✗ not right'
 key Tab
-check "Tab on Made shows Lately: what the machine did, newest first" see '▌ +#702 passed the gate'
+check "Tab on Made shows Lately: what the machine did, newest first" see '▌ +Second landing passed the gate'
 check "among the orchestrator's moves, each by its why" see 'doors after lights'
 key Enter
 check "⏎ on a row opens its ticket's card" await shows 'q close'
@@ -97,7 +97,7 @@ check "and on the Making label shows Making" await shows '▌◆ Ship the lanes'
 
 mouse 35 118 1 M
 key Tab
-check "each tab keeps its own pick: Made has the thing it was left on" see '▌✗ #5'
+check "each tab keeps its own pick: Made has the thing it was left on" see '▌✗ Slow redraw'
 key Tab
 key Tab
 key j j
@@ -223,7 +223,7 @@ key h
 
 key BTab
 key BTab
-check "shift-Tab twice from Want goes to Made" see '✗ #5 +Slow redraw'
+check "shift-Tab twice from Want goes to Made" see '✗ Slow redraw'
 key Tab
 key Tab
 key Tab

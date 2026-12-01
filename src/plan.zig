@@ -166,6 +166,8 @@ pub const Row = struct {
     win: Window = .rail,
     /// The epic of the goal a step row is a step of.
     under: ?u32 = null,
+    /// Its name says what it is: the row shows no number.
+    named: bool = false,
 };
 
 /// The place (from 1) in next of ticket `id`; none when it is not in next.

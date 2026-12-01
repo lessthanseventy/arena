@@ -79,6 +79,7 @@ const from_events = 1;
 fn latelyThings(s: *sheets.Sheet, b: *const tickets.Board, see: See) void {
     const told = b.pulse();
     const done = b.events();
+    const given = b.plan() orelse return;
     const from = s.n;
     var ti: usize = 0;
     var di: usize = 0;
@@ -93,18 +94,19 @@ fn latelyThings(s: *sheets.Sheet, b: *const tickets.Board, see: See) void {
             row.part = from_events;
             row.ticket = event.ticket;
             // babylon's sentence is "#N its name passed the gate": a row is cut before the
-            // verb, so the name between the number and the verb is left out
+            // verb, so the name is the short one, and the number where there is none
             row.text = event.text;
             if (event.ticket) |id| if (event.kind.len > 0) if (std.mem.indexOf(u8, event.text, event.kind)) |verb| {
                 row.text = s.print("#{d} {s}", .{ id, event.text[verb..] });
             };
+            row.text = byName(s, given, b, row.text, event.ticket);
             di += 1;
         } else {
             const event = told[ti];
             row.item = ti;
             row.part = from_pulse;
             row.ticket = event.ticket;
-            row.text = if (event.why.len > 0) event.why else event.what;
+            row.text = byName(s, given, b, if (event.why.len > 0) event.why else event.what, event.ticket);
             ti += 1;
             if (event.why.len == 0 and std.mem.startsWith(u8, row.text, "told uds:")) continue;
         }
@@ -115,6 +117,29 @@ fn latelyThings(s: *sheets.Sheet, b: *const tickets.Board, see: See) void {
         s.add(row);
     }
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing has happened yet" });
+}
+
+const name_cells = 24;
+
+/// `text` with the number of ticket `id` said by its short name, cut to leave the rest of the
+/// sentence its room; as it is where the ticket has none.
+fn byName(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Board, text: []const u8, id: ?u32) []const u8 {
+    var num_buf: [16]u8 = undefined;
+    const num = std.fmt.bufPrint(&num_buf, "#{d}", .{id orelse return text}) catch return text;
+    var from: usize = 0;
+    const at = while (std.mem.indexOfPos(u8, text, from, num)) |found| : (from = found + 1) {
+        const end = found + num.len;
+        if (end == text.len or !std.ascii.isDigit(text[end])) break found;
+    } else return text;
+    const after = text[at + num.len ..];
+    var name = nameOf(given, b, id.?);
+    if (name.len == 0) if (given.madeOf(id.?)) |thing| {
+        name = thing.short;
+    };
+    if (name.len == 0) return text;
+    const cut = text_mod.clip(name, name_cells);
+    const said = s.print("{s}{s}{s}{s}", .{ text[0..at], cut, if (cut.len < name.len) "…" else "", after });
+    return if (said.len > 0) said else text;
 }
 
 /// When the thing of Lately's `row` happened, and its kind where the machine did it.
@@ -409,15 +434,15 @@ fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, see: See) void {
             s.add(.{ .kind = .head, .text = "in no goal" });
             for (given.made) |thing| {
                 if (inMadeGroups(given, thing.ticket) or !see.inScope(thing.repo) or !see.finds(thing.ticket, thing.short, thing.repo)) continue;
-                s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket });
+                s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket, .named = thing.short.len > 0 });
             }
             for (given.made_by_goal) |project| for (project.alone) |step| {
-                if (madeStepIn(step, see)) s.add(.{ .kind = .made, .pick = 0, .ticket = step.ticket });
+                if (madeStepIn(step, see)) s.add(.{ .kind = .made, .pick = 0, .ticket = step.ticket, .named = step.short.len > 0 });
             };
         }
     } else for (given.made) |thing| {
         if (!see.inScope(thing.repo) or !see.finds(thing.ticket, thing.short, thing.repo)) continue;
-        s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket });
+        s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket, .named = thing.short.len > 0 });
     }
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing landed yet" });
 }

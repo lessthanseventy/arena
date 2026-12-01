@@ -693,7 +693,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     }
 
     var name_x = x + 3;
-    if (row.ticket) |id| if (showsId(row.kind)) {
+    if (row.ticket) |id| if (showsId(row)) {
         var id_buf: [16]u8 = undefined;
         const said = std.fmt.bufPrint(&id_buf, "#{d}", .{id}) catch "";
         try bench.say(w, name_x, y, said, draw.repoHue(r, line.repo).hue, bg, false);
@@ -774,8 +774,8 @@ fn pips(app: *const App, w: *Writer, r: theme.Roles, stage: Stage, x: usize, y: 
     }
 }
 
-fn showsId(kind: sheets.Kind) bool {
-    return kind != .goal and kind != .idea and kind != .event;
+fn showsId(row: sheets.Row) bool {
+    return row.kind != .goal and row.kind != .made_goal and row.kind != .idea and row.kind != .event and !row.named;
 }
 
 /// What a row says at its right end: its bar's landed of total, its count, or its state and how long.
@@ -798,7 +798,7 @@ fn rowWidth(app: *const App, row: sheets.Row) usize {
     const line = tabs.describe(&app.board.?, row, app.epoch, &words);
     if (row.kind == .note) return cellCount(line.name) + 8;
     var id_buf: [16]u8 = undefined;
-    const id_w = if (row.ticket) |id| if (showsId(row.kind)) cellCount(std.fmt.bufPrint(&id_buf, "#{d}", .{id}) catch "") + 1 else 0 else 0;
+    const id_w = if (row.ticket) |id| if (showsId(row)) cellCount(std.fmt.bufPrint(&id_buf, "#{d}", .{id}) catch "") + 1 else 0 else 0;
     var right_buf: [64]u8 = undefined;
     const right_w = cellCount(rightOf(line, &right_buf));
     return 3 + id_w + cellCount(line.name) + 2 + (if (line.bar) @as(usize, 6) else 0) + right_w + 1;

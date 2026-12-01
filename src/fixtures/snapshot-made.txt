@@ -5,9 +5,9 @@
 
  ╭─ Want ─ Making ─ Made ─ Lately ──────────────────┬─ made #1141 ───────────────────────────────────────────────────────────────────────╮
  │ landed · 1 not tried yet                         │  The orchestrator's suggest tool: 1–6 suggestions it writes after each turn,       │
- │▌  #1141 suggest tool                        1h56 │  carried in board.json                                                             │
- │ ✔ #1133 checks answered in chat     works  17h11 │                                                                                    │
- │ ✗ #896 plan replaces the board  not right  47h06 │  The orchestrator writes a few suggestions after each turn.                        │
+ │▌  suggest tool                              1h56 │  carried in board.json                                                             │
+ │ ✔ checks answered in chat           works  17h11 │                                                                                    │
+ │ ✗ plan replaces the board       not right  47h06 │  The orchestrator writes a few suggestions after each turn.                        │
  │                                                  │                                                                                    │
  │                                                  │  landed   1h56 · live                                                              │
  │                                                  │  verdict  ● not tried yet                                                          │

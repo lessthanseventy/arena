@@ -2326,6 +2326,28 @@ test "Lately lists what the orchestrator did, a why said once" {
     try std.testing.expect(shot.grid.find(head + 3, 0, 60, "seven landed") == null);
 }
 
+test "Lately says a ticket by its short name where it has one, cut to leave the verb its room, and by its number where it has none" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":9,"repo":"arena","title":"The clipboard outlives its app","short":"clipboard","kind":"ticket","status":"doing"},
+        \\{"id":12,"repo":"arena","title":"A","short":"a short name that runs well past its room","kind":"ticket","status":"doing"}],
+        \\"needs_you":[],"pulse":[{"at":"2026-11-23T07:09:00Z","ticket":9,"what":"#9 to done","why":"#9 landed as abc1234"},
+        \\{"at":"2026-11-23T07:02:00Z","ticket":9,"what":"#9 changed","why":"#90 waits on #9"}],
+        \\"events":[{"at":"2026-11-23T07:05:00Z","ticket":9,"kind":"passed","text":"#9 clipboard passed the gate"},
+        \\{"at":"2026-11-23T07:04:00Z","ticket":12,"kind":"failed","text":"#12 a short name failed at gate"},
+        \\{"at":"2026-11-23T07:03:00Z","ticket":40,"kind":"landed","text":"#40 gone from the board landed"}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .lately);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shot.grid, "╭─ Want ─").?;
+    try std.testing.expect(shot.grid.find(head + 1, 0, 60, "clipboard landed as abc1234") != null);
+    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "clipboard passed the gate") != null);
+    try std.testing.expect(shot.grid.find(head + 3, 0, 60, "a short name that runs w… failed at gate") != null);
+    try std.testing.expect(shot.grid.find(head + 4, 0, 60, "#40 landed") != null);
+    try std.testing.expect(shot.grid.find(head + 5, 0, 60, "#90 waits on clipboard") != null);
+}
+
 test "lately has what the machine did among the orchestrator's moves, by time, and not a message to a socket" {
     var buf: [4096]u8 = undefined;
     var json: Writer = .fixed(&buf);
