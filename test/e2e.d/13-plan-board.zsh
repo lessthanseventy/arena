@@ -1,4 +1,4 @@
-# The plan's three tabs: Want, Making and Made, their things and rows, the scope, the auto switch and a new ticket.
+# The plan's four tabs: Want, Making, Made and Lately, their things and rows, the scope, the auto switch and a new ticket.
 next_board
 plan_home
 look
@@ -14,6 +14,8 @@ board_json <<'BOARD'
 {"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},
 {"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
 "backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],
+"pulse":[{"at":"2026-11-24T10:05:00Z","ticket":9,"what":"#9 2nd in next","why":"doors after lights"}],
+"events":[{"at":"2026-11-24T10:06:00Z","ticket":702,"kind":"passed","text":"#702 Second landing passed the gate"}],
 "plan":{"now":[{"ticket":701,"repo":"arena","title":"First building","state":"building","since":"2026-11-24T10:00:00Z"},
 {"ticket":702,"repo":"arena","title":"Second landing","state":"landing","stage":"verifying","since":"2026-11-24T10:00:00Z"}],
 "next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]},
@@ -63,7 +65,14 @@ check "j picks the next landed thing" see 'verdict +✔ works'
 key j
 check "and the next" see 'verdict +✗ not right'
 key Tab
-check "Tab on Made goes round to Want, its ideas first" see 'ideas, not yet steps'
+check "Tab on Made shows Lately: what the machine did, newest first" see '▌ +#702 passed the gate'
+check "among the orchestrator's moves, each by its why" see 'doors after lights'
+key Enter
+check "⏎ on a row opens its ticket's card" await shows 'q close'
+key Escape
+gone 'q close'
+key Tab
+check "Tab on Lately goes round to Want, its ideas first" see 'ideas, not yet steps'
 check "an idea, kept" see '◇ A dark mode +│'
 check "what is planned and waits its turn, a row for each repo" see '▪ q +1'
 check "the follow-ups to triage" see 'follow-ups to triage 0'
@@ -73,7 +82,9 @@ check "Tab on Want goes round to Making" see '▌◆ Ship the lanes'
 key BTab
 check "shift-Tab goes back to Want" see 'ideas, not yet steps'
 key BTab
-check "and again to Made" see 'landed · 1 not tried yet'
+check "and again to Lately" see 'doors after lights'
+key BTab
+check "and to Made" see 'landed · 1 not tried yet'
 key BTab
 check "and to Making" see '▌◆ Ship the lanes'
 mouse_tab() { local at=$(spot "$1"); click ${(z)at} }
@@ -88,8 +99,10 @@ mouse 35 118 1 M
 key Tab
 check "each tab keeps its own pick: Made has the thing it was left on" see '▌✗ #5'
 key Tab
+key Tab
 key j j
 check "j goes down Want's things, past its headings and its blank rows" see '▌▪ z'
+key Tab
 key Tab
 key Tab
 key Tab
@@ -98,16 +111,16 @@ key Tab
 
 : >$tmp/babylon
 key l
-check "l goes into the picked goal: the border says which, its steps are the rail" see 'Made ─ › #600'
+check "l goes into the picked goal: the border says which, its steps are the rail" see 'Lately ─ › #600'
 check "the pick on its first step, the right showing that step's ticket" see '▌◆ #701 First'
 check "its stage" see 'stage +building'
 key j
 check "j picks the next step, waiting on the first" see 'stage +waiting'
 key h
 check "h comes back out to the tab's things, the pick on the goal" see '▌◆ Ship the lanes'
-check "the border no longer names it" hides 'Made ─ ›'
+check "the border no longer names it" hides 'Lately ─ ›'
 key Right
-check "→ goes into it too" see 'Made ─ › #600'
+check "→ goes into it too" see 'Lately ─ › #600'
 key Left
 check "and ← comes out" see '▌◆ Ship the lanes'
 menu g d
@@ -162,6 +175,7 @@ key h
 
 key Tab
 key Tab
+key Tab
 key k k
 check "Want's pick is on its idea" see '┬─ idea #900 '
 : >$tmp/babylon
@@ -180,7 +194,7 @@ key j
 check "j on Want's things picks the first repo, the right listing its tickets" see '┬─ q: to do, in no goal'
 check "its rows" see '○ #801 +Alp'
 key Enter
-check "⏎ on a repo goes into it, the border saying which" see 'Made ─ › q: to'
+check "⏎ on a repo goes into it, the border saying which" see 'Lately ─ › q: to'
 check "its tickets are the rail, the pick on the first" see '▌○ #801 Alp'
 : >$tmp/babylon
 menu t N
@@ -208,22 +222,25 @@ check "and Enter closes it with that why, through babylon" await eval 'grep -q "
 key h
 
 key BTab
-check "shift-Tab from Want goes to Made" see '✗ #5 +Slow redraw'
+key BTab
+check "shift-Tab twice from Want goes to Made" see '✗ #5 +Slow redraw'
 key Tab
 key Tab
-check "and Tab twice is Making again, its pick where it was left" see '▌▪ standing alone'
+key Tab
+check "and Tab three times is Making again, its pick where it was left" see '▌▪ standing alone'
 click ${(z)$(spot '◆ Ship the lanes')}
 check "a click on a rail row picks it" see '┬─ goal #600 '
 click ${(z)$(spot '▪ standing alone')}
 check "and on another picks that" see '┬─ standing alone: in no goal'
 click ${(z)$(spot '▪ standing alone')}
-check "a second click on the picked row is its Enter: it goes into the thing" see 'Made ─ ›'
+check "a second click on the picked row is its Enter: it goes into the thing" see 'Lately ─ ›'
 key h
 key k
 click ${(z)$(spot 'Wire the lanes')}
 check "a click on a row of the picked thing, on the right, goes into it with the pick on that row" see '▌○ #704'
 key h
 mouse 35 118 1 M
+key Tab
 key Tab
 key Tab
 click ${(z)$(spot '◇ A dark mode')}
@@ -284,6 +301,7 @@ key Enter
 check "j and ⏎ narrow the plan to one repo: the chip names it" await shows '◆ arena ▾'
 check "its goal stays" see '◆ Ship the lanes'
 check "and what stands alone is what is in that repo" see '▪ standing alone +2'
+key Tab
 key Tab
 key Tab
 check "Want keeps the repo's own row only" hides '▪ q'

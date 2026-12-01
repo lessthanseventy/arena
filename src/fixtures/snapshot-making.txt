@@ -3,7 +3,7 @@
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
- ╭─ Want ─ Making ─ Made ───────────────────────────┬─ goal #1135 ───────────────────────────────────────────────────────────────────────╮
+ ╭─ Want ─ Making ─ Made ─ Lately ──────────────────┬─ goal #1135 ───────────────────────────────────────────────────────────────────────╮
  │▌○ The orchestrator's drawer has a…     ━──── 1/3 │  The orchestrator's drawer has a foot of 3–6 suggestions it writes after each      │
  │ ○ Doing and Planning: Plan splits…    ━━─── 5/10 │  turn, which stay while you type: tick several, commands run at once, text lands…  │
  │ ◆ stacks first-class                   ───── 0/3 │  ━━━─────── 1 of 3 made · no one is on it                                          │

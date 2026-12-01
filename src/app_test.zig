@@ -3066,7 +3066,7 @@ fn tabsApp() !App {
     return app;
 }
 
-test "tab and shift-tab go round Want, Making and Made, each keeping its pick, and the frame's top border holds all three" {
+test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its pick, and the frame's top border holds all three" {
     var app = try tabsApp();
     defer app.board.?.deinit();
     const eq = std.testing.expectEqual;
@@ -3088,12 +3088,16 @@ test "tab and shift-tab go round Want, Making and Made, each keeping its pick, a
     try eq(@as(?u32, 5), sheet.picked(0).?.ticket);
 
     try plan_ctl.planKey(&app, "\t");
+    try eq(tabs.Tab.lately, view.tab);
+    try plan_ctl.planKey(&app, "\t");
     try eq(tabs.Tab.want, view.tab);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(sheets.Kind.repo, sheet.picked(0).?.kind);
     try eq(sheets.Kind.shelf, sheet.picked(1).?.kind);
     try plan_ctl.planKey(&app, "j");
 
+    try plan_ctl.planKey(&app, "\x1b[Z");
+    try eq(tabs.Tab.lately, view.tab);
     try plan_ctl.planKey(&app, "\x1b[Z");
     try eq(tabs.Tab.made, view.tab);
     try plan_ctl.planKey(&app, "\x1b[Z");
@@ -3109,7 +3113,8 @@ test "tab and shift-tab go round Want, Making and Made, each keeping its pick, a
     const making = draw_tabs.tabAt(f, .making);
     const made = draw_tabs.tabAt(f, .made);
     try std.testing.expect(want.x > f.x and making.x >= want.x + want.w and made.x >= making.x + making.w);
-    try std.testing.expect(made.x + made.w < f.x + f.rail);
+    const lately = draw_tabs.tabAt(f, .lately);
+    try std.testing.expect(lately.x >= made.x + made.w and lately.x + lately.w < f.x + f.rail);
 }
 
 test "j and k move between a tab's things, l goes into the one picked, its rows the rail, and h comes back to it" {

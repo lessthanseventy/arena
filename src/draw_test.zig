@@ -1898,7 +1898,7 @@ const quiet_board =
 test "the rail's width goes by the frame's, the same on every tab whatever its rows hold" {
     var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
     defer board.deinit();
-    var widths: [3]u16 = undefined;
+    var widths: [4]u16 = undefined;
     for (std.enums.values(tabs.Tab), 0..) |tab, i| {
         var shot = try planGridOn(&board, 120, tab);
         defer shot.app.grab.deinit(std.testing.allocator);
@@ -1909,6 +1909,7 @@ test "the rail's width goes by the frame's, the same on every tab whatever its r
     try std.testing.expectEqual(@as(u16, 50), widths[0]);
     try std.testing.expectEqual(widths[0], widths[1]);
     try std.testing.expectEqual(widths[0], widths[2]);
+    try std.testing.expectEqual(widths[0], widths[3]);
 }
 
 test "a word every row would say is left out: a plain idea's, an untried thing's, a ready step's, auto off" {
@@ -2091,22 +2092,24 @@ test "with the pick on what is being made, the frame's left lists every one of t
     try std.testing.expect(grid.find(at, 0, 4, "▌") == null);
 }
 
-test "under the left's list, where it leaves room, is what the orchestrator did lately, a why said once" {
+test "Lately lists what the orchestrator did, a why said once" {
     var buf: [4096]u8 = undefined;
     var json: Writer = .fixed(&buf);
     try json.writeAll("{\"tickets\":[],\"needs_you\":[],\"pulse\":[" ++
         "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"what\":\"#7 to done\",\"why\":\"seven landed\"}," ++
         "{\"at\":\"2026-11-23T07:07:00Z\",\"ticket\":7,\"what\":\"#7 changed\",\"why\":\"seven landed\"}," ++
-        "{\"at\":\"2026-11-23T07:00:00Z\",\"ticket\":null,\"what\":\"told a session\",\"why\":\"\"}]," ++
+        "{\"at\":\"2026-11-23T07:00:00Z\",\"ticket\":null,\"what\":\"told a session\",\"why\":\"\"}," ++
+        "{\"at\":\"2026-11-23T06:59:00Z\",\"ticket\":7,\"what\":\"#7 claimed\",\"why\":\"seven landed\"}]," ++
         "\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
     var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
     defer board.deinit();
-    var shot = try planGridOn(&board, 120, .making);
+    var shot = try planGridOn(&board, 120, .lately);
     defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "lately ──").?;
+    const head = anyRow(&shot.grid, "╭─ Want ─").?;
     try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "told a session") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
+    try std.testing.expect(shot.grid.find(head + 3, 0, 60, "seven landed") == null);
 }
 
 test "lately has what the machine did among the orchestrator's moves, by time, and not a message to a socket" {
@@ -2122,9 +2125,9 @@ test "lately has what the machine did among the orchestrator's moves, by time, a
         "\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
     var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
     defer board.deinit();
-    var shot = try planGridOn(&board, 120, .making);
+    var shot = try planGridOn(&board, 120, .lately);
     defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "lately ──").?;
+    const head = anyRow(&shot.grid, "╭─ Want ─").?;
     try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "#9 failed at gate") != null);
     try std.testing.expect(shot.grid.find(head + 3, 0, 60, "told a session") != null);

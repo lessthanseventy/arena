@@ -11,7 +11,7 @@ gone "$plan_up"
 outer resize-window -t o -x 200 -y 40
 zselect -t 100
 $bin -L $in plan 7
-see 'Made ─ › tlon'
+see 'Lately ─ › tlon'
 : >$tmp/babylon
 key ' '
 check "a ticket's modal opened from a repo's row shows the question and its options by number" see '2 blue'
@@ -52,7 +52,7 @@ check "a click inside the modal leaves it open" eval 'settled | grep -qE "the wh
 mouse 0 70 39 M
 check "and a click outside it closes it" gone 'q close'
 $bin -L $in plan 7
-check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it, gone into the repo holding it" see 'Made ─ › tlon'
+check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it, gone into the repo holding it" see 'Lately ─ › tlon'
 check "so that its row is picked, its keys in the foot" see '⏎ start'
 key ' '
 see 'the whole of it'
@@ -73,7 +73,7 @@ $bin -L $in show $two
 check "arena show and a pane opens it in the middle column, its path starting with the tab" await shows 'making › (renamed|two)'
 key Escape
 $bin -L $in plan 7
-see 'Made ─ › tlon'
+see 'Lately ─ › tlon'
 $bin -L $in show $two
 check "and a show with Plan open opens it in the column too, the tab the pick is on" await shows 'want › (renamed|two)'
 key Escape

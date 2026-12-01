@@ -287,7 +287,7 @@ last() {
   if [[ $1 == detail\ * ]]; then grep -qxF -- "$1" $tmp/babylon; return; fi
   [[ $(grep -v '^detail ' $tmp/babylon | tail -1) == $1 ]]
 }
-plan_up='╭─ Want ─ Making ─ Made'
+plan_up='╭─ Want ─'
 plan_home() { lists; key b; see "$plan_up" }
 plan_at() { $bin -L $in plan $1; see "$plan_up" }
 in_session() { [[ $(inner list-clients -F '#{session_name}') == $1 ]] }

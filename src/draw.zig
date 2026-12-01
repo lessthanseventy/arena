@@ -451,7 +451,7 @@ pub fn rowHasText(row: anytype) bool {
 }
 
 const plan_keys = [_][2][]const u8{
-    .{ "tab shift-tab", "the next tab, or the one before: Want, what is asked for; Making, what is being built; Made, what landed" },
+    .{ "tab shift-tab", "the next tab, or the one before: Want, what is asked for; Making, what is being built; Made, what landed; Lately, what just happened" },
     .{ "j k, arrows", "pick a row: needs you's items, then the rail's things" },
     .{ "l h, → ←", "into the picked thing, its rows the rail and the right its ticket; and back out to the tab's things" },
     .{ "⏎, click it", "go: building or stuck, its Claude; next, start it; in the pipeline, its card; an idea, plan it; a group, into it" },

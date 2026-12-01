@@ -260,8 +260,10 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
         return true;
     };
     var tab = view.tab;
-    for (0..3) |_| {
+    for (std.enums.values(tabs.Tab)) |_| {
         defer tab = tab.step(true);
+        // Lately says what happened to a ticket; the ticket itself is in another tab
+        if (tab == .lately) continue;
         var sheet: sheets.Sheet = undefined;
         if (!railOf(app, tab, null, &sheet)) return false;
         if (pickOf(&sheet, id)) |pick| {
@@ -487,7 +489,7 @@ fn isPipeline(item: tickets.NowItem) bool {
 /// Whether `row` is one ticket, whose peek a hover shows.
 pub fn opensInPlace(row: *const sheets.Row) bool {
     return row.ticket != null and switch (row.kind) {
-        .need, .now, .next, .step, .todo, .backlog, .made => true,
+        .need, .now, .next, .step, .todo, .backlog, .made, .event => true,
         else => false,
     };
 }
@@ -516,7 +518,7 @@ pub fn sideTicket(app: *const App) ?u32 {
     const row = sheet.picked(view.plan_pick) orelse return null;
     if (row.win != .rail) return null;
     return switch (row.kind) {
-        .now, .next, .step, .todo, .backlog, .made => row.ticket,
+        .now, .next, .step, .todo, .backlog, .made, .event => row.ticket,
         else => null,
     };
 }

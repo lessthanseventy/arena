@@ -77,6 +77,16 @@ pub fn tabAt(f: Frame, tab: tabs.Tab) struct { x: u16, w: u16 } {
     unreachable;
 }
 
+/// The fewest cells worth giving the name of the thing gone into.
+const crumb_least = 12;
+
+/// Whether, gone into a thing, the labels leave its name too little of the border: the labels
+/// after the tab shown then give way to it.
+pub fn crumbTight(f: Frame, deep: bool) bool {
+    const last = tabAt(f, .lately);
+    return deep and last.x + last.w + 1 + crumb_least > f.rule();
+}
+
 /// The first row of `win`'s that a body of `body` lines shows, the pick kept in view.
 fn topOf(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, body: usize) usize {
     const mine = sheet.span(win);
@@ -209,7 +219,9 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     // with the pick on a Needs-you item the rail lists those, which are no tab's
     const on_needs = if (picked) |row| row.kind == .need else false;
     const on_work = if (picked) |row| row.win == .work else false;
+    const tight = crumbTight(f, view.deep) and !on_needs and !on_work;
     for (std.enums.values(tabs.Tab)) |tab| {
+        if (tight and @backingInt(tab) > @backingInt(view.tab)) break;
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
         const label = std.fmt.bufPrint(&buf, " {s} ", .{tab.label()}) catch "";
@@ -219,10 +231,11 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     const b = &app.board.?;
     var head_buf: [160]u8 = undefined;
     if (on_needs or on_work) {
-        const from = tabAt(f, .made).x + tabAt(f, .made).w + 1;
+        const from = tabAt(f, .lately).x + tabAt(f, .lately).w + 1;
         if (from + 14 < f.rule()) try bench.say(w, from, f.y, if (on_needs) " ▲ needs you " else " ◆ being made ", r.on_accent, r.accent, true);
     } else if (view.deepThing()) |d| {
-        const from = tabAt(f, .made).x + tabAt(f, .made).w + 1;
+        const last = tabAt(f, if (tight) view.tab else .lately);
+        const from = last.x + last.w + 1;
         var crumb: [168]u8 = undefined;
         const said = std.fmt.bufPrint(&crumb, " › {s} ", .{tabs.title(b, tabs.deepRow(b, d), &head_buf)}) catch "";
         try draw.sayCut(w, from, f.y, said, @as(usize, f.rule()) -| from -| 1, r.text, r.panel, true);
@@ -273,8 +286,6 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (win == .move) try win_move.paint(app, w, r, sheet, mine.start + at, ly, f.x + 1, f.rail, true) else try rowLine(app, w, r, row, f.x + 1, ly, f.rail, app.planRowLit(row));
     }
     bench.tap = null;
-    // what happened everywhere is not a part of one opened thing
-    if ((whole or f.rail >= 30) and !view.deep) try lately(app, w, r, f, mine.len);
 
     // the right: the thing's rows, or its lines
     const row = picked orelse return;
@@ -410,68 +421,6 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
             rest = said[split.? + 2 ..];
             ink = r.dim;
         }
-    }
-}
-
-/// The fewest rows under the left's list worth a heading and what happened lately.
-const lately_least = 4;
-
-/// Under the left's `used` rows and a blank one, in the rows the list leaves: the orchestrator's
-/// last moves, newest first, each with how long ago, its ticket and why (or what, with no why).
-fn lately(app: *const App, w: *Writer, r: theme.Roles, f: Frame, used: usize) !void {
-    const body = f.body();
-    if (body < used + 1 + lately_least) return;
-    const told = app.board.?.pulse();
-    const done = app.board.?.events();
-    if (told.len == 0 and done.len == 0) return;
-    const x = f.x + 2;
-    const width: usize = f.rail -| 2;
-    var y = f.y + 1 + @as(u16, @intCast(used + 1));
-    try heading(w, r, x, y, width, "lately");
-    var left = body - used - 2;
-    var before: []const u8 = "";
-    // the orchestrator's moves carry their why; the board's events add what the machine did
-    // itself, and repeat the moves as `told`, which are left to the pulse
-    var ti: usize = 0;
-    var di: usize = 0;
-    var kind_buf: [200]u8 = undefined;
-    var before_buf: [200]u8 = undefined;
-    while (left > 0) {
-        while (di < done.len and std.mem.eql(u8, done[di].kind, "told")) di += 1;
-        const take_done = di < done.len and (ti >= told.len or std.mem.order(u8, done[di].at, told[ti].at) == .gt);
-        if (!take_done and ti >= told.len) break;
-        var at: []const u8 = undefined;
-        var said: []const u8 = undefined;
-        var fg = r.dim;
-        if (take_done) {
-            const event = done[di];
-            di += 1;
-            at = event.at;
-            // babylon's sentence is "#N its name passed the gate": a row is cut before the
-            // verb, so the name between the number and the verb is left out
-            said = event.text;
-            if (event.ticket) |id| if (std.mem.indexOf(u8, event.text, event.kind)) |verb| {
-                if (event.kind.len > 0) said = std.fmt.bufPrint(&kind_buf, "#{d} {s}", .{ id, event.text[verb..] }) catch event.text;
-            };
-            fg = if (std.mem.eql(u8, event.kind, "failed")) r.failed else if (std.mem.eql(u8, event.kind, "landed")) r.landed else r.text;
-        } else {
-            const event = told[ti];
-            ti += 1;
-            at = event.at;
-            said = if (event.why.len > 0) event.why else event.what;
-            // a message to a session by its socket says nothing a person can read
-            if (event.why.len == 0 and std.mem.startsWith(u8, said, "told uds:")) continue;
-            if (event.ticket != null) fg = r.text;
-        }
-        // one move is often several writes with one why
-        if (std.mem.eql(u8, said, before)) continue;
-        before = std.fmt.bufPrint(&before_buf, "{s}", .{said}) catch "";
-        left -= 1;
-        y += 1;
-        var age_buf: [8]u8 = undefined;
-        const age = sheets.ago(&age_buf, at, app.epoch);
-        try bench.say(w, x, y, age, r.dim, r.panel, false);
-        try draw.sayCut(w, x + 6, y, said, width -| 6, fg, r.panel, false);
     }
 }
 
@@ -713,7 +662,7 @@ fn pips(app: *const App, w: *Writer, r: theme.Roles, stage: Stage, x: usize, y: 
 }
 
 fn showsId(kind: sheets.Kind) bool {
-    return kind != .goal and kind != .idea;
+    return kind != .goal and kind != .idea and kind != .event;
 }
 
 /// What a row says at its right end: its bar's landed of total, its count, or its state and how long.
@@ -769,6 +718,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 add(out, &n, "space", "card", " ");
             },
             .goal, .backlog, .made_goal => add(out, &n, "space", "card", " "),
+            .event => if (row.ticket != null) add(out, &n, "⏎", "its card", "\r"),
             .need => add(out, &n, "⏎", "open", "\r"),
             else => {},
         }
@@ -833,7 +783,9 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     }
     if (m.y < f.y or m.y >= f.y + f.h or m.x < f.x or m.x + 1 >= f.x + f.w) return;
     if (m.y == f.y) {
+        const tight = crumbTight(f, view.deep);
         for (std.enums.values(tabs.Tab)) |tab| {
+            if (tight and @backingInt(tab) > @backingInt(view.tab)) break;
             const at = tabAt(f, tab);
             if (m.x >= at.x and m.x < at.x + at.w) return plan_ctl.showTab(app, tab);
         }

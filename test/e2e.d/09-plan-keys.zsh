@@ -6,7 +6,7 @@ zselect -t 300
 outer resize-window -t o -x 200 -y 40
 zselect -t 200
 $bin -L $in plan 7
-see 'Made ─ › tlon'
+see 'Lately ─ › tlon'
 key /
 key -l zzz
 check "/ opens a find line on Plan, the typing in it" see '/ zzz'
@@ -70,7 +70,7 @@ rm $tmp/refuse
 inner set -pu -t alpha:one @arena_claude_since
 outer resize-window -t o -x 200 -y 40
 $bin -L $in plan 7
-see 'Made ─ › tlon'
+see 'Lately ─ › tlon'
 : >$tmp/babylon
 menu t j
 check "move down on a repo's ticket moves it down its repo's order through babylon" await last 'move 7 down --repo tlon'

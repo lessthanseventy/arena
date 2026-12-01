@@ -108,6 +108,12 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 .draft => "⏎ opens the draft's steps",
             }});
         },
+        .event => {
+            lines.wrap(row.text, @max(ww -| 2, 8), 0);
+            const event = @import("tabs.zig").eventOf(b, row);
+            lines.add(.{});
+            lines.field(0, "when", "{s} ago", .{sheets.ago(&age, event.at, app.epoch)});
+        },
         .made => {
             const thing = given.madeOf(row.ticket orelse 0) orelse return;
             const card = app.cardById(thing.ticket);

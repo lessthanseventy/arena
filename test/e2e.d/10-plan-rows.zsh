@@ -135,6 +135,7 @@ board_json <<'BOARD'
 BOARD
 key Tab
 key Tab
+key Tab
 see '▪ babylon +1'
 plan_at 13
 key Enter
