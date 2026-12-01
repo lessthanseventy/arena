@@ -209,16 +209,21 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     try draw.repeat(w, f.x + 1, f.y, "─", f.w -| 3, edge, r.panel);
     try bench.say(w, end - 1, f.y, "╮", edge, r.panel, false);
     if (whole) try bench.say(w, f.rule(), f.y, "┬", edge, r.panel, false);
+    // with the pick on a Needs-you item the rail lists those, which are no tab's
+    const on_needs = if (picked) |row| row.kind == .need else false;
     for (std.enums.values(tabs.Tab)) |tab| {
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
         const label = std.fmt.bufPrint(&buf, " {s} ", .{tab.label()}) catch "";
-        const current = tab == view.tab;
+        const current = tab == view.tab and !on_needs;
         try bench.say(w, at.x, f.y, label, if (current) r.on_accent else r.dim, if (current) r.accent else r.panel, current);
     }
     const b = &app.board.?;
     var head_buf: [160]u8 = undefined;
-    if (view.deepThing()) |d| {
+    if (on_needs) {
+        const from = tabAt(f, .made).x + tabAt(f, .made).w + 1;
+        if (from + 14 < f.rule()) try bench.say(w, from, f.y, " ▲ needs you ", r.on_accent, r.accent, true);
+    } else if (view.deepThing()) |d| {
         const from = tabAt(f, .made).x + tabAt(f, .made).w + 1;
         var crumb: [168]u8 = undefined;
         const said = std.fmt.bufPrint(&crumb, " › {s} ", .{tabs.title(b, tabs.deepRow(b, d), &head_buf)}) catch "";
