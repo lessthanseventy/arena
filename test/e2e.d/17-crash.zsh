@@ -13,3 +13,17 @@ check "and says why" grep -q ARENA_TEST_PANIC $tmp/panic-err
 check "and where, down to main" grep -q 'main.zig:[0-9]*:[0-9]*: .* in main' $tmp/panic-err
 check "the trace itself does not panic" eval "! grep -q 'recursive panic' $tmp/panic-err"
 
+
+for sig in TERM HUP; do
+  outer new-session -d -s $sig -x 100 -y 24 \
+    "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in alpha 2>/dev/null; echo EXIT \$?; stty -a | tr ' ' '\n' | grep -x -e echo -e -echo; cat"
+  taken() { [[ $(outer display -p -t $sig '#{mouse_any_flag}#{mouse_all_flag}#{alternate_on}') == *1*1 ]] }
+  await taken
+  kill -$sig $(pgrep -P $(outer display -p -t $sig '#{pane_pid}'))
+  ended() { [[ $(outer capture-pane -p -t $sig) == *'EXIT '* ]] }
+  check "SIG$sig ends arena" await ended
+  given_back() { [[ $(outer display -p -t $sig '#{mouse_any_flag}#{mouse_all_flag}#{mouse_sgr_flag}#{alternate_on}#{cursor_flag}') == 00001 ]] }
+  check "and leaves mouse reporting off, the alternate screen left and the cursor shown" await given_back
+  cooked() { [[ $(outer capture-pane -p -t $sig) == *$'\necho'* ]] }
+  check "and the terminal echoing what is typed again" await cooked
+done

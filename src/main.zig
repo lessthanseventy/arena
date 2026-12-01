@@ -62,6 +62,17 @@ fn panicRestoring(msg: []const u8, first_trace_addr: ?usize) noreturn {
     std.debug.defaultPanic(msg, first_trace_addr);
 }
 
+/// A signal that ends arena gives the terminal back first, as a quit does: left raw with mouse
+/// reports on, the shell under it is unusable.
+fn onEnd(sig: posix.SIG) callconv(.c) void {
+    if (saved_tty) |saved| {
+        saved_tty = null;
+        _ = posix.system.write(posix.STDOUT_FILENO, tty_restore, tty_restore.len);
+        posix.tcsetattr(posix.STDIN_FILENO, .FLUSH, saved) catch {};
+    }
+    posix.system.exit(128 + @as(u8, @intCast(@backingInt(sig))));
+}
+
 fn winsize() ?posix.winsize {
     var ws: posix.winsize = undefined;
     if (posix.system.ioctl(posix.STDOUT_FILENO, posix.T.IOCGWINSZ, @intFromPtr(&ws)) != 0) return null;
@@ -785,6 +796,7 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     if (init.environ_map.get("ARENA_TEST_PANIC") != null) @panic("ARENA_TEST_PANIC");
 
     posix.sigaction(.WINCH, &.{ .handler = .{ .handler = onWinch }, .mask = posix.sigemptyset(), .flags = 0 }, null);
+    for ([_]posix.SIG{ .TERM, .HUP }) |sig| posix.sigaction(sig, &.{ .handler = .{ .handler = onEnd }, .mask = posix.sigemptyset(), .flags = 0 }, null);
 
     // tmux ends a client whose session ends, as when the last shell in it exits. While there
     // are other sessions that is no reason to leave: arena attaches again, to the most recent.
