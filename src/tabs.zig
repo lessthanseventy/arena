@@ -49,7 +49,7 @@ pub const See = struct {
 /// Whether a thing of `kind` has rows to go right into.
 pub fn opens(kind: sheets.Kind) bool {
     return switch (kind) {
-        .goal, .alone, .repo, .shelf => true,
+        .goal, .alone, .repo, .shelf, .made_goal => true,
         else => false,
     };
 }
@@ -94,6 +94,10 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
         .shelf => for (b.backlog()) |*card| {
             if (card.isEpic() or !see.inScope(card.repo) or !see.finds(card.id, card.name(), card.repo)) continue;
             s.add(.{ .kind = .backlog, .pick = p, .ticket = card.id });
+        },
+        .made_goal => if (given.madeGoal(d.ticket orelse 0)) |goal| for (goal.steps) |step| {
+            if (!see.inScope(step.repo) or !see.finds(step.ticket, step.short, step.repo)) continue;
+            s.add(.{ .kind = .made, .pick = p, .ticket = step.ticket });
         },
         else => {},
     }
@@ -225,6 +229,7 @@ fn settled(given: *const tickets.Plan, d: Deep) ?Deep {
         .goal => there.item = goalAt(given, d) orelse return null,
         .repo => there.item = repoAt(given, d) orelse return null,
         .alone, .shelf => {},
+        .made_goal => if (given.madeGoal(d.ticket orelse 0) == null) return null,
         else => return null,
     }
     return there;
@@ -326,11 +331,45 @@ fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, see: See) void {
     }
     s.add(.{ .kind = .head, .text = if (untried > 0) s.print("landed · {d} not tried yet", .{untried}) else "landed" });
     const from = s.n;
-    for (given.made, 0..) |thing, i| {
+    if (given.made_by_goal.len > 0) {
+        var alone: usize = 0;
+        for (given.made_by_goal) |project| {
+            const head = s.n;
+            if (given.made_by_goal.len > 1) s.add(.{ .kind = .head, .text = project.project });
+            const first = s.n;
+            for (project.goals) |goal| if (madeGoalIn(goal, see)) s.add(.{ .kind = .made_goal, .pick = 0, .ticket = goal.id });
+            // a project with nothing to show has no heading either
+            if (s.n == first) s.n = head;
+            for (project.alone) |step| alone += @intFromBool(madeStepIn(step, see));
+        }
+        if (alone > 0) {
+            s.add(.{ .kind = .head, .text = "in no goal" });
+            for (given.made_by_goal) |project| for (project.alone) |step| {
+                if (madeStepIn(step, see)) s.add(.{ .kind = .made, .pick = 0, .ticket = step.ticket });
+            };
+        }
+    } else for (given.made) |thing| {
         if (!see.inScope(thing.repo) or !see.finds(thing.ticket, thing.short, thing.repo)) continue;
-        s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket, .item = i });
+        s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket });
     }
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing landed yet" });
+}
+
+fn madeStepIn(step: tickets.MadeStep, see: See) bool {
+    return see.inScope(step.repo) and see.finds(step.ticket, step.short, step.repo);
+}
+
+/// Whether a made goal shows with the scope and the find line: a landed step of it in scope, and
+/// it or one of them holding what is found.
+fn madeGoalIn(goal: tickets.MadeGoal, see: See) bool {
+    var scoped = false;
+    var found = see.finds(goal.id, goal.title, null);
+    for (goal.steps) |step| {
+        if (!see.inScope(step.repo)) continue;
+        scoped = true;
+        if (see.finds(step.ticket, step.short, step.repo)) found = true;
+    }
+    return scoped and found;
 }
 
 /// The row of step `i` of goal `goal`: in flight when babylon's now has it, in next when next
@@ -471,8 +510,13 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
             const state = if (card.blocked_by.len > 0) std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "" else if (sheets.nextPlace(given, card.id)) |at| std.fmt.bufPrint(&words.state, "next {d}", .{at}) catch "" else "";
             return .{ .mark = if (row.kind == .backlog) .idea else if (card.blocked_by.len > 0) .waiting else .next, .repo = card.repo, .name = card.name(), .state = state, .time = sheets.ago(&words.time, card.inserted_at, epoch) };
         },
+        .made_goal => {
+            const goal = given.madeGoal(row.ticket orelse 0) orelse return .{ .name = "" };
+            const repo: ?[]const u8 = if (goal.steps.len > 0) goal.steps[0].repo else null;
+            return .{ .mark = if (goal.toTry() > 0) .to_try else .landed, .repo = repo, .name = goal.title, .done = goal.done, .total = goal.total, .bar = true };
+        },
         .made => {
-            const thing = given.made[row.item];
+            const thing = given.madeOf(row.ticket orelse 0) orelse return .{ .name = "" };
             const verdict = verdictOf(thing.verdict);
             return .{
                 .mark = if (verdict == .to_try) .none else verdict,
@@ -483,6 +527,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
                     .not_right => "not right",
                     else => "",
                 },
+                .time = sheets.ago(&words.time, thing.at, epoch),
             };
         },
         else => return .{ .name = row.text },
@@ -541,7 +586,11 @@ pub fn title(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 {
         .repo => std.fmt.bufPrint(buf, "{s}: to do, in no goal", .{row.text}) catch row.text,
         .shelf => "the backlog: kept for later",
         .idea => idName(buf, given.ideas[row.item].epic, given.ideas[row.item].title, ""),
-        .made => idName(buf, given.made[row.item].ticket, given.made[row.item].short, ""),
+        .made => if (given.madeOf(row.ticket orelse 0)) |thing| idName(buf, thing.ticket, thing.short, "") else "",
+        .made_goal => blk: {
+            const goal = given.madeGoal(row.ticket orelse 0) orelse break :blk "";
+            break :blk std.fmt.bufPrint(buf, "goal #{d} · {d} of {d} made · {d} to try", .{ goal.id, goal.done, goal.total, goal.toTry() }) catch "";
+        },
         .need => std.fmt.bufPrint(buf, "needs you: {s}", .{text_mod.clip(b.needsYou()[row.item].said(), buf.len -| 16)}) catch "",
         else => if (row.ticket) |id| idName(buf, id, if (cardOf(b, id)) |card| card.title else nameOf(given, b, id), "") else "",
     };
@@ -553,7 +602,7 @@ pub fn paneHead(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 
     const given = b.plan() orelse return "";
     const kind: []const u8 = switch (row.kind) {
         .need => return "needs you",
-        .alone, .repo, .shelf => return title(b, row, buf),
+        .alone, .repo, .shelf, .made_goal => return title(b, row, buf),
         .goal => return std.fmt.bufPrint(buf, "goal #{d}", .{given.goals[row.item].epic}) catch "",
         .idea => return std.fmt.bufPrint(buf, "idea #{d}", .{given.ideas[row.item].epic}) catch "",
         .made => "made",
@@ -641,18 +690,29 @@ test "Want's rail is the ideas, then each repo's tickets in no goal and the back
     try std.testing.expectEqual(sheets.Kind.head, gone.rows[0].kind);
 }
 
-test "Made's rail is what landed under a head counting the untried, a verdict in words only where there is one" {
+test "Made's rail is each project's goals with what landed of them, then what landed in no goal; a goal holds its landed steps, a verdict in words only where there is one" {
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .made, null, .{});
-    try std.testing.expectEqual(@as(usize, 4), s.n);
+    try std.testing.expectEqual(@as(usize, 5), s.n);
     try std.testing.expectEqualStrings("landed · 2 not tried yet", s.rows[0].text);
+    try std.testing.expectEqualStrings("Ficciones", s.rows[1].text);
     var words: Words = .{};
-    const tried = describe(&b, s.rows[2], 0, &words);
+    try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[2].kind);
+    const goal = describe(&b, s.rows[2], 0, &words);
+    try std.testing.expectEqualStrings("Pasting works everywhere", goal.name);
+    try std.testing.expectEqual(Mark.to_try, goal.mark);
+    try std.testing.expect(goal.bar and goal.done == 2 and goal.total == 2);
+    try std.testing.expectEqualStrings("in no goal", s.rows[3].text);
+    try std.testing.expectEqual(@as(?u32, 8), s.rows[4].ticket);
+
+    const steps = railOf(&b, .made, .{ .kind = .made_goal, .ticket = 5 }, .{});
+    try std.testing.expectEqual(@as(usize, 2), steps.n);
+    const tried = describe(&b, steps.rows[0], 0, &words);
     try std.testing.expectEqualStrings("A project has a run command", tried.name);
     try std.testing.expectEqual(Mark.works, tried.mark);
     try std.testing.expectEqualStrings("works", tried.state);
-    const untried = describe(&b, s.rows[1], 0, &words);
+    const untried = describe(&b, steps.rows[1], 0, &words);
     try std.testing.expectEqualStrings("", untried.state);
     try std.testing.expectEqual(Mark.none, untried.mark);
 }
@@ -664,11 +724,14 @@ test "the scope keeps the rail to its repos, and the find line to what holds it"
     const want = railOf(&b, .want, null, .{ .repos = &only_game });
     for (want.rows[0..want.n]) |row| if (row.kind == .repo) try std.testing.expectEqualStrings("game", row.text);
     const made = railOf(&b, .made, null, .{ .repos = &only_game });
-    try std.testing.expectEqual(@as(usize, 2), made.n);
-    try std.testing.expectEqual(@as(?u32, 8), made.rows[1].ticket);
+    try std.testing.expectEqual(@as(usize, 3), made.n);
+    try std.testing.expectEqual(@as(?u32, 8), made.rows[2].ticket);
     const found = railOf(&b, .made, null, .{ .find = "clip" });
-    try std.testing.expectEqual(@as(usize, 2), found.n);
-    try std.testing.expectEqual(@as(?u32, 6), found.rows[1].ticket);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
+    try std.testing.expectEqual(sheets.Kind.made_goal, found.rows[2].kind);
+    const inside = railOf(&b, .made, .{ .kind = .made_goal, .ticket = 5 }, .{ .find = "clip" });
+    try std.testing.expectEqual(@as(usize, 1), inside.n);
+    try std.testing.expectEqual(@as(?u32, 6), inside.rows[0].ticket);
 }
 
 test "the tabs step round, and only things with rows open" {

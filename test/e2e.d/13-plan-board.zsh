@@ -53,7 +53,7 @@ check "k picks the one above" see '┬─ goal #600 '
 
 key Tab
 check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'
-check "and with no verdict word" see '  #3 +Fresh lights +│'
+check "and with no verdict word, only how long ago it landed" see '  #3 +Fresh lights +[0-9]+[a-z][0-9]* +│'
 check "one that works" see '✔ #4 +Door chime +works'
 check "and one that is not right" see '✗ #5 +Slow redraw +not right'
 check "the picked thing's lines on the right, its verdict among them" see 'verdict +● not tried yet'

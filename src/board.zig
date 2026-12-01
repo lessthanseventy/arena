@@ -580,6 +580,39 @@ pub const Made = struct {
     live: bool = false,
 };
 
+/// A landed step as `plan.made_by_goal` carries it.
+pub const MadeStep = struct {
+    ticket: u32,
+    short: []const u8 = "",
+    repo: ?[]const u8 = null,
+    verdict: []const u8 = "not_tried",
+    landed_at: ?[]const u8 = null,
+    installed: bool = false,
+};
+
+/// A goal with what of it has landed, newest first.
+pub const MadeGoal = struct {
+    id: u32,
+    title: []const u8 = "",
+    total: u32 = 0,
+    done: u32 = 0,
+    steps: []MadeStep = &.{},
+
+    /// How many of its landed steps the human has not judged.
+    pub fn toTry(goal: MadeGoal) usize {
+        var n: usize = 0;
+        for (goal.steps) |step| n += @intFromBool(!std.mem.eql(u8, step.verdict, "works") and !std.mem.eql(u8, step.verdict, "not_right"));
+        return n;
+    }
+};
+
+/// A project's landed work: its goals, and what landed in no goal.
+pub const MadeProject = struct {
+    project: []const u8 = "",
+    goals: []MadeGoal = &.{},
+    alone: []MadeStep = &.{},
+};
+
 pub const NotPlanned = struct {
     count: u32 = 0,
     follow_ups: u32 = 0,
@@ -599,7 +632,29 @@ pub const Plan = struct {
     ideas: []Idea = &.{},
     landed_today: LandedToday = .{},
     made: []Made = &.{},
+    made_by_goal: []MadeProject = &.{},
     not_planned: NotPlanned = .{},
+
+    /// The goal `id` among what was made.
+    pub fn madeGoal(p: *const Plan, id: u32) ?*const MadeGoal {
+        for (p.made_by_goal) |project| for (project.goals) |*goal| if (goal.id == id) return goal;
+        return null;
+    }
+
+    /// The landed thing of `ticket`: from `made`, which has what changed in words, else as a
+    /// goal's step or one in no goal carries it.
+    pub fn madeOf(p: *const Plan, ticket: u32) ?Made {
+        for (p.made) |thing| if (thing.ticket == ticket) return thing;
+        for (p.made_by_goal) |project| {
+            for (project.goals) |goal| for (goal.steps) |step| if (step.ticket == ticket) return fromStep(step);
+            for (project.alone) |step| if (step.ticket == ticket) return fromStep(step);
+        }
+        return null;
+    }
+
+    fn fromStep(step: MadeStep) Made {
+        return .{ .ticket = step.ticket, .short = step.short, .repo = step.repo, .at = step.landed_at, .verdict = step.verdict, .live = step.installed };
+    }
 };
 
 /// A project's setting babylon says the value of, and the layer it came from (`project`, `global`
@@ -882,6 +937,20 @@ pub const Board = struct {
                 for (goal.steps) |*step| if (step.short) |short| {
                     step.short = try cleanLine(arena, short);
                 };
+            }
+            for (given.made_by_goal) |*project| {
+                project.project = try cleanLine(arena, project.project);
+                for (project.goals) |*goal| {
+                    goal.title = try cleanLine(arena, goal.title);
+                    for (goal.steps) |*step| {
+                        step.short = try cleanLine(arena, step.short);
+                        if (step.repo) |repo| step.repo = try cleanLine(arena, repo);
+                    }
+                }
+                for (project.alone) |*step| {
+                    step.short = try cleanLine(arena, step.short);
+                    if (step.repo) |repo| step.repo = try cleanLine(arena, repo);
+                }
             }
             for (given.made) |*thing| {
                 thing.short = try cleanLine(arena, thing.short);

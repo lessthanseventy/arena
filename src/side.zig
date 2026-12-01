@@ -109,7 +109,7 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             }});
         },
         .made => {
-            const thing = given.made[row.item];
+            const thing = given.madeOf(row.ticket orelse 0) orelse return;
             const card = app.cardById(thing.ticket);
             lines.wrap(if (card) |c| c.title else thing.short, @max(ww -| 2, 8), 0);
             lines.add(.{});
