@@ -2395,6 +2395,15 @@ pub const App = struct {
     }
 
     /// Says in the foot that arena was replaced by a new build, and which ticket's it was.
+    /// Says in the foot, until `until`, that the build installed would not start.
+    pub fn notUpdated(app: *App, until: i64) !void {
+        app.clearReportSaid();
+        app.report_said = try app.gpa.dupe(u8, "the new build would not start: this one stays");
+        app.report_failed = true;
+        app.report_until = until;
+        app.dirty = true;
+    }
+
     pub fn updated(app: *App, ticket: ?u32, until: i64) !void {
         var said: [32]u8 = undefined;
         const line = if (ticket) |id|

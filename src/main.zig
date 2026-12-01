@@ -350,27 +350,26 @@ fn takeRefusal(app: *App, id: []const u8) !void {
 pub fn main(init: std.process.Init) !void {
     const exe: ?[:0]u8 = std.process.executablePathAlloc(init.io, init.gpa) catch null;
     defer if (exe) |path| init.gpa.free(path);
-    switch (try run(init, exe)) {
+    while (true) switch (try run(init, exe)) {
         .shown => return,
         .none => {
             try std.Io.File.stderr().writeStreamingAll(init.io, "arena: tmux gave no session to show\n");
             std.process.exit(1);
         },
         .update => try replaceSelf(init, exe.?),
-    }
+    };
 }
 
 /// Runs the build now at `exe` in this process's place, with the arguments it was given. The
-/// new one starts its own watch from what it is, so one install is one restart.
+/// new one starts its own watch from what it is, so one install is one restart. A build that
+/// will not start is left where it is: this one runs on from the view it kept, and watches for
+/// the next.
 fn replaceSelf(init: std.process.Init, exe: []const u8) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const argv = try init.arena.allocator().dupe([]const u8, args);
     argv[0] = exe;
-    const failed = std.process.replace(init.io, .{ .argv = argv });
-    update.discard(init);
-    var said: [256]u8 = undefined;
-    try std.Io.File.stderr().writeStreamingAll(init.io, std.fmt.bufPrint(&said, "arena: the new build would not start: {t}\n", .{failed}) catch "arena: the new build would not start\n");
-    std.process.exit(1);
+    if (update.starts(init, exe)) std.process.replace(init.io, .{ .argv = argv }) catch {};
+    update.kept_out = true;
 }
 
 fn hasSession(init: std.process.Init, tmux: []const []const u8, target: ?[]const u8) !bool {
@@ -806,7 +805,7 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     // an arena that replaced itself opens where the one before it left off, and says so once
     const arrival = update.arrive(init);
     if (arrival.kept) |was| open = .{ .kept = was };
-    var told_of: ?update.Arrival = if (arrival.kept != null or arrival.ticket != null) arrival else null;
+    var told_of: ?update.Arrival = if (arrival.kept != null or arrival.ticket != null or update.kept_out) arrival else null;
     var watch: ?update.Watch = if (exe) |path| update.Watch.init(io, path) else null;
     var target_buf: [16]u8 = undefined;
     while (true) {
@@ -950,7 +949,11 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     var listed_at: i64 = 0;
     var open_wanted = open;
     var typed_at: i64 = 0;
-    if (arrived) |was| try app.updated(was.ticket, std.Io.Timestamp.now(io, .awake).toMilliseconds() + update.notice_ms);
+    if (arrived) |was| {
+        const until = std.Io.Timestamp.now(io, .awake).toMilliseconds() + update.notice_ms;
+        if (update.kept_out) try app.notUpdated(until) else try app.updated(was.ticket, until);
+        update.kept_out = false;
+    }
 
     while (!app.quit) {
         const now = std.Io.Timestamp.now(io, .awake).toMilliseconds();

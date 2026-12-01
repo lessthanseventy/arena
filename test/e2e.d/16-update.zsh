@@ -25,6 +25,12 @@ install_build
 check "a build installed while a prompt is open waits for it" holds shows "What's wrong\?"
 key Escape
 check "and is run once it closes" await shows 'arena updated'
+print -r -- 'not a program' >$tmp/arena-next && chmod +x $tmp/arena-next && mv $tmp/arena-next $tmp/arena-copy
+check "a build that will not start is not run: the one running stays and says so" await shows 'the new build would not start: this one stays'
+check "with no exit" hides '^EXIT'
+check "and Plan still open where it was" see "$plan_up"
+install_build
+check "and the next good build is run" await shows 'arena updated'
 key M-b
 key M-q
 gone "$plan_up"

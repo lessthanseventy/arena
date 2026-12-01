@@ -59,6 +59,18 @@ pub const Watch = struct {
     }
 };
 
+/// The build installed over this one would not start, so this one went on: it says so once.
+pub var kept_out: bool = false;
+
+/// Whether the build at `exe` runs at all: it answers `--version` as an arena does. One that
+/// cannot is not run in this one's place, where nothing would be left on the screen.
+pub fn starts(init: std.process.Init, exe: []const u8) bool {
+    const ran = std.process.run(init.gpa, init.io, .{ .argv = &.{ exe, "--version" } }) catch return false;
+    defer init.gpa.free(ran.stdout);
+    defer init.gpa.free(ran.stderr);
+    return ran.term.success() and std.mem.startsWith(u8, ran.stdout, "arena ");
+}
+
 /// What a restarted arena finds waiting: the home it left, and the ticket the install named.
 pub const Arrival = struct { kept: ?app_mod.App.Kept = null, ticket: ?u32 = null };
 
