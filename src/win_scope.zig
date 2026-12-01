@@ -38,14 +38,14 @@ pub fn chipAt(app: *const App) Chip {
     return .{ .x = x, .w = @intCast(picked + 4), .room = @intCast(longest + 4) };
 }
 
-/// The colour of picker entry `i`: the accent for all, a project's home repo's colour (a repo's
-/// own with no project), the accent where that repo has none.
+/// The colour of picker entry `i`: the text's for all, a project's home repo's colour (a repo's
+/// own with no project), the text's where that repo has none.
 fn hue(app: *const App, r: theme.Roles, i: usize) color.RGB {
-    if (i == 0) return r.accent;
+    if (i == 0) return r.text;
     const b = &app.board.?;
     const repo = if (b.projects().len > 0) plan_ctl.homeRepo(b.projects()[i - 1]) else b.names[i - 1];
     const got = draw.repoHue(r, repo);
-    return if (std.meta.eql(got.hue, r.dim)) r.accent else got.hue;
+    return if (std.meta.eql(got.hue, r.dim)) r.text else got.hue;
 }
 
 /// The chip, raised as the head's buttons are, in the colour of what the plan is narrowed to.

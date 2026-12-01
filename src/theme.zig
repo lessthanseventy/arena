@@ -42,13 +42,13 @@ pub const Theme = struct {
 ///
 /// What a colour says, so each says one thing: `failed` is a thing that failed or was sent back,
 /// or a key that destroys, never words that mention failing and never what merely waits; `you`
-/// is the human's: what waits on them (held, stalled, to try) and what is picked; `building` is
-/// in motion now; `queued` waits its turn; `landed` is made and holds; a repo's hue and the
-/// accent name things; `dim` is structure: labels, rules, times.
+/// and the accent are one amber, the human's: what waits on them (held, stalled, to try), what
+/// is picked and the key to press; `building` is in motion now; `queued` waits its turn;
+/// `landed` is made and holds; a repo's hue names its things; violet is a setting (auto,
+/// tools); `dim` is structure: frames, headings, labels, rules, times.
 ///
 /// Rank is by weight, three steps and no more in a pane: its one title bold in `text`; a
-/// section's heading bold in the accent with a rule; what is read in `text`; labels and captions
-/// `dim`.
+/// section's heading in capitals, `dim`; what is read in `text`; labels and captions `dim`.
 pub const Roles = struct {
     ground: RGB,
     panel: RGB,
@@ -75,7 +75,6 @@ pub const Roles = struct {
         const grey = Theme.find(text, "GREY") orelse return null;
         const tile = Theme.find(text, "SURFACE3") orelse return null;
         const amber = Theme.find(text, "AMBER") orelse return null;
-        const violet = Theme.find(text, "VIOLET") orelse return null;
         const cyan = Theme.find(text, "CYAN") orelse return null;
         const blue = Theme.find(text, "BLUE") orelse babylon_blue;
         const raised = Theme.find(text, "SURFACE4") orelse return null;
@@ -90,9 +89,9 @@ pub const Roles = struct {
             .dim = dim,
             .accent = amber,
             .on_accent = Theme.find(text, "INK") orelse return null,
-            .you = violet,
+            .you = amber,
             .repo = .{ amber, blue, cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
-            .building = amber,
+            .building = blue,
             .checking = cyan,
             .queued = dim,
             .failed = Theme.find(text, "RED") orelse return null,

@@ -270,7 +270,9 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
 
     // the head: its name, then babylon's state against the right edge
     try w.print("\x1b[1;{d}H", .{ox + 1});
-    try pen.set(w, heading(app), null);
+    var brand: vt.Style = .{};
+    brand.flags.bold = true;
+    try pen.set(w, brand, null);
     try w.writeAll(App.plan_title);
     if (app.oneColumn()) {
         try pen.set(w, .{}, null);
@@ -479,7 +481,7 @@ fn goalBox(app: *const App, w: *Writer) !void {
         try sayCut(w, x0 + 8, rect.y + 11, keys_text, inner -| 8, r.dim, r.panel, false);
         return;
     }
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     const dim = ink(app, "dim", 8);
     var pen: Pen = .{};
     try pen.set(w, edge, null);

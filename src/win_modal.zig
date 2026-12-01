@@ -52,7 +52,7 @@ pub fn draftBox(app: *const App, w: *Writer) !void {
         try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, title, null, true);
         try bench.say(w, rect.x + rect.w - 5, rect.y, " × ", r.text, r.panel, true);
     } else {
-        const edge = ink(app, "amber", 4);
+        const edge = ink(app, "dim", 8);
         var pen: Pen = .{};
         try pen.set(w, edge, null);
         try w.print("\x1b[{d};{d}H╭─ ", .{ rect.y + 1, rect.x + 1 });
@@ -141,7 +141,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     var buf: [24]u8 = undefined;
     const title = std.fmt.bufPrint(&buf, " #{d} ", .{id}) catch " detail ";
     if (rect.w < cellCount(title) + 3) return;
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     var pen: Pen = .{};
 
     const dim = ink(app, "dim", 8);
@@ -465,7 +465,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
 fn sectionName(w: *Writer, r: theme.Roles, x: usize, y: usize, name: []const u8, bg: color.RGB, small: bool) !void {
     var buf: [96]u8 = undefined;
     const caps = std.ascii.upperString(&buf, name[0..@min(name.len, buf.len)]);
-    if (small) try bench.saySmall(w, x, y, caps, r.accent, bg) else try bench.say(w, x, y, caps, r.accent, bg, false);
+    if (small) try bench.saySmall(w, x, y, caps, r.dim, bg) else try bench.say(w, x, y, caps, r.dim, bg, false);
 }
 
 /// A card's facts as a row of chips from `x`, as many as `room` cells have: its repo, priority,
@@ -518,7 +518,7 @@ fn gateBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     var title_buf: [32]u8 = undefined;
     const title = std.fmt.bufPrint(&title_buf, " gate · #{d} ", .{id}) catch " gate ";
     if (rect.w < cellCount(title) + 3) return;
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     const dim = ink(app, "dim", 8);
     var pen: Pen = .{};
     const run = app_mod.gateLastRun(if (app.detail.items.len > 0) app.detail.items else "");
@@ -592,7 +592,7 @@ fn gateBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
 /// The modal frame every thing opens in: the rounded box at `rect` with its head in the top edge
 /// and, in the bottom edge, the open modal's buttons, then `hint`.
 fn modalFrame(app: *const App, w: *Writer, rect: App.ModalRect, head: []const u8, hint: []const u8) !void {
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     var pen: Pen = .{};
     const right = rect.x + rect.w;
     try pen.set(w, edge, null);
@@ -646,7 +646,7 @@ pub fn giveBox(app: *App, w: *Writer, id: u32, picked: usize) !void {
     const bw = col.w;
     const inner = bw -| 4;
     const x = col.x;
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     var pen: Pen = .{};
     var buf: [48]u8 = undefined;
     var y: u16 = col.y + 1;

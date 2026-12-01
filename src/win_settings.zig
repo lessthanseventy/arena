@@ -326,7 +326,7 @@ pub fn paint(app: *const App, w: *Writer) !void {
         } else if (cellCount(hint) < rect.w -| 4) try bench.say(w, x0, foot, hint, r.dim, r.panel, false);
         return;
     }
-    const edge = draw.ink(app, "amber", 4);
+    const edge = draw.ink(app, "dim", 8);
     const dim = draw.ink(app, "dim", 8);
     const inner = rect.w -| 4;
     var pen: Pen = .{};

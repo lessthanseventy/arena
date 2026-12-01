@@ -93,8 +93,10 @@ pub fn rgbStyle(c: color.RGB) vt.Style {
     return .{ .fg_color = .rgb(.{ .r = c.r, .g = c.g, .b = c.b }) };
 }
 
-/// A foreground from the machine palette, or an ANSI colour when there is none to read.
+/// A foreground from the machine palette, or an ANSI colour when there is none to read. Dim is
+/// the roles' grey where there are roles: the palette's own is a dark amber.
 pub fn ink(app: *const App, comptime name: []const u8, fallback: u8) vt.Style {
+    if (comptime std.mem.eql(u8, name, "dim")) if (app.roles) |r| return rgbStyle(r.dim);
     return if (app.theme) |t| rgbStyle(@field(t, name)) else .{ .fg_color = .palette(fallback) };
 }
 
@@ -525,7 +527,7 @@ fn keysBox(app: *App, w: *Writer, list: []const [2][]const u8, title: []const u8
     const bw: u16 = @min(width -| 4, 60);
     const inner = bw -| 4;
     const x = left + (width -| bw) / 2;
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     var pen: Pen = .{};
     if (bw < 32) return;
     var rows: usize = 0;

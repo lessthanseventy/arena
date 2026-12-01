@@ -119,7 +119,7 @@ fn working(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !v
     const head = std.fmt.bufPrint(&head_buf, "{d} working", .{now.len}) catch "";
     const open = if (sheet.picked(app.home.?.plan_pick)) |row| row.win == .work else false;
     if (open) try bench.say(w, rect.x, rect.y, "▌", r.accent, r.ground, true);
-    try bench.say(w, rect.x + 1, rect.y, head, r.accent, r.ground, true);
+    try bench.say(w, rect.x + 1, rect.y, head, r.building, r.ground, true);
     const end = rect.x + rect.w -| 2;
     var x = rect.x + 1 + cellCount(head);
     for (now, 0..) |_, at| {
@@ -207,7 +207,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     const whole = !f.railOnly();
     const picked = sheet.picked(view.plan_pick);
     const focused = !app.columnFocused() and picked != null;
-    const edge = if (focused) r.accent else r.dim;
+    const edge = if (focused) r.text else r.dim;
     const end = f.x + f.w - 1;
     for (f.y..f.y + f.h) |yy| try bench.fill(w, f.x, yy, f.w - 1, r.panel);
 
@@ -268,7 +268,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const told = std.fmt.bufPrint(&sent_buf, " → babylon {s} ", .{sent}) catch sent;
         const room = f.w -| (cellCount(said) + 8);
         const cut = text_mod.clip(told, room);
-        if (cut.len == told.len) try bench.say(w, (end - 2) -| cellCount(told), f.y + f.h - 1, told, r.accent, r.panel, false);
+        if (cut.len == told.len) try bench.say(w, (end - 2) -| cellCount(told), f.y + f.h - 1, told, r.text, r.panel, false);
     }
 
     // the rail
@@ -371,8 +371,8 @@ fn stateInk(r: theme.Roles, line: tabs.Line) @TypeOf(r.text) {
 }
 
 /// The colour of what a field or a line of a ticket's words says: green for what is made or
-/// works, red for what failed or was sent back, amber for what waits, the accent for what is
-/// being made, dim for what is closed, else the text's own.
+/// works, red for what failed or was sent back, amber for what waits on the human, blue for
+/// what is being made, dim for what waits its turn or is closed, else the text's own.
 fn wordHue(r: theme.Roles, said: []const u8) @TypeOf(r.text) {
     const has = struct {
         fn any(text: []const u8, comptime needles: []const []const u8) bool {
@@ -456,7 +456,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
         const comment = in_comments and std.mem.startsWith(u8, line, "  [");
         const kind_end = if (comment) (std.mem.indexOfAny(u8, said, ",]") orelse 0) else 0;
         const lead = if (comment) kind_end else if (meta) 0 else leadOf(said);
-        const lead_ink = if (!comment) r.accent else if (std.mem.indexOf(u8, said[0..kind_end], "must_change") != null) r.failed else if (std.mem.indexOf(u8, said[0..kind_end], "must_answer") != null) r.you else r.dim;
+        const lead_ink = if (!comment) r.dim else if (std.mem.indexOf(u8, said[0..kind_end], "must_change") != null) r.failed else if (std.mem.indexOf(u8, said[0..kind_end], "must_answer") != null) r.you else r.dim;
         var rest = if (split) |i| said[0..i] else said;
         var ink = if (landed) r.landed else if (meta or comment) r.dim else r.text;
         var first = true;
@@ -529,11 +529,11 @@ pub fn commentsFirst(gpa: std.mem.Allocator, text: *std.ArrayList(u8)) !void {
     @memcpy(text.items[w..][0..block.len], block);
 }
 
-/// A section's name on the right: capitals in the accent, `small` where the terminal sizes text.
+/// A section's name on the right: capitals, dim, `small` where the terminal sizes text.
 fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, name: []const u8, small: bool) !void {
     var buf: [32]u8 = undefined;
     const caps = std.ascii.upperString(&buf, name[0..@min(name.len, buf.len)]);
-    if (small) try bench.saySmall(w, x, y, caps, r.accent, r.panel) else try bench.say(w, x, y, caps, r.accent, r.panel, false);
+    if (small) try bench.saySmall(w, x, y, caps, r.dim, r.panel) else try bench.say(w, x, y, caps, r.dim, r.panel, false);
 }
 
 /// A goal's title on the right, whole, on as many of two lines as it takes.
@@ -655,7 +655,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     if (lit) try bench.say(w, x, y, "▌", if (app.columnFocused()) r.dim else r.accent, bg, true);
     switch (row.kind) {
         .blank => return,
-        .head => return draw.sayCut(w, x + 1, y, row.text, width -| 2, r.accent, bg, true),
+        .head => return draw.sayCut(w, x + 1, y, row.text, width -| 2, r.dim, bg, true),
         else => {},
     }
     var words: tabs.Words = .{};
@@ -666,7 +666,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
         return draw.sayCut(w, x + 3, y, said, width -| 4, r.dim, bg, false);
     }
     const hue = switch (line.mark) {
-        .to_try => r.you,
+        .to_try => r.text,
         .works, .landed => r.landed,
         .not_right => r.failed,
         .held => r.you,

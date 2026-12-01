@@ -79,7 +79,7 @@ pub fn popupBox(app: *App, w: *Writer, pop: App.Popup) !void {
     const x0 = app.term_w - app.view_w + (app.view_w - pw) / 2;
     const y0 = (app.view_h - ph) / 2;
     const inner = pw - 2;
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     const dim = ink(app, "dim", 8);
     var pen: Pen = .{};
     var buf: [192]u8 = undefined;
@@ -346,7 +346,7 @@ fn peekBox(app: *App, w: *Writer, p: *const PeekRows) !void {
         x = @min(at.x + 2, app.term_w - bw);
         y = @min(at.y + 2, app.view_h + 1 - h);
     }
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     var pen: Pen = .{};
     try pen.set(w, edge, null);
     try w.print("\x1b[{d};{d}H╭", .{ y + 1, x + 1 });

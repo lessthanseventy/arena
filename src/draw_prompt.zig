@@ -44,7 +44,7 @@ const Box = struct {
         defer b.row += 1;
         if (b.y + b.row >= b.app.view_h) return false;
         try b.w.print("\x1b[{d};{d}H", .{ b.y + b.row + 1, b.x + 1 });
-        try b.pen.set(b.w, ink(b.app, "amber", 4), null);
+        try b.pen.set(b.w, ink(b.app, "dim", 8), null);
         return true;
     }
 
@@ -69,7 +69,7 @@ const Box = struct {
         try b.w.writeAll(right);
         try b.pen.set(b.w, .{}, null);
         try b.w.writeAll(" ");
-        try b.pen.set(b.w, ink(b.app, "amber", 4), null);
+        try b.pen.set(b.w, ink(b.app, "dim", 8), null);
         try b.w.writeAll("│");
     }
 
@@ -92,7 +92,7 @@ const Box = struct {
             try b.pen.set(b.w, .{}, null);
             try b.w.writeAll(" ");
         }
-        try b.pen.set(b.w, ink(b.app, "amber", 4), null);
+        try b.pen.set(b.w, ink(b.app, "dim", 8), null);
         try b.w.writeAll("│");
     }
 };
@@ -303,7 +303,7 @@ fn switcherRow(b: *Box, row: App.Row, picked: bool) !void {
     try b.w.splatByteAll(' ', inner -| (lead + room + 1 + cellCount(tail)));
     try b.pen.set(b.w, .{}, null);
     try b.w.writeAll(" ");
-    try b.pen.set(b.w, ink(app, "amber", 4), null);
+    try b.pen.set(b.w, ink(app, "dim", 8), null);
     try b.w.writeAll("│");
 }
 
@@ -359,7 +359,7 @@ fn wrapLines(text: []const u8, inner: usize, from: usize, out: [][]const u8) usi
 pub fn wordsModal(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Cursor {
     const rect = app.wordsRect();
     const inner: u16 = rect.w -| 4;
-    const edge = ink(app, "amber", 4);
+    const edge = ink(app, "dim", 8);
     const dim: vt.Style = ink(app, "dim", 8);
     var pen: Pen = .{};
     var scratch: [1024]u8 = undefined;

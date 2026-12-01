@@ -32,7 +32,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     try bench.say(w, x0 + 2, y, if (failed) "✗" else "▲", if (failed) r.failed else r.you, bg, true);
     var x = x0 + 4;
     if (need.orch) {
-        try bench.say(w, x, y, "◆ orch", r.accent, bg, true);
+        try bench.say(w, x, y, "◆ orch", r.text, bg, true);
         x += cellCount("◆ orch") + 1;
     }
     if (need.ticket) |id| if (std.mem.indexOfScalar(u8, need.text, '#') == null) {
