@@ -303,17 +303,20 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         for (rows.rows[0..@min(rows.n, body)], 0..) |item, line| try rowLine(app, w, r, item, rx - 1, f.y + 1 + @as(u16, @intCast(line)), rw + 1, false);
         return;
     }
+    // every pane's words start one cell in, where a goal's rows have their marks
+    const tx = rx + 1;
+    const tw = rw -| 1;
     var lines: sheets.Lines = .{};
-    side.fill(app, row.*, rw, &lines);
+    side.fill(app, row.*, tw, &lines);
     for (lines.items[0..@min(lines.n, body)], 0..) |line, i| {
         const ly = f.y + 1 + @as(u16, @intCast(i));
-        const x = rx + line.indent;
+        const x = tx + line.indent;
         const label = line.text[0..@min(line.label, line.text.len)];
         if (label.len > 0) try bench.say(w, x, ly, label, r.dim, r.panel, false);
         const value = line.text[label.len..];
-        try draw.sayCut(w, x + cellCount(label), ly, value, rw -| line.indent -| cellCount(label), if (i == 0 or line.label == 0) r.text else wordHue(r, value), r.panel, i == 0);
+        try draw.sayCut(w, x + cellCount(label), ly, value, tw -| line.indent -| cellCount(label), if (i == 0 or line.label == 0) r.text else wordHue(r, value), r.panel, i == 0);
     }
-    if (row.ticket == app.side_of and lines.n + 2 < body) try ticketWords(app, w, r, rx, f.y + 1 + @as(u16, @intCast(lines.n + 1)), rw, body - lines.n - 1);
+    if (row.ticket == app.side_of and lines.n + 2 < body) try ticketWords(app, w, r, tx, f.y + 1 + @as(u16, @intCast(lines.n + 1)), tw, body - lines.n - 1);
 }
 
 /// The colour of a row's state words, by its mark: what is being made, what waits, what is made,
