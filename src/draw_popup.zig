@@ -24,7 +24,47 @@ const win_repos = @import("win_repos.zig");
 const queues = @import("queues.zig");
 const draw_strip = @import("draw_strip.zig");
 
-const popup_keys = " j k scroll  / find  a ask  r reply  ⏎ go  q ";
+/// The popup's foot in pieces, each with the key a click on it presses.
+const popup_foot = [_]struct { text: []const u8, key: ?[]const u8 = null }{
+    .{ .text = " " },         .{ .text = "j", .key = "j" },
+    .{ .text = " " },         .{ .text = "k", .key = "k" },
+    .{ .text = " scroll  " }, .{ .text = "/ find", .key = "/" },
+    .{ .text = "  " },        .{ .text = "a ask", .key = "a" },
+    .{ .text = "  " },        .{ .text = "r reply", .key = "r" },
+    .{ .text = "  " },
+    .{ .text = "⏎ go", .key = "\r" },
+    .{ .text = "  " },        .{ .text = "q", .key = "q" },
+    .{ .text = " " },
+};
+
+const popup_keys = keys: {
+    var all: []const u8 = "";
+    for (popup_foot) |piece| all = all ++ piece.text;
+    break :keys all;
+};
+
+pub const Rect = struct { x: u16, y: u16, w: u16, h: u16 };
+
+/// The popup's box; none when the strip is too small to hold it.
+pub fn popupRect(app: *const App) ?Rect {
+    const pw: u16 = @max(24, app.view_w / 4 * 3);
+    const ph: u16 = @max(9, app.view_h / 4 * 3);
+    if (pw > app.view_w or ph > app.view_h) return null;
+    return .{ .x = app.term_w - app.view_w + (app.view_w - pw) / 2, .y = (app.view_h - ph) / 2, .w = pw, .h = ph };
+}
+
+/// The key of the popup's foot at cell `x` of its last row.
+pub fn footKey(rect: Rect, x: u16) ?[]const u8 {
+    var at = rect.x + 2;
+    for (popup_foot) |piece| {
+        const cells: u16 = @intCast(cellCount(piece.text));
+        // the box's right corner and the cell before it are never the foot's text
+        if (at + cells + 2 > rect.x + rect.w) return null;
+        if (x >= at and x < at + cells) return piece.key;
+        at += cells;
+    }
+    return null;
+}
 const popup_reply_keys = " ⏎ send  esc back ";
 
 /// The popup, about three quarters of the strip each way and centred on it: its head, what the

@@ -3732,7 +3732,25 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try app.homeKey(" ");
     try eq(@as(?HomeView, null), app.home);
     try std.testing.expect(app.popup != null and app.popup.?.entry == 2);
-    app.closePopup();
+    // a click is the popup's: inside its box it stays and stays in normal, on its foot's ⏎ go it
+    // opens the pane it shows, and outside it closes
+    app.normal = true;
+    const box = @import("draw_popup.zig").popupRect(&app).?;
+    try mouse.onMouse(&app, .{ .code = 0, .x = box.x + 5, .y = box.y + 5, .release = false });
+    try std.testing.expect(app.popup != null and app.normal);
+    var go: u16 = box.x + 2;
+    while (go < box.x + box.w) : (go += 1) {
+        const key = @import("draw_popup.zig").footKey(box, go) orelse continue;
+        if (std.mem.eql(u8, key, "\r")) break;
+    }
+    try mouse.onMouse(&app, .{ .code = 0, .x = go, .y = box.y + box.h - 1, .release = false });
+    try std.testing.expect(app.popup == null);
+    try eq(@as(?u32, 7), app.home.?.claude);
+    app.home = null;
+    app.normal = true;
+    app.openPopup(2);
+    try mouse.onMouse(&app, .{ .code = 0, .x = 0, .y = 0, .release = false });
+    try std.testing.expect(app.popup == null);
 
     app.home = .{ .focus = .plan, .claudes = true };
     try app.homeKey("\r");

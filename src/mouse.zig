@@ -532,8 +532,21 @@ fn copyPicked(app: *App) !void {
 
 /// A right click nothing else took opens the menu; with the menu open, a click picks from it
 /// or, outside it, closes it.
+/// A left press while a Claude's popup is open is the popup's: on a key of its foot it presses
+/// that key, elsewhere in its box it does nothing, and outside it closes the popup. None reaches
+/// the strip under it, where it would make insert and leave the keys in another pane.
+fn popupClick(app: *App, m: keys.Mouse) !void {
+    const draw_popup = @import("draw_popup.zig");
+    app.dirty = true;
+    const rect = draw_popup.popupRect(app) orelse return app.closePopup();
+    if (m.x < rect.x or m.x >= rect.x + rect.w or m.y < rect.y or m.y >= rect.y + rect.h) return app.closePopup();
+    if (app.popup.?.mode != .view or m.y != rect.y + rect.h - 1) return;
+    if (draw_popup.footKey(rect, m.x)) |key| try app.popupKey(key);
+}
+
 pub fn onMouse(app: *App, m: keys.Mouse) !void {
     app.pointer = .{ .x = m.x, .y = m.y };
+    if (app.popup != null and app.prompt == null and m.leftPress()) return popupClick(app, m);
     if (try grabMouse(app, m)) return;
     if (m.leftPress() and app.menu == null and app.prompt == null and app.overview == null) {
         // with the board open, where a click puts the keys is the board's to say: a click on

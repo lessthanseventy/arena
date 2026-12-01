@@ -1071,7 +1071,7 @@ pub const App = struct {
 
     /// A key in the popup: `j` `k` `C-d` `C-u` `g` `G` scroll the pane's history, `/` searches it,
     /// Enter goes there into insert, and `q` or Esc close it.
-    fn popupKey(app: *App, key: []const u8) !void {
+    pub fn popupKey(app: *App, key: []const u8) !void {
         const pop = &app.popup.?;
         const pane = app.entryPane(pop.entry) orelse return app.closePopup();
         app.dirty = true;
