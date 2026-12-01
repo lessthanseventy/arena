@@ -171,10 +171,11 @@ pub fn bar(w: *Writer, r: Roles, x: usize, y: usize, width: usize, done: u32, to
 
 /// A window `width` by `h` at (`x`, `y`) on the ground: a panel boxed in line-drawing cells, its
 /// title and count in the top border (`┌─ ◆ title │ N ──┐`). A focused window's border and
-/// diamond are amber. The cell after its right edge is the gap to the next window.
+/// diamond are the text's grey, another's dim. The cell after its right edge is the gap to the
+/// next window.
 pub fn window(w: *Writer, r: Roles, x: usize, y: usize, width: usize, h: usize, title: []const u8, count: ?usize, focused: bool) !void {
     if (width < 6 or h < 2) return;
-    const edge = if (focused) r.accent else r.dim;
+    const edge = if (focused) r.text else r.dim;
     try paint(w, r.text, r.panel, false);
     for (y..y + h) |yy| {
         try moveTo(w, x, yy);
@@ -189,7 +190,7 @@ pub fn window(w: *Writer, r: Roles, x: usize, y: usize, width: usize, h: usize, 
     try w.writeAll("┌─ ");
     try paint(w, edge, r.panel, false);
     try w.writeAll("◆ ");
-    try paint(w, r.accent, r.panel, true);
+    try paint(w, r.text, r.panel, true);
     try w.writeAll(named);
     try paint(w, r.dim, r.panel, false);
     try w.writeAll(tally);
@@ -337,7 +338,7 @@ test "a window is a box of line-drawing cells with its title and count in the to
     const f = w.buffered();
     try expectCell(f, 10, 3, '┌', r.dim, r.panel);
     try expectCell(f, 13, 3, '◆', r.dim, r.panel);
-    try expectCell(f, 15, 3, 't', r.accent, r.panel);
+    try expectCell(f, 15, 3, 't', r.text, r.panel);
     try expectCell(f, 20, 3, '│', r.dim, r.panel);
     try expectCell(f, 22, 3, '1', r.dim, r.panel);
     try expectCell(f, 30, 3, '─', r.dim, r.panel);
@@ -368,18 +369,18 @@ test "a window's top row is one border from corner to corner with its title in i
     try std.testing.expectEqual(@as(usize, 40), x);
 }
 
-test "a window's title is in the accent role, focused or not, and a focused one's border is amber too" {
+test "a window's title is the text's, focused or not, and a focused one's border is too" {
     const r = roles();
     var buf: [4096]u8 = undefined;
     var w: Writer = .fixed(&buf);
     try window(&w, r, 0, 0, 30, 5, "doing", null, true);
     const f = w.buffered();
-    try expectCell(f, 0, 0, '┌', r.accent, r.panel);
-    try expectCell(f, 3, 0, '◆', r.accent, r.panel);
-    try expectCell(f, 5, 0, 'd', r.accent, r.panel);
-    try expectCell(f, 29, 0, '┐', r.accent, r.panel);
-    try expectCell(f, 0, 2, '│', r.accent, r.panel);
-    try expectCell(f, 29, 4, '┘', r.accent, r.panel);
+    try expectCell(f, 0, 0, '┌', r.text, r.panel);
+    try expectCell(f, 3, 0, '◆', r.text, r.panel);
+    try expectCell(f, 5, 0, 'd', r.text, r.panel);
+    try expectCell(f, 29, 0, '┐', r.text, r.panel);
+    try expectCell(f, 0, 2, '│', r.text, r.panel);
+    try expectCell(f, 29, 4, '┘', r.text, r.panel);
 }
 
 test "a chip is a lead bar and its words on raised, and a filled one is its colour with ink" {
