@@ -8,12 +8,14 @@ root=${0:A:h:h}
 # A run tests what the checkout held when it began: the binary, these scripts and the hooks are
 # copied aside and run from the copy, so a build or an edit beside a run changes nothing in it.
 # The copy is named for the run's pid, which the exec keeps: the run that made it removes it, and
-# one left by a run killed outright goes when the next run finds its pid gone.
+# one left by a run killed outright goes when the next run finds its pid gone. It, the tmux
+# servers and the tmp are named for the checkout too, so that of two runs side by side each
+# can be told from the other in a list of processes.
 if [[ -z $E2E_FROZEN ]]; then
-  for stale in ${TMPDIR:-/tmp}/arena-e2e-frozen-<->(N/); do
+  for stale in ${TMPDIR:-/tmp}/arena-e2e-*-frozen-<->(N/); do
     kill -0 ${stale##*-} 2>/dev/null || rm -rf $stale
   done
-  export E2E_FROZEN=${TMPDIR:-/tmp}/arena-e2e-frozen-$$ E2E_SOURCE=$root
+  export E2E_FROZEN=${TMPDIR:-/tmp}/arena-e2e-${root:t}-frozen-$$ E2E_SOURCE=$root
   mkdir -p $E2E_FROZEN/zig-out/bin
   cp $root/zig-out/bin/arena $E2E_FROZEN/zig-out/bin/ && cp -r $root/test $root/hooks $E2E_FROZEN/ || exit 2
   exec zsh $E2E_FROZEN/test/e2e.zsh "$@"
@@ -66,9 +68,9 @@ if [[ -z $E2E_ONLY ]]; then
 fi
 
 bin=$root/zig-out/bin/arena
-in=arena-e2e-in-$$
-out=arena-e2e-out-$$
-tmp=$(mktemp -d)
+in=arena-e2e-${src:t}-in-$$
+out=arena-e2e-${src:t}-out-$$
+tmp=$(mktemp -d ${TMPDIR:-/tmp}/arena-e2e-${src:t}.XXXXXX)
 fails=0
 # stands in for the browser the menu opens: it says it ran, and stays until a line is typed
 mkdir $tmp/bin
@@ -117,7 +119,7 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 # a run killed outright cleaned nothing up: its servers go once its pid has
-for stale in ${TMUX_TMPDIR:-/tmp}/tmux-$UID/arena-e2e-(in|out)-<->(N); do
+for stale in ${TMUX_TMPDIR:-/tmp}/tmux-$UID/arena-e2e-*-(in|out)-<->(N); do
   kill -0 ${stale##*-} 2>/dev/null && continue
   tmux -L ${stale:t} kill-server 2>/dev/null
   rm -f $stale
