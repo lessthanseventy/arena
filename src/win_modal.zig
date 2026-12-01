@@ -166,7 +166,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     for (head.lines[0..head.n], head.kinds[0..head.n], 0..) |line, kind, at| {
         if (y >= text_end) break;
         const style: vt.Style = switch (kind) {
-            .plain, .options => .{},
+            .plain, .options, .big, .under => .{},
             .sheet, .fold => .{},
             .heading => heading(app),
             .mark => if (card.?.checks[head.of[at] - 1].tried()) (if (std.mem.eql(u8, card.?.checks[head.of[at] - 1].result.?, "ok")) .{} else ink(app, "emberdim", 1)) else dim,
@@ -318,18 +318,29 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
         if (y >= text_end) break;
         if (kind == .warn) band = true;
         const bg = if (band) r.tile else r.panel;
-        if (band) try bench.fill(w, rect.x + 1, y, rect.w - 3, bg);
+        // a row written over the lower half of sized letters takes the letters away with it
+        if (band and kind != .under) try bench.fill(w, rect.x + 1, y, rect.w - 3, bg);
         switch (kind) {
             .plain => {
                 try bench.say(w, x0, y, cut(line, inner), r.text, bg, true);
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), head.joins[at]);
             },
+            .big => {
+                if (y + 1 < text_end) {
+                    if (band) try bench.fill(w, rect.x + 1, y + 1, rect.w - 3, bg);
+                    try bench.sayBig(w, x0, y, line, r.text, bg);
+                } else try bench.say(w, x0, y, cut(line, inner), r.text, bg, true);
+                try app.grab.row(app.gpa, x0, y, cut(line, inner), head.joins[at]);
+            },
+            .under => {},
             .dim => if (facts) {
                 try bench.say(w, x0, y, cut(line, inner), r.dim, bg, false);
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
             } else {
                 facts = true;
-                try benchFacts(app, w, r, card.?, x0, y, inner);
+                if (app.sized_text) {
+                    try bench.saySmall(w, x0, y, cut(line, bench.smallRoom(inner)), r.dim, bg);
+                } else try benchFacts(app, w, r, card.?, x0, y, inner);
             },
             .warn => {
                 try bench.say(w, x0, y, cut(line, inner), r.you, bg, true);

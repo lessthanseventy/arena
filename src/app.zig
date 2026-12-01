@@ -3561,7 +3561,7 @@ pub const App = struct {
 
     /// What a card's modal says of it above its body, a line each.
     pub const CardHead = struct {
-        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, heading, mark, step };
+        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, heading, mark, step, big, under };
         buf: [4096]u8 = undefined,
         used: usize = 0,
         lines: [96][]const u8 = undefined,
@@ -3688,6 +3688,24 @@ pub const App = struct {
                 head.kinds[head.n] = kind;
                 head.joins[head.n] = it.dropped;
                 head.n += 1;
+            }
+        }
+
+        /// `text` run on over lines of `letters` letters drawn two rows tall: each line is `big`,
+        /// and the row its letters reach down into is `under`.
+        pub fn wrapBig(head: *CardHead, text: []const u8, letters: usize) void {
+            const from = head.n;
+            head.wrap(.big, text, letters, (head.lines.len - from) / 2);
+            var i = head.n - from;
+            head.n = from + 2 * i;
+            while (i > 0) {
+                i -= 1;
+                head.lines[from + 2 * i] = head.lines[from + i];
+                head.joins[from + 2 * i] = head.joins[from + i];
+                head.kinds[from + 2 * i] = .big;
+                head.lines[from + 2 * i + 1] = "";
+                head.joins[from + 2 * i + 1] = null;
+                head.kinds[from + 2 * i + 1] = .under;
             }
         }
     };

@@ -7,6 +7,7 @@ const feed = @import("feed.zig");
 const model = @import("model.zig");
 const Window = model.Window;
 const draw = @import("draw.zig");
+const bench = @import("parts.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const app_mod = @import("app.zig");
 const App = app_mod.App;
@@ -179,7 +180,7 @@ pub fn modalCard(app: *const App) ?*const tickets.Card {
 /// Fills `head` with the card's title whole, its repo, priority, stage, holder and age, what blocks
 /// it, the question it asks with its options, and what it was sent back for.
 pub fn cardHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, head: *CardHead) void {
-    cardHeadOpen(card, inner, epoch, words, true, false, null, head);
+    cardHeadOpen(card, inner, epoch, words, true, false, null, false, head);
 }
 
 /// Whether `card` shows its try sheet and checks: it is to try, and its ask was not the item
@@ -203,17 +204,17 @@ pub fn showsAsk(app: *const App, id: u32) bool {
 
 /// `cardHead`; a to-try card with a try sheet leads with it and its checks, and `details` says
 /// whether the facts it folds under its `details` row are in.
-fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, head: *CardHead) void {
+fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, head: *CardHead) void {
     head.* = .{};
     if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
         sheetHead(card, sheet, inner, head);
         checkHead(card, ask_first, inner, squeeze, head);
         head.fold = head.n;
         head.add(.fold, "", .{});
-        if (details) factsHead(card, inner, epoch, words, squeeze, head);
+        if (details) factsHead(card, inner, epoch, words, squeeze, big, head);
         return;
     };
-    factsHead(card, inner, epoch, words, squeeze, head);
+    factsHead(card, inner, epoch, words, squeeze, big, head);
     checkHead(card, ask_first, inner, squeeze, head);
 }
 
@@ -228,8 +229,8 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
     if (sheet.wrong.len > 0) head.wrapped(.sheet, inner, 3, "\u{2717} wrong: {s}", .{sheet.wrong});
 }
 
-fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, head: *CardHead) void {
-    head.wrap(.plain, card.title, inner, head.lines.len);
+fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, big: bool, head: *CardHead) void {
+    if (big) head.wrapBig(card.title, bench.bigRoom(inner)) else head.wrap(.plain, card.title, inner, head.lines.len);
     var meta: [256]u8 = undefined;
     var wr: Writer = .fixed(&meta);
     wr.print("{s} · {s} · {s}", .{ card.repo orelse "no repo", card.priority, @tagName(card.status) }) catch {};
@@ -317,7 +318,7 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
         }
         squeeze = .{ .rows = rect.h -| 4 -| claude -| note_rows -| after -| 1, .pick = pick, .rect_w = rect.w };
     }
-    cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, head);
+    cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, head);
     win_detail.stackHead(app, card, head);
     var close_id: [24]u8 = undefined;
     if (app.refusalOf(std.fmt.bufPrint(&close_id, "close:{d}", .{card.id}) catch "")) |said| {

@@ -49,6 +49,26 @@ const sideEmpty = draw_mod.sideEmpty;
 const stepChip = draw_mod.stepChip;
 const strip = draw_strip.strip;
 
+test "sized text goes out a few letters at a time, each run told its cells" {
+    var buf: [256]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try bench.sayBig(&out, 0, 0, "a·cdef", .{ .r = 1, .g = 2, .b = 3 }, .{ .r = 0, .g = 0, .b = 0 });
+    try std.testing.expect(std.mem.endsWith(u8, out.buffered(), "\x1b]66;s=2:n=3:d=4:w=3:v=2;a·cd\x07\x1b]66;s=2:n=3:d=4:w=3:v=2;ef\x07"));
+    try std.testing.expectEqual(@as(usize, 40), bench.bigRoom(62));
+    try std.testing.expectEqual(@as(usize, 84), bench.smallRoom(63));
+}
+
+test "a big title's every line has the row under it" {
+    var head: app_mod.App.CardHead = .{};
+    head.add(.warn, "first", .{});
+    head.wrapBig("one two three four", 10);
+    try std.testing.expectEqual(@as(usize, 5), head.n);
+    try std.testing.expectEqualStrings("one two", head.lines[1]);
+    try std.testing.expectEqualStrings("three four", head.lines[3]);
+    try std.testing.expectEqual(app_mod.App.CardHead.Kind.under, head.kinds[2]);
+    try std.testing.expectEqual(app_mod.App.CardHead.Kind.under, head.kinds[4]);
+}
+
 test "auto's piece keeps one width asking and not" {
     var a: [64]u8 = undefined;
     var b: [64]u8 = undefined;

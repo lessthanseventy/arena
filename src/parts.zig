@@ -62,6 +62,51 @@ pub fn say(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB, bold
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
 }
 
+const big_text = .{ .meta = "s=2:n=3:d=4:w=3:v=2", .letters = 4, .cells = 6 };
+// at two thirds, three letters to two cells, kitty cuts the last letter of each run
+const small_text = .{ .meta = "n=7:d=10:w=3:v=2", .letters = 4, .cells = 3 };
+
+/// The letters `cells` cells hold at one and a half times the size.
+pub fn bigRoom(cells: usize) usize {
+    return cells / big_text.cells * big_text.letters;
+}
+
+/// The letters `cells` cells hold at seven tenths of the size.
+pub fn smallRoom(cells: usize) usize {
+    return cells / small_text.cells * small_text.letters;
+}
+
+/// `s` at (`x`, `y`) at one and a half times the size, on that row and the one under it. Only
+/// for a terminal that sizes text.
+pub fn sayBig(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB) !void {
+    try moveTo(w, x, y);
+    try paint(w, fg, bg, true);
+    try sized(w, s, big_text.meta, big_text.letters);
+    if (tap) |t| try t.grab.note(t.gpa, x, y, s);
+}
+
+/// `s` at (`x`, `y`) at seven tenths of the size. Only for a terminal that sizes text.
+pub fn saySmall(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB) !void {
+    try moveTo(w, x, y);
+    try paint(w, fg, bg, false);
+    try sized(w, s, small_text.meta, small_text.letters);
+    if (tap) |t| try t.grab.note(t.gpa, x, y, s);
+}
+
+// kitty scales a run of text only into whole cells, so a size between them goes out a few
+// letters at a time, each run told the cells it fills.
+fn sized(w: *Writer, s: []const u8, meta: []const u8, letters: usize) !void {
+    var at: usize = 0;
+    while (at < s.len) {
+        var end = at;
+        var n: usize = 0;
+        while (end < s.len and n < letters) : (n += 1) end += std.unicode.utf8ByteSequenceLength(s[end]) catch 1;
+        end = @min(end, s.len);
+        try w.print("\x1b]66;{s};{s}\x07", .{ meta, s[at..end] });
+        at = end;
+    }
+}
+
 /// `width` cells of `bg` from (`x`, `y`).
 pub fn fill(w: *Writer, x: usize, y: usize, width: usize, bg: RGB) !void {
     try moveTo(w, x, y);
