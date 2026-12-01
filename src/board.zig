@@ -728,6 +728,8 @@ pub const ProjectGoal = struct { id: u32, title: []const u8 = "", total: u32 = 0
 /// A made project: a named set of repos, the goal it drives, and its auto and hold.
 pub const Project = struct {
     name: []const u8,
+    /// The project that is this computer itself: it leads every list of projects.
+    computer: bool = false,
     home: ?[]const u8 = null,
     repos: []const []const u8 = &.{},
     driving: ?u32 = null,
@@ -909,6 +911,10 @@ pub const Board = struct {
             made += 1;
         }
         parsed.value.projects = parsed.value.projects[0..made];
+        for (parsed.value.projects, 0..) |project, i| if (project.computer) {
+            std.mem.rotate(Project, parsed.value.projects[0 .. i + 1], i);
+            break;
+        };
         if (parsed.value.plan) |*given| {
             const today = &given.landed_today;
             var kept_ids: usize = 0;
@@ -1692,6 +1698,17 @@ test "next, hold and auto's repo caps are read as babylon gives them" {
     try std.testing.expectEqual(@as(usize, 2), b.next().len);
     try std.testing.expectEqualStrings("Typing reaches", b.next()[0].title);
     try std.testing.expect(b.next()[0].pinned() and !b.next()[1].pinned());
+}
+
+test "the project that is this computer leads the projects, the rest in babylon's order" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"Game","repos":["game"]},{"name":"Warehouse","repos":["warehouse"]},
+        \\{"name":"Ficciones","computer":true,"repos":["arena"]}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqualStrings("Ficciones", b.projects()[0].name);
+    try std.testing.expectEqualStrings("Game", b.projects()[1].name);
+    try std.testing.expectEqualStrings("Warehouse", b.projects()[2].name);
 }
 
 test "the orchestrator's state is read as babylon gives it, and a file without it has none" {
