@@ -25,8 +25,8 @@ depends = ["build"]
 run = ["zsh test/e2e.zsh", "zsh test/e2e-cleanup.zsh"]
 
 [tasks.hooks]
-description = "the tmux guard on Bash calls, and the session record"
-run = ["zsh test/tmux-guard.zsh", "zsh test/session-record.zsh"]
+description = "the tmux guard on Bash calls, the session record, and the names shared with other repos"
+run = ["zsh test/tmux-guard.zsh", "zsh test/session-record.zsh", "zsh test/contracts.zsh"]
 
 [tasks.plugin]
 description = "the plugin's manifest and hooks"
