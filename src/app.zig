@@ -289,6 +289,11 @@ pub const App = struct {
     sent_until: i64 = 0,
     /// babylon's refusal of the last command the plan sent it, whole, until the next key.
     sent_refused: ?[]u8 = null,
+    /// What the plan asks before it sends: a close, a withdraw or a reopen to confirm, a
+    /// priority to choose. The next key answers it.
+    asking: ?Asking = null,
+    /// How to take back the last thing the plan sent, and what the menu calls it.
+    undo: ?Undo = null,
     /// tmux ended the client, as it does when the session it was on ends.
     ended: bool = false,
     /// Milliseconds on a clock that only goes forward, set each turn of the loop.
@@ -2069,9 +2074,28 @@ pub const App = struct {
         return if (app.sent_len > 0 and app.now < app.sent_until) app.sent[0..app.sent_len] else null;
     }
 
+    pub const Asking = struct { what: enum { close, withdraw, reopen, priority }, id: u32 };
+
+    pub const Undo = struct {
+        said_buf: [48]u8 = undefined,
+        said_len: usize = 0,
+        cmd_buf: [80]u8 = undefined,
+        cmd_len: usize = 0,
+
+        pub fn said(u: *const Undo) []const u8 {
+            return u.said_buf[0..u.said_len];
+        }
+
+        pub fn cmd(u: *const Undo) []const u8 {
+            return u.cmd_buf[0..u.cmd_len];
+        }
+    };
+
     /// A babylon command of the plan's, in `fmt`'s words, none of them holding a space: the
-    /// foot says it was sent, and a refusal in its place.
+    /// foot says it was sent, and a refusal in its place. What could take back the command
+    /// before it no longer can.
     pub fn tellBabylon(app: *App, comptime fmt: []const u8, args: anytype) !void {
+        app.undo = null;
         var buf: [160]u8 = undefined;
         const line = try std.fmt.bufPrint(&buf, fmt, args);
         var argv: [12][]const u8 = undefined;
@@ -3317,6 +3341,7 @@ pub const App = struct {
         app.clearStartRefusal();
         app.dirty = true;
         const view = &app.home.?;
+        if (app.asking != null) return plan_ctl.answer(app, key);
         if (view.goal_open) return plan_ctl.goalKey(app, key);
         if (view.draft != null) return plan_ctl.draftKey(app, key);
         if (view.settings_pick != null) return plan_ctl.settingsKey(app, key);

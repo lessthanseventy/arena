@@ -1386,6 +1386,8 @@ test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {
 
     const before = len;
     try plan_ctl.planDo(&app, "x");
+    try std.testing.expectEqual(before, try sent.readPositionalAll(std.testing.io, &got, 0));
+    try app.homeKey("y");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(len > before);
     try expectSent(sent, &got, "babylon withdraw 829");
@@ -1550,6 +1552,40 @@ test "d on a goal of Making runs babylon drive, and on one of its steps does not
     try pickTicket(&app, .goal, 500);
     try plan_ctl.planDo(&app, "d");
     try expectSent(sent, &got, "babylon drive 500");
+}
+
+test "a close is asked before it is sent and can be taken back by name; a priority is chosen, not stepped" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    var got: [4096]u8 = undefined;
+    try pickTicket(&app, .step, 760);
+
+    try plan_ctl.planDo(&app, ">");
+    var said: [240]u8 = undefined;
+    try std.testing.expectEqualStrings("close #760 in a goal?  y close · n keep", plan_ctl.askingText(&app, &said).?);
+    try app.homeKey("n");
+    try std.testing.expect(app.asking == null);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "update") == null);
+
+    try plan_ctl.planDo(&app, ">");
+    try app.homeKey("y");
+    try expectSent(sent, &got, "babylon update 760 --status done");
+    try std.testing.expectEqualStrings("reopen #760", app.undo.?.said());
+    try plan_ctl.planDo(&app, "u");
+    try expectSent(sent, &got, "babylon update 760 --status todo");
+    try std.testing.expect(app.undo == null);
+
+    try plan_ctl.planDo(&app, "p");
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "--priority") == null);
+    try app.homeKey("h");
+    try expectSent(sent, &got, "babylon update 760 --priority high");
+    try std.testing.expectEqualStrings("#760 back to med", app.undo.?.said());
 }
 
 test "+ on a goal or one of its steps asks babylon for a ticket in it, on a ticket to do for one in none, elsewhere for a goal" {

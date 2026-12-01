@@ -75,7 +75,16 @@ gone ' ▲ 1'
 plan_at 7
 : >$tmp/babylon
 menu t x
-check "> on a todo ticket closes a ticket still to do" await last 'update 7 --status done'
+check "> on a todo ticket asks before it closes" see '\? close #7 .*\?  y close · n keep'
+key n
+check "n keeps it: nothing is asked of babylon" holds eval '[[ ! -s $tmp/babylon ]]'
+menu t x
+key y
+check "and y closes a ticket still to do" await last 'update 7 --status done'
+menu t
+check "the menu names the way back" see 'reopen #7 +u'
+key u
+check "which reopens it, through babylon" await last 'update 7 --status todo'
 menu t e
 check "e on a todo ticket edits it in the middle column" see 'editing: edit 7'
 key Escape

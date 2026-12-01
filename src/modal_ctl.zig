@@ -66,7 +66,7 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
     return out[0..n];
 }
 
-/// Edit opens $EDITOR in a window of its own; priority goes from low up to high and round;
+/// Edit opens $EDITOR in a window of its own; priority is asked for, low, med or high;
 /// close and reopen move a ticket between to do and done, the columns between being a claim's
 /// and the pipeline's. Each through babylon's command line. An action the picked card has not
 /// does nothing.
@@ -78,18 +78,19 @@ pub fn act(app: *App, action: CardAction) !void {
         return;
     }
     var have: [12]CardAction = undefined;
-    if (std.mem.indexOfScalar(CardAction, cardActions(card, &have), action) == null) return;
+    if (std.mem.indexOfScalar(CardAction, cardActions(card, &have), action) == null) {
+        var why: [96]u8 = undefined;
+        if (action == .handoff) try app.sentRefused(std.fmt.bufPrint(&why, "no Claude holds #{d}: there is nobody to hand it off", .{card.id}) catch return);
+        if (action == .give) try app.sentRefused(std.fmt.bufPrint(&why, "#{d} cannot be given: {s}", .{ card.id, if (card.holder() != null) "a Claude holds it already" else if (card.isEpic()) "it is a goal, give one of its steps" else if (card.blocked_by.len > 0) "it waits on another ticket" else "only a ticket to do can be" }) catch return);
+        return;
+    }
     switch (action) {
         .go => if (card.proposal) |proposal| try settleProposal(app, "go", proposal.id, card.id) else try goCard(app, card),
         .no => if (card.proposal) |proposal| try settleProposal(app, "no", proposal.id, card.id),
         .give => try app.openGive(card.id),
         .edit => try ticketWindow(app, "babylon edit {d}", .{card.id}),
-        .priority => {
-            const eql = std.mem.eql;
-            const next = if (eql(u8, card.priority, "low")) "med" else if (eql(u8, card.priority, "med")) "high" else "low";
-            try app.tellBabylon("babylon update {d} --priority {s}", .{ card.id, next });
-        },
-        .close => if (card.status == .backlog) plan_ctl.openClose(app, card.id) else try app.tellBabylon("babylon update {d} --status done", .{card.id}),
+        .priority => plan_ctl.ask(app, .priority, card.id),
+        .close => if (card.status == .backlog) plan_ctl.openClose(app, card.id) else plan_ctl.ask(app, .close, card.id),
         .to_next => try plan_ctl.toNext(app, card.id, false),
         .goal => {
             view.detail = null;
@@ -101,7 +102,9 @@ pub fn act(app: *App, action: CardAction) !void {
         .gate => try app.openGate(card.id),
         .land => try settleProposal(app, "land", card.id, card.id),
         .send_back => try settleProposal(app, "back", card.id, card.id),
-        .reopen, .to_todo => try app.tellBabylon("babylon update {d} --status todo", .{card.id}),
+        // a card open over the plan has asked already, in its own foot
+        .reopen => if (view.detail != null) try app.tellBabylon("babylon update {d} --status todo", .{card.id}) else plan_ctl.ask(app, .reopen, card.id),
+        .to_todo => try app.tellBabylon("babylon update {d} --status todo", .{card.id}),
         .open => unreachable,
     }
 }
@@ -860,7 +863,9 @@ pub fn modalKey(app: *App, key: []const u8) !void {
 pub fn ticketWindow(app: *App, comptime cmd: []const u8, args: anytype) !void {
     var line: Writer.Allocating = .init(app.gpa);
     defer line.deinit();
-    try line.writer.print("\"" ++ cmd ++ " || read _\"", args);
+    // the window is named for what it runs, an editor's for what saving it does
+    const editor = comptime std.mem.startsWith(u8, cmd, "babylon new") or std.mem.startsWith(u8, cmd, "babylon edit");
+    try line.writer.print("-n '" ++ cmd ++ (if (editor) " · line one is the title · save and quit sends it · an empty title sends nothing" else "") ++ "' \"" ++ cmd ++ " || read _\"", args ++ args);
     try app.columnRun(false, line.written());
 }
 

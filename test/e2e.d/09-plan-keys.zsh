@@ -29,7 +29,8 @@ key C-u
 $bin -L $in plan 7
 zselect -t 100
 menu t p
-check "p raises the picked row's priority through babylon" await last 'update 7 --priority high'
+key h
+check "p, then h, raises the picked row's priority through babylon" await last 'update 7 --priority high'
 menu t n
 check "w on a repo's ticket asks its why at the foot" see '❯ +⏎ save  esc drop'
 key Escape

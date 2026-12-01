@@ -569,10 +569,70 @@ pub fn planKey(app: *App, key: []const u8) !void {
 
 /// What `key` does on the plan, as the menu presses it: the typed keys, and every action under
 /// the letter it had before the menu held them.
+/// The plan asks before it sends: the next key is the answer.
+pub fn ask(app: *App, what: @FieldType(App.Asking, "what"), id: u32) void {
+    app.asking = .{ .what = what, .id = id };
+    app.dirty = true;
+}
+
+/// What the plan is asking, in `buf`, with the keys that answer it.
+pub fn askingText(app: *const App, buf: []u8) ?[]const u8 {
+    const asked = app.asking orelse return null;
+    const card = app.cardById(asked.id);
+    var name_buf: [64]u8 = undefined;
+    const name = @import("text.zig").cut(&name_buf, if (card) |it| it.name() else "", 40);
+    return switch (asked.what) {
+        .priority => std.fmt.bufPrint(buf, "priority of #{d} {s}, now {s}:  l low · m med · h high · n keep", .{ asked.id, name, if (card) |it| it.priority else "?" }),
+        inline else => |what| std.fmt.bufPrint(buf, @tagName(what) ++ " #{d} {s}?  y " ++ @tagName(what) ++ " · n keep", .{ asked.id, name }),
+    } catch null;
+}
+
+/// The key that answers what the plan asked: y sends a close, a withdraw or a reopen, and l, m
+/// or h a priority. Any other key sends nothing. What was sent can be taken back by name where
+/// babylon has a way back.
+pub fn answer(app: *App, key: []const u8) !void {
+    const asked = app.asking orelse return;
+    app.asking = null;
+    app.dirty = true;
+    const is = anyKey;
+    const id = asked.id;
+    switch (asked.what) {
+        .withdraw => if (is(key, &.{"y"})) try app.tellBabylon("babylon withdraw {d}", .{id}),
+        .close, .reopen => {
+            if (!is(key, &.{"y"})) return;
+            const card = app.cardById(id) orelse return;
+            const was = @tagName(card.status);
+            const closing = asked.what == .close;
+            try app.tellBabylon("babylon update {d} --status {s}", .{ id, if (closing) "done" else "todo" });
+            setUndo(app, "{s} #{d}", .{ if (closing) "reopen" else "close", id }, "babylon update {d} --status {s}", .{ id, was });
+        },
+        .priority => {
+            const to = if (is(key, &.{"l"})) "low" else if (is(key, &.{"m"})) "med" else if (is(key, &.{"h"})) "high" else return;
+            const card = app.cardById(id) orelse return;
+            if (std.mem.eql(u8, card.priority, to)) return;
+            var was_buf: [16]u8 = undefined;
+            const was = std.fmt.bufPrint(&was_buf, "{s}", .{card.priority}) catch return;
+            try app.tellBabylon("babylon update {d} --priority {s}", .{ id, to });
+            if (plainName(was)) setUndo(app, "#{d} back to {s}", .{ id, was }, "babylon update {d} --priority {s}", .{ id, was });
+        },
+    }
+}
+
+fn setUndo(app: *App, comptime said_fmt: []const u8, said_args: anytype, comptime cmd_fmt: []const u8, cmd_args: anytype) void {
+    var undo: App.Undo = .{};
+    undo.said_len = (std.fmt.bufPrint(&undo.said_buf, said_fmt, said_args) catch return).len;
+    undo.cmd_len = (std.fmt.bufPrint(&undo.cmd_buf, cmd_fmt, cmd_args) catch return).len;
+    app.undo = undo;
+}
+
 pub fn planDo(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
+    app.asking = null;
     if (is(key, &.{"u"}) and try undoNext(app)) return;
+    if (is(key, &.{"u"})) if (app.undo) |undo| {
+        return app.tellBabylon("{s}", .{undo.cmd()});
+    };
     if (!is(key, &.{ "J", "K" })) app.next_undo = null;
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return;
@@ -729,7 +789,7 @@ fn ideaKey(app: *App, row: *const sheets.Row, key: []const u8) !void {
     const idea = app.board.?.plan().?.ideas[row.item];
     if (sheets.Sheet.ideaState(idea) != .idea) return;
     if (anyKey(key, &.{"e"})) return modal_ctl.ticketWindow(app, "babylon edit {d}", .{idea.epic});
-    if (anyKey(key, &.{"x"})) try app.tellBabylon("babylon withdraw {d}", .{idea.epic});
+    if (anyKey(key, &.{"x"})) ask(app, .withdraw, idea.epic);
 }
 
 /// `x` on a backlog row: a line for why it is closed, which Enter sends with the close.

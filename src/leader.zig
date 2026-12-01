@@ -128,14 +128,15 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("×", "Close", 'x', ">", p.has(.close));
             l.plan("‹", "Reopen", 'r', "<", p.has(.reopen));
             l.plan("×", "Withdraw", 'w', "x", p.idea);
-            l.plan("↶", "Put it back", 'u', "u", app.next_undo != null);
+            l.plan("↶", if (app.undo) |*undo| undo.said() else "Put it back", 'u', "u", app.next_undo != null or app.undo != null);
             l.plan("+", "New ticket", '+', "+", p.goal or p.is(&.{ .repo, .todo }));
             for ([_]usize{ 7, 9, 12 }) |first| out[first].group = true;
         },
         .session => {
             l.plan("→", "Go to its pane", 'g', "\r", p.is(&.{.now}));
-            l.plan("⇢", "Give", 'G', "G", p.has(.give));
-            l.plan("⇠", "Hand off", 'h', "H", p.has(.handoff));
+            // on whatever is picked: one that cannot be given or handed off says why
+            l.plan("⇢", "Give", 'G', "G", true);
+            l.plan("⇠", "Hand off", 'h', "H", true);
             l.add(.{ .icon = "/", .label = "Go to…", .key = '/', .action = .jump, .group = true });
             l.add(.{ .icon = "×", .label = "Close window", .key = 'x', .action = .close_window, .off = app.home != null });
         },

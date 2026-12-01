@@ -39,7 +39,9 @@ check "g holds what is done to a goal" see 'Drive +d'
 key Escape
 check "and Escape closes the menu from inside a group" gone 'Drive +d'
 menu t p
-check "a ticket action from the menu is asked of babylon" await last 'update 600 --priority high'
+check "priority from the menu asks which, on the plan's foot" see '\? priority of #600 .*, now med:  l low · m med · h high · n keep'
+key h
+check "and the one chosen is asked of babylon" await last 'update 600 --priority high'
 key j
 check "j picks the next thing down the rail, the right showing its tickets" see '┬─ standing alone: in no goal'
 check "its rows, each with its state" see '#702 +Second landing +●●◐○ verifying'
@@ -114,7 +116,8 @@ key Escape
 gone 'editing: new'
 key l
 menu t p
-check "p on a step in flight raises its priority through babylon" await last 'update 701 --priority high'
+key h
+check "p on a step in flight, then h, raises its priority through babylon" await last 'update 701 --priority high'
 menu t e
 check "e on it edits its ticket" see 'editing: edit 701'
 key Escape
@@ -164,7 +167,9 @@ key Enter
 check "⏎ on an idea plans it into steps, through babylon" await last 'idea 900 --plan'
 : >$tmp/babylon
 menu t w
-check "x withdraws a kept idea, through babylon" await last 'withdraw 900'
+check "x on a kept idea asks before it withdraws" see '\? withdraw #900 .*\?  y withdraw · n keep'
+key y
+check "and y withdraws it, through babylon" await last 'withdraw 900'
 menu t e
 check "e edits it in the middle column" see 'editing: edit 900'
 key Escape

@@ -95,7 +95,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     try needs(app, w, r, sheet);
     try working(app, w, r, sheet);
     try tabFrame(app, w, r, sheet, view);
-    if (app.sent_refused) |why| try refusal(w, r, frame(app, sheet), why);
+    if (app.sent_refused) |why| try footSay(w, frame(app, sheet), why, "✗", r.failed, r.panel);
+    var ask_buf: [240]u8 = undefined;
+    if (plan_ctl.askingText(app, &ask_buf)) |question| try footSay(w, frame(app, sheet), question, "?", r.on_accent, r.accent);
 }
 
 /// The line of what is being made, under Needs you: how many, then each in babylon's order with
@@ -166,9 +168,9 @@ fn shownNeed(app: *const App, sheet: *const sheets.Sheet) usize {
     return sheet.span(.move).start;
 }
 
-/// babylon's refusal across the frame's foot, whole: the last of its lines in the border's
-/// place and the ones before it over the rows above.
-fn refusal(w: *Writer, r: theme.Roles, f: anytype, why: []const u8) !void {
+/// Words across the frame's foot, whole, behind `mark`: the last of their lines in the border's
+/// place and the ones before it over the rows above. babylon's refusal, or what the plan asks.
+fn footSay(w: *Writer, f: anytype, why: []const u8, mark: []const u8, fg: @FieldType(theme.Roles, "text"), bg: @FieldType(theme.Roles, "text")) !void {
     if (f.h < 4 or f.w < 24) return;
     const room = f.w -| 6;
     var lines: [8][]const u8 = undefined;
@@ -181,9 +183,9 @@ fn refusal(w: *Writer, r: theme.Roles, f: anytype, why: []const u8) !void {
     }
     for (lines[0..n], 0..) |line, i| {
         const yy = f.y + f.h - n + i;
-        try draw.repeat(w, f.x + 1, yy, " ", f.w -| 3, r.failed, r.panel);
-        if (i == 0) try bench.say(w, f.x + 2, yy, "✗", r.failed, r.panel, true);
-        try bench.say(w, f.x + if (i == 0) @as(usize, 4) else 2, yy, line, r.failed, r.panel, false);
+        try draw.repeat(w, f.x + 1, yy, " ", f.w -| 3, fg, bg);
+        if (i == 0) try bench.say(w, f.x + 2, yy, mark, fg, bg, true);
+        try bench.say(w, f.x + if (i == 0) @as(usize, 4) else 2, yy, line, fg, bg, false);
     }
 }
 
