@@ -378,6 +378,11 @@ pub const App = struct {
     out: std.ArrayList(u8) = .empty,
     /// A piece of a pane's output without what it passes to the terminal, between `Pass` and the pane.
     plain: std.ArrayList(u8) = .empty,
+    /// Whether the terminal draws text at more than one size; false until its answers say so.
+    sized_text: bool = false,
+    /// The cursor columns answered to `keys.size_probe` so far, and how many.
+    probe_cols: [3]u16 = .{ 0, 0, 0 },
+    probe_seen: u8 = 3,
     /// The pane that last sent a graphics command, which the terminal's replies go back to: the
     /// terminal does not say which pane asked.
     asker: u32 = std.math.maxInt(u32),
@@ -4533,6 +4538,16 @@ pub const App = struct {
     pub fn onInput(app: *App, bytes: []const u8) !usize {
         var rest = bytes;
         while (rest.len > 0 and !app.quit) {
+            if (app.probe_seen < 3) if (keys.cursorReport(rest)) |report| {
+                app.probe_cols[app.probe_seen] = report.col;
+                app.probe_seen += 1;
+                if (app.probe_seen == 3) {
+                    app.sized_text = keys.sizesText(app.probe_cols);
+                    app.dirty = true;
+                }
+                rest = rest[report.len..];
+                continue;
+            };
             const part = keys.next(rest);
             rest = part.rest;
             app.by_mouse = part.event != null and part.event.? == .mouse;

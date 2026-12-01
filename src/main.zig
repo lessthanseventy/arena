@@ -877,6 +877,8 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     app.reports_dir = reports_dir;
     winch.store(true, .release);
     try tty.writeStreamingAll(io, color.Palette.query);
+    app.probe_seen = 0;
+    try tty.writeStreamingAll(io, keys.size_probe);
 
     var fds = [_]posix.pollfd{
         .{ .fd = posix.STDIN_FILENO, .events = posix.POLL.IN, .revents = 0 },

@@ -113,6 +113,40 @@ fn nextEscape(bytes: []const u8) Part {
     return .{ .text = bytes, .event = null, .rest = &.{} };
 }
 
+/// What to send a terminal to learn whether it draws text at more than one size, by kitty's
+/// text sizing protocol: where the cursor is, a space two cells wide, where it is, a space at
+/// twice the size, where it is. The three answers are read by `sizesText`.
+pub const size_probe = "\r\x1b[6n\x1b]66;w=2; \x07\x1b[6n\x1b]66;s=2; \x07\x1b[6n\r\x1b[K";
+
+/// The column of a cursor position report at the start of `bytes`, `ESC [ row ; col R`, and
+/// its length. A function key with a modifier has this shape too, so it is read only while an
+/// answer is waited for.
+pub fn cursorReport(bytes: []const u8) ?struct { col: u16, len: usize } {
+    if (!std.mem.startsWith(u8, bytes, "\x1b[")) return null;
+    const end = std.mem.indexOfScalarPos(u8, bytes, 2, 'R') orelse return null;
+    const semi = std.mem.indexOfScalarPos(u8, bytes[0..end], 2, ';') orelse return null;
+    _ = std.fmt.parseInt(u16, bytes[2..semi], 10) catch return null;
+    const col = std.fmt.parseInt(u16, bytes[semi + 1 .. end], 10) catch return null;
+    return .{ .col = col, .len = end + 1 };
+}
+
+/// Whether a terminal that put the cursor at these columns for `size_probe` draws sized text:
+/// it moved two cells for the wide space and two more for the doubled one.
+pub fn sizesText(cols: [3]u16) bool {
+    return cols[1] == cols[0] + 2 and cols[2] == cols[1] + 2;
+}
+
+test "a terminal sizes text when the probe's two spaces each moved the cursor two cells" {
+    try std.testing.expect(sizesText(.{ 1, 3, 5 }));
+    try std.testing.expect(!sizesText(.{ 1, 1, 1 }));
+    try std.testing.expect(!sizesText(.{ 1, 3, 3 }));
+    const report = cursorReport("\x1b[12;5Rj").?;
+    try std.testing.expectEqual(@as(u16, 5), report.col);
+    try std.testing.expectEqual(@as(usize, 7), report.len);
+    try std.testing.expect(cursorReport("\x1b[A") == null);
+    try std.testing.expect(cursorReport("j\x1b[1;1R") == null);
+}
+
 /// Held bytes that may be all there is, a lone Escape (or Alt+[): typed as they are once nothing
 /// more has come for `lone_wait_ms`.
 pub fn lone(held: []const u8) bool {
