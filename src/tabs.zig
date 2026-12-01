@@ -610,7 +610,7 @@ test "Want's rail is the ideas, then each repo's tickets in no goal and the back
     const todo = railOf(&b, .want, .{ .kind = .repo, .ticket = repoKey(s.rows[at].text), .item = s.rows[at].item }, .{});
     try std.testing.expectEqual(@as(usize, 2), todo.n);
     try std.testing.expectEqual(sheets.Kind.todo, todo.rows[0].kind);
-    try std.testing.expectEqual(@as(?u32, 7), todo.rows[0].ticket);
+    try std.testing.expectEqual(@as(?u32, 9), todo.rows[0].ticket);
     // a repo is held by its name, not its place: one gone from the board leaves for the tab's things
     const gone = railOf(&b, .want, .{ .kind = .repo, .ticket = repoKey("no such repo"), .item = s.rows[at].item }, .{});
     try std.testing.expectEqual(sheets.Kind.head, gone.rows[0].kind);
@@ -620,14 +620,14 @@ test "Made's rail is what landed under a head counting the untried, a verdict in
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .made, null, .{});
-    try std.testing.expectEqual(@as(usize, 3), s.n);
-    try std.testing.expectEqualStrings("landed · 1 not tried yet", s.rows[0].text);
+    try std.testing.expectEqual(@as(usize, 4), s.n);
+    try std.testing.expectEqualStrings("landed · 2 not tried yet", s.rows[0].text);
     var words: Words = .{};
-    const first = describe(&b, s.rows[1], 0, &words);
-    try std.testing.expectEqualStrings("A project has a run command", first.name);
-    try std.testing.expectEqual(Mark.works, first.mark);
-    try std.testing.expectEqualStrings("works", first.state);
-    const untried = describe(&b, s.rows[2], 0, &words);
+    const tried = describe(&b, s.rows[2], 0, &words);
+    try std.testing.expectEqualStrings("A project has a run command", tried.name);
+    try std.testing.expectEqual(Mark.works, tried.mark);
+    try std.testing.expectEqualStrings("works", tried.state);
+    const untried = describe(&b, s.rows[1], 0, &words);
     try std.testing.expectEqualStrings("", untried.state);
     try std.testing.expectEqual(Mark.none, untried.mark);
 }
@@ -639,10 +639,11 @@ test "the scope keeps the rail to its repos, and the find line to what holds it"
     const want = railOf(&b, .want, null, .{ .repos = &only_game });
     for (want.rows[0..want.n]) |row| if (row.kind == .repo) try std.testing.expectEqualStrings("game", row.text);
     const made = railOf(&b, .made, null, .{ .repos = &only_game });
-    try std.testing.expectEqual(sheets.Kind.note, made.rows[1].kind);
+    try std.testing.expectEqual(@as(usize, 2), made.n);
+    try std.testing.expectEqual(@as(?u32, 8), made.rows[1].ticket);
     const found = railOf(&b, .made, null, .{ .find = "clip" });
     try std.testing.expectEqual(@as(usize, 2), found.n);
-    try std.testing.expectEqual(@as(?u32, 5), found.rows[1].ticket);
+    try std.testing.expectEqual(@as(?u32, 6), found.rows[1].ticket);
 }
 
 test "the tabs step round, and only things with rows open" {
