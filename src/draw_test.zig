@@ -2109,6 +2109,29 @@ test "under the left's list, where it leaves room, is what the orchestrator did 
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
 }
 
+test "lately has what the machine did among the orchestrator's moves, by time, and not a message to a socket" {
+    var buf: [4096]u8 = undefined;
+    var json: Writer = .fixed(&buf);
+    try json.writeAll("{\"tickets\":[],\"needs_you\":[],\"pulse\":[" ++
+        "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"what\":\"#7 to done\",\"why\":\"seven landed\"}," ++
+        "{\"at\":\"2026-11-23T07:06:00Z\",\"ticket\":null,\"what\":\"told uds:/run/user/1000/cc-socks/1.sock\",\"why\":\"\"}," ++
+        "{\"at\":\"2026-11-23T07:00:00Z\",\"ticket\":null,\"what\":\"told a session\",\"why\":\"\"}]," ++
+        "\"events\":[" ++
+        "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"kind\":\"told\",\"text\":\"#7 to done\"}," ++
+        "{\"at\":\"2026-11-23T07:05:00Z\",\"ticket\":9,\"kind\":\"failed\",\"text\":\"#9 a long name of a ticket failed at gate\"}]," ++
+        "\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
+    var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shot.grid, "lately ──").?;
+    try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
+    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "#9 failed at gate") != null);
+    try std.testing.expect(shot.grid.find(head + 3, 0, 60, "told a session") != null);
+    try std.testing.expect(anyRow(&shot.grid, "uds:") == null);
+    try std.testing.expect(anyRow(&shot.grid, "#7 to done") == null);
+}
+
 test "2 goes straight to what is being made and 3 back to the tab's things; 1 with nothing needing the human stays put" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();
