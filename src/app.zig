@@ -130,7 +130,9 @@ pub fn movedPick(pick: anytype, len: usize, key: []const u8) @TypeOf(pick) {
 
 /// A repos-view git request: its detail file's id and the hash of the repo it asked about.
 pub const RepoAsk = struct { id: u32, repo: u64, dropped: bool = false };
-pub const RepoGit = struct { name: [48]u8, len: u8, text: []u8, bad: bool = false };
+/// A repo's answer from git; `stray` is read from it once, when it arrives, as the plan's head
+/// asks on every redraw.
+pub const RepoGit = struct { name: [48]u8, len: u8, text: []u8, bad: bool = false, stray: bool = false };
 pub const StatusAsk = struct { repo: u64, at: i64 };
 /// The files a commit changed, as a hovered commit's peek asked for them: `text` is null until the answer.
 pub const CommitFiles = struct { repo: [48]u8, repo_len: u8, sha: [40]u8, sha_len: u8, text: ?[]u8 = null };

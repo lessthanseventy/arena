@@ -4591,6 +4591,8 @@ fn giveGit(app: *App, name: []const u8, text: []const u8) !void {
     @memcpy(g.name[0..name.len], name);
     g.len = @intCast(name.len);
     g.text = try std.testing.allocator.dupe(u8, text);
+    g.bad = false;
+    g.stray = @import("win_repos.zig").strayOf(text);
     app.repo_git_n += 1;
 }
 

@@ -88,6 +88,11 @@ fn stray(s: Summary) bool {
     return s.checkout.changed > 0 or !std.mem.eql(u8, s.checkout.branch, "main");
 }
 
+/// Whether a repo's answer `text` says its main checkout is stray.
+pub fn strayOf(text: []const u8) bool {
+    return if (parse(text)) |s| stray(s) else false;
+}
+
 fn gitText(app: *const App, repo: []const u8) []const u8 {
     for (app.repo_git[0..app.repo_git_n]) |g| if (std.mem.eql(u8, g.name[0..g.len], repo)) return g.text;
     return "";
@@ -95,9 +100,7 @@ fn gitText(app: *const App, repo: []const u8) []const u8 {
 
 /// Whether any repo's main checkout is dirty or off main, as the head's chip says.
 pub fn anyStray(app: *const App) bool {
-    for (app.repo_git[0..app.repo_git_n]) |g| if (parse(g.text)) |s| {
-        if (stray(s)) return true;
-    };
+    for (app.repo_git[0..app.repo_git_n]) |g| if (g.stray) return true;
     return false;
 }
 
@@ -141,7 +144,7 @@ fn askStatus(app: *App, repo: []const u8, comptime fetched: bool) !void {
     const hash = std.hash.Wyhash.hash(0, repo);
     if (askedOut(app, hash)) return;
     const fetch = if (fetched) "git fetch -q origin main 2>/dev/null; " else "";
-    try app.send(.ignore, "run-shell -b \"cd \\\"\\$HOME/projects/{s}\\\" && {s}(git worktree list --porcelain | sed -n 's/^worktree //p' | while read d; do echo --wt; echo \\$d; git --no-optional-locks -C \\$d status --porcelain=v2 --branch; echo --ahead; git -C \\$d rev-list --count main..HEAD; done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/main..main; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' main) >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ repo, fetch, path, path, path });
+    try app.send(.ignore, "run-shell -b \"cd \\\"\\$HOME/projects/{s}\\\" && {s}(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; echo --ahead; git -C \\\"\\$d\\\" rev-list --count main..HEAD; done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/main..main; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' main) >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ repo, fetch, path, path, path });
     if (app.status_out_n < app.status_out.len) {
         app.status_out[app.status_out_n] = .{ .repo = hash, .at = app.now };
         app.status_out_n += 1;
@@ -214,6 +217,7 @@ fn takeStatus(app: *App) void {
         app.gpa.free(g.text);
         g.text = text;
         g.bad = bad;
+        g.stray = strayOf(text);
         app.dirty = true;
     }
 }
