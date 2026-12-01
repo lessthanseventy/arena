@@ -401,7 +401,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
         if (!meta and !headed) {
             headed = true;
             if (at + 1 >= rows) return;
-            try heading(w, r, x, y + @as(u16, @intCast(at)), width, "its words");
+            try heading(w, r, x, y + @as(u16, @intCast(at)), "its words", app.sized_text);
             at += 1;
         }
         var short_buf: [512]u8 = undefined;
@@ -432,11 +432,11 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, wi
     }
 }
 
-/// A section's name on the right, bold in the accent, with a rule to the pane's edge.
-fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, width: usize, name: []const u8) !void {
-    try bench.say(w, x, y, name, r.accent, r.panel, true);
-    const from = x + cellCount(name) + 1;
-    try draw.repeat(w, from, y, "─", (x + width) -| from, r.dim, r.panel);
+/// A section's name on the right: capitals in the accent, `small` where the terminal sizes text.
+fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, name: []const u8, small: bool) !void {
+    var buf: [32]u8 = undefined;
+    const caps = std.ascii.upperString(&buf, name[0..@min(name.len, buf.len)]);
+    if (small) try bench.saySmall(w, x, y, caps, r.accent, r.panel) else try bench.say(w, x, y, caps, r.accent, r.panel, false);
 }
 
 /// A goal's title on the right, whole, on as many of two lines as it takes.

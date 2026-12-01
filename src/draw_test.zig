@@ -1699,14 +1699,14 @@ test "a done card's modal has a blank row between its sections, its fixes and fo
             return null;
         }
     }.at;
-    const landed_at = find(&rows, "Landed").?;
+    const landed_at = find(&rows, "LANDED").?;
     try std.testing.expect(std.mem.indexOf(u8, rows[landed_at], "on main") == null);
     try std.testing.expectEqual(@as(usize, 0), std.mem.trim(u8, rows[landed_at - 1], " │").len);
     try std.testing.expect(std.mem.indexOf(u8, rows[find(&rows, "on main").?], "f06e86a \u{b7} installed") != null);
     try std.testing.expect(std.mem.indexOf(u8, rows[find(&rows, "commit ").?], "commit f06e86a1234567890abcdef1234567890abcdef12") != null);
-    const changed_at = find(&rows, "What changed for you").?;
+    const changed_at = find(&rows, "WHAT CHANGED FOR YOU").?;
     try std.testing.expect(std.mem.indexOf(u8, rows[changed_at + 1], "Cards read well") != null);
-    const checks_at = find(&rows, "Checks").?;
+    const checks_at = find(&rows, "CHECKS").?;
     try std.testing.expect(changed_at < checks_at and checks_at < landed_at);
     try std.testing.expectEqual(@as(usize, 0), std.mem.trim(u8, rows[changed_at - 1], " │").len);
     try std.testing.expectEqual(@as(usize, 0), std.mem.trim(u8, rows[checks_at - 1], " │").len);
@@ -2080,7 +2080,8 @@ test "a ticket's words from babylon are under its fields on the right, the gate'
     try std.testing.expect(anyRow(&grid, "arena · done · med") != null);
     try std.testing.expect(anyRow(&grid, "landed on main as 3d3034d") != null);
     try std.testing.expect(anyRow(&grid, "What it was for") != null);
-    const words = anyRow(&grid, "its words ──").?;
+    const words = anyRow(&grid, "ITS WORDS").?;
+    try std.testing.expect(anyRow(&grid, "ITS WORDS ─") == null);
     try std.testing.expect(words < anyRow(&grid, "What it was for").?);
     try std.testing.expect(anyRow(&grid, "stage: landed") == null);
     const gate = anyRow(&grid, "gate     Result: 1193 passed").?;

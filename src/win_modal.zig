@@ -384,7 +384,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             },
             .heading => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
-                try bench.say(w, x0, y, cut(line, inner), r.accent, bg, true);
+                try sectionName(w, r, x0, y, cut(line, inner), bg, app.sized_text);
             },
             .mark => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
@@ -428,7 +428,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             const mark = at == 0 and shown.len > 0 and shown[0] == text_mod.heading_mark;
             const line = if (mark) shown[1..] else shown;
             const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
-            try bench.say(w, x0, y, cut(line, inner), if (mark) r.accent else if (bullet) r.text else part.fg, r.panel, mark);
+            if (mark) try sectionName(w, r, x0, y, cut(line, inner), r.panel, app.sized_text) else try bench.say(w, x0, y, cut(line, inner), if (bullet) r.text else part.fg, r.panel, false);
             try app.grab.row(app.gpa, x0, y, cut(line, inner), lines.dropped);
             y += 1;
         }
@@ -459,6 +459,13 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     var asking_buf: [240]u8 = undefined;
     const hint = if (plan_ctl.askingText(app, &asking_buf)) |question| question else if (card) |it| (if (app.home.?.reopening) (std.fmt.bufPrint(&ask_buf, " reopen #{d}? y/n ", .{it.id}) catch " reopen? y/n ") else if (it.status != .done) " j k scroll " else if (folded) " space more " else " space less ") else " j k scroll ";
     if (end + cellCount(hint) < rect.x + rect.w - 2) try bench.say(w, end, foot, hint, r.dim, r.panel, false);
+}
+
+/// A section's name in a card: capitals in the accent, `small` where the terminal sizes text.
+fn sectionName(w: *Writer, r: theme.Roles, x: usize, y: usize, name: []const u8, bg: color.RGB, small: bool) !void {
+    var buf: [96]u8 = undefined;
+    const caps = std.ascii.upperString(&buf, name[0..@min(name.len, buf.len)]);
+    if (small) try bench.saySmall(w, x, y, caps, r.accent, bg) else try bench.say(w, x, y, caps, r.accent, bg, false);
 }
 
 /// A card's facts as a row of chips from `x`, as many as `room` cells have: its repo, priority,
