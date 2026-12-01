@@ -23,7 +23,8 @@ pub const max_detail = 24;
 /// how many cells in it starts.
 /// `size`: a `big` line's letters are two rows tall, and the `under` line after it is the row
 /// they reach down into, where nothing is drawn.
-pub const Line = struct { text: []const u8 = "", label: usize = 0, indent: u8 = 0, size: enum { plain, big, under } = .plain };
+/// A `picture` line is the first of the `rows` lines its picture is drawn over.
+pub const Line = struct { text: []const u8 = "", label: usize = 0, indent: u8 = 0, size: enum { plain, big, under, picture } = .plain, rows: u16 = 0 };
 
 /// The detail lines of one ticket, which `win_detail.fill` fills.
 pub const Lines = struct {

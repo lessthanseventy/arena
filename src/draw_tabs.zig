@@ -325,6 +325,15 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const ly = f.y + 1 + @as(u16, @intCast(i - skip));
         const x = tx + line.indent;
         if (line.size == .under) continue;
+        if (line.size == .picture) {
+            const picture = @import("picture.zig");
+            const path = app.pic_path[0..app.pic_len];
+            // a picture cut by the pane's end is not drawn: the terminal would draw it over the border
+            if (i - skip + line.rows <= body) if (picture.cells(app, path, tw -| 2)) |size| {
+                app.pic_want = .{ .x = x, .y = ly, .cols = size.cols, .rows = size.rows, .of = std.hash.Wyhash.hash(0, path) };
+            };
+            continue;
+        }
         if (line.size == .big and i - skip + 1 < body) {
             try bench.sayBig(w, x, ly, line.text, r.text, r.panel);
             continue;

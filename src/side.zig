@@ -5,6 +5,7 @@ const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
+const picture = @import("picture.zig");
 const text_mod = @import("text.zig");
 const win_detail = @import("win_detail.zig");
 const App = app_mod.App;
@@ -138,6 +139,11 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
                 const note = std.mem.eql(u8, item.kind, "txt");
                 lines.fieldWhole(0, if (note) "note" else "picture", if (item.line.len > 0) item.line else std.fs.path.basename(item.path), @max(ww -| 2, 8));
             }
+            if (picture.first(thing.evidence)) |path| if (picture.cells(app, path, ww -| 2)) |size| {
+                lines.add(.{});
+                lines.add(.{ .size = .picture, .rows = size.rows });
+                for (1..size.rows) |_| lines.add(.{});
+            };
         },
         .need => {
             const need = b.needsYou()[row.item];

@@ -14,6 +14,7 @@ const Roles = @import("theme.zig").Roles;
 const App = @import("app.zig").App;
 const plan_ctl = @import("plan_ctl.zig");
 const posix = std.posix;
+const picture = @import("picture.zig");
 const Writer = std.Io.Writer;
 
 const spin_frame_ms = 100;
@@ -950,6 +951,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
         }
         if (winch.swap(false, .acq_rel)) if (winsize()) |ws| try app.resized(ws.col, ws.row, ws.xpixel / ws.col, ws.ypixel / ws.row);
         try plan_ctl.askSide(&app);
+        picture.check(&app);
         BoardFile.checkSide(&app);
         if (now - theme_checked >= theme_check_ms) {
             theme_checked = now;
@@ -1011,7 +1013,9 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             if (whole) last_frame = now;
             app.dirty = false;
             frame.clearRetainingCapacity();
+            if (what == .all) app.pic_want = null;
             try draw.frame(&app, &frame.writer, what);
+            if (what == .all) try picture.sync(&app, &frame.writer);
             try tty.writeStreamingAll(io, frame.written());
             if (whole) app.flightsDrawn();
         }
@@ -1077,6 +1081,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
 test {
     _ = @import("app.zig");
     _ = @import("snapshot.zig");
+    _ = @import("picture.zig");
     _ = @import("draw.zig");
     _ = @import("app_test.zig");
     _ = @import("draw_test.zig");

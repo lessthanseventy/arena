@@ -211,6 +211,17 @@ pub const App = struct {
     /// The window of a session arena is not attached to that was given the column's size with
     /// `resize-window`, and the size it had, until the column lets it go.
     column_sized: ?struct { id: u32, w: u16, h: u16 } = null,
+    /// A cell's size in pixels, as the terminal says it: none from one that does not.
+    cell_w: u16 = 0,
+    cell_h: u16 = 0,
+    /// The picked landed thing's picture: its file, and its size in pixels once read.
+    pic_path: [512]u8 = undefined,
+    pic_len: usize = 0,
+    pic_w: u32 = 0,
+    pic_h: u32 = 0,
+    /// Where the frame being drawn wants the picture, and where the terminal has it.
+    pic_want: ?@import("picture.zig").Place = null,
+    pic_shown: ?@import("picture.zig").Place = null,
     /// The orchestrator's window while arena holds its size itself, tmux's `window-size` off it.
     orch_sized: ?u32 = null,
     key_at: i64 = 0,
@@ -2501,6 +2512,8 @@ pub const App = struct {
         // the column that has the keys stays when the screen narrows under it
         const had_keys = app.sided() and app.columnFocused();
         app.term_w = cols;
+        app.cell_w = cell_w;
+        app.cell_h = cell_h;
         if (had_keys) app.home.?.alone = true;
         app.view_h = @max(1, rows -| 1);
         app.fit();
