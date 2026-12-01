@@ -468,7 +468,7 @@ pub fn feedRow(app: *const App, w: *Writer, pen: *draw.Pen, f: *const feed.Feed,
         try w.writeAll(lead);
         room -= cellCount(lead);
     }
-    var bold = draw.heading(app);
+    var bold = draw.yours(app);
     bold.flags.bold = true;
     const style: vt.Style = switch (line.kind) {
         .move_head => bold,

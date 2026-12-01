@@ -17,6 +17,7 @@ const cellCount = draw.cellCount;
 const clipMark = draw.clipMark;
 const ago = draw.ago;
 const heading = draw.heading;
+const yours = draw.yours;
 const fitted = draw.fitted;
 const boxLine = draw.boxLine;
 const chip = draw.chip;
@@ -322,7 +323,7 @@ pub fn wordsLine(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Curso
     var pen: Pen = .{};
     try pen.set(w, ink(app, "amber", 4), null);
     try w.print("\x1b[{d};{d}H", .{ y + 1, x + 2 });
-    try pen.set(w, heading(app), null);
+    try pen.set(w, yours(app), null);
     try w.writeAll("❯ ");
     try pen.set(w, .{}, null);
     try w.writeAll(std.fmt.bufPrint(&buf, "{s}", .{shown}) catch "");

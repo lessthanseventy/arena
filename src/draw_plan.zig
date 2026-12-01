@@ -24,6 +24,7 @@ const clip = draw.clip;
 const clipMark = draw.clipMark;
 const ago = draw.ago;
 const heading = draw.heading;
+const yours = draw.yours;
 const fitted = draw.fitted;
 const boxLine = draw.boxLine;
 const chip = draw.chip;
@@ -159,11 +160,11 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         head.pieces = .{
             .{ .text = restart_text, .style = dim },
             .{ .text = unpushed_text, .style = dim },
-            .{ .text = auto, .style = if (pause != null) heading(app) else if (app.auto() != null) autoOn(app) else dim },
-            .{ .text = machinePiece(app), .style = if (app.load) |load| (if (load.over()) heading(app) else dim) else dim },
+            .{ .text = auto, .style = if (pause != null) yours(app) else if (app.auto() != null) autoOn(app) else dim },
+            .{ .text = machinePiece(app), .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim },
             .{ .text = claudes_text, .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
-            .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) heading(app) else dim },
+            .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
             .{ .text = orchPiece(app, &bufs.orch), .style = dim },
             .{ .text = "≡", .style = dim },
         };

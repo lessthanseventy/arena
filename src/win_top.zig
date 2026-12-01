@@ -214,7 +214,7 @@ fn tabAt(app: *const App, x: usize) ?Tab {
 
 fn paintStrip(app: *const App, w: *Writer, pen: *draw.Pen, inner: u16) !void {
     const dim = draw.ink(app, "dim", 8);
-    var bold = draw.heading(app);
+    var bold = draw.yours(app);
     bold.flags.bold = true;
     try pen.set(w, draw.onPanel(app, .{}), null);
     try w.writeAll(" ");

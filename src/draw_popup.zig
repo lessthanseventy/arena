@@ -15,6 +15,7 @@ const cellCount = draw.cellCount;
 const clipMark = draw.clipMark;
 const ago = draw.ago;
 const heading = draw.heading;
+const yours = draw.yours;
 const fitted = draw.fitted;
 const boxLine = draw.boxLine;
 const put = draw.put;
@@ -174,7 +175,7 @@ pub fn popupBox(app: *App, w: *Writer, pop: App.Popup) !void {
                 for (asked.options[0..asked.n], 1..) |option, n| {
                     const room = inner -| used;
                     if (room < 6) break;
-                    try pen.set(w, heading(app), null);
+                    try pen.set(w, yours(app), null);
                     try w.print(" {d} ", .{n});
                     try pen.set(w, .{}, null);
                     var ob: [128]u8 = undefined;

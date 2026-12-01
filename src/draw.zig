@@ -308,6 +308,13 @@ pub fn autoOn(app: *const App) vt.Style {
 }
 
 pub fn heading(app: *const App) vt.Style {
+    var style = if (app.roles) |r| rgbStyle(r.text) else ink(app, "amber", 4);
+    style.flags.bold = true;
+    return style;
+}
+
+/// Bold amber: what waits on the human, the current one of a row of things, the key to press.
+pub fn yours(app: *const App) vt.Style {
     var style = ink(app, "amber", 4);
     style.flags.bold = true;
     return style;

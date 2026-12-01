@@ -22,6 +22,7 @@ const ink = draw.ink;
 const cellCount = draw.cellCount;
 const clipMark = draw.clipMark;
 const heading = draw.heading;
+const yours = draw.yours;
 const fitted = draw.fitted;
 const chip = draw.chip;
 const put = draw.put;
@@ -153,7 +154,7 @@ pub fn dots(app: *const App, w: *Writer, s: *const Session) !void {
         try w.writeAll("◆ plan b");
         if (app.needsCount() > 0) {
             try footAt(app, w, layout.Foot.needs);
-            try pen.set(w, heading(app), null);
+            try pen.set(w, yours(app), null);
             try w.print("▲ {d}", .{@min(app.needsCount(), 99)});
         }
     }
@@ -514,7 +515,7 @@ pub fn overview(app: *App, w: *Writer, spot: App.Spot) !void {
         if (row >= app.view_h) continue;
         try w.print("\x1b[{d};{d}H", .{ row + 1, ox + 1 });
         const lit = if (drop) |to| to.session == si and to.win == null else si == spot.session;
-        try pen.set(w, if (lit) chip(app) else if (s.id == app.current) heading(app) else .{}, null);
+        try pen.set(w, if (lit) chip(app) else if (s.id == app.current) yours(app) else .{}, null);
         var cb: [96]u8 = undefined;
         try w.print(" {s} ", .{clipMark(&cb, s.name, 24)});
         try pen.set(w, ink(app, "amber", 4), null);
