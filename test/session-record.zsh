@@ -112,11 +112,13 @@ claim "the retitle subprocess leaves no record" test ! -e $work/run/sessions/s3.
 mkdir -p $work/gone
 print -r -- "{\"id\":\"ghost\",\"cwd\":\"$work/gone\",\"pane\":\"\"}" > $work/run/sessions/ghost.json
 print '{}' > $work/run/sessions/ghost.meter
+: > $work/run/sessions/ghost.checkpoint
 print -r -- "{\"id\":\"alive\",\"cwd\":\"$work/repo\",\"pane\":\"\"}" > $work/run/sessions/alive.json
 rmdir $work/gone
 send start '{source: "startup"}'
 claim "a start sweeps a record whose cwd is gone" test ! -e $work/run/sessions/ghost.json
 claim "and its meter" test ! -e $work/run/sessions/ghost.meter
+claim "and its checkpoint marker" test ! -e $work/run/sessions/ghost.checkpoint
 claim "but leaves one whose cwd exists" test -e $work/run/sessions/alive.json
 
 mkdir -p $work/gone2
@@ -161,7 +163,9 @@ claim "but not one a hook may still be writing" test -e $work/run/sessions/.s9.Z
 rm -f $work/run/sessions/.s9.Zz99Zz
 
 print '{"ctx":41,"model":"Opus 5.5"}' > $work/run/sessions/s1.meter
+: > $work/run/sessions/s1.checkpoint
 send end '{}'
 claim "the end removes the record" test ! -e $rec
 claim "and the statusline's meter" test ! -e $work/run/sessions/s1.meter
+claim "and the checkpoint marker" test ! -e $work/run/sessions/s1.checkpoint
 exit $bad
