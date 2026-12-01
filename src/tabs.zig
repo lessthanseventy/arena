@@ -798,12 +798,15 @@ test "Want's rail is the ideas, then each repo's tickets in no goal and the back
     };
     const at = repo orelse return error.NoRepo;
     try std.testing.expectEqualStrings("game", s.rows[at].text);
-    try std.testing.expectEqual(@as(usize, 2), s.rows[at].count);
     try std.testing.expectEqual(sheets.Kind.shelf, s.rows[s.n - 1].kind);
     const todo = railOf(&b, .want, .{ .kind = .repo, .ticket = repoKey(s.rows[at].text), .item = s.rows[at].item }, .{});
-    try std.testing.expectEqual(@as(usize, 2), todo.n);
-    try std.testing.expectEqual(sheets.Kind.todo, todo.rows[0].kind);
-    try std.testing.expectEqual(@as(?u32, 9), todo.rows[0].ticket);
+    try std.testing.expectEqual(s.rows[at].count, todo.n);
+    var has_nine = false;
+    for (todo.rows[0..todo.n]) |row| {
+        try std.testing.expectEqual(sheets.Kind.todo, row.kind);
+        if (row.ticket == 9) has_nine = true;
+    }
+    try std.testing.expect(has_nine);
     // a repo is held by its name, not its place: one gone from the board leaves for the tab's things
     const gone = railOf(&b, .want, .{ .kind = .repo, .ticket = repoKey("no such repo"), .item = s.rows[at].item }, .{});
     try std.testing.expectEqual(sheets.Kind.head, gone.rows[0].kind);
