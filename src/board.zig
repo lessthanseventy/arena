@@ -721,11 +721,21 @@ const File = struct {
     needs_you: []Need = &.{},
     suggestions: []Suggestion = &.{},
     pulse: []PulseEvent = &.{},
+    events: []Event = &.{},
     plan: ?Plan = null,
 };
 
 /// One write an orchestrator made: when (`at`, `YYYY-MM-DDTHH:MM:SSZ`), what it was about, babylon's
 /// words for it and the orchestrator's own `why`. `project` is nil for the machine-wide one.
+/// What just happened on the machine, as babylon's board lists it: a landing, a gate that failed
+/// or passed, an install, or a move the orchestrator told.
+pub const Event = struct {
+    at: []const u8 = "",
+    ticket: ?u32 = null,
+    kind: []const u8 = "",
+    text: []const u8 = "",
+};
+
 pub const PulseEvent = struct {
     at: []const u8 = "",
     ticket: ?u32 = null,
@@ -907,6 +917,10 @@ pub const Board = struct {
         for (parsed.value.pause.left, left) |words, *slot| slot.* = try cleanLine(arena, words);
         parsed.value.pause.left = left;
         try suggest(arena, &parsed.value);
+        for (parsed.value.events) |*event| {
+            event.kind = try cleanLine(arena, event.kind);
+            event.text = try cleanLine(arena, event.text);
+        }
         for (parsed.value.pulse) |*event| {
             event.why = try cleanLine(arena, event.why);
             event.what = try cleanLine(arena, event.what);
@@ -1167,6 +1181,11 @@ pub const Board = struct {
     }
 
     /// What the orchestrators did, newest first, as babylon keeps it.
+    /// What the machine did lately other than what the orchestrator told, newest first.
+    pub fn events(b: *const Board) []const Event {
+        return b.parsed.value.events;
+    }
+
     pub fn pulse(b: *const Board) []const PulseEvent {
         return b.parsed.value.pulse;
     }

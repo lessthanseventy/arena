@@ -273,7 +273,8 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (win == .move) try win_move.paint(app, w, r, sheet, mine.start + at, ly, f.x + 1, f.rail, true) else try rowLine(app, w, r, row, f.x + 1, ly, f.rail, app.planRowLit(row));
     }
     bench.tap = null;
-    if (whole or f.rail >= 30) try lately(app, w, r, f, mine.len);
+    // what happened everywhere is not a part of one opened thing
+    if ((whole or f.rail >= 30) and !view.deep) try lately(app, w, r, f, mine.len);
 
     // the right: the thing's rows, or its lines
     const row = picked orelse return;
@@ -420,26 +421,57 @@ const lately_least = 4;
 fn lately(app: *const App, w: *Writer, r: theme.Roles, f: Frame, used: usize) !void {
     const body = f.body();
     if (body < used + 1 + lately_least) return;
-    const events = app.board.?.pulse();
-    if (events.len == 0) return;
+    const told = app.board.?.pulse();
+    const done = app.board.?.events();
+    if (told.len == 0 and done.len == 0) return;
     const x = f.x + 2;
     const width: usize = f.rail -| 2;
     var y = f.y + 1 + @as(u16, @intCast(used + 1));
     try heading(w, r, x, y, width, "lately");
     var left = body - used - 2;
     var before: []const u8 = "";
-    for (events) |event| {
-        if (left == 0) break;
-        const said = if (event.why.len > 0) event.why else event.what;
+    // the orchestrator's moves carry their why; the board's events add what the machine did
+    // itself, and repeat the moves as `told`, which are left to the pulse
+    var ti: usize = 0;
+    var di: usize = 0;
+    var kind_buf: [200]u8 = undefined;
+    var before_buf: [200]u8 = undefined;
+    while (left > 0) {
+        while (di < done.len and std.mem.eql(u8, done[di].kind, "told")) di += 1;
+        const take_done = di < done.len and (ti >= told.len or std.mem.order(u8, done[di].at, told[ti].at) == .gt);
+        if (!take_done and ti >= told.len) break;
+        var at: []const u8 = undefined;
+        var said: []const u8 = undefined;
+        var fg = r.dim;
+        if (take_done) {
+            const event = done[di];
+            di += 1;
+            at = event.at;
+            // babylon's sentence is "#N its name passed the gate": a row is cut before the
+            // verb, so the name between the number and the verb is left out
+            said = event.text;
+            if (event.ticket) |id| if (std.mem.indexOf(u8, event.text, event.kind)) |verb| {
+                if (event.kind.len > 0) said = std.fmt.bufPrint(&kind_buf, "#{d} {s}", .{ id, event.text[verb..] }) catch event.text;
+            };
+            fg = if (std.mem.eql(u8, event.kind, "failed")) r.failed else if (std.mem.eql(u8, event.kind, "landed")) r.landed else r.text;
+        } else {
+            const event = told[ti];
+            ti += 1;
+            at = event.at;
+            said = if (event.why.len > 0) event.why else event.what;
+            // a message to a session by its socket says nothing a person can read
+            if (event.why.len == 0 and std.mem.startsWith(u8, said, "told uds:")) continue;
+            if (event.ticket != null) fg = r.text;
+        }
         // one move is often several writes with one why
         if (std.mem.eql(u8, said, before)) continue;
-        before = said;
+        before = std.fmt.bufPrint(&before_buf, "{s}", .{said}) catch "";
         left -= 1;
         y += 1;
         var age_buf: [8]u8 = undefined;
-        const age = sheets.ago(&age_buf, event.at, app.epoch);
+        const age = sheets.ago(&age_buf, at, app.epoch);
         try bench.say(w, x, y, age, r.dim, r.panel, false);
-        try draw.sayCut(w, x + 6, y, said, width -| 6, if (event.ticket != null) r.text else r.dim, r.panel, false);
+        try draw.sayCut(w, x + 6, y, said, width -| 6, fg, r.panel, false);
     }
 }
 
