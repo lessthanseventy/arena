@@ -291,7 +291,7 @@ key Tab
 menu v r
 key k
 key Enter
-check "and the dropdown's every shows every one again" await shows '◆ every ▾'
+check "and the dropdown's all shows every one again" await shows '◆ all ▾'
 check "so that the repos are back" see '▪ standing alone +3'
 
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
@@ -307,7 +307,6 @@ key k
 key Enter
 check "the dropdown's all shows all again" await shows '◆ all ▾'
 cp $tmp/board.tabs $tmp/run/babylon/board.json
-check "and without projects the chip is every again" await shows '◆ every ▾'
 
 outer resize-window -t o -x 105 -y 40
 check "at half the screen the tabs are still one frame, in the column" await shows "$plan_up"

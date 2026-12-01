@@ -452,13 +452,13 @@ pub fn scopeCount(app: *const App) usize {
     return if (b.projects().len > 0) b.projects().len else b.names.len;
 }
 
-/// The head's picker label `i`: `all`, then each project, else `every` and each repo.
+/// The head's picker label `i`: `all`, then each project, or each repo where there are none.
 pub fn scopeLabel(app: *const App, i: usize) []const u8 {
     return scopeNameIn(&app.board.?, i);
 }
 
 fn scopeNameIn(b: *const tickets.Board, i: usize) []const u8 {
-    if (b.projects().len == 0) return if (i == 0) "every" else b.names[i - 1];
+    if (b.projects().len == 0) return if (i == 0) "all" else b.names[i - 1];
     return if (i == 0) "all" else b.projects()[i - 1].name;
 }
 
