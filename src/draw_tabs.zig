@@ -55,17 +55,14 @@ pub const Frame = struct {
 /// a right pane, and the card is the picked thing's detail.
 const rail_only_below = 60;
 
-/// The frame where it sits: wide, the rail is 42 cells, else 36, and on a narrow screen half;
-/// under `rail_only_below` cells the rail is the whole of it.
-pub fn frame(app: *const App, sheet: *const sheets.Sheet) Frame {
+/// The frame where it sits. The rail's width goes by the frame's alone, never by what is in
+/// it, so the rule between the two stays put from tab to tab: 60 cells in a frame of 200, 54
+/// of 150, 50 of 110, 40 of 90, and half of a narrower one; under `rail_only_below` cells the
+/// rail is the whole of it.
+pub fn frame(app: *const App, _: *const sheets.Sheet) Frame {
     const at = plan_ctl.planSlot(app, .rail);
     if (at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = at.w -| 3 };
-    const least: u16 = if (at.w >= 150) 42 else if (at.w >= 90) 36 else at.w / 2;
-    var widest: usize = 0;
-    const mine = sheet.span(.rail);
-    for (sheet.rows[mine.start..][0..mine.len]) |row| widest = @max(widest, rowWidth(app, row));
-    const most: usize = @as(usize, at.w) * 45 / 100;
-    const rail: u16 = @intCast(@max(least, @min(widest, most)));
+    const rail: u16 = if (at.w >= 200) 60 else if (at.w >= 150) 54 else if (at.w >= 110) 50 else if (at.w >= 90) 40 else at.w / 2;
     return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = rail };
 }
 

@@ -3,38 +3,38 @@
   2 need you · ▌ ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
- ╭─ Want ─ Making ─ Made ─ ▲ needs you ─────────────────────────┬─ needs you: #1136 arena  asks: fold the stack or keep it open? ────────╮
- │▌ ▲ #1136  asks: fold the stack or keep it open?     1 fold   │ #1136 arena  asks: fold the stack or keep it open?                     │
- │  ✗ #1138  sent back, free: the gate failed                   │                                                                        │
- │                                                              │ Its session stopped on a question that is yours to answer, and goes    │
- │                                                              │ on when you pick.                                                      │
- │                                                              │                                                                        │
- │                                                              │ Press its key to answer:                                               │
- │                                                              │ 1        fold · answers with this                                      │
- │                                                              │ 2        keep open · answers with this                                 │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- ╰ ⌃space menu   ⏎ open ────────────────────────────────────────┴────────────────────────────────────────────────────────────────────────╯
+ ╭─ Want ─ Making ─ Made ─ ▲ needs you ─────────────┬─ needs you: #1136 arena  asks: fold the stack or keep it open? ────────────────────╮
+ │▌ ▲ #1136  asks: fold the stack or keep… 1 fold   │ #1136 arena  asks: fold the stack or keep it open?                                 │
+ │  ✗ #1138  sent back, free: the gate failed       │                                                                                    │
+ │                                                  │ Its session stopped on a question that is yours to answer, and goes on when you    │
+ │                                                  │ pick.                                                                              │
+ │                                                  │                                                                                    │
+ │                                                  │ Press its key to answer:                                                           │
+ │                                                  │ 1        fold · answers with this                                                  │
+ │                                                  │ 2        keep open · answers with this                                             │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ ╰ ⌃space menu   ⏎ open ────────────────────────────┴────────────────────────────────────────────────────────────────────────────────────╯
 

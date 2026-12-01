@@ -1895,17 +1895,20 @@ const quiet_board =
     \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 ;
 
-test "the rail is as wide as its longest name needs, past its least and up to near half the frame" {
+test "the rail's width goes by the frame's, the same on every tab whatever its rows hold" {
     var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
     defer board.deinit();
-    var shot = try planGridOn(&board, 120, .making);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    try std.testing.expect(anyRow(&shot.grid, "○ a goal whose name runs to thirty-eight ") != null);
-    var sheet: sheets.Sheet = undefined;
-    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
-    const f = draw_tabs.frame(&shot.app, &sheet);
-    try std.testing.expectEqual(@as(u16, 53), f.rail);
-    try std.testing.expect(f.rail <= f.w * 45 / 100);
+    var widths: [3]u16 = undefined;
+    for (std.enums.values(tabs.Tab), 0..) |tab, i| {
+        var shot = try planGridOn(&board, 120, tab);
+        defer shot.app.grab.deinit(std.testing.allocator);
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+        widths[i] = draw_tabs.frame(&shot.app, &sheet).rail;
+    }
+    try std.testing.expectEqual(@as(u16, 50), widths[0]);
+    try std.testing.expectEqual(widths[0], widths[1]);
+    try std.testing.expectEqual(widths[0], widths[2]);
 }
 
 test "a word every row would say is left out: a plain idea's, an untried thing's, a ready step's, auto off" {

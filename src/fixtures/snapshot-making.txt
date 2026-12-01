@@ -3,38 +3,38 @@
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
- ╭─ Want ─ Making ─ Made ───────────────────────────────────────┬─ #1135 The orchestrator's drawer has a foot of 3–6 suggestions it…─────╮
- │▌○ The orchestrator's drawer has a foot of 3–6…     ━──── 1/3 │  The orchestrator's drawer has a foot of 3–6 suggestions it writes     │
- │ ○ Doing and Planning: Plan splits into a Doing…   ━━─── 5/10 │  after each turn, which stay while you type: tick several, commands…   │
- │ ◆ stacks first-class                               ───── 0/3 │  ━━━─────── 1 of 3 made                                                │
- │ ▪ standing alone                                           7 │                                                                        │
- │                                                              │  ready 1                                                               │
- │                                                              │  ○ #1142                                                               │
- │                                                              │                                                                        │
- │                                                              │  waiting 1                                                             │
- │                                                              │  ○ #1143                                                waits on #1142 │
- │                                                              │                                                                        │
- │                                                              │  made 1                                                                │
- │                                                              │  ✔ #1141 The orchestrator's suggest tool: 1–6 suggestions it…     made │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- │                                                              │                                                                        │
- ╰ ⌃space menu   → open   space card ───────────────────────────┴────────────────────────────────────────────────────────────────────────╯
+ ╭─ Want ─ Making ─ Made ───────────────────────────┬─ #1135 The orchestrator's drawer has a foot of 3–6 suggestions it writes after…────╮
+ │▌○ The orchestrator's drawer has a…     ━──── 1/3 │  The orchestrator's drawer has a foot of 3–6 suggestions it writes after each      │
+ │ ○ Doing and Planning: Plan splits…    ━━─── 5/10 │  turn, which stay while you type: tick several, commands run at once, text lands…  │
+ │ ◆ stacks first-class                   ───── 0/3 │  ━━━─────── 1 of 3 made                                                            │
+ │ ▪ standing alone                               7 │                                                                                    │
+ │                                                  │  ready 1                                                                           │
+ │                                                  │  ○ #1142                                                                           │
+ │                                                  │                                                                                    │
+ │                                                  │  waiting 1                                                                         │
+ │                                                  │  ○ #1143                                                            waits on #1142 │
+ │                                                  │                                                                                    │
+ │                                                  │  made 1                                                                            │
+ │                                                  │  ✔ #1141 The orchestrator's suggest tool: 1–6 suggestions it writes after…    made │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ │                                                  │                                                                                    │
+ ╰ ⌃space menu   → open   space card ───────────────┴────────────────────────────────────────────────────────────────────────────────────╯
 
