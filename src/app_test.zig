@@ -2108,7 +2108,7 @@ test "a card's start that babylon never answers says so on the card, past a boar
     try std.testing.expect(app.refusalOf("card:12") == null);
 }
 
-test "a held card's land pressed twice runs babylon land once, and its Your move row is in flight with it" {
+test "a held card's land closes the card and, pressed again on it reopened, runs babylon land once; its Your move row is in flight with it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -2121,13 +2121,45 @@ test "a held card's land pressed twice runs babylon land once, and its Your move
     defer app.board.?.deinit();
     app.home.?.detail = 5;
     try modal_ctl.act(&app, .land);
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+    app.home.?.detail = 5;
     try modal_ctl.act(&app, .land);
+    app.home.?.detail = 5;
     try modal_ctl.act(&app, .send_back);
     var got: [4096]u8 = undefined;
     const text = try sentText(sent, &got);
-    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, "babylon land 5"));
-    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, text, "babylon back 5"));
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, text, "'babylon' 'land' '5'"));
+    try std.testing.expectEqual(@as(usize, 0), std.mem.count(u8, text, "'babylon' 'back' '5'"));
     try std.testing.expectEqualStrings("landing…", app.flying("held:5", 5).?.said());
+}
+
+test "a card closes once its ticket is closed or reopened from it, and its keys are the open card's, not the picked row's" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent,
+        \\{"tickets":[{"id":5,"repo":"arena","title":"To do","status":"todo"},{"id":6,"repo":"arena","title":"Done","status":"done"},
+        \\{"id":7,"repo":"arena","title":"Held","status":"review","stage":"held"}],
+        \\"needs_you":[{"id":"held:7","kind":"held","ticket":7,"repo":"arena","text":"#7 arena  held","actions":[]}]}
+    );
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home.?.focus = .plan;
+    app.home.?.plan_pick = 0;
+
+    app.home.?.detail = 5;
+    plan_ctl.ask(&app, .close, 5);
+    try plan_ctl.answer(&app, "y");
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+
+    app.home.?.detail = 6;
+    try modal_ctl.act(&app, .reopen);
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+    var got: [4096]u8 = undefined;
+    const text = try sentText(sent, &got);
+    try std.testing.expect(std.mem.indexOf(u8, text, "'babylon' 'update' '5' '--status' 'done'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "'babylon' 'update' '6' '--status' 'todo'") != null);
 }
 
 test "a sent-back item's G give opens the picker of running Claudes, from the feed and from its row" {

@@ -717,6 +717,9 @@ pub fn answer(app: *App, key: []const u8) !void {
             const closing = asked.what == .close;
             try app.tellBabylon("babylon update {d} --status {s}", .{ id, if (closing) "done" else "todo" });
             setUndo(app, "{s} #{d}", .{ if (closing) "reopen" else "close", id }, "babylon update {d} --status {s}", .{ id, was });
+            if (app.home) |*view| if (view.detail == id) {
+                view.detail = null;
+            };
         },
         .priority => {
             const to = if (is(key, &.{"l"})) "low" else if (is(key, &.{"m"})) "med" else if (is(key, &.{"h"})) "high" else return;

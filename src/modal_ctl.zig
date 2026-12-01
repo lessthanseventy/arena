@@ -73,7 +73,7 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
 /// does nothing.
 pub fn act(app: *App, action: CardAction) !void {
     const view = if (app.home) |*open| open else return;
-    const card = (if (action == .drive or action == .new_ticket) modalCard(app) else null) orelse plan_ctl.pickedCard(app) orelse modalCard(app) orelse return;
+    const card = modalCard(app) orelse plan_ctl.pickedCard(app) orelse return;
     if (action == .open) {
         _ = try app.openDetail(card.id);
         return;
@@ -101,10 +101,20 @@ pub fn act(app: *App, action: CardAction) !void {
         .new_ticket => try plan_ctl.newTicketIn(app, card.id),
         .handoff => try askHandoff(app, card),
         .gate => try app.openGate(card.id),
-        .land => try settleProposal(app, "land", card.id, card.id),
-        .send_back => try settleProposal(app, "back", card.id, card.id),
+        // landed, sent back or reopened, the card has nothing more to ask: it closes on the next thing
+        .land => {
+            try settleProposal(app, "land", card.id, card.id);
+            view.detail = null;
+        },
+        .send_back => {
+            try settleProposal(app, "back", card.id, card.id);
+            view.detail = null;
+        },
         // a card open over the plan has asked already, in its own foot
-        .reopen => if (view.detail != null) try app.tellBabylon("babylon update {d} --status todo", .{card.id}) else plan_ctl.ask(app, .reopen, card.id),
+        .reopen => if (view.detail != null) {
+            try app.tellBabylon("babylon update {d} --status todo", .{card.id});
+            view.detail = null;
+        } else plan_ctl.ask(app, .reopen, card.id),
         .to_todo => try app.tellBabylon("babylon update {d} --status todo", .{card.id}),
         .open => unreachable,
     }
@@ -890,17 +900,15 @@ pub fn ticketWindow(app: *App, comptime cmd: []const u8, args: anytype) !void {
 }
 
 /// `babylon WORD ID` (go or no on a proposal, land or back on a held ticket), which only a
-/// human's own command line may run; its refusal is said. It is of ticket `ticket`'s card, and
+/// human's own command line may run; its refusal is said in the plan's foot. It is of ticket `ticket`'s card, and
 /// dropped while babylon has not answered another of that card.
 fn settleProposal(app: *App, comptime word: []const u8, id: u32, ticket: u32) !void {
     var key_buf: [24]u8 = undefined;
     const key = std.fmt.bufPrint(&key_buf, "card:{d}", .{ticket}) catch unreachable;
     const label = comptime if (std.mem.eql(u8, word, "back")) "send back" else word;
     if (!app.takeOff(key, ticket, label)) return;
-    var done_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const done = app.donePath(key, &done_buf) orelse "/dev/null";
-    try app.send(.ignore, "run-shell -b \"out=\\$(babylon " ++ word ++ " {d} 2>&1) || " ++
-        "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}; : >'{s}'\"", .{ id, done });
+    var id_buf: [12]u8 = undefined;
+    _ = try app.runMarked("sent", &.{ "babylon", word, std.fmt.bufPrint(&id_buf, "{d}", .{id}) catch return }, false, key);
 }
 
 /// A key while the Claudes the picked card can be given to are shown: j and k pick one, and

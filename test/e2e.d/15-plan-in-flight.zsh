@@ -42,9 +42,11 @@ key ' '
 check "a held ticket's card, opened from in flight, offers y land and s send back in its foot" await shows 'y land.*s send back'
 : >$tmp/slow
 key y
-key y
 check "and y runs babylon land on it" await last 'land 930'
-check "whose button says landing… until babylon answers" see 'y landing…'
+check "and closes the card" await hides 's send back'
+key ' '
+check "whose button, the card opened again, says landing… until babylon answers" await shows 'y landing…'
+key y
 gone 'landing…'
 landed_once() { [[ $(grep -c '^land 930$' $tmp/babylon) == 1 ]] }
 check "and a second y before the answer ran no second land" landed_once
