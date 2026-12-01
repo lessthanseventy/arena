@@ -342,8 +342,14 @@ fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, see: See) void {
             if (s.n == first) s.n = head;
             for (project.alone) |step| alone += @intFromBool(madeStepIn(step, see));
         }
+        // babylon's groups hold a few per project: what `made` has and no group does stays listed
+        for (given.made) |thing| alone += @intFromBool(!inMadeGroups(given, thing.ticket) and see.inScope(thing.repo) and see.finds(thing.ticket, thing.short, thing.repo));
         if (alone > 0) {
             s.add(.{ .kind = .head, .text = "in no goal" });
+            for (given.made) |thing| {
+                if (inMadeGroups(given, thing.ticket) or !see.inScope(thing.repo) or !see.finds(thing.ticket, thing.short, thing.repo)) continue;
+                s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket });
+            }
             for (given.made_by_goal) |project| for (project.alone) |step| {
                 if (madeStepIn(step, see)) s.add(.{ .kind = .made, .pick = 0, .ticket = step.ticket });
             };
@@ -353,6 +359,16 @@ fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, see: See) void {
         s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket });
     }
     if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing landed yet" });
+}
+
+/// Whether `ticket` is in one of babylon's groups of what was made: a goal's steps, or a
+/// project's in no goal.
+fn inMadeGroups(given: *const tickets.Plan, ticket: u32) bool {
+    for (given.made_by_goal) |project| {
+        for (project.goals) |goal| for (goal.steps) |step| if (step.ticket == ticket) return true;
+        for (project.alone) |step| if (step.ticket == ticket) return true;
+    }
+    return false;
 }
 
 fn madeStepIn(step: tickets.MadeStep, see: See) bool {
@@ -715,6 +731,19 @@ test "Made's rail is each project's goals with what landed of them, then what la
     const untried = describe(&b, steps.rows[1], 0, &words);
     try std.testing.expectEqualStrings("", untried.state);
     try std.testing.expectEqual(Mark.none, untried.mark);
+}
+
+test "a landed thing babylon's groups leave out is still listed, in no goal" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"made":[{"ticket":9,"repo":"arena","short":"newest"},{"ticket":7,"repo":"arena","short":"in a goal"}],
+        \\"made_by_goal":[{"project":"P","goals":[{"id":5,"title":"g","total":1,"done":1,"steps":[{"ticket":7,"repo":"arena","short":"in a goal"}]}],"alone":[]}]}}
+    );
+    defer b.deinit();
+    const s = railOf(&b, .made, null, .{});
+    try std.testing.expectEqual(@as(usize, 4), s.n);
+    try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[1].kind);
+    try std.testing.expectEqualStrings("in no goal", s.rows[2].text);
+    try std.testing.expectEqual(@as(?u32, 9), s.rows[3].ticket);
 }
 
 test "the scope keeps the rail to its repos, and the find line to what holds it" {
