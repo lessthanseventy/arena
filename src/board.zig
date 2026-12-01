@@ -753,7 +753,7 @@ pub const Board = struct {
             card.title = try cleanLine(arena, card.title);
             if (card.short) |short| card.short = try cleanLine(arena, short);
             card.session_note = try cleanLine(arena, card.session_note);
-            card.stage_note = try cleanLine(arena, card.stage_note);
+            card.stage_note = try cleanText(arena, card.stage_note);
             if (card.landing) |*l| {
                 l.sha = try cleanLine(arena, l.sha);
                 if (l.install) |words| l.install = try cleanLine(arena, words);
@@ -1020,12 +1020,17 @@ pub const Board = struct {
         return found.items;
     }
 
-    fn cleanLine(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+    fn cleanText(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
         if (text.len == 0) return text;
         var clean: std.ArrayList(u8) = .empty;
         try @import("text.zig").appendClean(&clean, arena, text);
-        std.mem.replaceScalar(u8, clean.items, '\n', ' ');
         return clean.items;
+    }
+
+    fn cleanLine(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
+        const clean = try cleanText(arena, text);
+        std.mem.replaceScalar(u8, @constCast(clean), '\n', ' ');
+        return clean;
     }
 
     /// Lifts the `needs_you` items the suggestions point at to the top, in the suggestions' order,
@@ -1341,12 +1346,12 @@ test "a note's escapes and control characters are gone once the board is parsed,
     try std.testing.expectEqualStrings("it holds #6", b.cards()[0].session_note);
 }
 
-test "a stage note's escapes and control characters are gone once the board is parsed, and it is one line" {
+test "a stage note's escapes and control characters are gone once the board is parsed, and its lines are kept" {
     var b = try Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":1,"title":"Board","status":"doing","stage_note":"\u001b[31msent back\u0007\nwhy\u001b]0;t\u0007"}]}
     );
     defer b.deinit();
-    try std.testing.expectEqualStrings("sent back why", b.cards()[0].stage_note);
+    try std.testing.expectEqualStrings("sent back\nwhy", b.cards()[0].stage_note);
 }
 
 test "a project's goal and settings are read, and its auto word is held, auto or manual" {
