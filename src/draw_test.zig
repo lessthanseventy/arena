@@ -2151,6 +2151,21 @@ test "the right pane's text pages on while there is more of it, and back" {
 
     for (0..pages) |_| try plan_ctl.planKey(&app, plan_ctl.page_up);
     try std.testing.expectEqual(@as(usize, 0), app.side_scroll);
+
+    // the wheel over the pane moves its text, and over the list the pick, as before
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const f = draw_tabs.frame(&app, &sheet);
+    const pick = app.home.?.plan_pick;
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = f.x + f.rail + 6, .y = f.y + 3, .release = false }));
+    try std.testing.expectEqual(@as(usize, 3), app.side_scroll);
+    try std.testing.expectEqual(pick, app.home.?.plan_pick);
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 64, .x = f.x + f.rail + 6, .y = f.y + 3, .release = false }));
+    try std.testing.expectEqual(@as(usize, 0), app.side_scroll);
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = f.x + 3, .y = f.y + 3, .release = false }));
+    try std.testing.expectEqual(@as(usize, 0), app.side_scroll);
 }
 
 test "a ticket's words from babylon are under its fields on the right, the gate's last lines cut to its result" {
