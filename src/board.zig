@@ -349,6 +349,12 @@ pub const Need = struct {
     orch: bool = false,
     /// Babylon says it is only status: arena draws it on the head, not in Your move.
     status: bool = false,
+
+    /// The item's text without the mark babylon leads it with: the row draws its own.
+    pub fn said(need: Need) []const u8 {
+        for ([_][]const u8{ "✗ ", "▲ " }) |mark| if (std.mem.startsWith(u8, need.text, mark)) return need.text[mark.len..];
+        return need.text;
+    }
 };
 
 /// A repo's main against its origin.

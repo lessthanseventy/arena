@@ -310,6 +310,14 @@ fn wantThings(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Bo
     s.add(.{ .kind = .shelf, .pick = 0, .text = "backlog", .count = kept });
 }
 
+/// How many landed things nobody has tried yet, in every repo.
+pub fn untriedCount(b: *const tickets.Board) usize {
+    const given = b.plan() orelse return 0;
+    var n: usize = 0;
+    for (given.made) |thing| n += @intFromBool(verdictOf(thing.verdict) == .to_try);
+    return n;
+}
+
 /// Made's things: what landed, newest first, as babylon lists it.
 fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, see: See) void {
     var untried: usize = 0;
@@ -524,6 +532,7 @@ pub fn title(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 {
         .shelf => "the backlog: kept for later",
         .idea => idName(buf, given.ideas[row.item].epic, given.ideas[row.item].title, ""),
         .made => idName(buf, given.made[row.item].ticket, given.made[row.item].short, ""),
+        .need => std.fmt.bufPrint(buf, "needs you: {s}", .{text_mod.clip(b.needsYou()[row.item].said(), buf.len -| 16)}) catch "",
         else => if (row.ticket) |id| idName(buf, id, if (cardOf(b, id)) |card| card.title else nameOf(given, b, id), "") else "",
     };
 }

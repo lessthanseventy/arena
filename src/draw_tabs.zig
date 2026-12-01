@@ -146,7 +146,12 @@ fn needs(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !voi
     const rect = plan_ctl.planSlot(app, .move);
     if (rect.h == 0 or rect.w < 24) return;
     const count = app.board.?.needsYou().len;
-    if (count == 0) return draw.sayCut(w, rect.x + 2, rect.y, "✓ nothing needs you", rect.w -| 3, r.dim, r.ground, false);
+    if (count == 0) {
+        const untried = tabs.untriedCount(&app.board.?);
+        var quiet_buf: [96]u8 = undefined;
+        const quiet = if (untried == 0) "✓ nothing needs you" else std.fmt.bufPrint(&quiet_buf, "✓ nothing needs you · {d} landed and not tried yet, in Made", .{untried}) catch "";
+        return draw.sayCut(w, rect.x + 2, rect.y, quiet, rect.w -| 3, r.dim, r.ground, false);
+    }
     var head_buf: [32]u8 = undefined;
     const head = std.fmt.bufPrint(&head_buf, "{d} need{s} you ·", .{ count, if (count == 1) "s" else "" }) catch "";
     try bench.say(w, rect.x + 1, rect.y, head, r.you, r.ground, true);

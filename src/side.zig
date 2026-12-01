@@ -123,11 +123,18 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
         },
         .need => {
             const need = b.needsYou()[row.item];
-            lines.wrap(need.text, @max(ww -| 2, 8), 0);
+            lines.wrap(need.said(), @max(ww -| 2, 8), 0);
             lines.add(.{});
             if (need.about.len > 0) {
                 lines.wrap(need.about, @max(ww -| 2, 8), 0);
                 lines.add(.{});
+            }
+            var offered: usize = 0;
+            for (need.actions) |action| offered += @intFromBool(app.offered(action));
+            if (offered > 0) {
+                lines.wrap("Press its key to answer:", @max(ww -| 2, 8), 0);
+            } else if (need.ticket != null) {
+                lines.wrap(if (std.mem.eql(u8, need.kind, "sendback")) "Nothing to answer here: it was sent back. ⏎ opens its card, which says what went wrong and what can be done." else "Nothing to answer here. ⏎ opens its card.", @max(ww -| 2, 8), 0);
             }
             for (need.actions) |action| if (app.offered(action)) {
                 if (action.does.len > 0) lines.field(0, action.key, "{s} · {s}", .{ action.label, action.does }) else lines.field(0, action.key, "{s}", .{action.label});
