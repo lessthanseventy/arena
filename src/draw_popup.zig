@@ -243,6 +243,8 @@ pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
             const got = App.paneTail(pane, &buf, 200, &tail);
             for (tail[0..got]) |line| p.add(.dim, "{s}", .{line});
         }
+    } else if (if (peek.card) |card| card.holder() else null) |pane| {
+        p.add(.dim, "held by %{d}, a pane that is not open here", .{pane});
     } else p.add(.dim, "no Claude holds it", .{});
     if (peek.card) |card| if (card.ask != null) {
         p.add(.head, "⏎ answer   space open card   esc away", .{});
