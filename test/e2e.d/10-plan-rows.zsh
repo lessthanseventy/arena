@@ -15,9 +15,7 @@ rm $tmp/refuse-start
 : >$tmp/babylon
 key Enter
 check "⏎ on a todo row runs babylon start on it" await last 'start 7'
-await eval '[[ -e $tmp/run/babylon/refused-start ]]'
-await eval '[[ ! -e $tmp/run/babylon/refused-start ]]'
-check "and leaves Plan on screen once babylon has started it" see "$plan_up"
+check "and leaves Plan on screen once babylon has started it" holds shows "$plan_up"
 plan_at 8
 key Enter
 check "⏎ on a building row opens the Claude's pane in the middle column" await shows 'esc back   i type   d changes   PgUp PgDn scroll'
