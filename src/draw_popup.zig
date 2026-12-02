@@ -286,6 +286,8 @@ pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
         }
     } else if (if (peek.card) |card| card.holder() else null) |pane| {
         p.add(.dim, "held by %{d}, a pane that is not open here", .{pane});
+    } else if (if (peek.card) |card| card.held_outside_by else null) |name| {
+        p.add(.dim, "held by {s}", .{name});
     } else p.add(.dim, "no Claude holds it", .{});
     if (peek.card) |card| if (card.ask != null) {
         p.add(.head, "⏎ answer   space open card   esc away", .{});

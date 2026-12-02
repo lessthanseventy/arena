@@ -126,6 +126,8 @@ pub const Card = struct {
     /// The pane whose session handed it off to this one, as `%407`, and when, in the same form.
     handed_off_from: ?[]const u8 = null,
     handed_off_at: ?[]const u8 = null,
+    /// The Claude session with no tmux pane that holds it, as `projects 56be4d61`.
+    held_outside_by: ?[]const u8 = null,
     branch: ?[]const u8 = null,
     /// The open tickets it waits on.
     blocked_by: []const u32 = &.{},
@@ -881,6 +883,7 @@ pub const Board = struct {
             card.title = try cleanLine(arena, card.title);
             if (card.short) |short| card.short = try cleanLine(arena, short);
             card.session_note = try cleanLine(arena, card.session_note);
+            if (card.held_outside_by) |name| card.held_outside_by = try cleanLine(arena, name);
             card.stage_note = try cleanText(arena, card.stage_note);
             if (card.landing) |*l| {
                 l.sha = try cleanLine(arena, l.sha);

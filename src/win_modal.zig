@@ -479,7 +479,7 @@ fn benchFacts(app: *const App, w: *Writer, r: theme.Roles, card: *const tickets.
     const high = std.mem.eql(u8, card.priority, "high");
     const low = std.mem.eql(u8, card.priority, "low");
     const state = benchState(app, card, r, &sbuf);
-    const held = if (card.heldBy()) |pane| std.fmt.bufPrint(&lbuf, "held {s}", .{pane}) catch "" else "";
+    const held = if (card.heldBy() orelse card.held_outside_by) |who| std.fmt.bufPrint(&lbuf, "held {s}", .{who}) catch "" else "";
     var filed: [8]u8 = undefined;
     var claimed: [8]u8 = undefined;
     var fbuf: [24]u8 = undefined;

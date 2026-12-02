@@ -836,7 +836,7 @@ pub fn benchState(app: *const App, card: *const tickets.Card, r: theme.Roles, bu
     if (card.clash) |words| return .{ .label = std.fmt.bufPrint(buf, "◷ {s}", .{words}) catch "◷ clash", .lead = r.dim, .words = r.dim, .filled = false };
     if (card.blocked_by.len > 0) return .{ .label = std.fmt.bufPrint(buf, "\u{f0c1} waits #{d}", .{card.blocked_by[0]}) catch "waits", .lead = r.dim, .words = r.dim, .filled = false };
     if (card.waiting_on) |on| return .{ .label = on.say(buf), .lead = r.dim, .words = r.dim, .filled = false };
-    if (card.status == .doing) return if (card.holder() != null)
+    if (card.status == .doing) return if (card.holder() != null or card.held_outside_by != null)
         .{ .label = "\u{f013} building", .lead = r.building, .words = r.text, .filled = false }
     else
         .{ .label = "\u{f10c} no Claude", .lead = r.failed, .words = r.text, .filled = false };

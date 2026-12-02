@@ -2487,3 +2487,23 @@ test "2 goes straight to what is being made and 3 back to the tab's things; 1 wi
     try plan_ctl.planKey(&app, "3");
     try std.testing.expectEqual(rail, app.home.?.plan_pick);
 }
+
+test "a doing ticket held by a session with no pane shows its name, not 'no Claude'" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Held","kind":"ticket","status":"doing","claimed_by":null,"held_outside_by":"projects 56be4d61"},
+        \\{"id":2,"repo":"arena","title":"Nobody","kind":"ticket","status":"doing","claimed_by":null,"held_outside_by":null}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = wrapApp(&board, 40);
+    app.roles = bench.roles();
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("\u{f013} building", benchState(&app, &board.cards()[0], app.roles.?, &buf).?.label);
+    try std.testing.expectEqualStrings("\u{f10c} no Claude", benchState(&app, &board.cards()[1], app.roles.?, &buf).?.label);
+    var out: [8192]u8 = undefined;
+    var w: Writer = .fixed(&out);
+    try lookBox(&app, &w, .{ .ticket = 1 });
+    try std.testing.expect(std.mem.indexOf(u8, w.buffered(), "held by projects 56be4d61") != null);
+    try std.testing.expect(std.mem.indexOf(u8, w.buffered(), "no Claude holds it") == null);
+}
