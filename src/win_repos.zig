@@ -853,6 +853,14 @@ fn paintRepo(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, n
     }
 }
 
+/// A repo's quarantine line: its glyph in its own colour, then babylon's words, dim.
+fn paintQuarantine(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, q: tickets.Quarantined) !void {
+    const hue = draw.repoHue(r, q.repo);
+    try bench.say(w, x, y, hue.glyph, hue.hue, bg, false);
+    var buf: [128]u8 = undefined;
+    try bench.say(w, x + 2, y, draw.clipMark(&buf, q.text, room -| 2), r.dim, bg, false);
+}
+
 /// A changed file's row: its code in the colour of what it did, then its path.
 fn paintFile(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, f: File) !void {
     const code = f.code[0];
@@ -1265,6 +1273,12 @@ pub fn paint(app: *App, w: *Writer) !void {
         try paintRepo(w, r, g.x0, y, g.left, bg, name_w, s, parse(gitText(app, s.repo)), gitBad(app, s.repo), picked);
         y += 1;
     }
+    if (app.board) |b| for (b.quarantined()) |q| {
+        y += @intFromBool(y == g.top + repos.len);
+        if (y >= g.body_end) break;
+        try paintQuarantine(w, r, g.x0, y, g.left, r.panel, q);
+        y += 1;
+    };
 
     if (view.repos_diff) {
         y = g.top;
@@ -1448,6 +1462,15 @@ test "a repo's row has its colour, a dim main, and lit counts only where they ar
     const off = parse("--wt\n/p/arena\n# branch.head topic\n").?;
     const g = try paintOf(&buf, paintRepo, .{ r, 4, 2, 38, r.panel, 6, tickets.RepoState{ .repo = "arena" }, @as(?Summary, off), false, false });
     try bench.expectCell(g, 13, 2, 't', r.building, r.panel);
+}
+
+test "a repo's quarantine line is its glyph in its colour and babylon's words dim" {
+    const r = bench.roles();
+    var buf: [4096]u8 = undefined;
+    const f = try paintOf(&buf, paintQuarantine, .{ r, 4, 2, 38, r.panel, tickets.Quarantined{ .repo = "babylon", .text = "1 quarantined: reap test, #1462" } });
+    const glyph = draw.repoHue(r, "babylon").glyph;
+    try bench.expectCell(f, 4, 2, try std.unicode.utf8Decode(glyph[0..try std.unicode.utf8ByteSequenceLength(glyph[0])]), r.repo[1], r.panel);
+    try bench.expectCell(f, 6, 2, '1', r.dim, r.panel);
 }
 
 test "a clean Status takes one row, and a section is as tall as what it holds" {

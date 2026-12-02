@@ -779,6 +779,7 @@ const File = struct {
     hold: bool = false,
     pause: Pause = .{},
     settings: ?std.json.ArrayHashMap(Setting) = null,
+    quarantined: []Quarantined = &.{},
     orchestrator: ?Orchestrator = null,
     proposals: []Proposal = &.{},
     needs_you: []Need = &.{},
@@ -787,6 +788,9 @@ const File = struct {
     events: []Event = &.{},
     plan: ?Plan = null,
 };
+
+/// The tests babylon holds out of its gate in one repo: `text` says how many and which, as one line.
+pub const Quarantined = struct { repo: []const u8 = "", text: []const u8 = "" };
 
 /// One write an orchestrator made: when (`at`, `YYYY-MM-DDTHH:MM:SSZ`), what it was about, babylon's
 /// words for it and the orchestrator's own `why`. `project` is nil for the machine-wide one.
@@ -954,6 +958,7 @@ pub const Board = struct {
                 for (step.actions) |*action| action.label = try cleanLine(arena, action.label);
             }
         }
+        for (parsed.value.quarantined) |*held| held.text = try cleanLine(arena, held.text);
         var restart: ?[]const u8 = null;
         var states: std.ArrayList(RepoState) = .empty;
         var kept: usize = 0;
@@ -1117,6 +1122,11 @@ pub const Board = struct {
         var sum: u32 = 0;
         for (b.repo_states) |s| sum += s.ahead;
         return sum;
+    }
+
+    /// The repos babylon has quarantined tests in, each with its line; none when there are none.
+    pub fn quarantined(b: *const Board) []const Quarantined {
+        return b.parsed.value.quarantined;
     }
 
     /// What babylon says of `repo`'s main against its origin; level when it says nothing.
@@ -1943,6 +1953,22 @@ test "babylon's golden board parses, with every field arena reads in it but thos
             return error.TestExpectedEqual;
         }
     }
+}
+
+test "a board's quarantined list is read per repo with its text cleaned, and is empty when babylon sends none" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"quarantined":[{"repo":"babylon","text":"1 quarantined: reap test, #1462\u001b[31m","tickets":[{"ticket":1462,"short":"reap test","since":"2026-11-28T07:55:24Z"}]}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqual(@as(usize, 1), b.quarantined().len);
+    try std.testing.expectEqualStrings("babylon", b.quarantined()[0].repo);
+    try std.testing.expect(std.mem.startsWith(u8, b.quarantined()[0].text, "1 quarantined: reap test, #1462"));
+    try std.testing.expect(std.mem.indexOfScalar(u8, b.quarantined()[0].text, 0x1b) == null);
+    var none = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"quarantined":[]}
+    );
+    defer none.deinit();
+    try std.testing.expectEqual(@as(usize, 0), none.quarantined().len);
 }
 
 test "a now row reads its card's wait, and one babylon's pause holds is paused: neither is stalled" {
