@@ -1717,7 +1717,7 @@ test "a asks into which goal, its ⏎ moves the ticket with babylon update --epi
     try std.testing.expectEqual(@as(?u32, null), view.into);
 }
 
-test "⏎ on the landed goal's item in Needs you opens Making with the pick on its first goal, and its number runs nothing" {
+test "⏎ on the landed goal's item in Needs you opens Making with the pick on its first goal, and its number runs the action the card lists" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -1738,7 +1738,7 @@ test "⏎ on the landed goal's item in Needs you opens Making with the pick on i
     try std.testing.expectEqual(sheets.Kind.need, sheet.picked(app.home.?.plan_pick).?.kind);
     var got: [2048]u8 = undefined;
     try plan_ctl.planKey(&app, "1");
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "babylon") == null);
+    try expectSent(sent, &got, "babylon drive 326");
     try std.testing.expectEqual(tabs.Tab.want, app.home.?.tab);
 
     try plan_ctl.planKey(&app, "\r");
