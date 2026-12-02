@@ -242,7 +242,7 @@ fn takeStatus(app: *App) void {
         g.bad = bad;
         g.stray = strayOf(text);
         app.dirty = true;
-        if (!bad and app.home != null and app.home.?.repos and isPicked(app, s.repo) and std.mem.indexOf(u8, text, "--ahead") == null) askStatus(app, s.repo, false) catch {};
+        if (!bad and app.home != null and app.home.?.repos and isPicked(app, s.repo) and std.mem.indexOf(u8, text, "--wt\n") != null and std.mem.indexOf(u8, text, "--ahead") == null) askStatus(app, s.repo, false) catch {};
     }
 }
 
