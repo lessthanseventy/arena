@@ -20,6 +20,12 @@ plan_at 8
 key Enter
 check "⏎ on a building row opens the Claude's pane in the middle column" await shows 'esc back   i type   d changes   PgUp PgDn scroll'
 check "and the strip is not visited" gone '╭─ 1 one '
+inner send-keys -t $one 'seq 1 300 | sed s/^/histline-/' Enter
+await shows 'histline-300'
+repeat 12 mouse 64 30 12 M
+check "the wheel over the Claude's pane in the middle column scrolls its history back" await eval '! shows histline-300'
+repeat 12 mouse 65 30 12 M
+check "and the wheel down brings the end back" await shows 'histline-300'
 key d
 check "d turns the column to its ticket's changes" await shows 'esc back   d pane   j k scroll'
 key d

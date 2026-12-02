@@ -3248,7 +3248,9 @@ pub const App = struct {
             app.closeClaude();
             _ = try app.openAsk(card.id);
         } else if (anyKey(key, &.{ "\x1b[5~", "\x1b[6~" })) {
-            if (!view.claude_diff) {
+            if (!view.claude_diff and pane.term.screens.active_key == .alternate) {
+                try app.sendKeys(pane, key);
+            } else if (!view.claude_diff) {
                 const page: isize = @max(1, @as(isize, pane.term.rows) - 1);
                 pane.term.scrollViewport(.{ .delta = if (key[2] == '5') -page else page });
             }

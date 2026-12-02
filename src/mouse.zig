@@ -89,7 +89,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;
         if (view.claude != null and !view.claude_diff and !m.sideways() and over) {
             if (app.paneById(view.claude.?)) |pane| {
-                pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
+                if (pane.term.screens.active_key == .alternate) try wheelToColumnPane(app, m, pane) else pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
                 app.dirty = true;
             }
             return true;
@@ -719,6 +719,20 @@ fn mouseHit(app: *App, m: keys.Mouse) !bool {
     pane.term.scrollViewport(.{ .delta = if (up) -3 else 3 });
     app.dirty = true;
     return true;
+}
+
+/// A wheel step over a Claude on the alternate screen, which has no history here to scroll: the
+/// program scrolls itself, told as the strip tells it, else by arrow keys.
+fn wheelToColumnPane(app: *App, m: keys.Mouse, pane: *Pane) !void {
+    const rect = app.columnRect() orelse return;
+    const win = (app.claudeColumn() orelse return).win;
+    const x: usize = @intCast(@max(0, @as(i32, m.x) - (rect.x + 2)));
+    const y: usize = @intCast(@max(0, @as(i32, m.y) - (rect.y + 3)));
+    if (try mouseToPane(app, win, pane, m, @min(x, pane.term.cols - 1), @min(y, pane.term.rows - 1))) return;
+    const up = m.code & 1 == 0;
+    const app_keys = pane.term.modes.get(.cursor_keys);
+    const arrow: []const u8 = if (app_keys) (if (up) "\x1bOA" else "\x1bOB") else if (up) "\x1b[A" else "\x1b[B";
+    for (0..3) |_| try app.sendKeys(pane, arrow);
 }
 
 /// Reports the mouse to the pane's program in the mode and format it asked tmux for; false

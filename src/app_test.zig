@@ -3499,6 +3499,43 @@ test "a drag over the Claude in the middle column copies what the pane shows the
     try std.testing.expect(std.mem.indexOf(u8, app.out.items, clip) != null);
 }
 
+test "over a Claude on the alternate screen the column hands the wheel and PgUp to it, which scrolls itself" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, "{\"tickets\":[]," ++ plan_tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.block.deinit(std.testing.allocator);
+    defer app.guard.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    const pane = try Pane.create(app.gpa, app.io, 7, 200, 24);
+    defer pane.destroy(std.testing.allocator);
+    var win: Window = .{ .id = 9, .name = @constCast("w"), .w = 200, .h = 24 };
+    defer win.panes.deinit(std.testing.allocator);
+    try win.panes.append(std.testing.allocator, pane);
+    var s: Session = .{ .id = 2, .name = @constCast("s") };
+    var wins = [_]*Window{&win};
+    s.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&sessions);
+    app.current = 1;
+    try app.openClaude(7);
+    // as Claude Code runs: the alternate screen, the mouse reported in SGR
+    pane.stream.nextSlice("\x1b[?1049h\x1b[?1000h\x1b[?1006h");
+    const rect = app.columnRect().?;
+    var got: [4096]u8 = undefined;
+    const before = (try sentText(sent, &got)).len;
+
+    try mouse.onMouse(&app, .{ .code = 64, .x = rect.x + 5, .y = rect.y + 5, .release = false });
+    const wheel = (try sentText(sent, &got))[before..];
+    try std.testing.expect(std.mem.indexOf(u8, wheel, "send-keys -H -t %7 1b 5b 3c 36 34 3b 34 3b 33 4d") != null);
+
+    const mid = (try sentText(sent, &got)).len;
+    try app.paneColumnKey("\x1b[5~");
+    try std.testing.expect(std.mem.indexOf(u8, (try sentText(sent, &got))[mid..], "send-keys -H -t %7 1b 5b 35 7e") != null);
+}
+
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {
     var w: Writer = .fixed(buf);
     try w.writeAll("{\"tickets\":[],\"needs_you\":[");
