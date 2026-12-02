@@ -5225,6 +5225,41 @@ test "an answered comment in Needs you closes on y, and r takes words and replie
     try expectSent(sent, &got, "babylon comment-close 2");
 }
 
+test "words typed on an ask, a look and a draft whose words action has no argv send `babylon answer N --words TEXT`" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .want);
+    defer app.pending.deinit(std.testing.allocator);
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"babylon","title":"t","status":"doing"}],
+        \\"needs_you":[
+        \\{"id":"ask:7","kind":"ask","ticket":4,"repo":"babylon","text":"#4 asks: Which?","actions":[{"key":"c","label":"in words","argv":null,"needs":"words"}]},
+        \\{"id":"ask:8:2","kind":"look","ticket":4,"repo":"babylon","text":"#4 look at: a.md","actions":[{"key":"c","label":"change","argv":null,"needs":"words"}]},
+        \\{"id":"ask:9","kind":"draft","ticket":4,"repo":"","text":"#4 draft","actions":[{"key":"r","label":"reply","argv":null,"needs":"words"}]}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer app.board.?.deinit();
+    var got: [2048]u8 = undefined;
+    const cases = [_][2][]const u8{
+        .{ "ask:7", "babylon answer 7 --words use blue" },
+        .{ "ask:8:2", "babylon answer 8 --words use blue" },
+        .{ "ask:9", "babylon answer 9 --words use blue" },
+    };
+    for (cases) |case| {
+        app.pending.clearRetainingCapacity();
+        try std.testing.expect(app.openWords(case[0]));
+        const words = "use blue";
+        @memcpy(app.prompt.?.buf[0..words.len], words);
+        app.prompt.?.len = words.len;
+        try app.commit();
+        try expectSent(sent, &got, case[1]);
+    }
+}
+
 test "the Ticket menu comments on the picked ticket: c plain, q must answer, f must change" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

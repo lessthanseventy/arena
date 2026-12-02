@@ -1792,13 +1792,7 @@ pub const App = struct {
                     for (step.actions) |action| {
                         const needs = action.needs orelse continue;
                         if (!std.mem.eql(u8, needs, "words")) continue;
-                        const argv = action.argv orelse return;
-                        const full = try app.gpa.alloc([]const u8, argv.len + 1);
-                        defer app.gpa.free(full);
-                        @memcpy(full[0..argv.len], argv);
-                        full[argv.len] = prompt.text();
-                        _ = try app.runNeed(need.id, full);
-                        return;
+                        return app.runWords(need.id, action, prompt.text());
                     }
                 }
             }
@@ -1809,15 +1803,26 @@ pub const App = struct {
             for (need.actions) |action| {
                 const needs = action.needs orelse continue;
                 if (!std.mem.eql(u8, needs, "words")) continue;
-                const argv = action.argv orelse return;
-                const full = try app.gpa.alloc([]const u8, argv.len + 1);
-                defer app.gpa.free(full);
-                @memcpy(full[0..argv.len], argv);
-                full[argv.len] = prompt.text();
-                _ = try app.runNeed(need.id, full);
-                return;
+                return app.runWords(need.id, action, prompt.text());
             }
         }
+    }
+
+    /// Runs words `action` of need `id` with `text` as its last argument. Without an `argv`
+    /// babylon leaves it to arena: `babylon answer N --words TEXT`, N the number after `ask:`.
+    fn runWords(app: *App, id: []const u8, action: tickets.Action, text: []const u8) !void {
+        if (action.argv) |argv| {
+            const full = try app.gpa.alloc([]const u8, argv.len + 1);
+            defer app.gpa.free(full);
+            @memcpy(full[0..argv.len], argv);
+            full[argv.len] = text;
+            _ = try app.runNeed(id, full);
+            return;
+        }
+        const rest = if (std.mem.startsWith(u8, id, "ask:")) id["ask:".len..] else return;
+        const digits = std.mem.indexOfNone(u8, rest, "0123456789") orelse rest.len;
+        if (digits == 0) return;
+        _ = try app.runNeed(id, &.{ "babylon", "answer", rest[0..digits], "--words", text });
     }
 
     /// A line opened at the board's foot for ticket `id`'s why in next, `was` in it to be edited:
