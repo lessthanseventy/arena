@@ -22,7 +22,7 @@ run = "zig build test --summary all"
 [tasks."reads:babylon"]
 description = "the tests that read babylon's golden board, from BABYLON_CHECKOUT when set"
 timeout = "20m"
-run = 'zig build test --summary all -Dtest-filter="golden" ${BABYLON_CHECKOUT:+-Dbabylon-checkout="$BABYLON_CHECKOUT"}'
+run = 'zig build test --summary all -Dtest-filter="golden board" ${BABYLON_CHECKOUT:+-Dbabylon-checkout="$BABYLON_CHECKOUT"}'
 
 [tasks.e2e]
 description = "arena driven in a private tmux, against another"

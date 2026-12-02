@@ -1125,6 +1125,19 @@ test {
     _ = @import("report.zig");
     _ = @import("text.zig");
     _ = @import("update.zig");
+    _ = @import("tabs.zig");
+    _ = @import("win_repos.zig");
+    _ = @import("win_modal.zig");
+    _ = @import("win_session.zig");
+    _ = @import("win_top.zig");
+    _ = @import("win_move.zig");
+    _ = @import("win_foot.zig");
+    _ = @import("win_detail.zig");
+    _ = @import("draw_tabs.zig");
+    _ = @import("keybar.zig");
+    _ = @import("goal.zig");
+    _ = @import("queues.zig");
+    _ = @import("runcheck.zig");
     _ = color;
     _ = layout;
 }

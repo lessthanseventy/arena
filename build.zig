@@ -41,7 +41,10 @@ pub fn build(b: *std.Build) void {
     const test_filters = b.option([]const []const u8, "test-filter", "run only the tests whose name contains this (repeatable)") orelse &.{};
     const tests = b.addTest(.{ .root_module = test_mod, .filters = test_filters });
     const test_run = b.addRunArtifact(tests);
-    // The golden board is read at run time; as an input, a change to it alone re-runs the tests.
+    // The golden board is read at run time. Its content is hashed into the run's environment, so a
+    // change to it alone re-runs the tests: a file input is keyed by size and mtime, and a copy
+    // that keeps both is taken for the old one. Reading it poisons the configure cache, which is
+    // what makes the hash come from the file as it is now, not as it was at the last configure.
     const golden = "test/fixtures/board.golden.json";
     const checkout = b.option([]const u8, "babylon-checkout", "babylon's checkout, whose golden board the tests read (BABYLON_CHECKOUT)");
     const golden_options = b.addOptions();
@@ -50,10 +53,13 @@ pub fn build(b: *std.Build) void {
     var golden_paths: [3]?[]const u8 = .{ null, null, "../babylon/" ++ golden };
     if (checkout) |dir| golden_paths[0] = b.fmt("{s}/" ++ golden, .{dir});
     if (b.graph.environ_map.get("HOME")) |dir| golden_paths[1] = b.fmt("{s}/projects/babylon/" ++ golden, .{dir});
-    for (golden_paths) |maybe| {
+    for (golden_paths, 0..) |maybe, i| {
         const path = maybe orelse continue;
-        std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch continue;
-        test_run.addFileInput(.{ .cwd_relative = path });
+        b.graph.poisonCache();
+        const text = std.Io.Dir.cwd().readFileAlloc(b.graph.io, path, b.allocator, .limited(1 << 22)) catch continue;
+        var digest: [std.crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(text, &digest, .{});
+        test_run.setEnvironmentVariable(b.fmt("GOLDEN_BOARD_{d}", .{i}), &std.fmt.bytesToHex(digest, .lower));
     }
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&test_run.step);
