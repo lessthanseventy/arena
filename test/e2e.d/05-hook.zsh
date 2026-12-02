@@ -141,7 +141,9 @@ await in_view_cleared
 check "and the one in view is not" [ $(wc -l <$tmp/notified) -eq $told ]
 told=$(wc -l <$tmp/notified)
 # short: the hook clips a notice's words to 80 characters, and a long checkout name makes $tmp longer than that
+# outside $tmp, so nothing removes it after: clear one a failed run left under the same pid
 ran=/tmp/e2e-ran-$$
+rm -f $ran
 for round in 1 2; do
   claude alpha:three stop '{"last_assistant_message": "$(touch '$ran') \"q\" `x` #{pane_id}"}'
   await dots '○●◉'
