@@ -31,7 +31,7 @@ const Checkout = struct { path: []const u8 = "", branch: []const u8 = "", ahead:
 
 /// A repo as its answer reads: its main checkout's branch and state, the worktrees besides it and
 /// its stashes.
-pub const Summary = struct { checkout: Checkout = .{}, worktrees: u32 = 0, stashes: u32 = 0 };
+pub const Summary = struct { checkout: Checkout = .{}, worktrees: u32 = 0, stashes: u32 = 0, base: []const u8 = "main" };
 
 /// The lines of `text` after the `n`th line `--name`, up to the next line that starts `--`.
 fn part(text: []const u8, name: []const u8, n: usize) ?[]const u8 {
@@ -77,15 +77,20 @@ fn checkoutOf(block: []const u8) Checkout {
 pub fn parse(text: []const u8) ?Summary {
     const main = part(text, "wt", 0) orelse return null;
     var s: Summary = .{ .checkout = checkoutOf(main) };
+    if (part(text, "base", 0)) |b| {
+        const name = std.mem.trim(u8, b, " \n");
+        if (name.len > 0) s.base = name;
+    }
     while (part(text, "wt", s.worktrees + 1) != null) s.worktrees += 1;
     const stash = std.mem.trim(u8, part(text, "stash", 0) orelse "", " \n");
     s.stashes = std.fmt.parseInt(u32, stash, 10) catch 0;
     return s;
 }
 
-/// Whether the main checkout is dirty or is not on `main`: a stray edit in the shared checkout.
+/// Whether the main checkout is dirty or is not on the repo's default branch: a stray edit in the
+/// shared checkout.
 fn stray(s: Summary) bool {
-    return s.checkout.changed > 0 or !std.mem.eql(u8, s.checkout.branch, "main");
+    return s.checkout.changed > 0 or !std.mem.eql(u8, s.checkout.branch, s.base);
 }
 
 /// Whether a repo's answer `text` says its main checkout is stray.
@@ -143,8 +148,9 @@ fn askStatus(app: *App, repo: []const u8, comptime fetched: bool) !void {
     const path = statusPath(app, repo, &buf) orelse return;
     const hash = std.hash.Wyhash.hash(0, repo);
     if (askedOut(app, hash)) return;
-    const fetch = if (fetched) "git fetch -q origin main 2>/dev/null; " else "";
-    try app.send(.ignore, "run-shell -b \"cd \\\"\\$HOME/projects/{s}\\\" && {s}(git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; echo --ahead; git -C \\\"\\$d\\\" rev-list --count main..HEAD; done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/main..main; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' main) >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ repo, fetch, path, path, path });
+    const fetch = if (fetched) "git fetch -q origin \\$b 2>/dev/null; " else "";
+    const deep = if (app.home) |h| h.repos and isPicked(app, repo) else false;
+    try app.send(.ignore, "run-shell -b \"cd \\\"\\$HOME/projects/{s}\\\" && b=\\$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^origin/||'); b=\\${{b:-main}}; deep={s}; {s}(echo --base; echo \\$b; i=0; git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; if [ \\$i = 0 ] || [ \\$deep = 1 ]; then git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; fi; if [ \\$deep = 1 ]; then echo --ahead; git -C \\\"\\$d\\\" rev-list --count \\$b..HEAD; fi; i=\\$((i+1)); done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/\\$b..\\$b; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' \\$b) >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ repo, if (deep) "1" else "0", fetch, path, path, path });
     if (app.status_out_n < app.status_out.len) {
         app.status_out[app.status_out_n] = .{ .repo = hash, .at = app.now };
         app.status_out_n += 1;
@@ -176,6 +182,21 @@ fn answered(app: *App, hash: u64) void {
 fn gitBad(app: *const App, repo: []const u8) bool {
     for (app.repo_git[0..app.repo_git_n]) |g| if (std.mem.eql(u8, g.name[0..g.len], repo)) return g.bad;
     return false;
+}
+
+fn isPicked(app: *const App, repo: []const u8) bool {
+    var rows: Repos = undefined;
+    const repos = list(app, &rows);
+    const pick = app.home.?.repos_pick;
+    return pick < repos.len and std.mem.eql(u8, repos[pick].repo, repo);
+}
+
+/// Asks again for the picked repo, whose worktrees the answer scans only while it is picked.
+fn askPicked(app: *App) void {
+    var rows: Repos = undefined;
+    const repos = list(app, &rows);
+    const pick = app.home.?.repos_pick;
+    if (pick < repos.len) askStatus(app, repos[pick].repo, false) catch {};
 }
 
 fn askAll(app: *App, comptime fetched: bool) !void {
@@ -535,7 +556,7 @@ pub fn polled(app: *App) void {
 
 fn safePath(path: []const u8) bool {
     if (path.len == 0 or path.len > 200) return false;
-    for (path) |c| if (!std.ascii.isAlphanumeric(c) and std.mem.indexOfScalar(u8, "._-/", c) == null) return false;
+    for (path) |c| if (!std.ascii.isAlphanumeric(c) and std.mem.indexOfScalar(u8, "._-/ ", c) == null) return false;
     return true;
 }
 
@@ -622,7 +643,10 @@ pub fn key(app: *App, pressed: []const u8) !void {
         } else {
             const was = view.repos_pick;
             view.repos_pick = movedPick(was, repos.len, pressed);
-            if (view.repos_pick != was) pickRows(view, 0, 0, 0);
+            if (view.repos_pick != was) {
+                pickRows(view, 0, 0, 0);
+                askPicked(app);
+            }
         }
         return;
     }
@@ -827,7 +851,7 @@ fn paintRepo(w: *Writer, r: anytype, x: usize, y: usize, room: usize, bg: RGB, n
     at += name_w + 1;
     const branch = if (sum) |m| m.checkout.branch else "main";
     if (at + branch_w <= end) {
-        const on_main = std.mem.eql(u8, branch, "main");
+        const on_main = std.mem.eql(u8, branch, if (sum) |m| m.base else "main");
         var bb: [64]u8 = undefined;
         try bench.say(w, at, y, draw.clipMark(&bb, branch, branch_w), if (on_main) r.dim else r.building, bg, !on_main);
     }
@@ -1323,7 +1347,10 @@ pub fn click(app: *App, m: @import("keys.zig").Mouse) !void {
         const was = view.repos_pick;
         view.repos_pick = m.y - g.top;
         view.repos_in = false;
-        if (view.repos_pick != was) pickRows(view, 0, 0, 0);
+        if (view.repos_pick != was) {
+            pickRows(view, 0, 0, 0);
+            askPicked(app);
+        }
         return;
     }
     if (pick >= repos.len) return;
@@ -1437,6 +1464,19 @@ test "an answer reads as a summary, its staged files first, and its log as today
     try std.testing.expectEqual(Log{ .today = 1, .shown = 2 }, logOf(fixture));
     try std.testing.expect(isUnpushed(fixture, "aaa1111") and !isUnpushed(fixture, "bbb2222"));
     try std.testing.expect(parse("") == null);
+}
+
+test "a repo whose default branch is not main is level on it and stray on main" {
+    const on_trunk = parse("--base\ntrunk\n--wt\n/p/a\n# branch.head trunk\n").?;
+    try std.testing.expectEqualStrings("trunk", on_trunk.base);
+    try std.testing.expect(!stray(on_trunk));
+    try std.testing.expect(stray(parse("--base\ntrunk\n--wt\n/p/a\n# branch.head main\n").?));
+    try std.testing.expectEqualStrings("main", parse("--wt\n/p/a\n# branch.head main\n").?.base);
+}
+
+test "a changed file's path with a space is safe to hand to git, one with a quote is not" {
+    try std.testing.expect(safePath("my notes/a b.txt"));
+    try std.testing.expect(!safePath("it's.txt"));
 }
 
 fn paintOf(buf: []u8, comptime paint_fn: anytype, args: anytype) ![]const u8 {

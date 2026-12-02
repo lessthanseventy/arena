@@ -4582,7 +4582,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     view.repos_in = false;
     app.status_out_n = 0;
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = @intCast(win_repos.footColumn(&app, "f").?), .y = @intCast(app.columnRect().?.y + app.columnRect().?.h - 1), .release = false }));
-    try std.testing.expect(has(u8, try sentText(sent, &got), "git fetch -q origin main") != null);
+    try std.testing.expect(has(u8, try sentText(sent, &got), "git fetch -q origin \\$b") != null);
     defer {
         for (app.commit_files.items) |c| if (c.text) |text| std.testing.allocator.free(text);
         app.commit_files.deinit(std.testing.allocator);
