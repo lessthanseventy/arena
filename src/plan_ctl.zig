@@ -818,6 +818,9 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"d"})) if (picked) |row| {
         if (row.kind == .goal) return drive(app, row.ticket.?);
     };
+    if (is(key, &.{ "w", "t", "b" })) if (picked) |row| {
+        if (row.kind == .goal or row.kind == .idea) return moveGoal(app, row.ticket.?, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog");
+    };
     if (is(key, &.{ "J", "K", "x", "e" })) {
         const row = picked orelse return;
         if (row.kind == .idea) return ideaKey(app, row, key);
@@ -928,6 +931,12 @@ pub fn goNow(app: *App, item: tickets.NowItem) !void {
 pub fn drive(app: *App, epic: u32) !void {
     app.dirty = true;
     try app.tellBabylon("babylon drive {d}", .{epic});
+}
+
+/// A goal's open steps, or a kept idea's, all moved to `to`: `next`, `todo` or `backlog`.
+fn moveGoal(app: *App, epic: u32, to: []const u8) !void {
+    app.dirty = true;
+    try app.tellBabylon("babylon move-goal {d} --to {s}", .{ epic, to });
 }
 
 /// `e` and `x` on an idea's row: a kept idea's text edited in $EDITOR as a card's is, or the

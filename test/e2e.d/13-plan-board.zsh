@@ -129,6 +129,13 @@ key Left
 check "and ← comes out" see '▌◆ Ship the lanes'
 menu g d
 check "d on a goal drives towards it, through babylon" await last 'drive 600'
+menu g N
+check "the menu moves a goal whole to next" await last 'move-goal 600 --to next'
+menu g t
+check "to to-do" await last 'move-goal 600 --to todo'
+menu g b
+check "and to the backlog" await last 'move-goal 600 --to backlog'
+check "the pick stays on the goal" see '▌◆ Ship the lanes'
 menu g s
 check "+ on a goal opens a new step for it in the middle column" see 'editing: new'
 key Escape

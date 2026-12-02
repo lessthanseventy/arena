@@ -5153,3 +5153,41 @@ test "a key typed in insert sets @arena_insert on its pane once a second, and no
     try app.forward("d");
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), set));
 }
+
+test "the Goal menu moves a goal, or a kept idea, whole: N to next, t to to-do, b to backlog" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    var got: [4096]u8 = undefined;
+
+    try pickTicket(&app, .step, 760);
+    try app.toggleMode();
+    try app.menuKeys("gb");
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "move-goal") == null);
+    try app.toggleMode();
+
+    try pickTicket(&app, .goal, 500);
+    for ([_][2][]const u8{ .{ "gN", "next" }, .{ "gt", "todo" }, .{ "gb", "backlog" } }) |pair| {
+        try app.toggleMode();
+        try app.menuKeys(pair[0]);
+        var want: [64]u8 = undefined;
+        try expectSent(sent, &got, try std.fmt.bufPrint(&want, "babylon move-goal 500 --to {s}", .{pair[1]}));
+        try std.testing.expect(app.menu == null);
+    }
+    try std.testing.expect(app.home.?.focus == .plan);
+
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"ideas":[{"epic":829,"title":"garden","state":"idea"}]}}
+    );
+    app.home = .{ .focus = .plan, .tab = .want };
+    try pickTicket(&app, .idea, 829);
+    try app.toggleMode();
+    try app.menuKeys("gN");
+    try expectSent(sent, &got, "babylon move-goal 829 --to next");
+}

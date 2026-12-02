@@ -157,6 +157,10 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.planOr("▶", "Drive", 'd', "d", p.is(&.{.goal}), "pick a goal");
             l.planOr("+", "New step", 's', "+", p.goal, "pick a goal or one of its steps");
             l.planOr("◇", "Plan it", 'p', "\r", p.idea, "only an idea");
+            const whole = p.is(&.{ .goal, .idea });
+            l.planOr("◇", "To next", 'N', "w", whole, "only a goal or an idea");
+            l.planOr("○", "To to-do", 't', "t", whole, "only a goal or an idea");
+            l.planOr("−", "To backlog", 'b', "b", whole, "only a goal or an idea");
             l.add(.{ .icon = "+", .label = "New goal", .key = 'n', .action = .new_goal, .group = true });
         },
         .pane => {
