@@ -20,5 +20,7 @@ change the list, and the other repo, with it.
 | palette file `~/.config/ficciones/theme/palette.sh` | ficciones | arena | `ficciones/theme/palette.sh` | `src/main.zig` |
 | palette names `PALETTE_<NAME>` | ficciones | arena | `PALETTE_` | `src/theme.zig` |
 
+The sessions directory is `$XDG_RUNTIME_DIR/sessions`, and `/tmp/sessions` when `XDG_RUNTIME_DIR` is unset, for every reader and writer.
+
 Not here: `@babylon_named` is babylon's alone (arena does not read it), and the record's keys
 and the `.meter` shape are in ficciones' session-state contract.
