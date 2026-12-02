@@ -3449,6 +3449,47 @@ test "a Claude opened in the column has its window sized to the column, and the 
     try std.testing.expectEqual(@as(usize, 1), app.pending.items.len);
     try std.testing.expect(app.pending.items[0] == .sessions);
 }
+test "a drag over the Claude in the middle column copies what the pane shows there" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, "{\"tickets\":[]," ++ plan_tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.block.deinit(std.testing.allocator);
+    defer app.guard.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.out.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    const pane = try Pane.create(app.gpa, app.io, 7, 200, 24);
+    defer pane.destroy(std.testing.allocator);
+    var win: Window = .{ .id = 9, .name = @constCast("w"), .w = 200, .h = 24 };
+    defer win.panes.deinit(std.testing.allocator);
+    try win.panes.append(std.testing.allocator, pane);
+    var s: Session = .{ .id = 2, .name = @constCast("s") };
+    var wins = [_]*Window{&win};
+    s.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&sessions);
+    app.current = 1;
+    try app.openClaude(7);
+    pane.stream.nextSlice("run this: claude setup-token\r\nthen paste it\r\n");
+
+    var shot: Writer.Allocating = .init(std.testing.allocator);
+    defer shot.deinit();
+    try draw.frame(&app, &shot.writer, .all);
+    var first: ?@TypeOf(app.grab.rows.items[0]) = null;
+    for (app.grab.rows.items) |r| if (first == null and std.mem.indexOf(u8, app.grab.bytes.items[r.at..][0..r.len], "claude setup-token") != null) {
+        first = r;
+    };
+    const at = first.?;
+    try mouse.onMouse(&app, .{ .code = 0, .x = at.x, .y = at.y, .release = false });
+    try mouse.onMouse(&app, .{ .code = 32, .x = at.x + 4, .y = at.y, .release = false });
+    try mouse.onMouse(&app, .{ .code = 0, .x = at.x + 4, .y = at.y, .release = true });
+    try std.testing.expect(app.report_said != null);
+    try std.testing.expectEqualStrings("copied 5 chars", app.report_said.?);
+}
 
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {
     var w: Writer = .fixed(buf);

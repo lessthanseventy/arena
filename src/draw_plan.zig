@@ -423,6 +423,10 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
         for (0..rows_n) |ry| {
             try w.print("\x1b[{d};{d}H", .{ body_y + ry + 1, x0 + 1 });
             for (0..lay.pane) |tx| try draw_strip.paneCell(app, &pen, w, pane, tx, anchor + ry, null, false, tx + 1 == lay.pane);
+            if (anchor + ry < cells.len) {
+                var text: [1024]u8 = undefined;
+                try app.grab.row(app.gpa, x0, @intCast(body_y + ry), paneRowText(&text, cells[anchor + ry], lay.pane), null);
+            }
         }
         try pen.set(w, .{}, null);
         if (live and !app.normal and pane.render.cursor.visible) if (pane.render.cursor.viewport) |at| {
@@ -435,6 +439,24 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     var line_buf: [164]u8 = undefined;
     const shown = std.fmt.bufPrint(&line_buf, " {s} ", .{win_session.foot(app, card, &keys).text(&hbuf)}) catch "";
     try bench.say(w, x0, foot, shown, r.dim, r.panel, false);
+}
+
+/// The text of the first `width` cells of a pane's row, without the blanks at its end.
+fn paneRowText(buf: []u8, row: anytype, width: usize) []const u8 {
+    var n: usize = 0;
+    var kept: usize = 0;
+    const raws = row.items(.raw);
+    for (0..@min(width, raws.len)) |px| {
+        const raw = raws[px];
+        if (raw.wide == .spacer_tail) continue;
+        const cp: u21 = if (raw.hasText()) raw.content.codepoint.data else ' ';
+        n += std.unicode.utf8Encode(cp, buf[n..]) catch break;
+        if (raw.content_tag == .codepoint_grapheme) for (row.items(.grapheme)[px]) |extra| {
+            n += std.unicode.utf8Encode(extra, buf[n..]) catch break;
+        };
+        if (cp != ' ') kept = n;
+    }
+    return buf[0..kept];
 }
 
 const goal_prompt = "what should be true when it's done? as rough as you like";
