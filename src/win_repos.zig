@@ -150,7 +150,7 @@ fn askStatus(app: *App, repo: []const u8, comptime fetched: bool) !void {
     if (askedOut(app, hash)) return;
     const fetch = if (fetched) "git fetch -q origin \\$b 2>/dev/null; " else "";
     const deep = if (app.home) |h| h.repos and isPicked(app, repo) else false;
-    try app.send(.ignore, "run-shell -b \"cd \\\"\\$HOME/projects/{s}\\\" && b=\\$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^origin/||'); b=\\${{b:-main}}; deep={s}; {s}(echo --base; echo \\$b; i=0; git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; if [ \\$i = 0 ] || [ \\$deep = 1 ]; then git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; fi; if [ \\$deep = 1 ]; then echo --ahead; git -C \\\"\\$d\\\" rev-list --count \\$b..HEAD; fi; i=\\$((i+1)); done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/\\$b..\\$b; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' \\$b) >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ repo, if (deep) "1" else "0", fetch, path, path, path });
+    try app.send(.ignore, "run-shell -b \"cd \\\"\\$HOME/projects/{s}\\\" && b=\\$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^origin/||'); b=\\${{b:-main}}; deep={s}; {s}(echo --base; echo \\$b; i=0; git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; if [ \\$i = 0 ] || [ \\$deep = 1 ]; then git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; else echo \\\"# branch.head \\$(git -C \\\"\\$d\\\" symbolic-ref -q --short HEAD || echo '(detached)')\\\"; fi; if [ \\$deep = 1 ]; then echo --ahead; git -C \\\"\\$d\\\" rev-list --count \\$b..HEAD; fi; i=\\$((i+1)); done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/\\$b..\\$b; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' \\$b) >'{s}.part' 2>&1; mv '{s}.part' '{s}'\"", .{ repo, if (deep) "1" else "0", fetch, path, path, path });
     if (app.status_out_n < app.status_out.len) {
         app.status_out[app.status_out_n] = .{ .repo = hash, .at = app.now };
         app.status_out_n += 1;
@@ -191,7 +191,7 @@ fn isPicked(app: *const App, repo: []const u8) bool {
     return pick < repos.len and std.mem.eql(u8, repos[pick].repo, repo);
 }
 
-/// Asks again for the picked repo, whose worktrees the answer scans only while it is picked.
+/// Asks again for the picked repo, whose worktrees' counts the answer holds only while it is picked.
 fn askPicked(app: *App) void {
     var rows: Repos = undefined;
     const repos = list(app, &rows);
@@ -242,6 +242,7 @@ fn takeStatus(app: *App) void {
         g.bad = bad;
         g.stray = strayOf(text);
         app.dirty = true;
+        if (!bad and app.home != null and app.home.?.repos and isPicked(app, s.repo) and std.mem.indexOf(u8, text, "--ahead") == null) askStatus(app, s.repo, false) catch {};
     }
 }
 
