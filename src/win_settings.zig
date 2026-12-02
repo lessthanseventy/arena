@@ -57,9 +57,17 @@ pub const Card = struct {
             .bool => |on| if (on) "on" else "off",
             .integer => |n| card.put("{d}", .{n}),
             .string => |s| s,
-            .array => |a| card.put("{d}", .{a.items.len}),
+            .array => |a| card.list(a.items),
             else => "—",
         };
+    }
+
+    fn list(card: *Card, items: []const std.json.Value) []const u8 {
+        for (items) |item| if (item != .string) return card.put("{d}", .{items.len});
+        if (items.len == 0) return "0";
+        const start = card.used;
+        for (items, 0..) |item, i| _ = card.put("{s}{s}", .{ if (i == 0) "" else ",", item.string });
+        return card.text[start..card.used];
     }
 };
 
@@ -80,6 +88,11 @@ fn onOff(on: bool) []const u8 {
 }
 
 const global_keys = [_][]const u8{ "auto", "cap", "gates", "queue_ahead", "runners", "hold", "lead", "model_orchestrator", "model_planner", "context_orchestrator", "context_planner", "context_builder", "compact_at_orchestrator" };
+
+fn known(name: []const u8) bool {
+    for (global_keys) |k| if (std.mem.eql(u8, k, name)) return true;
+    return false;
+}
 
 /// The global keys `babylon set KEY inherit` takes back to their default; the others have no layer above.
 fn resettableGlobal(name: []const u8) bool {
@@ -163,6 +176,11 @@ pub fn build(b: *const tickets.Board, project: ?usize) Card {
         for (global_keys) |name| {
             const s = g.map.get(name) orelse continue;
             card.add(.{ .kind = .key, .name = name, .value = card.word(s.value), .source = sourceWord(s.source, false), .switch_ = isSwitch(name), .resettable = resettableGlobal(name) });
+        }
+        var it = g.map.iterator();
+        while (it.next()) |e| {
+            if (known(e.key_ptr.*)) continue;
+            card.add(.{ .kind = .key, .name = e.key_ptr.*, .value = card.word(e.value_ptr.value), .source = sourceWord(e.value_ptr.source, false), .switch_ = isSwitch(e.key_ptr.*), .resettable = resettableGlobal(e.key_ptr.*) });
         }
     } else {
         card.add(.{ .kind = .key, .name = "auto", .value = onOff(state.on), .switch_ = true });
@@ -260,7 +278,8 @@ pub fn lines(card: *const Card, out: *Lines) void {
         out.add(.{ .text = "" });
     }
     for (card.rows[0..card.keys], 0..) |row, i| {
-        out.add(.{ .text = out.fmt("{s}{s}{s}", .{ out.padded(row.name, name_w), out.padded(row.value, value_w), row.source }), .pick = i });
+        const gap = if (cellCount(row.value) >= value_w) " " else "";
+        out.add(.{ .text = out.fmt("{s}{s}{s}{s}", .{ out.padded(row.name, name_w), out.padded(row.value, value_w), gap, row.source }), .pick = i });
     }
     if (card.n > card.keys) out.add(.{ .text = "" });
     if (card.project != null) {
@@ -425,4 +444,22 @@ test "a set builds babylon's argv for each layer" {
     try expectArgv(&.{ "babylon", "set", "--repo", "arena", "cap", "inherit" }, repo);
     const global = setArgv(&buf, null, null, "hold", "on");
     try expectArgv(&.{ "babylon", "set", "hold", "on" }, global);
+}
+
+test "the global card draws every key babylon sends, the ones arena has no word for after the others" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"settings":{"zeta":{"value":"x","source":"global"},"cap":{"value":8,"source":"global"},"model_reviewer":{"value":["claude-sonnet-5-5","claude-opus-5-5"],"source":"default"},"model_deep":{"value":"claude-opus-5-5","source":"default"},"outside_idle":{"value":240,"source":"global"},"runners":{"value":[],"source":"global"}}}
+    );
+    defer b.deinit();
+    const card = build(&b, null);
+    var out: Lines = .{};
+    lines(&card, &out);
+    try std.testing.expect(lineWith(&out, &.{ "model_reviewer", "claude-sonnet-5-5,claude-opus-5-5", "default" }));
+    try std.testing.expect(lineWith(&out, &.{ "model_deep", "claude-opus-5-5 default" }));
+    try std.testing.expect(lineWith(&out, &.{ "outside_idle", "240", "from global" }));
+    try std.testing.expect(lineWith(&out, &.{ "zeta", "x", "from global" }));
+    try std.testing.expectEqualStrings("cap", card.rows[0].name);
+    try std.testing.expectEqualStrings("runners", card.rows[1].name);
+    try std.testing.expectEqualStrings("zeta", card.rows[2].name);
+    try std.testing.expectEqualStrings("pause", card.rows[card.n - 1].name);
 }
