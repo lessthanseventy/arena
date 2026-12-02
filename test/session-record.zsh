@@ -1,4 +1,5 @@
 #!/usr/bin/env zsh
+emulate -R zsh
 # claude-state.sh's session record, $XDG_RUNTIME_DIR/sessions/<id>.json, against a fake tmux
 root=${0:A:h:h}
 work=$(mktemp -d)

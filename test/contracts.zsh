@@ -1,4 +1,5 @@
 #!/usr/bin/env zsh
+emulate -R zsh
 # CONTRACTS.md against arena's source: each shared name is still in the file the list names
 root=${0:A:h:h}
 bad=0 n=0

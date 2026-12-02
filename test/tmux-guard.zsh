@@ -1,4 +1,5 @@
 #!/usr/bin/env zsh
+emulate -R zsh
 # tmux-guard.sh on Bash calls as the hook is handed them: which it refuses, and which it lets by
 root=${0:A:h:h}
 fails=0
