@@ -1841,11 +1841,17 @@ test "a board says its version: none reads as 1, and one above this arena's is r
 /// babylon's golden board, which its own suite builds and holds to, in babylon's checkout.
 const golden_file = "babylon/test/fixtures/board.golden.json";
 
-/// The golden board's text: from the human's checkout of babylon, whose main is what runs, and
+/// The golden board's text: from BABYLON_CHECKOUT when set (babylon's gate sets it to the
+/// worktree it is gating), else from the human's checkout of babylon, whose main is what runs, and
 /// else from the checkout beside this one. Beside babylon's gate copy of arena sits its gate copy
 /// of babylon, which is at whatever that gate last ran and not at main.
 fn goldenText(gpa: std.mem.Allocator) ![]u8 {
     const dir = std.Io.Dir.cwd();
+    if (@import("golden_board").checkout.len > 0) {
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "{s}/test/fixtures/board.golden.json", .{@import("golden_board").checkout});
+        return dir.readFileAlloc(std.testing.io, path, gpa, .limited(1 << 22));
+    }
     if (std.c.getenv("HOME")) |home| {
         var buf: [std.fs.max_path_bytes]u8 = undefined;
         const path = try std.fmt.bufPrint(&buf, "{s}/projects/" ++ golden_file, .{std.mem.span(home)});

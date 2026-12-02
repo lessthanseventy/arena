@@ -40,8 +40,23 @@ pub fn build(b: *std.Build) void {
     test_mod.addOptions("build_options", options);
     const test_filters = b.option([]const []const u8, "test-filter", "run only the tests whose name contains this (repeatable)") orelse &.{};
     const tests = b.addTest(.{ .root_module = test_mod, .filters = test_filters });
+    const test_run = b.addRunArtifact(tests);
+    // The golden board is read at run time; as an input, a change to it alone re-runs the tests.
+    const golden = "test/fixtures/board.golden.json";
+    const checkout = b.option([]const u8, "babylon-checkout", "babylon's checkout, whose golden board the tests read (BABYLON_CHECKOUT)");
+    const golden_options = b.addOptions();
+    golden_options.addOption([]const u8, "checkout", checkout orelse "");
+    test_mod.addOptions("golden_board", golden_options);
+    var golden_paths: [3]?[]const u8 = .{ null, null, "../babylon/" ++ golden };
+    if (checkout) |dir| golden_paths[0] = b.fmt("{s}/" ++ golden, .{dir});
+    if (b.graph.environ_map.get("HOME")) |dir| golden_paths[1] = b.fmt("{s}/projects/babylon/" ++ golden, .{dir});
+    for (golden_paths) |maybe| {
+        const path = maybe orelse continue;
+        std.Io.Dir.cwd().access(b.graph.io, path, .{}) catch continue;
+        test_run.addFileInput(.{ .cwd_relative = path });
+    }
     const test_step = b.step("test", "Run unit tests");
-    test_step.dependOn(&b.addRunArtifact(tests).step);
+    test_step.dependOn(&test_run.step);
 
     const mock_mod = b.createModule(.{
         .root_source_file = b.path("src/mock.zig"),

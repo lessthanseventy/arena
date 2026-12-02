@@ -753,8 +753,14 @@ fn idName(buf: []u8, id: u32, name: []const u8, tail: []const u8) []const u8 {
 const golden = "../babylon/test/fixtures/board.golden.json";
 
 fn goldenBoard() !tickets.Board {
-    const text = std.Io.Dir.cwd().readFileAlloc(std.testing.io, golden, std.testing.allocator, .limited(1 << 22)) catch |err| {
-        std.debug.print("skipped: no golden board at {s} ({t})\n", .{ golden, err });
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const checkout = @import("golden_board").checkout;
+    const path = if (checkout.len > 0)
+        try std.fmt.bufPrint(&buf, "{s}/test/fixtures/board.golden.json", .{checkout})
+    else
+        golden;
+    const text = std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, std.testing.allocator, .limited(1 << 22)) catch |err| {
+        std.debug.print("skipped: no golden board at {s} ({t})\n", .{ path, err });
         return error.SkipZigTest;
     };
     defer std.testing.allocator.free(text);
@@ -768,7 +774,7 @@ fn railOf(b: *const tickets.Board, tab: Tab, deep: ?Deep, see: See) sheets.Sheet
     return s;
 }
 
-test "Making's rail is each open goal, then what stands alone; a goal's rows are its steps in its order" {
+test "golden board: Making's rail is each open goal, then what stands alone; a goal's rows are its steps in its order" {
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .making, null, .{});
@@ -792,7 +798,7 @@ test "Making's rail is each open goal, then what stands alone; a goal's rows are
     try std.testing.expectEqualStrings("Draw the Made tab", waits.name);
 }
 
-test "Want's rail is the ideas, then each repo's tickets in no goal and the backlog; a repo's rows are its tickets" {
+test "golden board: Want's rail is the ideas, then each repo's tickets in no goal and the backlog; a repo's rows are its tickets" {
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .want, null, .{});
@@ -817,7 +823,7 @@ test "Want's rail is the ideas, then each repo's tickets in no goal and the back
     try std.testing.expectEqual(sheets.Kind.head, gone.rows[0].kind);
 }
 
-test "Made's rail is each project's goals with what landed of them, then what landed in no goal; a goal holds its landed steps, a verdict in words only where there is one" {
+test "golden board: Made's rail is each project's goals with what landed of them, then what landed in no goal; a goal holds its landed steps, a verdict in words only where there is one" {
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .made, null, .{});
@@ -863,7 +869,7 @@ test "a landed thing babylon's groups leave out is still listed, in no goal" {
     try std.testing.expectEqual(@as(?u32, 9), s.rows[3].ticket);
 }
 
-test "the scope keeps the rail to its repos, and the find line to what holds it" {
+test "golden board: the scope keeps the rail to its repos, and the find line to what holds it" {
     var b = try goldenBoard();
     defer b.deinit();
     const only_game = [_][]const u8{"game"};
