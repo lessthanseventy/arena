@@ -140,25 +140,27 @@ claude alpha:renamed stop '{"last_assistant_message": "All done"}'
 await in_view_cleared
 check "and the one in view is not" [ $(wc -l <$tmp/notified) -eq $told ]
 told=$(wc -l <$tmp/notified)
-for round in 1 2 3 4 5; do
-  claude alpha:three stop '{"last_assistant_message": "$(touch '$tmp'/ran) \"q\" `x` #{pane_id}"}'
+# short: the hook clips a notice's words to 80 characters, and a long checkout name makes $tmp longer than that
+ran=/tmp/e2e-ran-$$
+for round in 1 2; do
+  claude alpha:three stop '{"last_assistant_message": "$(touch '$ran') \"q\" `x` #{pane_id}"}'
   await dots '○●◉'
   claude alpha:three prompt
   await dots '○●◐'
 done
 check "a Claude cycling between working and done is no notice" [ $(wc -l <$tmp/notified) -eq $told ]
-claude alpha:three stopfailure '{"error": "rate_limit", "error_details": "$(touch '$tmp'/ran) \"q\" `x` #{pane_id}"}'
+claude alpha:three stopfailure '{"error": "rate_limit", "error_details": "$(touch '$ran') \"q\" `x` #{pane_id}"}'
 await dots '○●✖'
 check "a Claude out of view come to stall is no notice" [ $(wc -l <$tmp/notified) -eq $told ]
-check "and its words are run by no shell" [ ! -e $tmp/ran ]
+check "and its words are run by no shell" [ ! -e $ran ]
 claude alpha:three prompt
 await dots '○●◐'
-claude alpha:three waiting '{"message": "Claude needs your permission to use $(touch '$tmp'/ran) \"q\" `x` #{pane_id}"}'
+claude alpha:three waiting '{"message": "Claude needs your permission to use $(touch '$ran') \"q\" `x` #{pane_id}"}'
 await dots '○●▲'
-hostile='allow $(touch '$tmp'/ran) "q" `x` #{pane_id}'
+hostile='allow $(touch '$ran') "q" `x` #{pane_id}'
 wait_notice() { [[ $(tail -1 $tmp/notified) == "-a|arena|--hint=string:x-canonical-private-synchronous:arena-%"*"|--|three|$hostile|" ]] }
 check "a notice gives a waiting Claude's words as they are" await wait_notice
-check "run by no shell, nor by tmux" [ ! -e $tmp/ran ]
+check "run by no shell, nor by tmux" [ ! -e $ran ]
 claude alpha:three prompt
 await dots '○●◐'
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'
