@@ -1709,6 +1709,15 @@ pub const App = struct {
         const failed: WordsAbout = .{ .title = "✗ What went wrong?", .quote = "", .send = "send it back" };
         const item = prompt.item();
         const b = if (app.board) |*b| b else return .{ .title = "✎ Your words", .quote = "", .send = "send" };
+        if (std.mem.startsWith(u8, item, "comment:")) {
+            const rest = item["comment:".len..];
+            const id = std.fmt.parseInt(u32, rest[0 .. std.mem.indexOfScalar(u8, rest, ':') orelse rest.len], 10) catch return .{ .title = "✎ Comment", .quote = "", .send = "send" };
+            for (b.cards()) |card| if (card.id == id) {
+                w.print("#{d} {s}", .{ id, card.title }) catch {};
+                break;
+            };
+            return .{ .title = if (std.mem.endsWith(u8, item, "--must-answer")) "✎ Comment, it must be answered" else if (std.mem.endsWith(u8, item, "--must-change")) "✎ Comment, it must change" else "✎ Comment", .quote = w.buffered(), .send = "send" };
+        }
         if (prompt.what == .tried) {
             const colon = std.mem.indexOfScalar(u8, item, ':') orelse return failed;
             const id = std.fmt.parseInt(u32, item[0..colon], 10) catch return failed;
@@ -1773,6 +1782,7 @@ pub const App = struct {
         app.endWords();
         const b = if (app.board) |*b| b else return;
         if (prompt.len == 0) return;
+        if (std.mem.startsWith(u8, prompt.item(), "comment:")) return plan_ctl.sendComment(app, prompt);
         if (std.mem.indexOfScalar(u8, prompt.item(), '#')) |hash| {
             const n = std.fmt.parseInt(u32, prompt.item()[hash + 1 ..], 10) catch return;
             for (b.needsYou()) |need| {

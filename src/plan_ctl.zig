@@ -818,6 +818,9 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"d"})) if (picked) |row| {
         if (row.kind == .goal) return drive(app, row.ticket.?);
     };
+    if (is(key, &.{ "C", "Q", "F" })) if (pickedCard(app)) |card| {
+        if (!card.isEpic()) return openComment(app, card.id, if (is(key, &.{"Q"})) "--must-answer" else if (is(key, &.{"F"})) "--must-change" else "");
+    };
     if (is(key, &.{ "w", "t", "b" })) if (picked) |row| {
         if (row.kind == .goal or row.kind == .idea) return moveGoal(app, row.ticket.?, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog");
     };
@@ -931,6 +934,37 @@ pub fn goNow(app: *App, item: tickets.NowItem) !void {
 pub fn drive(app: *App, epic: u32) !void {
     app.dirty = true;
     try app.tellBabylon("babylon drive {d}", .{epic});
+}
+
+const comment_prefix = "comment:";
+
+/// A words line for the human's comment on ticket `id`, which `flag` (`--must-answer`,
+/// `--must-change` or none) marks.
+fn openComment(app: *App, id: u32, flag: []const u8) void {
+    var target: [32]u8 = undefined;
+    const item = std.fmt.bufPrint(&target, comment_prefix ++ "{d}:{s}", .{ id, flag }) catch return;
+    _ = app.openWords(item);
+}
+
+/// Enter on a comment's words line: `babylon comment ID [FLAG] WORDS`. Nothing typed runs nothing.
+pub fn sendComment(app: *App, prompt: menu.Prompt) !void {
+    if (prompt.len == 0) return;
+    const rest = prompt.item()[comment_prefix.len..];
+    const colon = std.mem.indexOfScalar(u8, rest, ':') orelse return;
+    const flag = rest[colon + 1 ..];
+    var argv: [5][]const u8 = undefined;
+    var n: usize = 0;
+    for ([_][]const u8{ "babylon", "comment", rest[0..colon] }) |word| {
+        argv[n] = word;
+        n += 1;
+    }
+    if (flag.len > 0) {
+        argv[n] = flag;
+        n += 1;
+    }
+    argv[n] = prompt.text();
+    n += 1;
+    _ = try app.runMarked("sent", argv[0..n], false, null);
 }
 
 /// A goal's open steps, or a kept idea's, all moved to `to`: `next`, `todo` or `backlog`.

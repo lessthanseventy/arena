@@ -19,6 +19,8 @@ const Picked = struct {
     goal: bool = false,
     have: []const CardAction = &.{},
     idea: bool = false,
+    /// A ticket, not a goal, which the human can comment on.
+    ticket: bool = false,
 
     fn has(p: Picked, action: CardAction) bool {
         return std.mem.indexOfScalar(CardAction, p.have, action) != null;
@@ -43,7 +45,10 @@ fn pickedOf(app: *const App, have: *[12]CardAction) Picked {
     const row = sheet.picked(view.plan_pick) orelse return .{};
     var p: Picked = .{ .kind = row.kind, .goal = row.kind == .goal or (view.deep and view.deep_kind == .goal) };
     if (row.kind == .idea) p.idea = sheets.Sheet.ideaState(app.board.?.plan().?.ideas[row.item]) == .idea;
-    if (plan_ctl.pickedCard(app)) |card| p.have = modal_ctl.cardActions(card, have);
+    if (plan_ctl.pickedCard(app)) |card| {
+        p.have = modal_ctl.cardActions(card, have);
+        p.ticket = !card.isEpic();
+    }
     return p;
 }
 
@@ -143,7 +148,10 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.planOr("×", "Withdraw", 'w', "x", p.idea, "only an idea");
             l.planOr("↶", if (app.undo) |*undo| undo.said() else "Put it back", 'u', "u", app.next_undo != null or app.undo != null, "nothing to put back");
             l.planOr("+", "New ticket", '+', "+", p.goal or p.is(&.{ .repo, .todo }), "pick a goal, a repo or a to-do");
-            for ([_]usize{ 7, 9, 12 }) |first| out[first].group = true;
+            l.planOr("✎", "Comment", 'c', "C", p.ticket, "only a ticket");
+            l.planOr("?", "Comment, must answer", 'q', "Q", p.ticket, "only a ticket");
+            l.planOr("!", "Comment, must change", 'f', "F", p.ticket, "only a ticket");
+            for ([_]usize{ 7, 9, 12, 14 }) |first| out[first].group = true;
         },
         .session => {
             l.planOr("→", "Go to its pane", 'g', "\r", p.is(&.{.now}), "no Claude is on it");

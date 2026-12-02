@@ -216,6 +216,12 @@ key -l 'it is next'
 key Enter
 check "and Enter adds it to next, through babylon" await last 'next 801 --why it is next'
 : >$tmp/babylon
+menu t q
+check "q asks for a comment that must be answered" see 'Comment, it must be answered'
+key -l 'why a lock'
+key Enter
+check "and Enter files it on the ticket, through babylon" await last 'comment 801 --must-answer why a lock'
+: >$tmp/babylon
 menu t '+'
 check "+ on a ticket to do opens a new ticket in the middle column" see 'editing: new'
 key Escape

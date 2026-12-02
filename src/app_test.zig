@@ -5191,3 +5191,70 @@ test "the Goal menu moves a goal, or a kept idea, whole: N to next, t to to-do, 
     try app.menuKeys("gN");
     try expectSent(sent, &got, "babylon move-goal 829 --to next");
 }
+
+test "an answered comment in Needs you closes on y, and r takes words and replies with them" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .want);
+    defer app.pending.deinit(std.testing.allocator);
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"babylon","title":"t","status":"review"}],
+        \\"needs_you":[{"id":"answered:2","kind":"answered","ticket":4,"repo":"babylon","text":"#4 babylon  answered: yes",
+        \\"actions":[{"key":"y","label":"close","argv":["babylon","comment-close","2"]},
+        \\{"key":"r","label":"reply","argv":["babylon","comment-reply","2"],"needs":"words"}]}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer app.board.?.deinit();
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(sheets.Kind.need, sheet.picked(app.home.?.plan_pick).?.kind);
+    var got: [2048]u8 = undefined;
+    try plan_ctl.planKey(&app, "r");
+    try std.testing.expect(app.prompt.?.what == .words);
+    const words = "it is fixed in 3 places";
+    @memcpy(app.prompt.?.buf[0..words.len], words);
+    app.prompt.?.len = words.len;
+    try app.commit();
+    try expectSent(sent, &got, "babylon comment-reply 2 it is fixed in 3 places");
+    app.pending.clearRetainingCapacity();
+    try plan_ctl.planKey(&app, "y");
+    try expectSent(sent, &got, "babylon comment-close 2");
+}
+
+test "the Ticket menu comments on the picked ticket: c plain, q must answer, f must change" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    var got: [4096]u8 = undefined;
+
+    try pickTicket(&app, .goal, 500);
+    try app.toggleMode();
+    try app.menuKeys("tc");
+    try std.testing.expect(app.prompt == null);
+    try app.toggleMode();
+
+    try pickTicket(&app, .step, 760);
+    for ([_][3][]const u8{
+        .{ "tc", "babylon comment 760 why the lock", "why the lock" },
+        .{ "tq", "babylon comment 760 --must-answer why a lock", "why a lock" },
+        .{ "tf", "babylon comment 760 --must-change drop the lock", "drop the lock" },
+    }) |case| {
+        try app.toggleMode();
+        try app.menuKeys(case[0]);
+        try std.testing.expect(app.prompt.?.what == .words);
+        @memcpy(app.prompt.?.buf[0..case[2].len], case[2]);
+        app.prompt.?.len = case[2].len;
+        try app.commit();
+        try expectSent(sent, &got, case[1]);
+        try std.testing.expect(app.prompt == null);
+    }
+}
