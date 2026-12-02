@@ -3475,6 +3475,9 @@ test "a drag over the Claude in the middle column copies what the pane shows the
     app.current = 1;
     try app.openClaude(7);
     pane.stream.nextSlice("run this: claude setup-token\r\nthen paste it\r\n");
+    var filler: [16]u8 = undefined;
+    for (0..60) |n| pane.stream.nextSlice(try std.fmt.bufPrint(&filler, "filler {d}\r\n", .{n}));
+    pane.term.scrollViewport(.top);
 
     var shot: Writer.Allocating = .init(std.testing.allocator);
     defer shot.deinit();
@@ -3489,6 +3492,11 @@ test "a drag over the Claude in the middle column copies what the pane shows the
     try mouse.onMouse(&app, .{ .code = 0, .x = at.x + 4, .y = at.y, .release = true });
     try std.testing.expect(app.report_said != null);
     try std.testing.expectEqualStrings("copied 5 chars", app.report_said.?);
+    // scrolled back to a row the bottom does not show: the press must not jump away from it
+    try std.testing.expect(!App.following(pane));
+    var want: [32]u8 = undefined;
+    const clip = std.base64.standard.Encoder.encode(&want, "run t");
+    try std.testing.expect(std.mem.indexOf(u8, app.out.items, clip) != null);
 }
 
 fn needsBoard(buf: []u8, n: usize) ![]const u8 {

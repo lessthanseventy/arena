@@ -145,7 +145,11 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
                     if (app.normal) try app.paneColumnKey("\r");
                 } else if (foot_press) |press| {
                     try app.paneColumnKey(press);
-                } else if (m.y > rect.y + 2 and m.x > rect.x and m.x + 2 < rect.x + rect.w and !app.inSessionPanel(rect, m.x, m.y)) try app.paneColumnKey("i");
+                } else if (m.y > rect.y + 2 and m.x > rect.x and m.x + 2 < rect.x + rect.w and !app.inSessionPanel(rect, m.x, m.y)) {
+                    // typing scrolls to the bottom; a press that may begin a drag must not
+                    app.normal = false;
+                    app.dirty = true;
+                }
                 return true;
             }
         };
