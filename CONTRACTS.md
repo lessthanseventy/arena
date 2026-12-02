@@ -7,7 +7,7 @@ change the list, and the other repo, with it.
 
 | name | written by | read by | in arena as | in arena's file |
 | --- | --- | --- | --- | --- |
-| pane option `@arena_claude` | arena's hook | arena, babylon (`panes.ex`), ficciones (`statusline-box.sh`) | `@arena_claude` | `hooks/claude-state.sh` |
+| pane option `@arena_claude` | arena's hook | arena, babylon (`panes.ex`) | `@arena_claude` | `hooks/claude-state.sh` |
 | pane option `@arena_claude_title` | arena's hook | arena, babylon (`panes.ex`) | `@arena_claude_title` | `hooks/claude-state.sh` |
 | pane option `@arena_claude_ctx` | ficciones (`statusline-box.sh`) | arena | `@arena_claude_ctx` | `src/tmux_sync.zig` |
 | pane option `@arena_review` | babylon (`panes.ex`, `review_mark.ex`) | arena | `@arena_review` | `src/tmux_sync.zig` |
