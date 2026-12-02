@@ -56,7 +56,7 @@ record() {
 			def said: gsub("\\s+"; " ") | capture("^ ?<cross-session-message(?<attrs>[^>]*)>(?<text>.*?)(</cross-session-message>|$)") as $m
 				| ($m.attrs | capture("from-name=\"(?<n>[^\"]+)\"").n // "another session") + ": " + ($m.text | sub(" $"; ""))
 				| short;
-			def typed: $event == "prompt" and (.prompt // "" | test("^\\s*(<(task-notification|agent-message|cross-session-message)|babylon:|Another Claude session)") | not);
+			def typed: $event == "prompt" and (.prompt // "" | test("^\\s*(<(task-notification|agent-message|cross-session-message)|babylon:|Another Claude session|\\[Cross-session (idle|delivery) notice\\])") | not);
 			def doing: (.tool_input // {}) as $t | .tool_name as $tool
 				| if $t.description then $t.description
 					elif $t.file_path then "\($tool) \($t.file_path | sub(".*/"; ""))"

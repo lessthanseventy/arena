@@ -88,6 +88,10 @@ is .prompts 3 "only the lines typed count: two before, this one, no message from
 send prompt '{prompt: "babylon: #859 landed"}'
 send prompt '{prompt: "<task-notification><task-id>t1</task-id></task-notification>"}'
 is .prompts 3 "a babylon line and a task notification leave it"
+send prompt '{prompt: "[Cross-session idle notice] \"orchestrator\", which you asked to be notified when idle, is now idle."}'
+is .prompts 3 "an idle notice leaves it"
+send prompt '{prompt: "[Cross-session delivery notice] your message to \"orchestrator\" is held."}'
+is .prompts 3 "a delivery notice leaves it"
 send prompt '{prompt: "and another"}'
 is .prompts 4 "a typed line raises it by one"
 
