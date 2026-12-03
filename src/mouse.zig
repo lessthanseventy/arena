@@ -69,7 +69,14 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         app.dirty = true;
         return true;
     }
-    if (view.aside and view.boxed() and m.x >= app.term_w - app.view_w and app.sideShown()) return false;
+    if (view.aside and view.boxed() and m.x >= app.term_w - app.view_w and app.sideShown()) {
+        // a plan action by key can have put the focus back on the board without clearing aside
+        if (m.leftPress()) {
+            view.focus = .orchestrator;
+            app.dirty = true;
+        }
+        return false;
+    }
     if (m.x >= app.term_w - app.view_w and app.sided() and !view.boxed()) {
         if (m.y >= app.view_h) {
             if (m.leftPress() and m.y == app.view_h) if (@import("draw_strip.zig").hintAt(app, m.x)) |key| switch (key) {
@@ -202,7 +209,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         var sheet: sheets.Sheet = undefined;
         const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
         // a press on bare board is a focus change: only the help and legend, which hold no place, close
-        if (under == null and modal_ctl.modalRect(app) == null) {
+        if (under == null) {
             open.help = false;
             open.legend = false;
             return true;

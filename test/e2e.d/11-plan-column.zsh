@@ -113,6 +113,19 @@ key -l 'typed-again'
 check "a click on the column again gives it the keys again" await in_orch typed-again
 key M-b
 await in_session alpha
+plan_at 7
+key ' '
+check "a ticket's card opens beside the column" see 'the whole of it'
+click ${(z)$(spot 'after-mode-jkdufltb')}
+key -l 'typed-with-ticket-card'
+check "one click on the column's input with a ticket's card open gives it the keys" await in_orch typed-with-ticket-card
+check "and the ticket's card stays open" see 'the whole of it'
+click 3 1
+check "a click on the tabs leaves the ticket's card open" shows 'the whole of it'
+click 3 20
+check "and one on bare board does too" shows 'the whole of it'
+key M-b
+await in_session alpha
 server=$(inner display -p '#{pid}')
 inner kill-session -t '=orchestrator'
 await in_session alpha

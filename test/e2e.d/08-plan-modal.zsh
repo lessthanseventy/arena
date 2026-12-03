@@ -50,7 +50,9 @@ foot_at=(${(z)$(close_at)})
 mouse 0 $(( foot_at[1] - 20 )) $(( foot_at[2] - 3 )) M
 check "a click inside the modal leaves it open" eval 'settled | grep -qE "the whole of it"'
 mouse 0 70 39 M
-check "and a click outside it closes it" gone 'q close'
+check "and a click outside it leaves it open: only its own keys and button close it" eval 'settled | grep -qE "the whole of it"'
+key Escape
+check "Escape then puts it away" gone 'q close'
 $bin -L $in plan 7
 check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it, gone into the repo holding it" see 'Lately ─ › tlon'
 check "so that its row is picked, its keys in the foot" see '⏎ start'
