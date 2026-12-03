@@ -76,7 +76,8 @@ pub const Roles = struct {
         const tile = Theme.find(text, "SURFACE3") orelse return null;
         const amber = Theme.find(text, "AMBER") orelse return null;
         const cyan = Theme.find(text, "CYAN") orelse return null;
-        const blue = Theme.find(text, "BLUE") orelse babylon_blue;
+        const blue = Theme.find(text, "BLUE") orelse building_blue;
+        const ember = Theme.find(text, "EMBER") orelse babylon_ember;
         const raised = Theme.find(text, "SURFACE4") orelse return null;
         const dim = dimmed(grey, raised.mix(grey, pick_lift));
         return .{
@@ -90,7 +91,7 @@ pub const Roles = struct {
             .accent = amber,
             .on_accent = Theme.find(text, "INK") orelse return null,
             .you = amber,
-            .repo = .{ Theme.find(text, "LILAC") orelse amber, blue, cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
+            .repo = .{ Theme.find(text, "LILAC") orelse amber, ember, cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
             .building = blue,
             .checking = cyan,
             .queued = dim,
@@ -99,9 +100,12 @@ pub const Roles = struct {
         };
     }
 
-    /// babylon's colour when the palette has no BLUE: between cyan and violet, clear of both and
-    /// of the amber, and over the contrast floor on every surface.
-    pub const babylon_blue: RGB = .{ .r = 0x5F, .g = 0x8F, .b = 0xFF };
+    /// The "being made" blue when the palette has no BLUE: between cyan and violet, clear of both
+    /// and of the amber, and over the contrast floor on every surface.
+    pub const building_blue: RGB = .{ .r = 0x5F, .g = 0x8F, .b = 0xFF };
+
+    /// babylon's hue when the palette has no EMBER: orange, a hue no state uses.
+    pub const babylon_ember: RGB = .{ .r = 0xFF, .g = 0x8A, .b = 0x3D };
 
     /// How far the picked card's face is lifted from `raised` toward the text.
     pub const pick_lift = 0.15;

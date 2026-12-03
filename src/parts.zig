@@ -323,6 +323,7 @@ test "the roles come from the palette's names, dim stays readable on a tile, and
     try std.testing.expectEqual(RGB{ .r = 0x2A, .g = 0x2A, .b = 0x2A }, r.raised);
     try std.testing.expect(!std.meta.eql(r.repo[1], r.you));
     try std.testing.expect(!std.meta.eql(r.repo[1], r.repo[2]));
+    for ([_]RGB{ r.building, r.checking, r.failed, r.landed, r.queued }) |state| try std.testing.expect(!std.meta.eql(r.repo[1], state));
     for ([_]RGB{ r.ground, r.panel, r.tile, r.raised }) |face| try std.testing.expect(color.contrast(r.repo[1], face) >= color.floor);
     try std.testing.expectEqual(r.repo[0], r.accent);
     try std.testing.expect(color.contrast(r.dim, r.tile) >= color.floor);
