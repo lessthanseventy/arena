@@ -38,6 +38,8 @@ pub const Flight = struct {
     pressed: i64 = 0,
     drawn: bool = false,
     by_mouse: bool = false,
+    /// babylon took it: it waits only on the board to show what it did.
+    answered: bool = false,
 
     pub fn init(id: []const u8, ticket: ?u32, action: []const u8) ?Flight {
         var f: Flight = .{ .ticket = ticket };

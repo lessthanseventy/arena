@@ -188,6 +188,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         return boardKept(app, "lists no projects", error.NoProjects);
     };
     boardBack(app);
+    app.boardRead();
     var old = app.board;
     if (old) |*ob| if (app.home) |view| keepScope(app, ob, view.plan_repo);
     const held = hold(app);

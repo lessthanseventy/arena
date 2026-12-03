@@ -2087,19 +2087,28 @@ pub const App = struct {
         return true;
     }
 
-    /// Ends the actions babylon has answered, and those it has not for `flight_ms`.
+    /// Ends the actions babylon has refused, and those it has not answered for `flight_ms`. One
+    /// it took holds its place until the board is read again, as the board then shows what it did,
+    /// or for `flight_ms` more.
     pub fn landFlights(app: *App) void {
         var i = app.flights_n;
         while (i > 0) {
             i -= 1;
             const flight = &app.flights[i];
             var buf: [std.fs.max_path_bytes]u8 = undefined;
-            const answered = if (app.donePath(flight.key(), &buf)) |path| answered: {
-                std.Io.Dir.cwd().deleteFile(app.io, path) catch break :answered false;
-                break :answered true;
-            } else false;
-            if (!answered and app.now < flight.until) continue;
-            if (!answered) {
+            const status = if (app.donePath(flight.key(), &buf)) |path| status: {
+                const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(64)) catch break :status null;
+                defer app.gpa.free(text);
+                std.Io.Dir.cwd().deleteFile(app.io, path) catch break :status null;
+                break :status std.mem.eql(u8, std.mem.trim(u8, text, " \n"), "0");
+            } else null;
+            if (status == true) {
+                flight.answered = true;
+                flight.until = app.now + flight_ms;
+                continue;
+            }
+            if (status == null and app.now < flight.until) continue;
+            if (status == null and !flight.answered) {
                 app.logLine("{s} on {s}: no answer in {d} ms", .{ flight.label(), flight.key(), flight_ms });
                 var key_buf: [96]u8 = undefined;
                 const key = key_buf[0..flight.key_len];
@@ -2110,6 +2119,18 @@ pub const App = struct {
                     };
                 } else |_| {}
             }
+            app.flights_n -= 1;
+            app.flights[i] = app.flights[app.flights_n];
+            app.dirty = true;
+        }
+    }
+
+    /// A new board was read: the actions babylon took are shown by it, and end.
+    pub fn boardRead(app: *App) void {
+        var i = app.flights_n;
+        while (i > 0) {
+            i -= 1;
+            if (!app.flights[i].answered) continue;
             app.flights_n -= 1;
             app.flights[i] = app.flights[app.flights_n];
             app.dirty = true;
@@ -2138,7 +2159,7 @@ pub const App = struct {
         }
     }
 
-    /// Where the command of an unanswered action of `id` says it has ended.
+    /// Where the command of an unanswered action of `id` says it has ended, with its exit status.
     pub fn donePath(app: *const App, id: []const u8, buf: []u8) ?[]const u8 {
         const dir = app.board_dir orelse return null;
         return std.fmt.bufPrint(buf, "{s}/done-{s}", .{ dir, id }) catch null;
@@ -2270,7 +2291,7 @@ pub const App = struct {
             if (i > 0) try cmd.writer.writeAll(" ");
             try shellQuote(&cmd.writer, arg);
         }
-        try cmd.writer.writeAll(" 2>&1)");
+        try cmd.writer.writeAll(" 2>&1); s=$?; [ $s = 0 ]");
         if (std.mem.eql(u8, id, "report")) {
             try cmd.writer.writeAll(" && printf 'ok %s\\n' \"$out\" >");
             try shellQuote(&cmd.writer, path);
@@ -2282,7 +2303,7 @@ pub const App = struct {
         try shellQuote(&cmd.writer, path);
         var done_buf: [std.fs.max_path_bytes]u8 = undefined;
         if (flight) |key| if (app.donePath(key, &done_buf)) |done| {
-            try cmd.writer.writeAll("; : >");
+            try cmd.writer.writeAll("; echo $s >");
             try shellQuote(&cmd.writer, done);
         };
         // tmux reads the line as a format, in double quotes: # is ##, and \, " and $ escaped

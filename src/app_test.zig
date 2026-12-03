@@ -2103,7 +2103,7 @@ test "give with no idle Claude says so and is left off the item; with one it ope
     try std.testing.expectEqual(@as(u32, 12), app.home.?.giving_ticket);
 }
 
-test "an action pressed twice runs once: its place says it until babylon answers or ten seconds pass" {
+test "an action pressed twice runs once: its place says it until babylon refuses it, the board is read after babylon took it, or ten seconds pass" {
     const io = std.testing.io;
     const dir = "arena-test-flight";
     const cwd = std.Io.Dir.cwd();
@@ -2123,7 +2123,7 @@ test "an action pressed twice runs once: its place says it until babylon answers
     try std.testing.expect(try win_feed.press(&app, "\r"));
     try std.testing.expect(try win_feed.press(&app, "\r"));
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), start));
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "; : >'" ++ dir ++ "/done-sendback:12'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "; echo \\$s >'" ++ dir ++ "/done-sendback:12'") != null);
     var f: feed.Feed = undefined;
     try std.testing.expect(app.feedOf(&f));
     try std.testing.expectEqual(feed.Kind.flying, f.line(2).kind);
@@ -2133,18 +2133,35 @@ test "an action pressed twice runs once: its place says it until babylon answers
 
     app.landFlights();
     try std.testing.expectEqual(@as(usize, 1), app.flights_n);
-    try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "" });
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "0\n" });
     app.landFlights();
+    try std.testing.expectEqualStrings("starting…", app.buttonLabel("sendback:12", 12, "start"));
+    _ = try win_feed.press(&app, "\r");
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), start));
+    app.boardRead();
     try std.testing.expectEqual(@as(usize, 0), app.flights_n);
+
     try std.testing.expect(try win_feed.press(&app, "\r"));
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &got), start));
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "1\n" });
+    app.landFlights();
+    try std.testing.expectEqual(@as(usize, 0), app.flights_n);
+    try std.testing.expect(app.refusalOf("sendback:12") == null);
+    try std.testing.expect(try win_feed.press(&app, "\r"));
+    try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "0\n" });
+    app.landFlights();
+    app.now += App.flight_ms;
+    app.landFlights();
+    try std.testing.expectEqual(@as(usize, 0), app.flights_n);
+    try std.testing.expect(app.refusalOf("sendback:12") == null);
 
     try std.testing.expect(try win_feed.press(&app, "\r"));
     app.now += App.flight_ms;
     app.landFlights();
     try std.testing.expectEqualStrings("no answer from babylon", app.refusalOf("sendback:12").?);
     try std.testing.expect(try win_feed.press(&app, "\r"));
-    try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
+    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, try sentText(sent, &got), start));
     try std.testing.expect(app.refusalOf("sendback:12") == null);
 }
 
