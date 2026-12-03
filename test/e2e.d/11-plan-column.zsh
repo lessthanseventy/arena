@@ -121,9 +121,9 @@ key -l 'typed-with-ticket-card'
 check "one click on the column's input with a ticket's card open gives it the keys" await in_orch typed-with-ticket-card
 check "and the ticket's card stays open" see 'the whole of it'
 click 3 1
-check "a click on the tabs leaves the ticket's card open" shows 'the whole of it'
+check "a click on the tabs leaves the ticket's card open" eval 'settled | grep -qE "the whole of it"'
 click 3 20
-check "and one on bare board does too" shows 'the whole of it'
+check "and one on bare board does too" eval 'settled | grep -qE "the whole of it"'
 key M-b
 await in_session alpha
 server=$(inner display -p '#{pid}')
