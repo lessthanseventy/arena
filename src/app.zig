@@ -3653,7 +3653,7 @@ pub const App = struct {
     };
 
     /// What a modal button does when pressed.
-    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, words, claude, whole_log, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
+    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, claude, whole_log, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
 
     /// A button of the modal frame, where it is drawn and clicked: 0-based. It reads ` key label `.
     pub const ModalButton = struct {
@@ -3686,7 +3686,7 @@ pub const App = struct {
 
     /// What a card's modal says of it above its body, a line each.
     pub const CardHead = struct {
-        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, page, heading, mark, step, big, under };
+        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, page, heading, mark, step, moved, big, under };
         buf: [4096]u8 = undefined,
         used: usize = 0,
         lines: [96][]const u8 = undefined,

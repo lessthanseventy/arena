@@ -193,7 +193,7 @@ pub fn modalCard(app: *const App) ?*const tickets.Card {
 /// Fills `head` with the card's title whole, its repo, priority, stage, holder and age, what blocks
 /// it, the question it asks with its options, and what it was sent back for.
 pub fn cardHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, head: *CardHead) void {
-    cardHeadOpen(card, inner, epoch, words, true, false, null, false, head);
+    cardHeadOpen(card, inner, epoch, words, true, false, null, false, null, head);
 }
 
 /// Where babylon serves ticket `id`'s page to try it, on its own port.
@@ -222,17 +222,18 @@ pub fn showsAsk(app: *const App, id: u32) bool {
 
 /// `cardHead`; a to-try card with a try sheet leads with it and its checks, and `details` says
 /// whether the facts it folds under its `details` row are in.
-fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, head: *CardHead) void {
+fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     head.* = .{};
     if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
+        if (moved) |other| head.add(.moved, "its session is now on #{d} {s} \u{b7} click to open", .{ other.id, other.name() });
         sheetHead(card, sheet, inner, head);
         checkHead(card, ask_first, inner, squeeze, head);
         head.fold = head.n;
         head.add(.fold, "", .{});
-        if (details) factsHead(card, inner, epoch, words, squeeze, big, head);
+        if (details) factsHead(card, inner, epoch, words, squeeze, big, null, head);
         return;
     };
-    factsHead(card, inner, epoch, words, squeeze, big, head);
+    factsHead(card, inner, epoch, words, squeeze, big, moved, head);
     checkHead(card, ask_first, inner, squeeze, head);
 }
 
@@ -249,7 +250,7 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
     head.add(.page, "", .{});
 }
 
-fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, big: bool, head: *CardHead) void {
+fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     if (big) head.wrapBig(card.title, bench.bigRoom(inner)) else head.wrap(.plain, card.title, inner, head.lines.len);
     var meta: [256]u8 = undefined;
     var wr: Writer = .fixed(&meta);
@@ -262,6 +263,7 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, s
     }
     head.add(.dim, "{s}", .{wr.buffered()});
     if (card.handed_off_from) |pane| head.add(.dim, "handed off from {s}", .{pane});
+    if (moved) |other| head.add(.moved, "its session is now on #{d} {s} \u{b7} click to open", .{ other.id, other.name() });
     if (card.blocked_by.len > 0) {
         wr = .fixed(&meta);
         wr.writeAll("blocked by") catch {};
@@ -341,7 +343,7 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
         }
         squeeze = .{ .rows = rect.h -| 4 -| claude -| note_rows -| after -| 1, .pick = pick, .rect_w = rect.w };
     }
-    cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, head);
+    cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, if (app.board) |*b| b.movedOn(card) else null, head);
     win_detail.stackHead(app, card, head);
     if (card.isEpic()) win_detail.epicHead(app, card, head);
     var close_id: [24]u8 = undefined;
@@ -599,14 +601,14 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             n += 3;
         }
     };
-    if (modalCard(app)) |card| if (app.board != null and app.board.?.plan() != null and win_detail.stackGoal(app.board.?.plan().?, card) != null) {
+    if (modalCard(app)) |card| if (app.board != null and ((app.board.?.plan() != null and win_detail.stackGoal(app.board.?.plan().?, card) != null) or app.board.?.movedOn(card) != null)) {
         var shape: CardHead = undefined;
         modalHead(app, card, detailWidth(app.columnRoom()).inner, askWords(app, card) != null, &shape);
         for (shape.kinds[0..shape.n], 0..) |kind, line| {
-            if (kind != .step) continue;
+            if (kind != .step and kind != .moved) continue;
             const y = rect.y + 1 + @as(u16, @intCast(line));
             if (y >= foot or n == out.len) break;
-            out[n] = .{ .action = .{ .step = shape.of[line] }, .key = "", .label = blank[0..detailWidth(app.columnRoom()).inner], .x = rect.x + 2, .y = y };
+            out[n] = .{ .action = if (kind == .moved) .moved else .{ .step = shape.of[line] }, .key = "", .label = blank[0..detailWidth(app.columnRoom()).inner], .x = rect.x + 2, .y = y };
             n += 1;
         }
     };
@@ -802,6 +804,10 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             view.detail = null;
         } else {
             view.withdrawing = true;
+        },
+        .moved => {
+            const other = if (app.board) |*b| b.movedOn(modalCard(app) orelse return) else return;
+            _ = try app.openDetail((other orelse return).id);
         },
         .step => |of| {
             const ticket = win_detail.stepTicket(app, modalCard(app) orelse return, of) orelse return;

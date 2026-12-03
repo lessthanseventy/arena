@@ -636,6 +636,8 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
                 on.say(&words.state)
             else if (std.mem.eql(u8, stage, "failed"))
                 "sent back"
+            else if (item.installing() and item.pane != null and b.movedOnFrom(item.pane.?, item.ticket) != null)
+                std.fmt.bufPrint(&words.state, "handed on \u{2192} #{d}", .{b.movedOnFrom(item.pane.?, item.ticket).?.id}) catch "handed on"
             else if (stage.len > 0)
                 stage
             else if (std.mem.eql(u8, item.state, "landing")) "landing" else if (draining(b)) "finishing" else "being made";

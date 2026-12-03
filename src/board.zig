@@ -1315,6 +1315,19 @@ pub const Board = struct {
         b.parsed.value.needs_you = out;
     }
 
+    /// The other ticket now claimed by the pane that claimed `card`: its session has moved on to it.
+    pub fn movedOn(b: *const Board, card: *const Card) ?*const Card {
+        return b.movedOnFrom(card.claimed_by orelse return null, card.id);
+    }
+
+    /// The ticket, other than `except`, that pane `pane` (as `%12`) is working now.
+    pub fn movedOnFrom(b: *const Board, pane: []const u8, except: u32) ?*const Card {
+        for (b.parsed.value.tickets) |*other| {
+            if (other.id != except and other.status == .doing and std.mem.eql(u8, other.claimed_by orelse continue, pane)) return other;
+        }
+        return null;
+    }
+
     pub fn cards(b: *const Board) []const Card {
         if (builtin.is_test) passes += 1;
         return b.parsed.value.tickets;
@@ -1571,6 +1584,18 @@ test "a repo name outside letters, digits, dot, underscore and dash is dropped a
     try std.testing.expectEqualStrings("ok", b.parsed.value.projects[0].repos[0]);
     try std.testing.expect(b.parsed.value.plan.?.now[0].repo == null);
     try std.testing.expect(b.parsed.value.plan.?.next[0].repo == null);
+}
+
+test "a ticket whose pane is now working another has moved on to it" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"title":"Old","status":"try","claimed_by":"%9"},
+        \\{"id":2,"title":"New","status":"doing","claimed_by":"%9"},
+        \\{"id":3,"title":"Other","status":"doing","claimed_by":"%8"}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqual(@as(u32, 2), b.movedOn(&b.cards()[0]).?.id);
+    try std.testing.expectEqual(@as(?*const Card, null), b.movedOn(&b.cards()[2]));
+    try std.testing.expectEqual(@as(?*const Card, null), b.movedOn(&b.cards()[1]));
 }
 
 test "a card says which pane handed it off and when" {

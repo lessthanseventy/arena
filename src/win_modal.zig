@@ -170,7 +170,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
             .sheet, .fold, .page => .{},
             .heading => heading(app),
             .mark => if (card.?.checks[head.of[at] - 1].tried()) (if (std.mem.eql(u8, card.?.checks[head.of[at] - 1].result.?, "ok")) .{} else ink(app, "emberdim", 1)) else dim,
-            .dim, .check, .shell => dim,
+            .dim, .check, .shell, .moved => dim,
             .warn => ink(app, "amber", 4),
             .sub => if (at - head.subs.? + 1 == app.home.?.sub_pick) ink(app, "amber", 4) else .{},
             .step => if (win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]))) ink(app, "amber", 4) else .{},
@@ -372,6 +372,10 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
                 try bench.say(w, x0, y, cut(line, inner), r.dim, bg, false);
             },
+            .moved => {
+                try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
+                try bench.say(w, x0, y, cut(line, inner), r.dim, bg, false);
+            },
             .step => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
                 const lit = win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]));
@@ -456,7 +460,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     var primary = true;
     for (modal) |button| {
         if ((button.action == .option or button.action == .words or button.action == .sub or button.action == .details or button.action == .try_page) and button.y != foot) continue;
-        if (button.action == .step or button.action == .pick or button.action == .row_ok or button.action == .row_no) continue;
+        if (button.action == .step or button.action == .moved or button.action == .pick or button.action == .row_ok or button.action == .row_no) continue;
         _ = try bench.button(w, r, button.x, button.y, button.key, button.label, primary and button.action != .close, r.ground);
         if (button.action != .close) primary = false;
         end = button.x + button.width() + 1;

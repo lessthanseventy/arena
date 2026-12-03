@@ -840,6 +840,29 @@ test "a session shows the review state that most wants looking at" {
     try std.testing.expectEqual(Review.changes, App.sessionReview(&s));
 }
 
+test "a card's modal says its session is now on another ticket and a ticket whose pane works one alone has no such line" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"Old","status":"try","stage":"installing","claimed_by":"%9",
+        \\"checks":[{"n":1,"text":"it is told","result":null}],"try":{"changed":"x","steps":["a"],"right":"r","wrong":"w"}},
+        \\{"id":8,"repo":"arena","title":"New one","status":"doing","claimed_by":"%9"},
+        \\{"id":9,"repo":"arena","title":"Lone","status":"doing","claimed_by":"%4"}]}
+    );
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 7 };
+    var head: App.CardHead = undefined;
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
+    try std.testing.expectEqualStrings("its session is now on #8 New one \u{b7} click to open", head.lines[0]);
+    try std.testing.expectEqual(App.CardHead.Kind.moved, head.kinds[0]);
+    app.home = .{ .detail = 9 };
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
+    for (head.kinds[0..head.n]) |kind| try std.testing.expect(kind != .moved);
+}
+
 test "a card's modal says its overlaps, lines marked worse than file, and a todo card's clash" {
     var overlaps = [_]tickets.Overlap{
         .{ .ticket = 7, .kind = "lines", .files = &.{"src/draw.zig"} },
