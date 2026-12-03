@@ -1,6 +1,6 @@
 //! The Machine tab, on this computer's project alone: its units by the repo that installs each,
-//! and what of the machine waits on the human. Read off the board's `machine`, its Needs-you
-//! items of an install that failed or a unit on an old build, and babylon's pending restart.
+//! and what of the machine waits on the human. Read off the board's `machine` and its Needs-you
+//! items of an install that failed, a unit on an old build, or a restart waiting on the human.
 const std = @import("std");
 const tickets = @import("board.zig");
 const making = @import("making.zig");
