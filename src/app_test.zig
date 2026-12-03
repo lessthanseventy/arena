@@ -5712,8 +5712,13 @@ test "on the Machine tab an action's key runs it, a restarting one after y, a bu
     try std.testing.expectEqualStrings("restart shell is running", app.sent_refused.?);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), "machine-action run shell"));
 
-    // a log runs at once, with no question
+    // F is the plan's must-change comment key: no action takes it
     try app.homeKey("F");
+    try std.testing.expect(app.asking == null);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "machine-action run failed") == null);
+
+    // a log runs at once, with no question
+    try app.homeKey("E");
     try std.testing.expect(app.asking == null);
     try expectSent(sent, &got, "machine-action run failed");
 
