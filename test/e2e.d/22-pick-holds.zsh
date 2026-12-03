@@ -5,8 +5,8 @@ outer resize-window -t o -x 121 -y 24
 pick_board() {
   board_json <<BOARD
 {"tickets":[{"id":696,"repo":"babylon","title":"A review in the queue","kind":"ticket","status":"review","priority":"high","blocked_by":[],"stage":"$1"},
-{"id":$2,"repo":"arena","title":"Another one","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
-"plan":{"now":[{"ticket":696,"repo":"babylon","title":"A review in the queue","state":"landing","stage":"$1","place":$3,"since":"2026-11-24T10:00:00Z"}],"next":[{"ticket":$2,"repo":"arena","title":"Another one","why":"later","set_by":"orchestrator","waits_on":[]}],
+{"id":702,"repo":"arena","title":"Another one","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+"plan":{"now":[{"ticket":696,"repo":"babylon","title":"A review in the queue","state":"landing","stage":"$1","place":$3,"since":"2026-11-24T10:00:00Z"}],"next":[{"ticket":702,"repo":"arena","title":"Another one","why":"later","set_by":"orchestrator-$2","waits_on":[]}],
 "goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
 }
