@@ -98,13 +98,19 @@ see '╭─ ○ orchestrator · idle '
 key Enter
 card='Which colour|built in|Board of the lanes'
 check "a card opens beside the column" see "$card"
-click ${(z)$(spot '○ orchestrator')}
-click 150 12
-key -l 'typed-beside-card'
-check "a click on the column with a card open gives the column the keys" await eval 'inner capture-pane -p -t orchestrator:orch | grep -q typed-beside-card'
+in_orch() { inner capture-pane -p -t orchestrator:orch | grep -q $1 }
+in_peek() { inner capture-pane -p -t $one | grep -q $1 }
+click ${(z)$(spot 'after-mode-jkdufltb')}
+key -l 'typed-one-click'
+check "one click on the column's input with a card open gives it the keys" await in_orch typed-one-click
 check "and the card stays open" shows "$card"
 click 20 20
-check "a click on bare board leaves the card open too" shows "$card"
+key -l 'typed-in-peek'
+check "a click on the peeked session's input then has the keys go to that session" await in_peek typed-in-peek
+check "and the card stays open" shows "$card"
+click ${(z)$(spot 'after-mode-jkdufltb')}
+key -l 'typed-again'
+check "a click on the column again gives it the keys again" await in_orch typed-again
 key M-b
 await in_session alpha
 server=$(inner display -p '#{pid}')

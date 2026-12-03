@@ -97,7 +97,10 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         }
         return true;
     }
-    if (m.leftPress()) view.focus = .plan;
+    if (m.leftPress()) {
+        view.focus = .plan;
+        view.aside = false;
+    }
     if (m.wheel()) {
         const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;
         if (view.claude != null and !view.claude_diff and !m.sideways() and over) {
