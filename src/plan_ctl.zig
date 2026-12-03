@@ -700,6 +700,11 @@ pub fn paneScroll(app: *App, rows: usize, down: bool) void {
     app.dirty = true;
 }
 
+/// `babylon release cut` or `push`, which babylon's refusal or the foot's sent line answers.
+fn releaseDo(app: *App, verb: []const u8) !void {
+    _ = try app.runNeed("release", &.{ "babylon", "release", verb });
+}
+
 pub fn planKey(app: *App, key: []const u8) !void {
     app.clearSentRefused();
     const view = &app.home.?;
@@ -708,6 +713,10 @@ pub fn planKey(app: *App, key: []const u8) !void {
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
     if (!moves) {
+        if (view.tab == .made and !view.deep) if (app.board.?.release()) |rel| {
+            if (is(key, &.{"c"})) return releaseDo(app, "cut");
+            if (is(key, &.{"p"}) and rel.done) return releaseDo(app, "push");
+        };
         var sheet: sheets.Sheet = undefined;
         if (!planSheet(app, &sheet)) return;
         if (sheet.picked(@min(view.plan_pick, sheet.picks -| 1))) |row| {

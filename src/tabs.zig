@@ -65,7 +65,7 @@ pub fn rail(s: *sheets.Sheet, b: *const tickets.Board, tab: Tab, deep: ?Deep, se
     switch (tab) {
         .making => makingThings(s, given, b, see),
         .want => wantThings(s, given, b, see),
-        .made => madeThings(s, given, see),
+        .made => madeThings(s, given, b, see),
         .lately => latelyThings(s, b, see),
     }
 }
@@ -440,8 +440,27 @@ pub fn untriedCount(b: *const tickets.Board) usize {
     return n;
 }
 
+/// The release card's rows: its title with the progress on the right (drawn from the board), a
+/// row per count, and where it stands for a push. `part` says which row it is.
+pub const release_title = 0;
+pub const release_count = 1;
+pub const release_to_try = 2;
+pub const release_ready = 3;
+
+fn releaseCard(s: *sheets.Sheet, b: *const tickets.Board) void {
+    const rel = b.release() orelse return;
+    s.add(.{ .kind = .release, .part = release_title, .text = s.print("{s} · open", .{rel.name}) });
+    s.add(.{ .kind = .release, .part = release_count, .text = "landed, tried", .count = rel.tried });
+    s.add(.{ .kind = .release, .part = release_to_try, .text = "landed, to try", .count = rel.to_try });
+    s.add(.{ .kind = .release, .part = release_count, .text = "in line", .count = rel.in_line });
+    s.add(.{ .kind = .release, .part = release_count, .text = "being built", .count = rel.building });
+    s.add(.{ .kind = .release, .part = release_ready, .text = if (rel.done) "ready to push" else s.print("ready to push: not yet ({d} left)", .{rel.total -| rel.landed()}) });
+    s.add(.{ .kind = .blank });
+}
+
 /// Made's things: what landed, newest first, as babylon lists it.
-fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, see: See) void {
+fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Board, see: See) void {
+    releaseCard(s, b);
     var untried: usize = 0;
     for (given.made) |thing| {
         if (see.inScope(thing.repo) and see.finds(thing.ticket, thing.short, thing.repo) and verdictOf(thing.verdict) == .to_try) untried += 1;
@@ -592,7 +611,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .repo => return .{ .mark = .group, .repo = row.text, .name = row.text, .count = row.count },
         .shelf => return .{ .mark = .group, .name = row.text, .count = row.count },
         .note => return .{ .name = row.text, .count = if (row.text.len > 0 and std.mem.eql(u8, row.text, "follow-ups to triage")) row.count else null },
-        .head => return .{ .name = row.text },
+        .head, .release => return .{ .name = row.text },
         .idea => {
             const idea = given.ideas[row.item];
             const state = sheets.Sheet.ideaState(idea);

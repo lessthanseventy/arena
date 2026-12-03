@@ -161,7 +161,13 @@ fn needs(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !voi
     if (count == 0) {
         const untried = tabs.untriedCount(&app.board.?);
         var quiet_buf: [96]u8 = undefined;
-        const quiet = if (untried == 0) "✓ nothing needs you" else std.fmt.bufPrint(&quiet_buf, "✓ nothing needs you · {d} landed and not tried yet, in Made", .{untried}) catch "";
+        var rel_buf: [32]u8 = undefined;
+        var rel_said: [48]u8 = undefined;
+        const rel = if (app.board.?.release()) |rel| std.fmt.bufPrint(&rel_said, " · {s} {s}", .{ rel.name, rel.progress(&rel_buf) }) catch "" else "";
+        const quiet = if (untried == 0)
+            std.fmt.bufPrint(&quiet_buf, "✓ nothing needs you{s}", .{rel}) catch ""
+        else
+            std.fmt.bufPrint(&quiet_buf, "✓ nothing needs you · {d} landed and not tried yet, in Made{s}", .{ untried, rel }) catch "";
         return draw.sayCut(w, rect.x + 2, rect.y, quiet, rect.w -| 3, r.dim, r.ground, false);
     }
     var head_buf: [32]u8 = undefined;
@@ -678,6 +684,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     switch (row.kind) {
         .blank => return,
         .head => return draw.sayCut(w, x + 1, y, row.text, width -| 2, r.dim, bg, true),
+        .release => return releaseRow(app, w, r, row, x, y, width),
         else => {},
     }
     var words: tabs.Words = .{};
@@ -809,11 +816,30 @@ fn rightOf(line: tabs.Line, buf: []u8) []const u8 {
     return line.state;
 }
 
+/// A row of the release card: its label on the left margin, its count right-aligned, `⚑ you` by
+/// the count of what waits on the human, and the progress `N/M  P%` on the title's right.
+fn releaseRow(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: usize, y: u16, width: usize) !void {
+    const rel = app.board.?.release() orelse return;
+    const end = x + width -| 2;
+    var buf: [32]u8 = undefined;
+    const right = switch (row.part) {
+        tabs.release_title => rel.progress(&buf),
+        tabs.release_ready => "",
+        else => std.fmt.bufPrint(&buf, "{d}", .{row.count}) catch "",
+    };
+    const right_w = cellCount(right);
+    const ink = if (row.part == tabs.release_ready) (if (rel.done) r.landed else r.dim) else if (row.part == tabs.release_title) r.text else r.dim;
+    try draw.sayCut(w, x + 1, y, row.text, (end -| right_w -| 1) -| (x + 1), ink, r.panel, row.part == tabs.release_title);
+    if (right_w > 0) try bench.say(w, end -| right_w, y, right, if (rel.done and row.part == tabs.release_title) r.landed else r.text, r.panel, row.part == tabs.release_title);
+    if (row.part == tabs.release_to_try and row.count > 0 and width > 30) try bench.say(w, end -| right_w -| 8, y, "⚑ you", r.you, r.panel, true);
+}
+
 /// The cells `row` needs for its whole name beside what `rowLine` puts at its right.
 fn rowWidth(app: *const App, row: sheets.Row) usize {
     switch (row.kind) {
         .blank => return 0,
         .head => return cellCount(row.text) + 2,
+        .release => return cellCount(row.text) + 14,
         else => {},
     }
     var words: tabs.Words = .{};
@@ -873,6 +899,10 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             else => {},
         }
     }
+    if (view.tab == .made and !view.deep) if (app.board.?.release()) |rel| {
+        add(out, &n, "c", "cut release", "c");
+        if (rel.done) add(out, &n, "p", "push", "p");
+    };
     if (app.side_more) add(out, &n, "pgdn", "more", plan_ctl.page_down);
     if (app.side_scroll > 0) add(out, &n, "pgup", "back", plan_ctl.page_up);
     return out[0..n];

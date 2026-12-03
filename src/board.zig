@@ -807,7 +807,33 @@ const File = struct {
 pub const Decided = struct { ask: u32 = 0, ticket: u32 = 0, text: []const u8 = "" };
 
 /// The release being landed, which the landing queue's title names.
-pub const Release = struct { name: []const u8 = "", tried: u32 = 0, to_try: u32 = 0, total: u32 = 0 };
+pub const Release = struct {
+    name: []const u8 = "",
+    tried: u32 = 0,
+    to_try: u32 = 0,
+    in_line: u32 = 0,
+    building: u32 = 0,
+    to_do: u32 = 0,
+    total: u32 = 0,
+    done: bool = false,
+
+    pub fn landed(rel: Release) u32 {
+        return rel.tried + rel.to_try;
+    }
+
+    /// `31/44  70%`: what landed of all, and its share.
+    pub fn progress(rel: Release, buf: []u8) []const u8 {
+        if (rel.total == 0) return "";
+        return std.fmt.bufPrint(buf, "{d}/{d}  {d}%", .{ rel.landed(), rel.total, rel.landed() * 100 / rel.total }) catch "";
+    }
+};
+
+test "a release's progress is what landed of all, with its share, and says nothing for an empty one" {
+    var buf: [32]u8 = undefined;
+    const rel: Release = .{ .name = "R7", .tried = 27, .to_try = 4, .in_line = 7, .building = 6, .total = 44 };
+    try std.testing.expectEqualStrings("31/44  70%", rel.progress(&buf));
+    try std.testing.expectEqualStrings("", (Release{}).progress(&buf));
+}
 
 /// The tests babylon holds out of its gate in one repo: `text` says how many and which, as one line.
 pub const Quarantined = struct { repo: []const u8 = "", text: []const u8 = "" };
