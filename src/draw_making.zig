@@ -227,7 +227,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const inner_x = lay.list.x;
     const inner_w = lay.wide();
 
-    // the head: each goal's progress, each repo's slots, and what auto started
+    // the head: each goal's progress, the CPU, each repo's slots, and what auto started
     var head_buf: [200]u8 = undefined;
     var auto_buf: [64]u8 = undefined;
     const auto_said = making.autoWords(b, &auto_buf);

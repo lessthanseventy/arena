@@ -406,7 +406,7 @@ fn waitTicket(item: tickets.Next) ?u32 {
     return if (tickets.Wait.first(item.waits_on)) |on| on.ticket else null;
 }
 
-/// What the head says: each repo's slots, `arena 1/1 · babylon 2/2`, then what auto started.
+/// What the head says: the CPU (`cpuWords`), each repo's slots, `arena 1/1 · babylon 2/2`, then the gates running.
 pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) []const u8 {
     const given = b.plan() orelse return "";
     var w: std.Io.Writer = .fixed(buf);
