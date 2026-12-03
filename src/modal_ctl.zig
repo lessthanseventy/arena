@@ -304,7 +304,7 @@ fn checkHead(card: *const tickets.Card, ask_first: bool, inner: usize, squeeze: 
     if (sheetShown(card, ask_first)) {
         var tried: usize = 0;
         for (card.checks) |check| tried += @intFromBool(check.tried());
-        if (card.installing)
+        if (card.installing())
             head.add(.warn, "▲ installs first: try it once #{d} is installed", .{card.id})
         else
             head.add(.warn, "▲ try it: {d} of {d} tried", .{ tried, card.checks.len });
@@ -581,7 +581,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
         for (shape.kinds[0..shape.n], 0..) |kind, line| {
             if (kind != .check or shape.more[line]) continue;
             const pos = shape.of[line];
-            if (card.checks[pos - 1].tried() or card.installing) continue;
+            if (card.checks[pos - 1].tried() or card.installing()) continue;
             const y = rect.y + 1 + @as(u16, @intCast(line));
             if (y >= foot or n + 3 > out.len) break;
             const pos8: u8 = pos;
@@ -636,7 +636,7 @@ pub fn openFrom(card: *const tickets.Card, from: usize, ahead: bool) ?u8 {
 /// The check `y` and `n` answer: the picked one while it is untried, else the first untried
 /// one; none once every check is tried.
 pub fn triedCheck(card: *const tickets.Card, pick: u8) ?*const tickets.Check {
-    if (card.installing) return null;
+    if (card.installing()) return null;
     const picked = pickedCheck(card, pick) orelse return null;
     if (!picked.tried()) return picked;
     const at = openFrom(card, 1, true) orelse return null;

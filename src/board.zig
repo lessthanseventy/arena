@@ -157,9 +157,7 @@ pub const Card = struct {
     /// The orchestrator's open proposal about it, the oldest when there are several; set as the
     /// board is parsed, never read from a card's own fields.
     proposal: ?Proposal = null,
-    /// Landed, and its build not yet installed: set as the board is parsed from `plan.now`, so
-    /// what only the new build can show is not tried yet.
-    installing: bool = false,
+
     /// The steps a to-try ticket waits on the human for, and when it landed.
     checks: []Check = &.{},
     @"try": ?TrySheet = null,
@@ -189,6 +187,11 @@ pub const Card = struct {
         if (!card.isEpic()) return false;
         for (bars) |bar| if (bar.epic == card.id) return true;
         return false;
+    }
+
+    /// Landed, and its build not yet installed: what only the new build can show waits.
+    pub fn installing(card: *const Card) bool {
+        return std.mem.eql(u8, card.stage orelse "", "installing");
     }
 
     /// The pane holding it, as `%12`: the one that claimed it, else the one it was handed to.
@@ -497,8 +500,7 @@ pub const NowItem = struct {
 
     /// Whether it has landed and waits on its install.
     pub fn installing(item: NowItem) bool {
-        const eql = std.mem.eql;
-        return eql(u8, item.stage orelse "", "landing") or eql(u8, item.stage orelse "", "landed") or eql(u8, item.state, "landing");
+        return std.mem.eql(u8, item.stage orelse "", "installing");
     }
 
     /// What a row shows: its short name, else its title.
@@ -1076,9 +1078,6 @@ pub const Board = struct {
                 };
                 item.paused = told.holds(item.ticket);
                 if (item.waiting_on != null or item.paused) item.stalled = null;
-                if (item.installing()) for (parsed.value.tickets) |*card| {
-                    if (card.id == item.ticket) card.installing = true;
-                };
             }
             for (given.next) |*item| {
                 if (item.repo) |repo| item.repo = try cleanLine(arena, repo);
@@ -2026,11 +2025,11 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     var said: std.Io.Writer.Allocating = .init(gpa);
     defer said.deinit();
     try fields.missing(&said.writer);
-    // proposal and installing are set at parse, not read; babylon's board may carry no submitted_at; the rest are
+    // proposal is set at parse, not read; babylon's board may carry no submitted_at; the rest are
     // kinds of thing the golden board's seed may have none of (a backlog card is never in line, handed, tried
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps)
-    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.installing board.backlog.installing board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

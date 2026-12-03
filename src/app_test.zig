@@ -2383,9 +2383,9 @@ test "a landed card whose install has not finished says it installs first, offer
     app.view_w = 140;
     app.view_h = 30;
     app.board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":7,"repo":"arena","title":"Lights","status":"try","stage":"landed",
+        \\{"tickets":[{"id":7,"repo":"arena","title":"Lights","status":"try","stage":"installing","stage_note":"landed on main as abc · installing",
         \\"checks":[{"n":1,"text":"it has buttons","result":null}]}],
-        \\"plan":{"now":[{"ticket":7,"repo":"arena","title":"Lights","state":"landing","stage":"landed"}],
+        \\"plan":{"now":[{"ticket":7,"repo":"arena","title":"Lights","state":"installing","stage":"installing"}],
         \\"made":[{"ticket":7,"repo":"arena","short":"Lights","verdict":"untried"}]}}
     );
     defer app.board.?.deinit();

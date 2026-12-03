@@ -23,7 +23,8 @@ check "a click on a Your move item opens its card in the middle column" await sh
 check "with its check and its y" shows 'y ✓ it works'
 cp $tmp/run/babylon/board.json $tmp/board.installed
 installed_json=$(<$tmp/board.installed)
-print -r -- ${installed_json/'"now":[]'/'"now":[{"ticket":934,"repo":"arena","title":"Foot","state":"landing","stage":"landed"}]'} >$tmp/board.installing
+installing_json=${installed_json/'"now":[]'/'"now":[{"ticket":934,"repo":"arena","title":"Foot","state":"installing","stage":"installing"}]'}
+print -r -- ${installing_json/'"stage":"landed"'/'"stage":"installing","stage_note":"landed on main as abc123 · installing"'} >$tmp/board.installing
 cp $tmp/board.installing $tmp/run/babylon/board.json
 check "while its install runs the card says it installs first" await shows 'installs first: try it once #934 is installed'
 check "and offers no it works" gone 'y ✓ it works'
