@@ -202,7 +202,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         var sheet: sheets.Sheet = undefined;
         const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
         // a press on bare board is a focus change: only the help and legend, which hold no place, close
-        if (under == null) {
+        if (under == null and modal_ctl.modalRect(app) == null) {
             open.help = false;
             open.legend = false;
             return true;
