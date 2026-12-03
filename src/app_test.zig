@@ -2161,6 +2161,17 @@ test "an action pressed twice runs once: its place says it until babylon refuses
     try std.testing.expectEqual(@as(usize, 0), app.flights_n);
     try plan_ctl.setBoard(&app, sendback_board ++ "}");
 
+    // a press on the card holds its ticket's rows too, and ends when the board drops one
+    try std.testing.expect(app.takeOff("card:12", 12, "start"));
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-card:12", .data = "0\n" });
+    app.landFlights();
+    try std.testing.expectEqual(@as(usize, 1), app.flights_n);
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[{"id":12,"repo":"arena","title":"Free after a send-back","status":"todo","stage":"failed"}],"needs_you":[]}
+    );
+    try std.testing.expectEqual(@as(usize, 0), app.flights_n);
+    try plan_ctl.setBoard(&app, sendback_board ++ "}");
+
     try std.testing.expect(try win_feed.press(&app, "\r"));
     try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
     try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "1\n" });

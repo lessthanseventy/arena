@@ -2141,11 +2141,12 @@ pub const App = struct {
     }
 
     /// What the board shows of Your move item `id` and of ticket `ticket`, as one number: it
-    /// differs when the item comes or goes or its words change, or the card's status or holder.
+    /// differs when an item of either comes or goes or its words change, or the card's status or
+    /// holder.
     fn flightView(app: *const App, id: []const u8, ticket: ?u32) u64 {
         var h = std.hash.Wyhash.init(0);
-        if (app.board) |*b| for (b.needsYou()) |need| if (std.mem.eql(u8, need.id, id)) {
-            h.update("+");
+        if (app.board) |*b| for (b.needsYou()) |need| if (std.mem.eql(u8, need.id, id) or (ticket != null and need.ticket == ticket)) {
+            h.update(need.id);
             h.update(need.text);
             h.update(need.about);
             h.update(need.machine);
