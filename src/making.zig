@@ -29,7 +29,7 @@ pub const Panel = enum(u8) {
 pub const panels = [_]Panel{ .goals, .where, .why, .look };
 
 /// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
-/// them are moving, a repo's its slots and what it has next and parked.
+/// them are moving, and how many of its steps have landed of how many.
 pub const Line = struct {
     label: []const u8,
     count: usize = 0,
@@ -113,8 +113,8 @@ pub const Scope = struct {
     }
 };
 
-/// A ticket's stages in the order it passes them (babylon's run: queued, then review, gate, land),
-/// then the two off the path.
+/// A ticket's stages in the order the human chose (#2763: verifying before review, over babylon's
+/// run of queued, review, gate, land), then installed, then the two off the path.
 const where_labels = [_][]const u8{ "building", "gate queue", "verifying", "review", "installing", "installed", "fixing a red gate", "held for you" };
 
 /// The place of the first of the lines off the path, which the where-it-is panel sets apart.
