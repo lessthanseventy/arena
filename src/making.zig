@@ -9,7 +9,6 @@ pub const Panel = enum(u8) {
     goals,
     where,
     why,
-    parked,
     look,
     repos,
     units,
@@ -20,7 +19,6 @@ pub const Panel = enum(u8) {
             .where => "where it is",
             .goals => "for what",
             .why => "why next isn't starting",
-            .parked => "parked",
             .look => "needs a look",
             .repos => "by repo",
             .units => "units",
@@ -30,7 +28,7 @@ pub const Panel = enum(u8) {
 };
 
 /// Making's panels; the Machine tab's are `machine.panels`.
-pub const panels = [_]Panel{ .goals, .where, .why, .parked, .look, .repos };
+pub const panels = [_]Panel{ .goals, .where, .why, .look, .repos };
 
 /// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
 /// them are moving, a repo's its slots and what it has next and parked.
@@ -220,8 +218,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
     switch (panel) {
         .where => for (where_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
         .why => for (why_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
-        .parked => out.add(.{ .label = "parked", .count = countOf(b, scope, panel, 0, &found) }),
-        .look => for ([_][]const u8{ "stuck", "sent back" }, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
+        .look => for ([_][]const u8{ "parked", "stuck", "sent back" }, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
         .goals => {
             var which: [max_lines]usize = undefined;
             const n = openGoals(b, scope, &which);
@@ -314,18 +311,18 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
             if (inNow(given, item.ticket) or !scope.has(item.repo) or whyOf(item) != line) continue;
             whyEntry(b, given, out, item, line);
         },
-        .parked => for (b.cards()) |*card| {
-            if (card.parked == null or card.isEpic() or !scope.has(card.repo)) continue;
-            out.add(card.id, card.repo, card.name(), "{s}", .{card.parked.?.why});
-        },
         .look => {
+            if (line == 0) for (b.cards()) |*card| {
+                if (card.parked == null or card.isEpic() or !scope.has(card.repo)) continue;
+                out.add(card.id, card.repo, card.name(), "{s}", .{card.parked.?.why});
+            };
             for (given.now) |item| {
                 if (!scope.has(item.repo)) continue;
                 const failed = std.mem.eql(u8, item.stage orelse "", "failed");
-                if (line == 0 and item.stalled != null) out.add(item.ticket, item.repo, item.name(), "{s}", .{item.stalled.?});
-                if (line == 1 and failed) out.add(item.ticket, item.repo, item.name(), "gate red", .{});
+                if (line == 1 and item.stalled != null) out.add(item.ticket, item.repo, item.name(), "{s}", .{item.stalled.?});
+                if (line == 2 and failed) out.add(item.ticket, item.repo, item.name(), "gate red", .{});
             }
-            if (line == 1) for (given.next) |item| {
+            if (line == 2) for (given.next) |item| {
                 if (inNow(given, item.ticket) or !scope.has(item.repo)) continue;
                 if (item.held) |held| if (std.mem.eql(u8, held.why, "sent back")) out.add(item.ticket, item.repo, item.name(), "sent back, needs you", .{});
             };

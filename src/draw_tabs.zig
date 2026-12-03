@@ -746,6 +746,11 @@ fn shortSha(buf: []u8, line: []const u8) []const u8 {
 /// its mark in its repo's colour, its number and name, and on the right its bar and count, its
 /// state and how long, or its count.
 pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: usize, y: u16, width: usize, lit: bool) !void {
+    return rowLineWith(app, w, r, row, x, y, width, lit, 0);
+}
+
+/// `rowLine` with its repo's name in a column of `repo_w` cells before the state, when there is room for it.
+pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: usize, y: u16, width: usize, lit: bool, repo_w: usize) !void {
     const bg = if (lit) r.raised else r.panel;
     try bench.fill(w, x, y, width, bg);
     if (lit) try bench.say(w, x, y, "▌", if (app.columnFocused()) r.dim else r.accent, bg, true);
@@ -819,7 +824,12 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
         pip_w = stages + 1;
         try pips(app, w, r, stageOf(given.now[row.item]), right_x - pip_w, y, bg);
     };
-    const room = (right_x -| bar_w -| pip_w) -| name_x -| 1;
+    var room = (right_x -| bar_w -| pip_w) -| name_x -| 1;
+    if (repo_w > 0) if (line.repo) |repo| if (room > repo_w + 9) {
+        const repo_x = name_x + room - repo_w;
+        try draw.sayCut(w, repo_x, y, repo, repo_w, draw.repoHue(r, line.repo).hue, bg, false);
+        room -= repo_w + 1;
+    };
     try draw.sayCut(w, name_x, y, line.name, room, r.text, bg, row.kind == .goal or line.mark == .group);
 }
 

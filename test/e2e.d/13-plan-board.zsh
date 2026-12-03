@@ -33,8 +33,8 @@ outer resize-window -t o -x 200 -y 40
 check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want ─ Making ─ Made '
 check "the first panel says for what, each open goal and what is in no goal" see 'for what'
 check "the second says where the tickets are" see 'where it is'
-check "the strip has four tabs and no tab for the list of what is being made" gone '◆ being made  '
-check "the list under the panels is of what is being made, a goal's name over its rows" see '#701 +First building +[◐●○]+ being made'
+check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want ─ Making ─ Made ─ Lately ─+╮'
+check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ being made'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
 check "and what is in no goal comes last" see 'no goal'
 check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
@@ -70,6 +70,15 @@ key h
 key l
 check "l moves to the next panel, where it is: the list narrows to what is being built" gone '#704 +Wire the lanes'
 key h
+key j
+key ']'
+check "] picks a repo in the repo row: the list narrows to its tickets" gone '#7 +Lights'
+see '#9 +Doors'
+key Enter
+check "⏎ with a repo picked goes into the list on the same tab, the strip still four tabs" see '╭─ Want ─ Making ─ Made ─ Lately'
+check "and the list is that repo's rows, each with the repo as a column" see '#9 +Doors +arena'
+key h
+key '['
 
 outer resize-window -t o -x 200 -y 24
 check "on a short screen the panels fold to the head line and the list keeps its rows" gone '╭─ where it is'

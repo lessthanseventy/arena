@@ -268,6 +268,8 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     if (found.n == 0) return bench.say(w, pane.x + 2, pane.y + 1, "nothing", r.dim, r.panel, false);
     var disp_buf: [sheets.max_rows * 2]Disp = undefined;
     const disp = disp_buf[0..display(&found, &disp_buf)];
+    var repo_w: usize = 0;
+    for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(cellCount(e.repo orelse ""), 12));
     const top = listTop(disp, deep, pick_at, rows);
     app.grab.pane(.{ .x = pane.x + 1, .y = pane.y + 1, .w = pane.w -| 2, .h = @intCast(rows) });
     bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
@@ -279,7 +281,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         const y: u16 = pane.y + 1 + @as(u16, @intCast(k));
         switch (disp[di]) {
             .head => |goal| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
-            .row => |i| try draw_tabs.rowLine(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 1, y, pane.w -| 2, deep and i == pick_at),
+            .row => |i| try draw_tabs.rowLineWith(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 1, y, pane.w -| 2, deep and i == pick_at, repo_w),
         }
     }
     if (top + rows < disp.len) {
@@ -407,8 +409,11 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
             1, 2 => r.queued,
             else => r.you,
         },
-        .parked => r.queued,
-        .look => if (i == 0) r.you else r.failed,
+        .look => switch (i) {
+            0 => r.queued,
+            1 => r.you,
+            else => r.failed,
+        },
         else => r.text,
     };
 }
