@@ -186,7 +186,8 @@ fn building(item: tickets.NowItem) bool {
     return std.mem.eql(u8, item.state, "building");
 }
 
-/// Which of `why_labels` holds `item` of next back; none when nothing does (it will start).
+/// Why `item` of next is held back: 0 slot full, 1 waits on a ticket, 2 same files, 3 load, 4 you;
+/// none when nothing does (it will start).
 fn whyOf(item: tickets.Next) ?usize {
     const eql = std.mem.eql;
     if (item.held) |held| {
