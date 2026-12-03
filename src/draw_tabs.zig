@@ -1144,3 +1144,16 @@ test "a ticket being made is at one of four stages: building, in review, in the 
     try std.testing.expectEqual(S{ .at = 3, .how = .yours }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "held" }));
     try std.testing.expectEqual(S{ .at = 1, .how = .failed }, stageOf(.{ .ticket = 1, .state = "building", .stage = "failed" }));
 }
+
+test "a goal's title is big only when it fits two big lines, else plain with its rest uncut" {
+    const long = "one two three four five six seven eight nine ten";
+    const plain = goalTitle(long, 30, true);
+    try std.testing.expect(!plain.big);
+    try std.testing.expectEqual(@as(usize, 2), plain.n);
+    try std.testing.expectEqualStrings("seven eight nine ten", plain.lines[1]);
+    try std.testing.expectEqual(@as(usize, 4), goalTop(long, 30, true));
+    try std.testing.expect(goalTitle("one two three four", 30, true).big);
+    try std.testing.expectEqual(@as(usize, 4), goalTop("one two three four", 30, true));
+    try std.testing.expect(!goalTitle("one two three four", 30, false).big);
+    try std.testing.expectEqual(@as(usize, 3), goalTop("one two three four", 30, false));
+}
