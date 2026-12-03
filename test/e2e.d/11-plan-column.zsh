@@ -17,6 +17,10 @@ key M-l
 check "Alt+l from Plan focuses it, lit as the focused column" await orch_lit
 key 'echo side' Enter
 check "what is typed then reaches its pane" see '│side +│'
+menu
+menu_centre() { local l=$(settled | sed -n "$(( $(rowof "◆ orchestrator: orch") - 2 ))p"); [[ $l =~ "╭─+╮" ]] || return 1; local mid=$(( MBEGIN + MEND )); (( mid / 2 >= 84 && mid / 2 <= 87 )) }
+check "the menu opened with the column focused is centred on the whole window, not on the column" await menu_centre
+key Escape
 orch_rows() { inner display -p -t orchestrator:orch '#{pane_height}' }
 tall=$(orch_rows)
 # a real client, as a second terminal is: tmux's window-size latest follows the client last typed in

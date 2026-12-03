@@ -899,6 +899,16 @@ test "a menu's centre is 15% of the view's height above dead centre, its top kep
     try std.testing.expectEqual(@as(u16, 0), app.menuBox(60).y);
 }
 
+test "a menu is centred left to right on the whole window, though the orchestrator's column is the view" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 170;
+    app.view_w = 60;
+    app.view_h = 40;
+    app.menu = .{ .items = &.{} };
+    const width = app.menuFit(app.menu.?).boxWidth();
+    try std.testing.expectEqual((170 - width) / 2, app.menuBox(12).x);
+}
+
 test "a card's modal says its overlaps, lines marked worse than file, and a todo card's clash" {
     var overlaps = [_]tickets.Overlap{
         .{ .ticket = 7, .kind = "lines", .files = &.{"src/draw.zig"} },

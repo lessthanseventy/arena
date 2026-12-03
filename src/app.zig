@@ -4170,11 +4170,15 @@ pub const App = struct {
         };
     }
 
-    /// `box` for the open menu: its centre 15% of the view's height above dead centre, its top
-    /// kept inside the view.
+    /// Where the open menu's top left corner is: centred left to right on the whole window,
+    /// whichever pane has the keys, and its centre 15% of the window's height above dead centre,
+    /// its top kept inside the window.
     pub fn menuBox(app: *const App, height: u16) struct { x: u16, y: u16 } {
-        const at = app.box(height);
-        return .{ .x = at.x, .y = at.y -| app.view_h * 15 / 100 };
+        const width = if (app.menu) |open| app.menuFit(open).boxWidth() else menu.width;
+        return .{
+            .x = (app.term_w -| width) / 2,
+            .y = (app.view_h -| height) / 2 -| app.view_h * 15 / 100,
+        };
     }
 
     /// The switcher's box, wide enough for a Claude's ticket, session and age on a row.
