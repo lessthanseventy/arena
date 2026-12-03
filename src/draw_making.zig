@@ -22,7 +22,7 @@ pub const Rect = struct { x: u16, y: u16, w: u16, h: u16 };
 
 const panel_w_least = 22;
 const panel_w_most = 48;
-const box_h_most = 10;
+const box_h_most = 11;
 /// The rows of the list, its frame and all, that the panels give way for.
 const list_least = 6;
 /// From this width the list has the card of the ticket picked beside it.
