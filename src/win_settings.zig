@@ -87,7 +87,7 @@ fn onOff(on: bool) []const u8 {
     return if (on) "on" else "off";
 }
 
-const global_keys = [_][]const u8{ "auto", "cap", "gates", "queue_ahead", "runners", "hold", "lead", "model_orchestrator", "model_planner", "context_orchestrator", "context_planner", "context_builder", "compact_at_orchestrator" };
+const global_keys = [_][]const u8{ "auto", "cap", "gates", "queue_ahead", "runners", "hold", "pace", "lead", "model_orchestrator", "model_planner", "context_orchestrator", "context_planner", "context_builder", "compact_at_orchestrator" };
 
 fn known(name: []const u8) bool {
     for (global_keys) |k| if (std.mem.eql(u8, k, name)) return true;
@@ -101,7 +101,7 @@ fn resettableGlobal(name: []const u8) bool {
 }
 
 fn isSwitch(name: []const u8) bool {
-    for ([_][]const u8{ "auto", "hold", "lead", "pause" }) |k| if (std.mem.eql(u8, k, name)) return true;
+    for ([_][]const u8{ "auto", "hold", "lead", "pace", "pause" }) |k| if (std.mem.eql(u8, k, name)) return true;
     return false;
 }
 
@@ -115,6 +115,7 @@ pub fn meaning(name: []const u8) []const u8 {
         .{ "queue_ahead", "stop starting builds in a repo once this many wait for its gate" },
         .{ "runners", "nodes a gate may run on (a count here)" },
         .{ "hold", "keep the pipeline from landing anything" },
+        .{ "pace", "hold back new work when the week's usage runs ahead of the clock; the 90% stop holds either way" },
         .{ "lead", "the orchestrator decides what it would ask you" },
         .{ "pause", "stop starting work; running tickets finish, then it is safe to stop" },
         .{ "model", "the model a ticket's Claude runs on" },
@@ -444,6 +445,17 @@ test "a set builds babylon's argv for each layer" {
     try expectArgv(&.{ "babylon", "set", "--repo", "arena", "cap", "inherit" }, repo);
     const global = setArgv(&buf, null, null, "hold", "on");
     try expectArgv(&.{ "babylon", "set", "hold", "on" }, global);
+}
+
+test "pace is a switch with its meaning, drawn among the known keys" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"settings":{"zeta":{"value":"x","source":"global"},"pace":{"value":true,"source":"global"}}}
+    );
+    defer b.deinit();
+    const card = build(&b, null);
+    try std.testing.expectEqualStrings("pace", card.rows[0].name);
+    try std.testing.expect(card.rows[0].switch_);
+    try std.testing.expect(meaning("pace").len > 0);
 }
 
 test "the global card draws every key babylon sends, the ones arena has no word for after the others" {
