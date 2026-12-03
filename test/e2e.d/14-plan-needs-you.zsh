@@ -87,7 +87,9 @@ print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,
 menu p f
 see '▌ #307  asks: Which\?'
 key o
+# the drawer's frame goes at once; its switch back to alpha is answered by tmux later
 gone '╭─ ○ orchestrator'
+await in_session alpha
 doc_window() { [[ $(inner list-windows -a -F '#{window_name}') == *doc* ]] }
 check "o on a row that names no doc opens nothing" await eval '! doc_window'
 menu p f
