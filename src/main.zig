@@ -324,6 +324,7 @@ const BoardFile = struct {
 fn checkRefusals(app: *App) !void {
     try app.checkPoll();
     @import("win_repos.zig").polled(app);
+    @import("actions.zig").polled(app);
     if (!refusalsWaiting(app)) return;
     try takeRefusal(app, "report");
     const b = if (app.board) |*b| b else return;

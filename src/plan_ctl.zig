@@ -32,6 +32,7 @@ const plan_title = App.plan_title;
 const orch_link = App.orch_link;
 const first_line = App.first_line;
 const keybar = @import("keybar.zig");
+const actions = @import("actions.zig");
 const max_repos = app_mod.max_repos;
 const anyKey = app_mod.anyKey;
 const movedPick = app_mod.movedPick;
@@ -743,6 +744,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (draw_swarm.on(app) and try draw_swarm.key(app, key)) return;
+    if (tabShown(app) == .machine) if (actions.byKey(&app.actions, key)) |i| return actions.press(app, i);
     if (is(key, &.{page_down})) return paneScroll(app, app.side_page, true);
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
@@ -792,6 +794,7 @@ pub fn askingText(app: *const App, buf: []u8) ?[]const u8 {
         .cut => std.fmt.bufPrint(buf, "cut the release, what has not landed moves to the next?  y cut · n keep", .{}),
         .push => std.fmt.bufPrint(buf, "push every repo of the release?  y push · n keep", .{}),
         .pull => std.fmt.bufPrint(buf, "withdraw #{d} {s} from the pipeline? a green gate run is lost  y withdraw · n keep", .{ asked.id, name }),
+        .machine => std.fmt.bufPrint(buf, "run {s}?  y run · n keep", .{app.actions.items[asked.id].label()}),
         .priority => std.fmt.bufPrint(buf, "priority of #{d} {s}, now {s}:  l low · m med · h high · n keep", .{ asked.id, name, if (card) |it| it.priority else "?" }),
         inline else => |what| std.fmt.bufPrint(buf, @tagName(what) ++ " #{d} {s}?  y " ++ @tagName(what) ++ " · n keep", .{ asked.id, name }),
     } catch null;
@@ -814,6 +817,7 @@ pub fn answer(app: *App, key: []const u8) !void {
                 view.detail = null;
             };
         },
+        .machine => if (is(key, &.{"y"})) try actions.start(app, id),
         .cut => if (is(key, &.{"y"})) {
             _ = try app.runNeed("release", &.{ "babylon", "release", "cut" });
         },

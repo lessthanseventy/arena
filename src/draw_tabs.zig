@@ -19,6 +19,7 @@ const plan_ctl = @import("plan_ctl.zig");
 const draw_making = @import("draw_making.zig");
 const draw_machine = @import("draw_machine.zig");
 const machine = @import("machine.zig");
+const actions = @import("actions.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -228,7 +229,7 @@ pub fn machineLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_machine.
     if (app.home == null or plan_ctl.tabShown(app) != .machine or listed(app, sheet) != .rail) return null;
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return null;
-    return draw_machine.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, machine.units(&app.board.?).len);
+    return draw_machine.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, machine.units(&app.board.?).len, app.actions.n);
 }
 
 fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView) !void {
@@ -922,6 +923,9 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
         add(out, &n, "c", "cut release", "c");
         if (rel.done) add(out, &n, "p", "push", "p");
     }
+    if (plan_ctl.tabShown(app) == .machine) for (app.actions.slice()) |*a| {
+        if (actions.keyOf(a.id())) |key| add(out, &n, key, a.label(), key);
+    };
     if (app.side_more) add(out, &n, "pgdn", "more", plan_ctl.page_down);
     if (app.side_scroll > 0) add(out, &n, "pgup", "back", plan_ctl.page_up);
     return out[0..n];

@@ -360,6 +360,8 @@ pub const App = struct {
     /// What the plan asks before it sends: a close, a withdraw or a reopen to confirm, a
     /// priority to choose. The next key answers it.
     asking: ?Asking = null,
+    /// The Machine tab's actions and their runs.
+    actions: @import("actions.zig").Set = .{},
     /// How to take back the last thing the plan sent, and what the menu calls it.
     undo: ?Undo = null,
     /// tmux ended the client, as it does when the session it was on ends.
@@ -2240,7 +2242,7 @@ pub const App = struct {
         return if (app.sent_len > 0 and app.now < app.sent_until) app.sent[0..app.sent_len] else null;
     }
 
-    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull }, id: u32 };
+    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull, machine }, id: u32 };
 
     pub const Undo = struct {
         said_buf: [48]u8 = undefined,

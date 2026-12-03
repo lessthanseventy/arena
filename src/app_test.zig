@@ -5656,3 +5656,64 @@ test "the gate modal shows the running stage's lines: a running gate's live tail
     try std.testing.expectEqualStrings("    one", app_mod.gateShown(done, null));
     try std.testing.expectEqualStrings("    two", app_mod.gateShown(done, 2));
 }
+
+test "on the Machine tab an action's key runs it, a restarting one after y, a busy one says so, and its output and exit code reach the pane" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = dir_buf[0..try tmp.dir.realPath(std.testing.io, &dir_buf)];
+    var app: App = undefined;
+    try movesApp(&app, sent, .machine);
+    defer app.pending.deinit(std.testing.allocator);
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"Ficciones","computer":true,"repos":["arena"]}],"needs_you":[],
+        \\"machine":{"temp":60,"slots":{"allowed":4,"of":4,"cut_for":null},"units":[
+        \\{"repo":"arena","unit":null,"active":null,"since":null,"failed":null,"build":"6f2f6c1","main":"6f2f6c1"}]},
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.board_dir = dir;
+    var got: [4096]u8 = undefined;
+
+    // the list is asked for once the tab is up, and taken in from the file the job writes
+    @import("actions.zig").polled(&app);
+    try expectSent(sent, &got, "machine-action list");
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "machine-actions", .data = "{\"id\":\"shell\",\"label\":\"restart shell\",\"does\":\"x\"}\n{\"id\":\"failed\",\"label\":\"failed unit's journal\",\"does\":\"y\"}\n" });
+    @import("actions.zig").polled(&app);
+    try std.testing.expectEqual(@as(usize, 2), app.actions.n);
+
+    // r restarts the shell: it asks, and n runs nothing
+    try app.homeKey("r");
+    var said: [240]u8 = undefined;
+    try std.testing.expectEqualStrings("run restart shell?  y run · n keep", plan_ctl.askingText(&app, &said).?);
+    try app.homeKey("n");
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "machine-action run") == null);
+    try app.homeKey("r");
+    try app.homeKey("y");
+    try expectSent(sent, &got, "machine-action run shell");
+    try std.testing.expectEqual(@import("actions.zig").State.running, app.actions.items[0].state);
+
+    // pressed again while it runs, it says so and sends nothing more
+    try app.homeKey("r");
+    try std.testing.expect(app.asking == null);
+    try std.testing.expectEqualStrings("restart shell is running", app.sent_refused.?);
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), "machine-action run shell"));
+
+    // a log runs at once, with no question
+    try app.homeKey("f");
+    try std.testing.expect(app.asking == null);
+    try expectSent(sent, &got, "machine-action run failed");
+
+    // what the run prints is the pane's, and its code ends it
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "machine-out-shell", .data = "stopping bar\nstarting bar\n" });
+    @import("actions.zig").polled(&app);
+    try std.testing.expectEqualStrings("stopping bar\nstarting bar", app.actions.items[0].tail());
+    try std.testing.expectEqual(@import("actions.zig").State.running, app.actions.items[0].state);
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "machine-rc-shell", .data = "3\n" });
+    @import("actions.zig").polled(&app);
+    try std.testing.expectEqual(@import("actions.zig").State.failed, app.actions.items[0].state);
+    try std.testing.expectEqual(@import("actions.zig").State.running, app.actions.items[1].state);
+}

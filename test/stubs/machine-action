@@ -1,0 +1,26 @@
+#!/bin/sh
+# arena's e2e stands in for the machine's actions: `list` prints the shared list, `run ID` prints
+# what the action would and ends with its code. It records what it was asked. E2E_TMP is the run's directory.
+echo "$@" >>"$E2E_TMP/machine-action"
+case $1 in
+list)
+	echo '{"id":"switch","label":"home:switch","does":"installs the checkout"}'
+	echo '{"id":"shell","label":"restart shell","does":"restarts the bar"}'
+	echo '{"id":"failed","label":"failed unit'"'"'s journal","does":"shows a failed unit'"'"'s log"}'
+	echo '{"id":"hypr","label":"hypr:check","does":"loads the config"}'
+	;;
+run)
+	case $2 in
+	switch)
+		echo "installing the checkout"
+		echo "bar: build failed" >&2
+		exit 1
+		;;
+	shell)
+		echo "restarting the shell"
+		sleep 2
+		;;
+	failed) echo "no failed unit" ;;
+	esac
+	;;
+esac

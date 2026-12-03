@@ -9,6 +9,7 @@ const keys = @import("keys.zig");
 const tickets = @import("board.zig");
 const making = @import("making.zig");
 const machine = @import("machine.zig");
+const actions = @import("actions.zig");
 const sheets = @import("plan.zig");
 const tabs = @import("tabs.zig");
 const draw = @import("draw.zig");
@@ -19,6 +20,7 @@ const Writer = std.Io.Writer;
 const Rect = draw_making.Rect;
 const cellCount = draw.cellCount;
 
+const actions_w = 28;
 const waiting_w = 30;
 const units_w_least = 44;
 const bottom_h = 7;
@@ -26,16 +28,27 @@ const bottom_h = 7;
 pub const Layout = struct {
     head: u16,
     boxes: [machine.panels.len]Rect,
+    /// The actions panel, right of the waiting one; none where there are no actions or no room.
+    actions: ?Rect = null,
     bottom: Rect,
 };
 
-/// Where the parts sit inside `inner`: the units as tall as they are, the waiting panel beside
-/// them; none when it is too small, and the tab is drawn as its rail instead.
-pub fn layout(inner: Rect, units: usize) ?Layout {
+/// Where the parts sit inside `inner`: the units as tall as they are, the waiting panel and the
+/// `actions` panel beside them; none when it is too small, and the tab is drawn as its rail
+/// instead. Without room for the actions they are left off.
+pub fn layout(inner: Rect, units: usize, listed: usize) ?Layout {
+    const with = listed > 0 and inner.w >= units_w_least + waiting_w + actions_w;
+    const rows = @max(units, std.enums.values(machine.Wait).len);
+    if (with) if (place(inner, @max(rows, @min(listed, 8)), true)) |lay| return lay;
+    return place(inner, rows, false);
+}
+
+fn place(inner: Rect, rows: usize, with: bool) ?Layout {
     if (inner.w < units_w_least + waiting_w) return null;
-    const box_h: u16 = @intCast(@max(units, std.enums.values(machine.Wait).len) + 2);
+    const box_h: u16 = @intCast(rows + 2);
     if (inner.h < 1 + box_h + bottom_h) return null;
-    const units_w = inner.w - waiting_w;
+    const side_w: u16 = if (with) waiting_w + actions_w else waiting_w;
+    const units_w = inner.w - side_w;
     const y = inner.y + 1;
     return .{
         .head = inner.y,
@@ -43,6 +56,7 @@ pub fn layout(inner: Rect, units: usize) ?Layout {
             .{ .x = inner.x, .y = y, .w = units_w, .h = box_h },
             .{ .x = inner.x + units_w, .y = y, .w = waiting_w, .h = box_h },
         },
+        .actions = if (with) .{ .x = inner.x + units_w + waiting_w, .y = y, .w = actions_w, .h = box_h } else null,
         .bottom = .{ .x = inner.x, .y = y + box_h, .w = inner.w, .h = bottom_h },
     };
 }
@@ -63,7 +77,10 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     machine.lines(b, .waiting, &ls);
     try draw_making.box(app, w, r, lay.boxes[1], .waiting, &ls, if (at) |a| (if (a.panel == .waiting) a.line else null) else null, deep);
 
+    if (lay.actions) |rect| try actionsBox(app, w, r, rect);
+
     const pane = lay.bottom;
+    if (app.actions.showing(app.home.?.plan_pick)) |run| return runPane(w, r, pane, run);
     const line_at = at orelse return draw_making.frameBox(w, r, pane, r.dim);
     machine.lines(b, line_at.panel, &ls);
     if (ls.n == 0) return draw_making.frameBox(w, r, pane, r.dim);
@@ -86,6 +103,54 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         if (i >= found.n) break;
         try entry(app, w, r, pane, pane.y + 1 + @as(u16, @intCast(k)), found.items[i], deep and i == pick_at);
     }
+}
+
+/// The actions panel: a row for each action, its key, its name, and at the right where its run
+/// is: running, ok or failed.
+fn actionsBox(app: *const App, w: *Writer, r: theme.Roles, rect: Rect) !void {
+    try draw_making.frameBox(w, r, rect, r.dim);
+    try draw.sayCut(w, rect.x + 2, rect.y, " actions ", rect.w -| 4, r.dim, r.panel, true);
+    for (app.actions.slice(), 0..) |*a, i| {
+        const y: u16 = rect.y + 1 + @as(u16, @intCast(i));
+        if (y + 1 >= rect.y + rect.h) break;
+        const key = actions.keyOf(a.id());
+        try bench.say(w, rect.x + 2, y, key orelse "·", if (key != null) r.accent else r.dim, r.panel, key != null);
+        const mark: []const u8 = switch (a.state) {
+            .idle => "",
+            .running => "…",
+            .ok => "✓",
+            .failed => "✗",
+        };
+        const end = rect.x + rect.w -| 2;
+        try bench.say(w, end -| cellCount(mark), y, mark, if (a.state == .failed) r.failed else r.dim, r.panel, a.state == .failed);
+        try draw.sayCut(w, rect.x + 5, y, a.label(), (end -| cellCount(mark)) -| (rect.x + 6), if (a.state == .running) r.accent else r.text, r.panel, false);
+    }
+}
+
+/// The pane of a run: the action's name and where it is, then the last lines it printed.
+fn runPane(w: *Writer, r: theme.Roles, pane: Rect, run: *const actions.Action) !void {
+    try draw_making.frameBox(w, r, pane, r.text);
+    var title_buf: [64]u8 = undefined;
+    const title = std.fmt.bufPrint(&title_buf, " {s} · {s} ", .{ run.label(), switch (run.state) {
+        .running => "running",
+        .ok => "ok",
+        else => "failed",
+    } }) catch "";
+    try draw.sayCut(w, pane.x + 2, pane.y, title, pane.w -| 4, if (run.state == .failed) r.failed else r.accent, r.panel, true);
+    const rows: usize = pane.h - 2;
+    var lines: [16][]const u8 = undefined;
+    var n: usize = 0;
+    var it = std.mem.splitScalar(u8, run.tail(), '\n');
+    while (it.next()) |line| {
+        if (n == rows) {
+            std.mem.copyForwards([]const u8, lines[0 .. n - 1], lines[1..n]);
+            n -= 1;
+        }
+        lines[n] = line;
+        n += 1;
+    }
+    if (run.tail().len == 0) return bench.say(w, pane.x + 2, pane.y + 1, if (run.state == .running) "running…" else "no output", r.dim, r.panel, false);
+    for (lines[0..n], 0..) |line, k| try draw.sayCut(w, pane.x + 2, pane.y + 1 + @as(u16, @intCast(k)), line, pane.w -| 4, r.text, r.panel, false);
 }
 
 /// The units panel: a row for each repo's unit, with its state, the build it runs and since when.
@@ -173,6 +238,11 @@ fn entry(app: *const App, w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: mac
 pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) !bool {
     const view = &app.home.?;
     const b = &app.board.?;
+    if (lay.actions) |rect| if (m.x >= rect.x and m.x < rect.x + rect.w and m.y > rect.y and m.y + 1 < rect.y + rect.h) {
+        const row = m.y - rect.y - 1;
+        if (row < app.actions.n) try actions.press(app, row);
+        return true;
+    };
     for (machine.panels, 0..) |panel, i| {
         const rect = lay.boxes[i];
         if (m.x < rect.x or m.x >= rect.x + rect.w or m.y <= rect.y or m.y + 1 >= rect.y + rect.h) continue;
