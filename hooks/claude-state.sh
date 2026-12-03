@@ -10,7 +10,7 @@
 # working | done | waiting, goes to the session's record at $XDG_RUNTIME_DIR/sessions/<id>.json,
 # which the desktop shell, `session` and babylon's meter read; its `prompts` counts the lines the
 # human typed (not babylon's, a peer's, nor a task's notification). $1 is the
-# event (start | prompt | tool | stop | stopfailure | waiting |
+# event (start | prompt | tool | stop | stopfailure | waiting | answered |
 # end), the hook's JSON is on stdin. A hook must never fail a turn: every miss is silent and the
 # exit is 0. Without jq the text is left out.
 # The record: {v, id, state, since, at, cwd, repo, socket, pane, said, doing, prompts, goal, next}.
@@ -275,7 +275,8 @@ waiting)
 			# the case's end marks the pane waiting: the first look comes after it
 			while sleep 0.3 && [ $n -lt 12000 ]; do
 				[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = waiting ] || exit 0
-				if tmux capture-pane -p -t "$pane" 2>/dev/null | grep -q 'Esc to cancel'; then
+				if tmux capture-pane -p -t "$pane" 2>/dev/null | grep -v '^ *$' | tail -n 6 | grep -q 'Esc to cancel'; then
+					[ -n "$shown" ] || opt @arena_claude_asked 1
 					shown=1
 				elif [ -n "$shown" ]; then
 					printf '%s' "$json" | sh "$0" answered
@@ -293,6 +294,7 @@ answered)
 	[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = waiting ] || exit 0
 	mark=working
 	opt @arena_claude_doing "$(tmux show -pqv -t "$pane" @arena_claude_before 2>/dev/null)"
+	tmux set -pu -t "$pane" @arena_claude_asked 2>/dev/null
 	;;
 # Quotes inside the JSON's strings are escaped, so only a field of its own matches. A task not
 # yet finished is still there whatever else it is doing: pending, paused, waiting on its own.
@@ -321,12 +323,12 @@ stop)
 	;;
 end)
 	[ -z "$sid" ] || rm -f "$sessions/$sid.json" "$sessions/$sid.meter" "$sessions/$sid.menard" "$sessions/$sid.nudged" "$sessions/$sid.checkpoint" "$sessions/.$sid.lock" "$sessions/.pane${pane#%}.retitle.lock"
-	rm -f "$sessions/.pane${pane#%}.running.lock"
+	rm -f "$sessions/.pane${pane#%}.running.lock" "$sessions/.pane${pane#%}.watch.lock"
 	for o in @arena_claude @arena_claude_since @arena_claude_prompt @arena_claude_doing @arena_claude_title \
 		@arena_claude_topic @arena_claude_prompts @arena_claude_said @arena_claude_tokens @arena_claude_agents @arena_claude_background \
 		@arena_claude_running \
 		@arena_claude_branch @arena_claude_at @arena_claude_began @arena_claude_took @arena_claude_ctx \
-		@arena_claude_stirred @arena_claude_before; do
+		@arena_claude_stirred @arena_claude_before @arena_claude_asked; do
 		tmux set -pu -t "$pane" $o 2>/dev/null
 	done
 	exit 0

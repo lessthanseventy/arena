@@ -35,8 +35,8 @@ inner send-keys -t alpha:one 'clear; printf "Do you want to proceed?\n  Esc to c
 footer() { inner capture-pane -p -t alpha:one | grep -q 'Esc to cancel$' }
 await footer
 claude alpha:one waiting '{"notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash"}'
-sleep 1
-check "a permission prompt on the screen is still waiting" is_opt doing 'allow Bash'
+
+check "the watcher has seen the dialog" await is_opt asked 1
 inner send-keys -t alpha:one 'clear' Enter
 answered() { [[ $(inner show -pqv -t alpha:one @arena_claude) == working && $(opt doing) == 'Bash sleep 30' ]] }
 check "answered, it is working on the tool at once, not when the tool ends" await answered
