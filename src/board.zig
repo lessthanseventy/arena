@@ -142,6 +142,10 @@ pub const Card = struct {
     stage: ?[]const u8 = null,
     /// Its place from 1 in its repo's landing queue, 0 when it is not in line.
     land_place: u32 = 0,
+    /// Where the human put it in that line: "held", "alone" or "with:M"; null when nothing was set.
+    line: ?[]const u8 = null,
+    /// Since when it is held, in the same form as `claimed_at`.
+    line_at: ?[]const u8 = null,
     /// The question about it waiting on an answer, if there is one.
     ask: ?Ask = null,
     /// Why babylon left its Claude running once it landed, empty when there is nothing to say:
@@ -2131,7 +2135,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // kinds of thing the golden board's seed may have none of (a backlog card is never in line, handed, tried
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps)
-    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

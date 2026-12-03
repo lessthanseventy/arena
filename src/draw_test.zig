@@ -2608,6 +2608,7 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
         \\{"id":2382,"repo":"babylon","title":"One queue","status":"review","stage":"verifying","land_place":1},
         \\{"id":2397,"repo":"babylon","title":"Rebase notes","status":"review","stage":"fixing","stage_note":"review: 2 must_change\nmore","land_place":2},
         \\{"id":2401,"repo":"babylon","title":"Hold counts once","status":"review","stage":"queued","stage_note":"held for you: 400 lines","land_place":3},
+        \\{"id":2402,"repo":"babylon","title":"Paused one","status":"review","stage":"queued","land_place":4,"line":"held","line_at":"2026-11-21T23:20:05Z"},
         \\{"id":2500,"repo":"babylon","title":"Not in line","status":"doing"}],
         \\"release":{"name":"R7","tried":27,"to_try":4,"total":44},"needs_you":[],"plan":{"now":[],"next":[]}}
     );
@@ -2623,7 +2624,7 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
     try planView(&app, &out, app.home.?);
     const text = out.buffered();
     var at: usize = 0;
-    for ([_][]const u8{ "landing · R7 31/44 70%", "arena", "#2390", "babylon", "#2382", "gating", "#2397", "fixing", "review: 2 must_change", "#2401", "held ⚑" }) |want| {
+    for ([_][]const u8{ "landing · R7 31/44 70%", "arena", "#2390", "babylon", "#2382", "gating", "#2397", "fixing", "review: 2 must_change", "#2401", "held ⚑", "#2402", "on hold" }) |want| {
         const found = std.mem.indexOfPos(u8, text, at, want) orelse return error.TestExpectedEqual;
         at = found + want.len;
     }

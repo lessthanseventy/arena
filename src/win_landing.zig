@@ -53,6 +53,10 @@ fn held(card: *const Card) bool {
     return std.mem.startsWith(u8, card.stage_note, held_note);
 }
 
+fn onHold(card: *const Card) bool {
+    return std.mem.eql(u8, card.line orelse "", "held");
+}
+
 fn fixing(card: *const Card) bool {
     return std.mem.eql(u8, card.stage orelse "", "fixing");
 }
@@ -65,6 +69,7 @@ fn whyOf(card: *const Card) []const u8 {
 
 /// The word for where a ticket in line is.
 fn stageWord(card: *const Card) []const u8 {
+    if (onHold(card)) return "on hold";
     if (held(card)) return "held ⚑";
     const stage = card.stage orelse return "queued";
     if (std.mem.eql(u8, stage, "verifying")) return "gating";
@@ -74,7 +79,7 @@ fn stageWord(card: *const Card) []const u8 {
 /// The colour of a ticket's stage word, by its role: held is the human's, gating and review are
 /// checking, fixing and landing are being made, the rest wait their turn.
 fn stageInk(r: @import("theme.zig").Roles, card: *const Card) @TypeOf(r.text) {
-    if (held(card)) return r.you;
+    if (held(card) or onHold(card)) return r.you;
     const stage = card.stage orelse return r.queued;
     if (std.mem.eql(u8, stage, "verifying") or std.mem.eql(u8, stage, "reviewing")) return r.checking;
     if (std.mem.eql(u8, stage, "fixing") or std.mem.eql(u8, stage, "landing")) return r.building;
@@ -140,7 +145,8 @@ fn reorder(app: *App, cards: []const *const Card, pick: usize, down: bool) !void
     app.home.?.landing_pick = other;
 }
 
-/// A key with the window open: `j` `k` pick, `J` `K` move the ticket, `L` lands a held one, `⏎`
+/// A key with the window open: `j` `k` pick, `J` `K` move the ticket, `H` holds it out of the gate
+/// line or releases it, `L` lands a held one, `⏎`
 /// or space opens its card, `esc` goes back.
 pub fn key(app: *App, pressed: []const u8) !void {
     const view = &app.home.?;
@@ -158,6 +164,10 @@ pub fn key(app: *App, pressed: []const u8) !void {
     }
     const card = cards[view.landing_pick];
     if (anyKey(pressed, &.{ "J", "K" })) return reorder(app, cards, view.landing_pick, anyKey(pressed, &.{"J"}));
+    if (anyKey(pressed, &.{"H"})) {
+        if (onHold(card)) try app.tellBabylon("babylon gate-release {d}", .{card.id}) else try app.tellBabylon("babylon gate-hold {d}", .{card.id});
+        return;
+    }
     if (anyKey(pressed, &.{"L"})) {
         if (held(card)) try app.tellBabylon("babylon land {d}", .{card.id});
         return;
@@ -168,10 +178,11 @@ pub fn key(app: *App, pressed: []const u8) !void {
     }
 }
 
-fn footKeys(out: *[5]keybar.Key) []const keybar.Key {
+fn footKeys(out: *[6]keybar.Key) []const keybar.Key {
     out.* = .{
         .{ .key = "J", .label = "lower", .press = "J" },
         .{ .key = "K", .label = "raise", .press = "K" },
+        .{ .key = "H", .label = "hold/release", .press = "H" },
         .{ .key = "L", .label = "land held", .press = "L" },
         .{ .key = "⏎", .label = "its card", .press = "\r" },
         .{ .key = "esc", .label = "back", .press = "\x1b" },
@@ -186,7 +197,7 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     const foot = rect.y + rect.h - 1;
     if (m.x <= rect.x or m.x + 1 >= rect.x + rect.w) return;
     if (m.y == foot) {
-        var list: [5]keybar.Key = undefined;
+        var list: [6]keybar.Key = undefined;
         const press = keybar.pressAt(" ", footKeys(&list), m.x -| (rect.x + 2)) orelse return;
         return key(app, press);
     }
@@ -259,8 +270,8 @@ pub fn paint(app: *App, w: *Writer) !void {
         }
         y += 1;
     }
-    var list: [5]keybar.Key = undefined;
-    var foot_buf: [96]u8 = undefined;
+    var list: [6]keybar.Key = undefined;
+    var foot_buf: [128]u8 = undefined;
     try bench.say(w, x0, foot, keybar.write(&foot_buf, " ", footKeys(&list)), r.dim, r.panel, false);
 }
 
@@ -275,7 +286,7 @@ fn paintTicket(app: *App, w: *Writer, r: @import("theme.zig").Roles, card: *cons
     const id = std.fmt.bufPrint(&idb, "#{d}", .{card.id}) catch "";
     try bench.say(w, x0 + 3, y, id, draw.repoHue(r, card.repo).hue, bg, true);
     var age_buf: [16]u8 = undefined;
-    const age = sheets.ago(&age_buf, card.stage_at, app.epoch);
+    const age = sheets.ago(&age_buf, if (onHold(card)) card.line_at else card.stage_at, app.epoch);
     const word = stageWord(card);
     const right_x = x0 + inner -| (cellCount(word) + 2 + cellCount(age));
     try bench.say(w, right_x, y, word, stageInk(r, card), bg, held(card));
