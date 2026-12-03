@@ -56,19 +56,20 @@ pub const Frame = struct {
     }
 };
 
-/// Under this many cells the frame is the rail alone: beside an open card there is no room for
-/// a right pane, and the card is the picked thing's detail.
+/// Under this many cells the frame is the rail alone: there is no room for a right pane.
 pub const rail_only_below = 60;
 
 /// The frame where it sits. The rail's width goes by the frame's with no card open, never by
 /// what is in it, so the rule between the two stays put from tab to tab and as a card opens: 60
 /// cells in a frame of 200, 54 of 150, 50 of 110, 40 of 90, and half of a narrower one; under
 /// `rail_only_below` cells the rail is the whole of it. Beside an open card the frame is the rail
-/// alone, no wider than with no card, narrower only where the card leaves it less.
+/// alone, as the card is the picked thing's detail: no wider than with no card, narrower only
+/// where the card leaves it less.
 pub fn frame(app: *const App, _: *const sheets.Sheet) Frame {
     const at = plan_ctl.planSlot(app, .rail);
     const rail = @min(railOf(app.columnRoom() -| 2), at.w -| 3);
-    if (at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = rail + 3, .h = at.h, .rail = rail };
+    const beside = app.boardW() < app.columnRoom();
+    if (beside or at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = rail + 3, .h = at.h, .rail = rail };
     return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = rail };
 }
 

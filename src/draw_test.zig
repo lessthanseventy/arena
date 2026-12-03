@@ -2066,7 +2066,7 @@ test "an age of a day or more reads in days, and a row's age keeps one width as 
     try std.testing.expectEqualSlices(usize, &.{ widths[0], widths[0], widths[0], widths[0] }, &widths);
 }
 
-test "a card opened beside Plan never makes the rail wider, and where the rail fits its edge stays put" {
+test "a card opened beside Plan leaves the rail alone, never wider, and where the rail fits its edge stays put" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.view_h = 50;
     app.side_folded = false;
@@ -2080,8 +2080,9 @@ test "a card opened beside Plan never makes the rail wider, and where the rail f
         app.home = .{ .detail = 7 };
         const open = draw_tabs.frame(&app, &sheet);
         try std.testing.expect(open.rail <= bare.rail);
-        // a rail-only frame's ╮ is at x + w - 2, a whole one's rule at x + rail + 1
-        if (open.w < draw_tabs.rail_only_below) {
+        if (app.boardW() < app.columnRoom()) {
+            try std.testing.expectEqual(open.rail + 3, open.w);
+            // a rail-only frame's ╮ is at x + w - 2, a whole one's rule at x + rail + 1
             try std.testing.expect(open.x + open.w - 2 <= bare.x + bare.rail + 1);
             if (open.rail == bare.rail) try std.testing.expectEqual(bare.x + bare.rail + 1, open.x + open.w - 2);
         }
