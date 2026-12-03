@@ -145,7 +145,7 @@ fn paintEmpty(w: *Writer, r: theme.Roles, pane: Rect) !void {
     try frameBox(w, r, pane, r.dim);
 }
 
-/// A ticket's line in the pane: its repo in words, its number, its name, and why at the right.
+/// A ticket's line in the pane: its repo named in its hue, its number in the same hue, its name, and why at the right.
 fn entry(w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: making.Entry, must: u32, lit: bool) !void {
     const bg = if (lit) r.raised else r.panel;
     try bench.fill(w, pane.x + 1, y, pane.w -| 2, bg);
