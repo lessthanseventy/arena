@@ -377,19 +377,19 @@ fn readFile(view: model.HomeView, p: tickets.Project) ?tickets.MadeFile {
     return null;
 }
 
-/// Where a made file is. babylon's `home` is a repo's name, which lives in `~/projects`; a path
+/// Where a made file is. babylon's `home` is a repo's name, which lives in the projects folder; a path
 /// stands as it is. A made path that climbs out of the home is none.
-fn filePath(buf: []u8, p: tickets.Project, file: tickets.MadeFile) ?[]const u8 {
+fn filePath(buf: []u8, projects: ?[]const u8, p: tickets.Project, file: tickets.MadeFile) ?[]const u8 {
     const home = p.home orelse return null;
     if (std.mem.indexOf(u8, file.path, "..") != null) return null;
     if (home.len > 0 and home[0] == '/') return std.fmt.bufPrint(buf, "{s}/{s}", .{ home, file.path }) catch null;
-    const base = std.c.getenv("HOME") orelse return null;
-    return std.fmt.bufPrint(buf, "{s}/projects/{s}/{s}", .{ std.mem.span(base), home, file.path }) catch null;
+    const base = projects orelse return null;
+    return std.fmt.bufPrint(buf, "{s}/{s}/{s}", .{ base, home, file.path }) catch null;
 }
 
 fn readText(app: *App, p: tickets.Project, file: tickets.MadeFile) ?[]u8 {
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = filePath(&path_buf, p, file) orelse return null;
+    const path = filePath(&path_buf, app.projects_dir, p, file) orelse return null;
     return std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(256 * 1024)) catch null;
 }
 
@@ -449,7 +449,7 @@ fn plainPath(path: []const u8) bool {
 
 fn openFile(app: *App, p: tickets.Project, file: tickets.MadeFile) !void {
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = filePath(&path_buf, p, file) orelse return say(app, "this project has no home to open it from");
+    const path = filePath(&path_buf, app.projects_dir, p, file) orelse return say(app, "this project has no home to open it from");
     if (!plainPath(path)) return say(app, "that file's name is not one arena opens");
     if (std.mem.endsWith(u8, path, ".html")) {
         _ = try app.runMarked("sent", &.{ "xdg-open", path }, false, null);
@@ -691,14 +691,12 @@ test "a file's name with a quote or a dollar is not opened" {
     try std.testing.expect(!plainPath("/home/a/it's.md"));
 }
 
-test "a made file is under the repo babylon names, a path home stands, and one climbing out is none" {
+test "a made file is under the projects folder, a path home stands, and one climbing out is none" {
     var buf: [256]u8 = undefined;
-    const home = std.mem.span(std.c.getenv("HOME").?);
-    var want: [256]u8 = undefined;
     const repo: tickets.Project = .{ .name = "b", .home = "research" };
     const file: tickets.MadeFile = .{ .path = "findings/a.md" };
-    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&want, "{s}/projects/research/findings/a.md", .{home}), filePath(&buf, repo, file).?);
+    try std.testing.expectEqualStrings("/srv/code/research/findings/a.md", filePath(&buf, "/srv/code", repo, file).?);
     const abs: tickets.Project = .{ .name = "b", .home = "/srv/b" };
-    try std.testing.expectEqualStrings("/srv/b/findings/a.md", filePath(&buf, abs, file).?);
-    try std.testing.expect(filePath(&buf, repo, .{ .path = "../x.md" }) == null);
+    try std.testing.expectEqualStrings("/srv/b/findings/a.md", filePath(&buf, "/srv/code", abs, file).?);
+    try std.testing.expect(filePath(&buf, "/srv/code", repo, .{ .path = "../x.md" }) == null);
 }

@@ -4746,6 +4746,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     }
     app.roles = @import("parts.zig").roles();
     app.home.?.focus = .plan;
+    app.projects_dir = "/srv/code";
     const view = &app.home.?;
     var got: [16384]u8 = undefined;
     const has = std.mem.indexOf;
@@ -4934,6 +4935,7 @@ test "a push that answers ok has its repo counted again, and the row reads what 
         app.repos_pushing.deinit(std.testing.allocator);
     }
     app.board_dir = dir;
+    app.projects_dir = "/srv/code";
     app.repos_next = std.math.maxInt(i64);
     app.home.?.repos = true;
     defer for (app.repo_git[0..app.repo_git_n]) |g| std.testing.allocator.free(g.text);
@@ -4970,6 +4972,7 @@ test "one status ask per repo is out at a time, and an answer that cannot be rea
     app.roles = @import("parts.zig").roles();
     app.home.?.focus = .plan;
     app.board_dir = dir;
+    app.projects_dir = "/srv/code";
     app.repos_next = std.math.maxInt(i64);
 
     try win_repos.open(&app);

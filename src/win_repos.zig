@@ -146,12 +146,13 @@ fn statusPath(app: *const App, repo: []const u8, buf: []u8) ?[]const u8 {
 /// repo's own file: no other job writes it. The first worktree listed is the main checkout.
 fn askStatus(app: *App, repo: []const u8, comptime fetched: bool) !void {
     var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const projects = app.projects_dir orelse return;
     const path = statusPath(app, repo, &buf) orelse return;
     const hash = std.hash.Wyhash.hash(0, repo);
     if (askedOut(app, hash)) return;
     const fetch = if (fetched) "git fetch -q origin \\$b 2>/dev/null; " else "";
     const deep = if (app.home) |h| h.repos and isPicked(app, repo) else false;
-    try app.send(.ignore, silent("cd \\\"\\$HOME/projects/{s}\\\" && b=\\$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^origin/||'); b=\\${{b:-main}}; deep={s}; {s}(echo --base; echo \\$b; i=0; git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; if [ \\$i = 0 ] || [ \\$deep = 1 ]; then git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; else echo \\\"# branch.head \\$(git -C \\\"\\$d\\\" symbolic-ref -q --short HEAD || echo '(detached)')\\\"; fi; if [ \\$deep = 1 ]; then echo --ahead; git -C \\\"\\$d\\\" rev-list --count \\$b..HEAD; fi; i=\\$((i+1)); done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/\\$b..\\$b; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' \\$b) >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ repo, if (deep) "1" else "0", fetch, path, path, path });
+    try app.send(.ignore, silent("cd \\\"{s}/{s}\\\" && b=\\$(git symbolic-ref -q --short refs/remotes/origin/HEAD | sed 's|^origin/||'); b=\\${{b:-main}}; deep={s}; {s}(echo --base; echo \\$b; i=0; git worktree list --porcelain | sed -n 's/^worktree //p' | while IFS= read -r d; do echo --wt; printf '%s\\n' \\\"\\$d\\\"; if [ \\$i = 0 ] || [ \\$deep = 1 ]; then git --no-optional-locks -C \\\"\\$d\\\" status --porcelain=v2 --branch; else echo \\\"# branch.head \\$(git -C \\\"\\$d\\\" symbolic-ref -q --short HEAD || echo '(detached)')\\\"; fi; if [ \\$deep = 1 ]; then echo --ahead; git -C \\\"\\$d\\\" rev-list --count \\$b..HEAD; fi; i=\\$((i+1)); done; echo --stash; git stash list | wc -l; echo --today; date -d 00:00 +%s; echo --unpushed; git log --format=%h origin/\\$b..\\$b; echo --log; git log -n 200 --format='%h %ct %s ‖ %(trailers:valueonly,separator=%x20)' \\$b) >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ projects, repo, if (deep) "1" else "0", fetch, path, path, path });
     if (app.status_out_n < app.status_out.len) {
         app.status_out[app.status_out_n] = .{ .repo = hash, .at = app.now };
         app.status_out_n += 1;
@@ -490,6 +491,7 @@ fn nextRequest(app: *App) void {
 pub fn runGit(app: *App, repo: []const u8, git: []const u8) !void {
     nextRequest(app);
     var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const projects = app.projects_dir orelse return;
     const path = app.detailPath(app.repos_req, &buf) orelse return;
     std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
     const hash = std.hash.Wyhash.hash(0, repo);
@@ -504,7 +506,7 @@ pub fn runGit(app: *App, repo: []const u8, git: []const u8) !void {
         break;
     }
     try app.repos_asked.append(app.gpa, .{ .id = app.repos_req, .repo = hash });
-    try app.send(.ignore, silent("git -C \\\"\\$HOME/projects/{s}\\\" {s} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ repo, git, path, path, path });
+    try app.send(.ignore, silent("git -C \\\"{s}/{s}\\\" {s} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ projects, repo, git, path, path, path });
 }
 
 fn say(app: *App, bad: bool, comptime fmt: []const u8, args: anytype) void {
@@ -1197,6 +1199,7 @@ pub fn askFiles(app: *App, repo: usize, row: usize) !void {
     const c = commitAt(gitText(app, name), row) orelse return;
     if (c.sha.len > 40 or name.len > 48 or filesFor(app, name, c.sha) != null) return;
     var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const projects = app.projects_dir orelse return;
     const path = filesPath(app, name, c.sha, &buf) orelse return;
     if (app.commit_files.items.len == files_kept) {
         const old = app.commit_files.orderedRemove(0);
@@ -1212,7 +1215,7 @@ pub fn askFiles(app: *App, repo: usize, row: usize) !void {
     @memcpy(e.repo[0..name.len], name);
     @memcpy(e.sha[0..c.sha.len], c.sha);
     try app.commit_files.append(app.gpa, e);
-    try app.send(.ignore, silent("git -C \\\"\\$HOME/projects/{s}\\\" show --stat --format= {s} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ name, c.sha, path, path, path });
+    try app.send(.ignore, silent("git -C \\\"{s}/{s}\\\" show --stat --format= {s} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ projects, name, c.sha, path, path, path });
 }
 
 /// Takes in the answers of the files asked for.

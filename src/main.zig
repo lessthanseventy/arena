@@ -568,7 +568,7 @@ test "forty quick repo picks leave one file per repo, and a ticket's pending det
     defer cwd.deleteTree(io, dir) catch {};
     const sent = try cwd.createFile(io, dir ++ "/tmux", .{ .read = true });
     defer sent.close(io);
-    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir };
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir, .projects_dir = "/srv/code" };
     defer app.detail.deinit(std.testing.allocator);
     defer app.detail_asked.deinit(std.testing.allocator);
     defer app.repos_asked.deinit(std.testing.allocator);
@@ -613,7 +613,7 @@ test "repo answers that land after all forty picks leave no file behind" {
     defer cwd.deleteTree(io, dir) catch {};
     const sent = try cwd.createFile(io, dir ++ "/tmux", .{ .read = true });
     defer sent.close(io);
-    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir };
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir, .projects_dir = "/srv/code" };
     defer app.detail.deinit(std.testing.allocator);
     defer app.repos_asked.deinit(std.testing.allocator);
     defer app.pending.deinit(std.testing.allocator);
@@ -647,7 +647,7 @@ test "a sweep deletes the detail files of a pid no longer running, never a runni
     defer cwd.deleteTree(io, dir) catch {};
     const sent = try cwd.createFile(io, dir ++ "/tmux", .{ .read = true });
     defer sent.close(io);
-    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir };
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir, .projects_dir = "/srv/code" };
     var live: [64]u8 = undefined;
     const live_name = try std.fmt.bufPrint(&live, dir ++ "/detail-{d}-5.txt", .{std.posix.system.getpid()});
     try cwd.writeFile(io, .{ .sub_path = live_name, .data = "mine\n" });
