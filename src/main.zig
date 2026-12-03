@@ -178,7 +178,7 @@ const BoardFile = struct {
                 return if (app.board != null) plan_ctl.boardKept(app, "didn't read", err) else {};
             },
         };
-        file.stamp = stamp;
+        file.stamp = update.Stamp.settled(stamp, update.Stamp.of(app.io, path));
         if (file.unread) {
             file.unread = false;
             plan_ctl.boardBack(app);

@@ -26,6 +26,14 @@ pub const Stamp = struct {
     pub fn eql(a: Stamp, b: Stamp) bool {
         return a.inode == b.inode and a.size == b.size and a.mtime == b.mtime;
     }
+
+    /// The stamp to remember for a file read between `before` and `after`: none when the file
+    /// changed meanwhile, as the text may be half written and must be read again.
+    pub fn settled(before: ?Stamp, after: ?Stamp) ?Stamp {
+        const b = before orelse return null;
+        const a = after orelse return null;
+        return if (a.eql(b)) b else null;
+    }
 };
 
 /// Whether the executable at `path` is no longer the one that started.
@@ -235,4 +243,13 @@ test "the build is run again only once it has stopped changing" {
     try std.testing.expect(!watch.step(null));
     try std.testing.expect(!watch.step(.{ .inode = 2, .size = 12, .mtime = 400 }));
     try std.testing.expect(watch.step(.{ .inode = 2, .size = 12, .mtime = 400 }));
+}
+
+test "a file that changed while it was read is not remembered, so it is read again" {
+    const a: Stamp = .{ .inode = 1, .size = 10, .mtime = 5 };
+    const b: Stamp = .{ .inode = 1, .size = 10, .mtime = 6 };
+    try std.testing.expect(Stamp.settled(a, a).?.eql(a));
+    try std.testing.expectEqual(null, Stamp.settled(a, b));
+    try std.testing.expectEqual(null, Stamp.settled(a, null));
+    try std.testing.expectEqual(null, Stamp.settled(null, a));
 }
