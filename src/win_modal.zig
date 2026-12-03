@@ -176,6 +176,11 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
             .step => if (win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]))) ink(app, "amber", 4) else .{},
         };
         try boxLine(w, &pen, edge, style, x, y, line, inner);
+        // the moved-on line's key is amber, after its ` · `, when the whole line fits
+        if (kind == .moved) if (std.mem.lastIndexOf(u8, line, " \u{b7} ")) |tail| if (cellCount(line) <= inner) {
+            try pen.set(w, ink(app, "amber", 4), null);
+            try w.print("\x1b[{d};{d}Hf", .{ y, x + 3 + 3 + cellCount(line[0..tail]) });
+        };
         if (kind != .options and kind != .fold and kind != .page) try app.grab.row(app.gpa, x + 2, y - 1, cut(line, inner), head.joins[at]);
         y += 1;
     }
@@ -381,6 +386,8 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
                 if (tail > lead.len) try bench.say(w, x0 + lead.len, y, cut(line[lead.len..tail], inner -| lead.len), hue, bg, false);
                 const gap_at = cellCount(line[0..tail]);
                 if (tail < line.len and gap_at + 3 < inner) try bench.say(w, x0 + gap_at, y, cut(line[tail..], inner -| gap_at), r.dim, bg, false);
+                // the key to press is amber, after the ` · ` of three cells, when the whole tail fits
+                if (tail < line.len and gap_at + cellCount(line[tail..]) <= inner) try bench.say(w, x0 + gap_at + 3, y, "f", r.you, bg, true);
             },
             .step => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
