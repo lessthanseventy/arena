@@ -131,8 +131,28 @@ fn inGoal(scope: Scope, given: *const tickets.Plan, ticket: u32) bool {
     return false;
 }
 
+/// `View.making_goal` for the tickets in no goal.
+pub const goal_none = std.math.maxInt(u32);
+
+/// What `View.making_goal` holds for goals-panel line `line`: the goal's epic, `goal_none` for the
+/// line of no goal, 0 for everything.
+pub fn goalEpic(b: *const tickets.Board, repos: []const []const u8, line: usize) u32 {
+    const at = goalAt(b, repos, line) orelse return 0;
+    if (at == no_goal) return goal_none;
+    return b.plan().?.goals[at].epic;
+}
+
+/// `Scope.goal` for the goal `epic` names; none while that goal is not on the board.
+pub fn goalOfEpic(b: *const tickets.Board, epic: u32) ?u16 {
+    if (epic == 0) return null;
+    if (epic == goal_none) return no_goal;
+    const given = b.plan() orelse return null;
+    for (given.goals, 0..) |goal, i| if (goal.epic == epic) return @intCast(i);
+    return null;
+}
+
 /// The goal line `line` of the goals panel is, as `Scope.goal` has it: none for everything.
-pub fn goalAt(b: *const tickets.Board, repos: []const []const u8, line: usize) ?u16 {
+fn goalAt(b: *const tickets.Board, repos: []const []const u8, line: usize) ?u16 {
     if (line == 0) return null;
     var which: [max_lines]usize = undefined;
     const n = openGoals(b, .{ .repos = repos }, &which);
@@ -588,9 +608,27 @@ test "a goal picked narrows the counts and the list to its tickets, no goal to t
     var found: Found = .{};
     collect(&b, .{ .goal = 0 }, 0, .where, 0, &found);
     try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
-    try std.testing.expectEqual(@as(?u16, 0), goalAt(&b, &.{}, 1));
-    try std.testing.expectEqual(@as(?u16, no_goal), goalAt(&b, &.{}, 2));
-    try std.testing.expectEqual(@as(?u16, null), goalAt(&b, &.{}, 0));
+    try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, &.{}, 1));
+    try std.testing.expectEqual(goal_none, goalEpic(&b, &.{}, 2));
+    try std.testing.expectEqual(@as(u32, 0), goalEpic(&b, &.{}, 0));
+    try std.testing.expectEqual(@as(?u16, 0), goalOfEpic(&b, 9));
+    try std.testing.expectEqual(@as(?u16, no_goal), goalOfEpic(&b, goal_none));
+    try std.testing.expectEqual(@as(?u16, null), goalOfEpic(&b, 77));
+}
+
+test "the goal picked stays that goal when the repo changes the goals panel's lines" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":2,"repo":"arena","state":"building"},{"ticket":3,"repo":"babylon","state":"building"}],"next":[],"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":2,"state":"building"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":3,"state":"building"}]}],"ideas":[]}}
+    );
+    defer b.deinit();
+    // B is line 2 of all repos, and line 1 of babylon's goals: its epic is what is kept
+    try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, &.{}, 2));
+    try std.testing.expectEqual(@as(?u16, 1), goalOfEpic(&b, 9));
+    var ls: Lines = undefined;
+    lines(&b, .{ .repos = &.{"babylon"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
+    lines(&b, .{ .repos = &.{"arena"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 0), ls.items[0].count);
 }
 
 test "the list is ordered by goal, what is in no goal last" {

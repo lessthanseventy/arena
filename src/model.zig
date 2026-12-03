@@ -392,9 +392,10 @@ pub const HomeView = struct {
     /// Making's repo row: 0 for all of the scope, else the place from 1 of the repo its panels
     /// are narrowed to.
     making_repo: usize = 0,
-    /// The goal Making's counts and list are narrowed to: the line of the goals panel last picked,
-    /// 0 for everything.
-    making_goal: usize = 0,
+    /// The goal Making's counts and list are narrowed to, by its epic (`making.goal_none` for the
+    /// tickets in no goal, 0 for everything): the goal last picked in the goals panel, which stays
+    /// that goal when the repo row or the board changes the panel's lines.
+    making_goal: u32 = 0,
     /// A Swarm or Solo project's view: the panel the keys are in, each panel's pick, whether the
     /// bottom pane's list has the keys (`swarm_item` its pick), and the made file read over the view
     /// (its place in the project's made list, plus one) with how far down it is scrolled.
