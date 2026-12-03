@@ -3343,6 +3343,28 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
     try std.testing.expect(lately.x >= made.x + made.w and lately.x + lately.w < f.x + f.rail);
 }
 
+test "the goal picked in Making stays that goal when the repo row is stepped, the pick staying on its line" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 200;
+    app.view_w = 200;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"arena","title":"a","status":"todo","epic_id":8},{"id":5,"repo":"babylon","title":"b","status":"todo","epic_id":9}],"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":4,"state":"todo"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":5,"state":"todo"}]}],
+        \\"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan };
+    const view = &app.home.?;
+    try plan_ctl.planKey(&app, "j");
+    try plan_ctl.planKey(&app, "j");
+    try std.testing.expectEqual(@as(u32, 9), view.making_goal);
+    try plan_ctl.planKey(&app, "]");
+    try std.testing.expectEqual(@as(usize, 1), view.making_repo);
+    try std.testing.expectEqual(@as(u32, 9), view.making_goal);
+}
+
 test "on Making j and k move between lines, h and l between panels, ⏎ goes into a line whose tickets are the rail, and h comes back to it" {
     var app = try tabsApp();
     defer app.board.?.deinit();
