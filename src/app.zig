@@ -3076,11 +3076,11 @@ pub const App = struct {
         }
         if (std.mem.eql(u8, need.kind, "push")) {
             var buf: [std.fs.max_path_bytes]u8 = undefined;
+            const projects = app.projects_dir orelse return;
             const path = app.detailPath(0, &buf) orelse return;
             std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
             if (app.detail_asked.items.len == 16) _ = app.detail_asked.orderedRemove(0);
             try app.detail_asked.append(app.gpa, 0);
-            const projects = app.projects_dir orelse return;
             try app.send(.ignore, silent("git -C \\\"{s}/{s}\\\" log --oneline origin/main..main >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ projects, need.repo, path, path, path });
             return;
         }

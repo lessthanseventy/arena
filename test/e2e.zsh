@@ -277,8 +277,9 @@ start_world() {
   inner select-window -t alpha:one
 
   # An empty HOME: no machine palette, so colours are the fallback ones. No motion: no slides to wait out.
+  # No BABYLON_PROJECTS: the repos are the world's $tmp/projects, never the caller's.
   outer new-session -d -s o -x 121 -y 24 \
-    "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 ARENA_LOOK_MS=2000 $bin -L $in alpha 2>$tmp/err; echo EXIT \$?; cat"
+    "env -u TMUX -u BABYLON_PROJECTS HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 ARENA_LOOK_MS=2000 $bin -L $in alpha 2>$tmp/err; echo EXIT \$?; cat"
   outer set -s set-clipboard on
   outer set -s extended-keys on
   # o is restarted below: with o its only session, the server would exit, and a new-session close
