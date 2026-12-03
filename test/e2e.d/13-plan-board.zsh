@@ -300,6 +300,8 @@ key h
 key k
 click ${(z)$(spot 'Wire the lanes')}
 check "a click on a ticket of the pane steps into it with the pick on that ticket" see '▌. #704'
+mouse 65 150 ${${(z)$(spot 'Wire the lanes')}[2]} M
+check "the wheel over the card of the ticket gone into leaves the pick on it" see '▌. #704'
 outer resize-window -t o -x 121 -y 24
 key h
 mouse 35 118 1 M
