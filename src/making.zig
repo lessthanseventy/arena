@@ -113,7 +113,7 @@ fn whereOf(item: tickets.NowItem) usize {
     if (eql(u8, stage, "queued")) return 2;
     if (eql(u8, stage, "verifying")) return 3;
     if (eql(u8, stage, "reviewing")) return 4;
-    if (eql(u8, stage, "landing") or eql(u8, stage, "landed") or eql(u8, item.state, "landing")) return 5;
+    if (item.installing()) return 5;
     return 0;
 }
 

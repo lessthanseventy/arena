@@ -2372,6 +2372,40 @@ test "a to-try card's modal lists its checks, j and k pick one, y says it works 
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'tried' '7' '3' 'no' 'late'") != null);
 }
 
+test "a landed card whose install has not finished says it installs first, offers no y or n, and ignores the keys" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 30;
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"Lights","status":"try","stage":"landed",
+        \\"checks":[{"n":1,"text":"it has buttons","result":null}]}],
+        \\"plan":{"now":[{"ticket":7,"repo":"arena","title":"Lights","state":"landing","stage":"landed"}],
+        \\"made":[{"ticket":7,"repo":"arena","short":"Lights","verdict":"untried"}]}}
+    );
+    defer app.board.?.deinit();
+    try std.testing.expectEqual(@as(usize, 0), tabs.untriedCount(&app.board.?));
+
+    app.home = .{ .detail = 7 };
+    const card = modal_ctl.modalCard(&app).?;
+    var head: App.CardHead = undefined;
+    modal_ctl.cardHead(card, 60, 0, false, &head);
+    try std.testing.expectEqualStrings("▲ installs first: try it once #7 is installed", head.lines[head.checks.? - 1]);
+
+    var buttons: [16]App.ModalButton = undefined;
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| {
+        try std.testing.expect(button.action != .tried_ok and button.action != .tried_no and button.action != .row_ok and button.action != .row_no);
+    }
+    try modal_ctl.modalKey(&app, "y");
+    var got: [64]u8 = undefined;
+    try std.testing.expectEqual(@as(usize, 0), try sent.readPositionalAll(std.testing.io, &got, 0));
+}
+
 test "after y on a check, the pick goes on to the next untried one, and round to an earlier one when none is after it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

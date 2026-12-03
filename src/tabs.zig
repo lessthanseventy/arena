@@ -436,7 +436,7 @@ fn wantThings(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Bo
 pub fn untriedCount(b: *const tickets.Board) usize {
     const given = b.plan() orelse return 0;
     var n: usize = 0;
-    for (given.made) |thing| n += @intFromBool(verdictOf(thing.verdict) == .to_try);
+    for (given.made) |thing| n += @intFromBool(verdictOf(thing.verdict) == .to_try and !given.installing(thing.ticket));
     return n;
 }
 
@@ -463,7 +463,7 @@ fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Bo
     releaseCard(s, b);
     var untried: usize = 0;
     for (given.made) |thing| {
-        if (see.inScope(thing.repo) and see.finds(thing.ticket, thing.short, thing.repo) and verdictOf(thing.verdict) == .to_try) untried += 1;
+        if (see.inScope(thing.repo) and see.finds(thing.ticket, thing.short, thing.repo) and verdictOf(thing.verdict) == .to_try and !given.installing(thing.ticket)) untried += 1;
     }
     s.add(.{ .kind = .head, .text = if (untried > 0) s.print("landed · {d} not tried yet", .{untried}) else "landed" });
     const from = s.n;
