@@ -57,6 +57,18 @@ click ${(z)$(spot '#934  Foot')}
 check "and the same click closes it" gone 'q close'
 cp $tmp/board.foot $tmp/run/babylon/board.json
 gone '#934'
+left_json=${foot_json/'"status":"try","stage":"landed"'/'"status":"done"'}
+print -r -- "${left_json%\}}"',"needs_you":[{"id":"left:934","kind":"left","ticket":934,"repo":"arena","text":"▲ #934 is done, its session is left running","actions":[{"key":"r","label":"check again","argv":["babylon","recheck","934"]}]}]}' >$tmp/run/babylon/board.json
+click ${(z)$(spot '#934 is done')}
+await shows 'q close'
+check "a done card whose item offers check again has one r, not reopen's" shows 'r check again'
+check "and no reopen" gone 'r reopen'
+: >$tmp/babylon
+key r
+check "r runs babylon recheck, through babylon" await last 'recheck 934'
+check "and asks no reopen" gone 'reopen #934'
+cp $tmp/board.foot $tmp/run/babylon/board.json
+gone '#934'
 outer resize-window -t o -x 121 -y 24
 print -r -- '' >$tmp/.config/ficciones/theme/palette.sh
 cp $tmp/board.slots $tmp/run/babylon/board.json
