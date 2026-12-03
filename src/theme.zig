@@ -90,7 +90,7 @@ pub const Roles = struct {
             .accent = amber,
             .on_accent = Theme.find(text, "INK") orelse return null,
             .you = amber,
-            .repo = .{ Theme.find(text, "LILAC") orelse amber, babylon(cyan, grey, .{ raised, tile, Theme.find(text, "SURFACE2") orelse return null, Theme.find(text, "SURFACE0") orelse return null }), cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
+            .repo = .{ Theme.find(text, "LILAC") orelse amber, babylon(cyan, .{ raised, tile, Theme.find(text, "SURFACE2") orelse return null, Theme.find(text, "SURFACE0") orelse return null }), cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
             .building = blue,
             .checking = cyan,
             .queued = dim,
@@ -104,20 +104,23 @@ pub const Roles = struct {
     pub const babylon_blue: RGB = .{ .r = 0x5F, .g = 0x8F, .b = 0xFF };
 
     /// babylon's hue, in degrees: the widest gap on the palettes' wheel, between the greens (moss,
-    /// landed) and cyan (reviewing). babylon is cyan turned to it, so it keeps cyan's brightness on
-    /// a dark palette and a light one.
+    /// landed) and cyan (reviewing). babylon is cyan turned to it.
     pub const babylon_hue: f32 = 155;
 
-    /// `cyan` turned to babylon's hue, then moved toward the text until it clears the contrast
-    /// floor on every face: turning toward green brightens it, which a light palette cannot take.
-    fn babylon(cyan: RGB, grey: RGB, faces: [4]RGB) RGB {
+    /// `cyan` turned to babylon's hue, then darkened (on a light palette) or lightened (on a dark
+    /// one) until it clears the contrast floor on every face: turning toward green brightens it,
+    /// which a light palette cannot take. Moving toward black or white keeps its hue and colour.
+    fn babylon(cyan: RGB, faces: [4]RGB) RGB {
         const turned = color.withHue(cyan, babylon_hue);
+        const black: RGB = .{ .r = 0, .g = 0, .b = 0 };
+        const white: RGB = .{ .r = 255, .g = 255, .b = 255 };
+        const pole = if (color.contrast(black, faces[3]) > color.contrast(white, faces[3])) black else white;
         var t: f32 = 0;
         while (t < 1) : (t += 0.05) {
-            const c = turned.mix(grey, t);
+            const c = turned.mix(pole, t);
             if (readableOn(c, faces)) return c;
         }
-        return grey;
+        return pole;
     }
 
     fn readableOn(c: RGB, faces: [4]RGB) bool {
@@ -195,6 +198,7 @@ test "on every palette babylon's hue is far on the wheel from each state and fro
         for ([_]RGB{ r.you, r.building, r.checking, r.failed, r.landed }) |other| {
             try std.testing.expect(color.hueApart(color.hue(babylon), color.hue(other)) >= 30);
         }
+        try std.testing.expect(@max(babylon.r, @max(babylon.g, babylon.b)) - @min(babylon.r, @min(babylon.g, babylon.b)) >= 0x30);
         for ([_]RGB{ r.ground, r.panel, r.tile, r.raised }) |face| {
             try std.testing.expect(color.contrast(babylon, face) >= color.floor);
         }
