@@ -329,7 +329,10 @@ fn b_need(app: *const App, at: usize) tickets.Need {
 /// The made file read over the view: its text, read-only and scrolled.
 fn readModal(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project) !void {
     const view = &app.home.?;
-    const file = p.made[@min(view.swarm_read - 1, p.made.len -| 1)];
+    const file = readFile(view.*, p) orelse {
+        view.swarm_read = 0;
+        return;
+    };
     const rect: Rect = .{ .x = g.area.x + 2, .y = g.area.y + 1, .w = g.area.w -| 4, .h = g.area.h -| 2 };
     app.grab.cover();
     try bench.window(w, r, rect.x, rect.y, rect.w, rect.h, if (file.title.len > 0) file.title else file.path, null, true);
@@ -364,10 +367,29 @@ fn readModal(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project) 
 
 const unreadable = "(cannot read this file)";
 
-fn readText(app: *App, p: tickets.Project, file: tickets.MadeFile) ?[]u8 {
+fn pathKey(path: []const u8) u64 {
+    return std.hash.Wyhash.hash(0, path) | 1;
+}
+
+/// The file being read, found by its path: none once the board no longer lists it.
+fn readFile(view: model.HomeView, p: tickets.Project) ?tickets.MadeFile {
+    for (p.made) |f| if (pathKey(f.path) == view.swarm_read) return f;
+    return null;
+}
+
+/// Where a made file is. babylon's `home` is a repo's name, which lives in `~/projects`; a path
+/// stands as it is. A made path that climbs out of the home is none.
+fn filePath(buf: []u8, p: tickets.Project, file: tickets.MadeFile) ?[]const u8 {
     const home = p.home orelse return null;
+    if (std.mem.indexOf(u8, file.path, "..") != null) return null;
+    if (home.len > 0 and home[0] == '/') return std.fmt.bufPrint(buf, "{s}/{s}", .{ home, file.path }) catch null;
+    const base = std.c.getenv("HOME") orelse return null;
+    return std.fmt.bufPrint(buf, "{s}/projects/{s}/{s}", .{ std.mem.span(base), home, file.path }) catch null;
+}
+
+fn readText(app: *App, p: tickets.Project, file: tickets.MadeFile) ?[]u8 {
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = std.fmt.bufPrint(&path_buf, "{s}/{s}", .{ home, file.path }) catch return null;
+    const path = filePath(&path_buf, p, file) orelse return null;
     return std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(256 * 1024)) catch null;
 }
 
@@ -382,10 +404,24 @@ fn keysOf(app: *const App, out: *[10]keybar.Key) []keybar.Key {
     const view = app.home.?;
     var n: usize = 0;
     const p = projectOf(app);
-    out[n] = .{ .key = "⏎", .label = if (view.swarm_deep) "open" else "step in", .press = "\r" };
-    n += 1;
-    out[n] = .{ .key = "space", .label = "read", .press = " " };
-    n += 1;
+    var live_buf: LiveBuf = .{};
+    const live = live_buf.fill(app);
+    const kind: ?swarm.Kind = if (picked(app, p, live)) |pk| pk.row.kind else null;
+    const into = kind != null and kind.? == .folder and !view.swarm_deep;
+    const label: []const u8 = switch (kind orelse .need) {
+        .file => "open",
+        .folder => if (view.swarm_deep) "open" else "step in",
+        .session, .agent => "go",
+        .need => "ticket",
+    };
+    if (kind != null) {
+        out[n] = .{ .key = "⏎", .label = label, .press = "\r" };
+        n += 1;
+    }
+    if (kind != null and !into and (kind.? == .file or kind.? == .folder)) {
+        out[n] = .{ .key = "space", .label = "read", .press = " " };
+        n += 1;
+    }
     out[n] = .{ .key = "L", .label = if (leadOf(p) != null) "lead" else "no lead yet", .press = "L" };
     n += 1;
     out[n] = .{ .key = "j k", .label = "move", .press = "j" };
@@ -412,9 +448,8 @@ fn plainPath(path: []const u8) bool {
 }
 
 fn openFile(app: *App, p: tickets.Project, file: tickets.MadeFile) !void {
-    const home = p.home orelse return say(app, "this project has no home to open it from");
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = std.fmt.bufPrint(&path_buf, "{s}/{s}", .{ home, file.path }) catch return;
+    const path = filePath(&path_buf, p, file) orelse return say(app, "this project has no home to open it from");
     if (!plainPath(path)) return say(app, "that file's name is not one arena opens");
     if (std.mem.endsWith(u8, path, ".html")) {
         _ = try app.runMarked("sent", &.{ "xdg-open", path }, false, null);
@@ -480,7 +515,7 @@ fn read(app: *App) void {
         },
         else => null,
     };
-    view.swarm_read = (at orelse return) + 1;
+    view.swarm_read = pathKey(p.made[at orelse return].path);
     view.swarm_scroll = 0;
     app.dirty = true;
 }
@@ -499,15 +534,17 @@ pub fn key(app: *App, pressed: []const u8) !bool {
     if (geo(app) == null) return false;
     app.dirty = true;
     if (view.swarm_read != 0) {
+        const p = projectOf(app);
+        const file = readFile(view.*, p) orelse {
+            view.swarm_read = 0;
+            return true;
+        };
         if (isDown(pressed)) view.swarm_scroll += 1;
         if (isUp(pressed)) view.swarm_scroll -|= 1;
         if (anyKey(pressed, &.{ "\x1b[6~", " " })) view.swarm_scroll += 10;
         if (anyKey(pressed, &.{"\x1b[5~"})) view.swarm_scroll -|= 10;
         if (anyKey(pressed, &.{ "\x1b", "q" })) view.swarm_read = 0;
-        if (isOpen(pressed)) {
-            const p = projectOf(app);
-            try openFile(app, p, p.made[@min(view.swarm_read - 1, p.made.len -| 1)]);
-        }
+        if (isOpen(pressed)) try openFile(app, p, file);
         return true;
     }
     var live_buf: LiveBuf = .{};
@@ -542,6 +579,10 @@ pub fn key(app: *App, pressed: []const u8) !bool {
         if (view.swarm_deep) view.swarm_deep = false else leave(app);
         return true;
     }
+    if (anyKey(pressed, &.{"?"})) {
+        say(app, "j k move · h l panel · ⏎ go or open · space read a file · L lead · esc back");
+        return true;
+    }
     if (anyKey(pressed, &.{"L"})) {
         try lead(app);
         return true;
@@ -561,8 +602,8 @@ fn inside(rect: Rect, x: u16, y: u16) bool {
     return x >= rect.x and x < rect.x + rect.w and y >= rect.y and y < rect.y + rect.h;
 }
 
-/// A left click under the head: a row picks it, the picked row again does what ⏎ does, the foot's
-/// keys press themselves.
+/// A left click under the head: a row picks it, the picked file again is read, the foot's keys
+/// press themselves.
 pub fn click(app: *App, m: keys.Mouse) !void {
     const g = geo(app) orelse return;
     const view = &app.home.?;
@@ -592,19 +633,28 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     const live = live_buf.fill(app);
     for (swarm.panels) |panel| {
         const rect = g.panel(panel);
-        if (!inside(rect, m.x, m.y) or m.y == rect.y or m.y + 1 >= rect.y + rect.h) continue;
+        if (!inside(rect, m.x, m.y)) continue;
+        if (m.y == rect.y or m.y + 1 >= rect.y + rect.h) {
+            view.swarm_panel = panel;
+            view.swarm_deep = false;
+            return;
+        }
         var rows: swarm.Rows = undefined;
         swarm.rows(&app.board.?, p, live, panel, &rows);
         const pick = view.swarmPick(panel);
         const room: usize = rect.h - 2;
         const top = std.math.sub(usize, pick.* + 1, room) catch 0;
         const at = top + (m.y - rect.y - 1);
-        if (at >= rows.n) return;
+        if (at >= rows.n) {
+            view.swarm_panel = panel;
+            view.swarm_deep = false;
+            return;
+        }
         const again = view.swarm_panel == panel and pick.* == at and !view.swarm_deep;
         view.swarm_panel = panel;
         view.swarm_deep = false;
         pick.* = at;
-        if (again) try enter(app);
+        if (again) try clickAgain(app);
         return;
     }
     if (inside(g.bottom, m.x, m.y) and view.swarm_deep and m.y > g.bottom.y and m.y + 1 < g.bottom.y + g.bottom.h) {
@@ -616,10 +666,22 @@ pub fn click(app: *App, m: keys.Mouse) !void {
         if (at >= n) return;
         const again = view.swarm_item == at;
         view.swarm_item = at;
-        if (again) try enter(app);
-        return;
+        if (again) read(app);
     }
-    if (inside(g.bottom, m.x, m.y)) try enter(app);
+}
+
+/// A click on what is already picked: a file is read, a folder is stepped into. A session or a
+/// need is gone to by `⏎` alone: a click never sends a command.
+fn clickAgain(app: *App) !void {
+    const p = projectOf(app);
+    var live_buf: LiveBuf = .{};
+    const live = live_buf.fill(app);
+    const pk = picked(app, p, live) orelse return;
+    switch (pk.row.kind) {
+        .file => read(app),
+        .folder => try enter(app),
+        .session, .agent, .need => {},
+    }
 }
 
 test "a file's name with a quote or a dollar is not opened" {
@@ -627,4 +689,16 @@ test "a file's name with a quote or a dollar is not opened" {
     try std.testing.expect(!plainPath("/home/a/a b.md"));
     try std.testing.expect(!plainPath("/home/a/$(x).md"));
     try std.testing.expect(!plainPath("/home/a/it's.md"));
+}
+
+test "a made file is under the repo babylon names, a path home stands, and one climbing out is none" {
+    var buf: [256]u8 = undefined;
+    const home = std.mem.span(std.c.getenv("HOME").?);
+    var want: [256]u8 = undefined;
+    const repo: tickets.Project = .{ .name = "b", .home = "research" };
+    const file: tickets.MadeFile = .{ .path = "findings/a.md" };
+    try std.testing.expectEqualStrings(try std.fmt.bufPrint(&want, "{s}/projects/research/findings/a.md", .{home}), filePath(&buf, repo, file).?);
+    const abs: tickets.Project = .{ .name = "b", .home = "/srv/b" };
+    try std.testing.expectEqualStrings("/srv/b/findings/a.md", filePath(&buf, abs, file).?);
+    try std.testing.expect(filePath(&buf, repo, .{ .path = "../x.md" }) == null);
 }

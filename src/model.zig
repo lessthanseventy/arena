@@ -399,7 +399,8 @@ pub const HomeView = struct {
     swarm_sessions: usize = 0,
     swarm_deep: bool = false,
     swarm_item: usize = 0,
-    swarm_read: usize = 0,
+    /// The made file read over the view, by a hash of its path (0 none): the list moves under it.
+    swarm_read: u64 = 0,
     swarm_scroll: usize = 0,
     /// The scope chip's dropdown is open, its keys on row `scope_row` (0 all, then the picker's).
     scope_open: bool = false,
