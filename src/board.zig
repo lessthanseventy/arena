@@ -288,6 +288,8 @@ pub const Pause = struct {
 pub const Held = struct {
     why: []const u8 = "",
     by: ?u32 = null,
+    /// What babylon says more of the reason: `held by #2468, #2483` for a repo cap.
+    detail: []const u8 = "",
 
     /// The one word of the row: `after #1186`, `cap full`, `needs you`. An unknown reason is shown
     /// as babylon spells it.
@@ -308,8 +310,11 @@ pub const Held = struct {
             .{ "queued", "queued" },
             .{ "not todo", "not todo" },
         };
-        for (words) |pair| if (eql(u8, h.why, pair[0])) return pair[1];
-        return h.why;
+        const said = for (words) |pair| {
+            if (eql(u8, h.why, pair[0])) break pair[1];
+        } else h.why;
+        if (h.detail.len > 0 and !eql(u8, h.why, "blocked")) return std.fmt.bufPrint(buf, "{s} \u{b7} {s}", .{ said, h.detail }) catch said;
+        return said;
     }
 };
 

@@ -2,6 +2,7 @@
 //! the rail of things on the left, the thing picked on the right, and its keys in the bottom border.
 const std = @import("std");
 const theme = @import("theme.zig");
+const color = @import("color.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
@@ -622,31 +623,73 @@ fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.R
     try bench.say(w, rx + 1, y, bw.buffered(), draw.repoHue(r, said.repo).hue, r.panel, false);
     var count_buf: [48]u8 = undefined;
     var on: usize = 0;
+    var landing: usize = 0;
     for (b.plan().?.now) |item| {
         for (goal.steps) |step| if (step.ticket == item.ticket) {
-            on += 1;
+            if (std.mem.eql(u8, item.state, "landing")) landing += 1 else on += 1;
         };
     }
     const made = std.fmt.bufPrint(&count_buf, "{d} of {d} made", .{ goal.landed, goal.total }) catch "";
     try bench.say(w, rx + 12, y, made, if (goal.landed == goal.total) r.landed else r.dim, r.panel, false);
     if (goal.landed < goal.total) {
-        var on_buf: [32]u8 = undefined;
-        const who = if (on == 0) " · no one is on it" else std.fmt.bufPrint(&on_buf, " · {d} being made now", .{on}) catch "";
-        try draw.sayCut(w, rx + 12 + cellCount(made), y, who, inner -| (11 + cellCount(made)), if (on == 0) r.dim else r.building, r.panel, false);
+        var on_buf: [48]u8 = undefined;
+        const who = if (on + landing == 0) " · no one is on it" else if (landing == 0) std.fmt.bufPrint(&on_buf, " · {d} building now", .{on}) catch "" else if (on == 0) std.fmt.bufPrint(&on_buf, " · {d} landing", .{landing}) catch "" else std.fmt.bufPrint(&on_buf, " · {d} building now · {d} landing", .{ on, landing }) catch "";
+        try draw.sayCut(w, rx + 12 + cellCount(made), y, who, inner -| (11 + cellCount(made)), if (on + landing == 0) r.dim else r.building, r.panel, false);
     }
-    y += 2;
+    y += 1;
+    var used: usize = 0;
+    if (tabs.pausedWhy(b.plan().?, b, goal)) |why| {
+        var why_buf: [128]u8 = undefined;
+        try draw.sayCut(w, rx + 1, y, std.fmt.bufPrint(&why_buf, "paused: {s}", .{why}) catch "paused", inner, r.you, r.panel, false);
+        y += 1;
+        used += 1;
+    }
+    var holds: [16]tabs.Hold = undefined;
+    const held_up = tabs.holding(b, b.plan().?, row.item, &holds);
+    for (held_up, 0..) |first, i| {
+        // one line for each holder, at its first hold
+        if (for (held_up[0..i]) |seen| {
+            if (seen.holder == first.holder) break true;
+        } else false) continue;
+        if (used + 4 >= f.body() - top) break;
+        var hx: usize = rx + 1;
+        var head_buf: [32]u8 = undefined;
+        const head_said = std.fmt.bufPrint(&head_buf, "#{d} holds ", .{first.holder}) catch "";
+        try bench.say(w, hx, y, head_said, r.dim, r.panel, false);
+        hx += cellCount(head_said);
+        var more = false;
+        for (held_up[i..]) |other| {
+            if (other.holder != first.holder) continue;
+            if (hx + 8 > rx + inner) break;
+            var id_buf: [32]u8 = undefined;
+            const id_said = std.fmt.bufPrint(&id_buf, "{s}#{d} ", .{ if (more) ", " else "", other.held }) catch "";
+            try bench.say(w, hx, y, id_said, r.dim, r.panel, false);
+            hx += cellCount(id_said);
+            var name_buf: [48]u8 = undefined;
+            const name_said = std.fmt.bufPrint(&name_buf, "({s})", .{b.plan().?.goals[other.goal].name()}) catch "";
+            const room = (rx + inner) -| hx;
+            try draw.sayCut(w, hx, y, name_said, room, color.dimFg(draw.goalHue(b, r, b.plan().?.goals[other.goal]), r.panel), r.panel, false);
+            hx += @min(cellCount(name_said), room);
+            more = true;
+        }
+        y += 1;
+        used += 1;
+    }
+    y += 1;
+    used += 1;
 
     var buf: [sheets.max_rows]tabs.PartLine = undefined;
-    for (tabs.grouped(b, rows.rows[0..rows.n], app.epoch, &buf, f.body() - top)) |line| {
+    for (tabs.grouped(b, rows.rows[0..rows.n], app.epoch, &buf, f.body() - top -| used)) |line| {
         switch (line) {
             .gap => {},
             .head => |group| {
                 var name: [32]u8 = undefined;
                 const hue = switch (group.part) {
                     .to_try => r.you,
-                    .making => r.building,
-                    .next, .ready => r.text,
+                    .building, .landing => r.building,
+                    .ready => r.text,
                     .waiting => r.queued,
+                    .parked => r.dim,
                     .made => r.landed,
                     .closed => r.dim,
                 };
@@ -729,8 +772,21 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
     var right_buf: [128]u8 = undefined;
     const right = rightOf(ended, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
-    const right_x = x + width -| (cellCount(right) + 1);
+    var tag_buf: [24]u8 = undefined;
+    const tag = draw.clipMark(&tag_buf, line.tag, 18);
+    const tag_w = if (tag.len > 0) 3 + cellCount(tag) else 0;
+    const note_w = if (line.note.len > 0) 3 + cellCount(line.note) else 0;
+    const right_x = x + width -| (cellCount(right) + tag_w + note_w + 1);
     try bench.say(w, right_x, y, right, stateInk(r, line), bg, false);
+    var tail_x = right_x + cellCount(right);
+    if (tag.len > 0) {
+        try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
+        const goal_hue = if (line.tag_goal) |at| draw.goalHue(&app.board.?, r, app.board.?.plan().?.goals[at]) else r.dim;
+        try bench.say(w, tail_x + 3, y, tag, color.dimFg(goal_hue, bg), bg, false);
+        tail_x += tag_w;
+    }
+    if (line.note.len > 0) try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
+    if (line.note.len > 0) try bench.say(w, tail_x + 3, y, line.note, r.dim, bg, false);
     if (line.bar) {
         var bar_buf: [32]u8 = undefined;
         var bw: Writer = .fixed(&bar_buf);
@@ -827,6 +883,7 @@ fn showsId(row: sheets.Row) bool {
 
 /// What a row says at its right end: its bar's landed of total, its count, or its state and how long.
 fn rightOf(line: tabs.Line, buf: []u8) []const u8 {
+    if (line.bar and line.state.len > 0) return std.fmt.bufPrint(buf, "{s}  {d}/{d}", .{ line.state, line.done, line.total }) catch "";
     if (line.bar) return std.fmt.bufPrint(buf, "{d}/{d}", .{ line.done, line.total }) catch "";
     if (line.count) |n| return std.fmt.bufPrint(buf, "{d}", .{n}) catch "";
     if (line.time.len > 0 and line.state.len > 0) return std.fmt.bufPrint(buf, "{s}  {s}", .{ line.state, line.time }) catch line.state;

@@ -246,38 +246,150 @@ pub fn waitsOn(b: *const tickets.Board, row: sheets.Row) ?u32 {
 /// and what is over last.
 pub const Part = enum {
     to_try,
-    making,
-    next,
+    building,
+    landing,
     ready,
     waiting,
+    parked,
     made,
     closed,
 
     pub fn label(part: Part) []const u8 {
         return switch (part) {
             .to_try => "yours to try",
-            .making => "being made",
-            .next => "next",
+            .building => "building",
+            .landing => "landing",
             .ready => "ready",
             .waiting => "waiting",
+            .parked => "parked",
             .made => "made",
             .closed => "closed",
         };
     }
 
-    /// A step that waits on nothing and is in nobody's hands is ready, not waiting.
+    /// Ready is a step in next that nothing holds, the one thing auto would start now. A step
+    /// something holds back waits; one out of next is parked, whatever its why.
     fn of(b: *const tickets.Board, row: sheets.Row, epoch: i64) Part {
         var words: Words = .{};
-        return switch (describe(b, row, epoch, &words).mark) {
-            .to_try => .to_try,
-            .moving, .held => .making,
-            .next => .next,
-            .landed, .works => .made,
-            .closed => .closed,
-            else => if (waitsOn(b, row) == null) .ready else .waiting,
+        const line = describe(b, row, epoch, &words);
+        switch (line.mark) {
+            .to_try => return .to_try,
+            .landed, .works => return .made,
+            .closed => return .closed,
+            else => {},
+        }
+        const given = b.plan() orelse return .waiting;
+        return switch (row.kind) {
+            .now => if (std.mem.eql(u8, given.now[row.item].state, "landing")) .landing else .building,
+            .next => if (line.mark == .waiting) .waiting else .ready,
+            .step => if (line.mark == .held) .building else if (tickets.Wait.first(given.goals[row.item].steps[row.part].waits_on) != null) .waiting else .parked,
+            else => .building,
         };
     }
 };
+
+/// The index in the plan's goals of the goal that has ticket `id` as a step.
+fn goalOf(given: *const tickets.Plan, id: u32) ?usize {
+    for (given.goals, 0..) |goal, at| for (goal.steps) |step| if (step.ticket == id) return at;
+    return null;
+}
+
+fn nextOf(given: *const tickets.Plan, id: u32) ?*const tickets.Next {
+    for (given.next) |*item| if (item.ticket == id) return item;
+    return null;
+}
+
+/// Whether ticket `own` waits on `on` for the files they both edit and no link of its own.
+fn sameFiles(b: *const tickets.Board, own: u32, on: u32) bool {
+    const card = cardOf(b, own) orelse return false;
+    if (std.mem.indexOfScalar(u32, card.blocked_by, on) != null) return false;
+    for (card.overlaps) |clash| if (clash.ticket == on) return true;
+    return false;
+}
+
+/// Says in `line` that ticket `own`, a step of the goal whose epic is `under`, waits on ticket
+/// `on` (`verb` is `waits on` or `after`): the other's goal when it is another goal's, and the
+/// files when that is why.
+fn waitLine(b: *const tickets.Board, given: *const tickets.Plan, under: ?u32, own: u32, verb: []const u8, on: u32, files: bool, words: *Words, line: *Line) void {
+    line.mark = .waiting;
+    line.state = std.fmt.bufPrint(&words.state, "{s} #{d}", .{ verb, on }) catch verb;
+    if (goalOf(given, on)) |at| if (given.goals[at].epic != (under orelse 0)) {
+        line.tag = given.goals[at].name();
+        line.tag_goal = at;
+    };
+    if (files or sameFiles(b, own, on)) line.note = "same files";
+}
+
+/// The tickets that hold ticket `id` back: its steps' links, next's waits and holds, its card's blocks.
+fn waitsOf(b: *const tickets.Board, given: *const tickets.Plan, id: u32, out: []u32) []u32 {
+    var n: usize = 0;
+    const add = struct {
+        fn one(list: []u32, count: *usize, v: u32) void {
+            if (count.* < list.len and std.mem.indexOfScalar(u32, list[0..count.*], v) == null) {
+                list[count.*] = v;
+                count.* += 1;
+            }
+        }
+    }.one;
+    if (goalOf(given, id)) |at| for (given.goals[at].steps) |step| if (step.ticket == id) for (step.waits_on) |wait| {
+        if (wait.ticket) |on| add(out, &n, on);
+        if (wait.until) |on| add(out, &n, on);
+    };
+    if (nextOf(given, id)) |item| {
+        for (item.waits_on) |wait| {
+            if (wait.ticket) |on| add(out, &n, on);
+            if (wait.until) |on| add(out, &n, on);
+        }
+        if (item.held) |held| if (held.by) |on| if (std.mem.eql(u8, held.why, "blocked") or std.mem.eql(u8, held.why, "overlap")) add(out, &n, on);
+    }
+    if (cardOf(b, id)) |card| for (card.blocked_by) |on| add(out, &n, on);
+    return out[0..n];
+}
+
+/// What one ticket of a goal holds up in another goal.
+pub const Hold = struct { holder: u32, held: u32, goal: usize };
+
+/// The tickets of other goals that wait on a ticket of goal `goal`, in the plan's order.
+pub fn holding(b: *const tickets.Board, given: *const tickets.Plan, goal: usize, out: []Hold) []Hold {
+    var n: usize = 0;
+    for (given.goals, 0..) |other, at| {
+        if (at == goal) continue;
+        for (other.steps) |step| {
+            if (isDone(step.state)) continue;
+            var buf: [16]u32 = undefined;
+            for (waitsOf(b, given, step.ticket, &buf)) |on| {
+                if (n == out.len) return out[0..n];
+                const mine = goalOf(given, on) orelse continue;
+                if (mine != goal) continue;
+                out[n] = .{ .holder = on, .held = step.ticket, .goal = at };
+                n += 1;
+            }
+        }
+    }
+    return out[0..n];
+}
+
+fn isDone(state: []const u8) bool {
+    return std.mem.eql(u8, state, "landed") or std.mem.eql(u8, state, "closed");
+}
+
+/// Why a goal whose steps auto will not start reads paused: every open step of it is out of next
+/// (or held in it) and one of them is parked. The parked why that says most.
+pub fn pausedWhy(given: *const tickets.Plan, b: *const tickets.Board, goal: tickets.Goal) ?[]const u8 {
+    var why: ?[]const u8 = null;
+    for (goal.steps) |step| {
+        if (isDone(step.state)) continue;
+        if (inNow(given, step.ticket)) return null;
+        if (nextOf(given, step.ticket)) |item| {
+            if (item.held == null or heldByAll(item.held.?)) return null;
+            continue;
+        }
+        const card = cardOf(b, step.ticket) orelse continue;
+        const parked = card.parked orelse continue;
+        if (why == null or std.mem.eql(u8, why.?, "not in next")) why = parked.why;
+    }
+    return why;
+}
 
 /// A line of a goal's steps on the right: a group's heading with how many it holds, a step (its
 /// place in the rows, and how far in it sits under the step it waits on), the gap between two
@@ -616,10 +728,15 @@ pub const Line = struct {
     total: u32 = 0,
     bar: bool = false,
     count: ?usize = null,
+    /// The name of the other goal a wait is on a ticket of, `tag_goal` its place in the plan.
+    tag: []const u8 = "",
+    tag_goal: ?usize = null,
+    /// Why it waits, after the other goal: `same files`.
+    note: []const u8 = "",
 };
 
 /// Room for the words a row's line prints.
-pub const Words = struct { state: [64]u8 = undefined, time: [16]u8 = undefined };
+pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined };
 
 /// What row `row` says, for the board `b` at second `epoch`.
 pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
@@ -636,7 +753,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
                     repo = repoOf(given, b, step.ticket);
                 }
             }
-            return .{ .mark = if (moving) .moving else .waiting, .repo = repo, .name = goal.name(), .done = goal.landed, .total = goal.total, .bar = true };
+            return .{ .mark = if (moving) .moving else .waiting, .repo = repo, .name = goal.name(), .done = goal.landed, .total = goal.total, .bar = true, .state = if (pausedWhy(given, b, goal) != null) "paused" else "" };
         },
         .alone => return .{ .mark = .group, .name = "standing alone", .count = row.count },
         .line => return .{ .mark = .group, .name = row.text, .count = row.count },
@@ -685,24 +802,38 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         },
         .next => {
             const item = given.next[row.item];
-            const wait = tickets.Wait.first(item.waits_on);
-            const state = if (wait) |on| (if (on.ticket) |t| std.fmt.bufPrint(&words.state, "waits on #{d}", .{t}) catch "waits" else std.fmt.bufPrint(&words.state, "after #{d}", .{on.until.?}) catch "waits") else if (item.held) |held| (if (heldByAll(held)) "" else held.word(&words.state)) else "";
-            return .{ .mark = if (wait != null) .waiting else .next, .repo = item.repo, .name = item.name(), .state = state };
+            var line: Line = .{ .mark = .next, .repo = item.repo, .name = item.name() };
+            const under = if (row.under) |_| row.under else if (goalOf(given, item.ticket)) |at| given.goals[at].epic else null;
+            if (tickets.Wait.first(item.waits_on)) |on| {
+                if (on.ticket) |t| waitLine(b, given, under, item.ticket, "waits on", t, false, words, &line) else waitLine(b, given, under, item.ticket, "after", on.until.?, false, words, &line);
+            } else if (item.held) |held| if (!heldByAll(held)) {
+                const files = std.mem.eql(u8, held.why, "overlap");
+                if (held.by != null and (files or std.mem.eql(u8, held.why, "blocked"))) {
+                    waitLine(b, given, under, item.ticket, "waits on", held.by.?, files, words, &line);
+                } else {
+                    line.mark = .waiting;
+                    line.state = held.word(&words.state);
+                }
+            };
+            return line;
         },
         .step => {
             const step = given.goals[row.item].steps[row.part];
             const card = cardOf(b, step.ticket);
             const repo = if (card) |c| c.repo else null;
             const name = if (card) |c| c.name() else step.short orelse nameOf(given, b, step.ticket);
-            for (step.waits_on) |wait| if (wait.ticket) |on| {
-                return .{ .mark = .waiting, .repo = repo, .name = name, .state = std.fmt.bufPrint(&words.state, "waits on #{d}", .{on}) catch "waits" };
-            };
+            if (tickets.Wait.first(step.waits_on)) |wait| {
+                var line: Line = .{ .repo = repo, .name = name };
+                if (wait.ticket) |on| waitLine(b, given, given.goals[row.item].epic, step.ticket, "waits on", on, false, words, &line) else waitLine(b, given, given.goals[row.item].epic, step.ticket, "after", wait.until.?, false, words, &line);
+                return line;
+            }
             const eql = std.mem.eql;
             if (eql(u8, step.state, "landed")) return .{ .mark = .landed, .repo = repo, .name = name, .state = "made" };
             if (eql(u8, step.state, "closed")) return .{ .mark = .closed, .repo = repo, .name = name, .state = "closed" };
             if (eql(u8, step.state, "to_try")) return .{ .mark = .to_try, .repo = repo, .name = name, .state = "to try" };
             if (eql(u8, step.state, "failed") or eql(u8, step.state, "sent_back")) return .{ .mark = .held, .repo = repo, .name = name, .state = "sent back" };
-            return .{ .mark = .waiting, .repo = repo, .name = name };
+            const why = if (card) |c| (if (c.parked) |parked| parked.why else "not in next") else "not in next";
+            return .{ .mark = .waiting, .repo = repo, .name = name, .state = why };
         },
         .todo, .backlog => {
             const card = cardOf(b, row.ticket orelse 0) orelse return .{ .name = "" };
@@ -1012,4 +1143,55 @@ test "the tabs step round, Machine among them only where it shows, and only thin
     try std.testing.expectEqual(Tab.want, Tab.machine.step(true, true));
     try std.testing.expectEqual(Tab.machine, Tab.want.step(false, true));
     try std.testing.expect(opens(.goal) and opens(.repo) and !opens(.made) and !opens(.idea));
+}
+
+test "a goal's card sorts steps by what holds them: held next rows wait with why, parked ones are parked, and waits name the other goal" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"babylon","title":"A","status":"doing"},
+        \\{"id":3,"repo":"babylon","title":"C","status":"todo","overlaps":[{"files":["a.ex"],"kind":"file","ticket":1}]},
+        \\{"id":4,"repo":"arena","title":"D","status":"todo"},
+        \\{"id":5,"repo":"arena","title":"E","status":"todo","parked":{"why":"paused until pipeline"}},
+        \\{"id":6,"repo":"arena","title":"F","status":"todo"},
+        \\{"id":7,"repo":"arena","title":"G","status":"todo","parked":{"why":"paused until pipeline"}}],
+        \\"plan":{"now":[{"ticket":1,"repo":"babylon","title":"A","state":"landing"}],
+        \\"next":[{"ticket":3,"repo":"babylon","title":"C","held":{"why":"overlap","by":1,"detail":""}},
+        \\{"ticket":4,"repo":"arena","title":"D","held":{"why":"repo cap","by":null,"detail":"held by #8, #9"}},
+        \\{"ticket":6,"repo":"arena","title":"F"}],
+        \\"goals":[{"epic":10,"title":"landing queue","total":1,"landed":0,"steps":[{"ticket":1,"state":"landing"}]},
+        \\{"epic":20,"title":"loose ends","total":3,"landed":0,"steps":[{"ticket":3,"state":"next"},{"ticket":4,"state":"next"},{"ticket":5,"state":"next"},{"ticket":6,"state":"next"}]},
+        \\{"epic":30,"title":"asleep","total":1,"landed":0,"steps":[{"ticket":7,"state":"next"}]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer b.deinit();
+    const given = b.plan().?;
+    var words: Words = .{};
+
+    const now: sheets.Row = .{ .kind = .now, .item = 0, .ticket = 1, .under = 10 };
+    try std.testing.expectEqual(Part.landing, Part.of(&b, now, 0));
+
+    const overlap: sheets.Row = .{ .kind = .next, .item = 0, .ticket = 3, .under = 20 };
+    const held = describe(&b, overlap, 0, &words);
+    try std.testing.expectEqual(Part.waiting, Part.of(&b, overlap, 0));
+    try std.testing.expectEqualStrings("waits on #1", held.state);
+    try std.testing.expectEqualStrings("landing queue", held.tag);
+    try std.testing.expectEqualStrings("same files", held.note);
+
+    const capped: sheets.Row = .{ .kind = .next, .item = 1, .ticket = 4, .under = 20 };
+    try std.testing.expectEqual(Part.waiting, Part.of(&b, capped, 0));
+    try std.testing.expectEqualStrings("repo cap \u{b7} held by #8, #9", describe(&b, capped, 0, &words).state);
+
+    const parked: sheets.Row = .{ .kind = .step, .item = 1, .part = 2, .ticket = 5, .under = 20 };
+    try std.testing.expectEqual(Part.parked, Part.of(&b, parked, 0));
+    try std.testing.expectEqualStrings("paused until pipeline", describe(&b, parked, 0, &words).state);
+
+    const free: sheets.Row = .{ .kind = .next, .item = 2, .ticket = 6, .under = 20 };
+    try std.testing.expectEqual(Part.ready, Part.of(&b, free, 0));
+
+    var out: [4]Hold = undefined;
+    const up = holding(&b, given, 0, &out);
+    try std.testing.expectEqual(@as(usize, 1), up.len);
+    try std.testing.expectEqual(Hold{ .holder = 1, .held = 3, .goal = 1 }, up[0]);
+
+    try std.testing.expectEqual(@as(?[]const u8, null), pausedWhy(given, &b, given.goals[1]));
+    try std.testing.expectEqualStrings("paused until pipeline", pausedWhy(given, &b, given.goals[2]).?);
 }
