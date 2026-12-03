@@ -501,3 +501,15 @@ test "a repo narrows every panel to its tickets" {
     for (ls.slice()) |line| all += line.count;
     try std.testing.expectEqual(@as(usize, 1), all);
 }
+
+test "the list is ordered by goal, what is in no goal last" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":2,"repo":"arena","title":"Loose","state":"building"}],"next":[{"ticket":3,"repo":"arena","title":"Stepped","why":"","waits_on":[]}],"goals":[{"epic":9,"title":"Ship","total":1,"landed":0,"steps":[{"ticket":3,"state":"waiting"}]}],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .goals, 0, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
+    try std.testing.expectEqual(no_goal, found.items[1].goal);
+}

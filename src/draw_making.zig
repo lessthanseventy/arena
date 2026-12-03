@@ -531,3 +531,11 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
     }
     return false;
 }
+
+test "the panels fold to the head line when the list would get under its least rows" {
+    const need: [making.panels.len]Need = @splat(.{ .w = 30, .h = 8 });
+    const tall = layout(.{ .x = 0, .y = 0, .w = 120, .h = 40 }, need).?;
+    try std.testing.expect(!tall.folded);
+    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 16 }, need).?;
+    try std.testing.expect(short.folded);
+}
