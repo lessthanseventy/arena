@@ -5,6 +5,7 @@ const std = @import("std");
 const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
+const model = @import("model.zig");
 const tickets = @import("board.zig");
 const swarm = @import("swarm.zig");
 const draw = @import("draw.zig");
@@ -169,7 +170,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles) !void {
     if (view.swarm_read != 0) try readModal(app, w, r, g, p);
 }
 
-fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, rows: *const swarm.Rows, p: tickets.Project, view: app_mod.HomeView) !void {
+fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, rows: *const swarm.Rows, p: tickets.Project, view: model.HomeView) !void {
     const focused = view.swarm_panel == panel;
     try draw_making.frameBox(w, r, rect, if (focused and !view.swarm_deep) r.text else r.dim);
     var title: [48]u8 = undefined;
@@ -182,7 +183,7 @@ fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, ro
     const zero = if (panel == .sessions) p.sessions_archived == 0 else rows.n == 0;
     try bench.say(w, rect.x + rect.w -| (cellCount(said) + 2), rect.y, said, if (zero) r.dim else r.text, r.panel, false);
     const room: usize = rect.h - 2;
-    const pick = view.swarmPick(@constCast(&view), panel).*;
+    const pick = @constCast(&view).swarmPick(panel).*;
     const top = std.math.sub(usize, pick + 1, room) catch 0;
     const lead_at = leadOf(p);
     for (0..room) |k| {
@@ -257,7 +258,7 @@ fn folderFiles(p: tickets.Project, pk: Picked, out: []usize) usize {
     return swarm.filesIn(p, pk.row.label, out);
 }
 
-fn bottom(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project, live: []const swarm.Live, view: app_mod.HomeView) !void {
+fn bottom(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project, live: []const swarm.Live, view: model.HomeView) !void {
     const pane = g.bottom;
     const deep = view.swarm_deep;
     try draw_making.frameBox(w, r, pane, if (deep) r.text else r.dim);
