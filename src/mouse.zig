@@ -202,6 +202,10 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
                 open.detail = null;
                 return true;
             }
+            if (open.gate and m.y > rect.y and m.y <= rect.y + app_mod.gate_stages.len and m.x > rect.x and m.x + 1 < rect.x + rect.w) {
+                try modal_ctl.pressModal(app, .{ .gate_step = @intCast(m.y - rect.y - 1) });
+                return true;
+            }
             if (rect.contains(m.x, m.y)) return true;
         }
         // the row is found in the layout drawn, with the column open: closing it widens the plan

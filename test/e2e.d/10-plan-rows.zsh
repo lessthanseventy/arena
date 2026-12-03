@@ -116,7 +116,18 @@ check "its stages with their marks and times" see '✓ rebase +ok +4s'
 check "the failed one's result" see '✗ gate +failed +1m 58s'
 check "and its failing output under them" see '│ expected 1, found 0 +│'
 check "and what is queued behind it" see 'queued behind it: #22 arena'
-check "with its keys in the foot" see '╰─ L whole log ─ t ticket ─ u bump ─ W withdraw ─ q close'
+check "with its keys in the foot" see '╰─ Tab step ─ L whole log ─ t ticket ─ u bump ─ W withdraw ─ q close'
+key Tab
+key Tab
+key Tab
+check "Tab picks the next step, the review's verdict is what scrolls" see '│ needs a test for the empty case +│'
+key q
+: >$tmp/gate-running
+menu b g
+check "a gate running shows its live lines, a failure with its file and line" await shows 'failed test/foo_test.exs:12 "a" quarantined'
+print 'tests 40 ok' >$tmp/gate-live
+check "and asks again while it runs, so a later line shows" await shows 'tests 40 ok'
+rm -f $tmp/gate-running $tmp/gate-live
 key u
 check "u bumps it through babylon" await last 'bump 21'
 key q

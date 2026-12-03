@@ -345,6 +345,8 @@ pub const HomeView = struct {
     /// The open modal is that ticket's gate run, not its detail; and `W` has asked whether to
     /// withdraw it.
     gate: bool = false,
+    /// The gate stage picked to read, as an index of `gate_stages`; none follows the running one.
+    gate_pick: ?u8 = null,
     withdrawing: bool = false,
     /// `<` on a done card's modal has asked whether to reopen it.
     reopening: bool = false,

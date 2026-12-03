@@ -1,2 +1,6 @@
 #!/bin/sh
 printf '#%s Lights\n\nthe whole of it\n' "$2"
+if [ -f "$E2E_TMP/gate-running" ]; then
+	printf "\nthe gate's last lines (/x.log):\n"
+	if [ -f "$E2E_TMP/gate-live" ]; then cat "$E2E_TMP/gate-live"; else printf 'tests 12 ok\nfailed test/foo_test.exs:12 "a" quarantined\n'; fi
+fi

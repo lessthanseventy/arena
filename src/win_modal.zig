@@ -569,8 +569,9 @@ fn gateBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     var pen: Pen = .{};
     const run = app_mod.gateLastRun(if (app.detail.items.len > 0) app.detail.items else "");
     var y = rect.y + 2;
-    var output = app_mod.gateOutput(run);
-    for (app_mod.gate_stages) |name| {
+    const pick = app.home.?.gate_pick;
+    var output = app_mod.gateShown(if (app.detail.items.len > 0) app.detail.items else "", pick);
+    for (app_mod.gate_stages, 0..) |name, at| {
         var line_buf: [256]u8 = undefined;
         var dur_buf: [16]u8 = undefined;
         const stage = app_mod.gateStage(run, name);
@@ -581,7 +582,7 @@ fn gateBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
         } else .{ "·", dim };
         const dur = if (stage) |s| (if (tickets.epochOf(s.start)) |from| took(&dur_buf, (tickets.epochOf(s.end) orelse app.epoch) - from) else "") else "";
         const result = if (stage) |s| s.result else "";
-        const head = std.fmt.bufPrint(&line_buf, "{s} {s: <8} {s}", .{ mark, name, result }) catch name;
+        const head = std.fmt.bufPrint(&line_buf, "{s}{s} {s: <8} {s}", .{ if (pick == @as(u8, @intCast(at))) "\u{25b8}" else " ", mark, name, result }) catch name;
         const room = inner -| (cellCount(dur) + 1);
         var row: [320]u8 = undefined;
         var out: Writer = .fixed(&row);

@@ -1003,6 +1003,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             try theme_file.check(&app, tty);
             try board_file.check(&app);
             board_file.checkDetail(&app);
+            if (@rem(app.epoch, 2) == 0) try app.refreshGate();
             try checkRefusals(&app);
             readLoad(&app);
             if (app.sessions_dir) |dir| if (menard_feed.refresh(gpa, io, dir, &app.menard)) {

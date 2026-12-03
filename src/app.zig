@@ -2891,9 +2891,31 @@ pub const App = struct {
         view.gate = gate;
         view.withdrawing = false;
         view.reopening = false;
+        view.gate_pick = null;
         app.detail.clearRetainingCapacity();
-        try app.send(.ignore, silent("babylon " ++ cmd ++ " {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
+        try app.askText(id, path, cmd, gate);
         return true;
+    }
+
+    fn askText(app: *App, id: u32, path: []const u8, comptime cmd: []const u8, gate: bool) !void {
+        if (gate) {
+            try app.send(.ignore, silent("{{ babylon " ++ cmd ++ " {d}; echo --live; babylon detail {d}; }} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, id, path, path, path });
+        } else try app.send(.ignore, silent("babylon " ++ cmd ++ " {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
+    }
+
+    /// The open gate modal's run, asked for again while a stage of it runs, its text kept until
+    /// the answer comes.
+    pub fn refreshGate(app: *App) !void {
+        const view = app.home orelse return;
+        const id = view.detail orelse return;
+        if (!view.gate or !gateRunning(app.detail.items)) return;
+        if (std.mem.indexOfScalar(u32, app.detail_asked.items, id) != null) return;
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = app.detailPath(id, &buf) orelse return;
+        std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
+        if (app.detail_asked.items.len == 16) _ = app.detail_asked.orderedRemove(0);
+        try app.detail_asked.append(app.gpa, id);
+        try app.askText(id, path, "gate", true);
     }
 
     /// The board put away, and the side with it, back in the session the human was in.
@@ -2935,7 +2957,7 @@ pub const App = struct {
     /// The rows the card's detail takes in its box.
     pub fn detailRows(app: *const App) usize {
         const inner = detailWidth(app.columnRoom()).inner;
-        if (app.home) |view| if (view.gate) return gateOutputRows(gateOutput(gateLastRun(app.detail.items)), inner);
+        if (app.home) |view| if (view.gate) return gateOutputRows(gateShown(app.detail.items, view.gate_pick), inner);
         if (modal_ctl.modalCard(app)) |card| if (modal_ctl.bodyHidden(app, card)) return 0;
         var n: usize = 0;
         const body_folded = if (modal_ctl.modalCard(app)) |card| card.status == .done and !app.home.?.body_open else false;
@@ -3661,7 +3683,7 @@ pub const App = struct {
     };
 
     /// What a modal button does when pressed.
-    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, claude, whole_log, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
+    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, claude, whole_log, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
 
     /// A button of the modal frame, where it is drawn and clicked: 0-based. It reads ` key label `.
     pub const ModalButton = struct {
@@ -5002,8 +5024,58 @@ pub const GateStage = struct { result: []const u8, start: ?[]const u8, end: ?[]c
 
 /// The last run of `babylon gate`'s text: from its final `run` line to the end.
 pub fn gateLastRun(text: []const u8) []const u8 {
-    const at = std.mem.lastIndexOf(u8, text, "\nrun ") orelse return text;
-    return text[at + 1 ..];
+    const gate = text[0 .. std.mem.indexOf(u8, text, gate_live_mark) orelse text.len];
+    const at = std.mem.lastIndexOf(u8, gate, "\nrun ") orelse return gate;
+    return gate[at + 1 ..];
+}
+
+/// Written by the gate modal's command between `babylon gate` and `babylon detail`.
+const gate_live_mark = "\n--live\n";
+
+/// The running gate's last lines, as `babylon detail` prints them under "the gate's last lines".
+pub fn gateLive(text: []const u8) []const u8 {
+    const at = std.mem.indexOf(u8, text, gate_live_mark) orelse return "";
+    const detail = text[at + gate_live_mark.len ..];
+    const head = std.mem.indexOf(u8, detail, "the gate's last lines") orelse return "";
+    const eol = std.mem.indexOfScalarPos(u8, detail, head, '\n') orelse return "";
+    return std.mem.trimEnd(u8, detail[eol + 1 ..], "\n");
+}
+
+/// What stage `name` says: its own lines, or for a gate not ended the live ones.
+fn stageOutput(run: []const u8, live: []const u8, name: []const u8) []const u8 {
+    const stage = gateStage(run, name);
+    if (std.mem.eql(u8, name, "gate") and live.len > 0 and (stage == null or stage.?.end == null)) return live;
+    return std.mem.trimEnd(u8, (stage orelse return "").body, "\n");
+}
+
+/// What the gate modal scrolls: stage `pick`'s output, or with none picked the stage running now,
+/// else what `gateOutput` says.
+pub fn gateShown(text: []const u8, pick: ?u8) []const u8 {
+    const run = gateLastRun(text);
+    const live = gateLive(text);
+    if (pick) |at| return stageOutput(run, live, gate_stages[@min(at, gate_stages.len - 1)]);
+    for (gate_stages) |name| {
+        const stage = gateStage(run, name) orelse {
+            if (std.mem.eql(u8, name, "gate") and live.len > 0) return live;
+            continue;
+        };
+        if (stage.end == null) return stageOutput(run, live, name);
+    }
+    return gateOutput(run);
+}
+
+/// Whether a stage of the modal's gate run is still going, so its lines are asked for again.
+pub fn gateRunning(text: []const u8) bool {
+    const run = gateLastRun(text);
+    if (run.len == 0) return false;
+    for (gate_stages) |name| {
+        const stage = gateStage(run, name) orelse {
+            if (std.mem.eql(u8, name, "gate") and gateLive(text).len > 0) return true;
+            continue;
+        };
+        if (stage.end == null) return true;
+    }
+    return false;
 }
 
 /// Stage `name` in `run`, `  name: result (start to end)` and the lines under it.

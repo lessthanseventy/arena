@@ -5511,3 +5511,36 @@ test "the Ticket menu comments on the picked ticket: c plain, q must answer, f m
         try std.testing.expect(app.prompt == null);
     }
 }
+
+test "the gate modal shows the running stage's lines: a running gate's live tail, else a picked stage's own" {
+    const text =
+        \\#5 T
+        \\
+        \\run submitted 2026-11-24T05:00:00Z
+        \\  rebase: ok (2026-11-24T05:00:01Z to 2026-11-24T05:00:05Z)
+        \\  gate: running (2026-11-24T05:00:05Z)
+        \\
+        \\--live
+        \\#5 T
+        \\
+        \\the gate's last lines (/x.log):
+        \\tests 12 ok
+        \\failed test/a_test.exs:3 "a"
+        \\
+    ;
+    try std.testing.expect(app_mod.gateRunning(text));
+    try std.testing.expectEqualStrings("tests 12 ok\nfailed test/a_test.exs:3 \"a\"", app_mod.gateShown(text, null));
+    try std.testing.expectEqualStrings("", app_mod.gateShown(text, 0));
+    try std.testing.expectEqualStrings("tests 12 ok\nfailed test/a_test.exs:3 \"a\"", app_mod.gateShown(text, 1));
+    const done =
+        \\run submitted x
+        \\  gate: failed (2026-11-24T05:00:05Z to 2026-11-24T05:02:03Z)
+        \\    one
+        \\  review: request_changes (2026-11-24T05:02:03Z to 2026-11-24T05:03:00Z)
+        \\    two
+        \\
+    ;
+    try std.testing.expect(!app_mod.gateRunning(done));
+    try std.testing.expectEqualStrings("    one", app_mod.gateShown(done, null));
+    try std.testing.expectEqualStrings("    two", app_mod.gateShown(done, 2));
+}
