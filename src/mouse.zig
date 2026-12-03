@@ -691,7 +691,7 @@ fn mouseHit(app: *App, m: keys.Mouse) !bool {
         const px: u16 = @intCast(cx - 1 - pane.x);
         const py: u16 = @intCast(m.y - top - pane.y);
         if (m.code & (3 | 32 | 64) == 1) {
-            if (!m.release) try app.send(.ignore, "run-shell -b \"(wl-paste -p -n | tmux load-buffer -b arena-primary - && tmux paste-buffer -p -d -b arena-primary -t %{d}) >/dev/null 2>&1\"", .{pane.id});
+            if (!m.release) try app.send(.ignore, app_mod.silent("wl-paste -p -n | tmux load-buffer -b arena-primary - && tmux paste-buffer -p -d -b arena-primary -t %{d}"), .{pane.id});
             return true;
         }
         const shift = m.code & 4 != 0 and !m.wheel();

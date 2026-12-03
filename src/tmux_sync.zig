@@ -372,9 +372,10 @@ fn notify(app: *App) !void {
         const was = win.was orelse continue;
         if (!notifies(was, win.claude)) continue;
         if (s.id == app.current and s.focused() == win) continue;
-        try app.send(.ignore, "run-shell -b -t %{d} \"command -v notify-send >/dev/null && notify-send -a arena " ++
+        // silent() by hand: the -t is for its formats
+        try app.send(.ignore, "run-shell -b -t %{d} \"(command -v notify-send && notify-send -a arena " ++
             "--hint=string:x-canonical-private-synchronous:arena-%{d} -- " ++
-            "#{{?@arena_claude_title,#{{q:@arena_claude_title}},#{{q:window_name}}}} #{{q:@arena_claude_doing}}\"", .{
+            "#{{?@arena_claude_title,#{{q:@arena_claude_title}},#{{q:window_name}}}} #{{q:@arena_claude_doing}}) >/dev/null 2>&1; :\"", .{
             win.agent_pane,
             win.agent_pane,
         });

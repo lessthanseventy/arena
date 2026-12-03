@@ -56,29 +56,52 @@ const look_ms = 400;
 const look_live_ms = 500;
 const claude_live_ms = 1000;
 pub const stir_s = 60;
-/// A tmux `run-shell -b` of `cmd` whose output tmux never shows: it would open view mode on a pane,
-/// which swallows every key typed to it. What it prints, a refusal, goes to a notification.
+/// A tmux `run-shell -b` of `cmd` whose output and failure tmux never shows: either would open view
+/// mode on a pane, which swallows every key typed to it. What it prints, a refusal, goes to a
+/// notification.
 pub fn captured(comptime cmd: []const u8) []const u8 {
     return "run-shell -b \"out=\\$(" ++ cmd ++ " 2>&1) || " ++
-        "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}\"";
+        "{{ command -v notify-send && notify-send -a arena -- \\\"\\$out\\\"; }} >/dev/null 2>&1; :\"";
 }
 
 /// A tmux `run-shell -b` of `cmd`, a job that leaves its answer in a file, with nothing it prints
-/// reaching tmux: a `cd` to a repo not there, or a `mv` of a part a new arena swept, would open
+/// and no failure reaching tmux: tmux shows either, `'cmd' returned 1` with no output at all, as
 /// view mode on a pane, where a key typed to the pane is taken as copy mode's and `t` waits forever
-/// on a prompt no control client answers.
-pub fn filed(comptime cmd: []const u8) []const u8 {
-    return "run-shell -b \"(" ++ cmd ++ ") >/dev/null 2>&1\"";
+/// on a prompt no control client answers. A `cd` to a repo not there fails, or a `mv` of a part a
+/// new arena swept.
+pub fn silent(comptime cmd: []const u8) []const u8 {
+    return "run-shell -b \"(" ++ cmd ++ ") >/dev/null 2>&1; :\"";
 }
 
-test filed {
-    const job = filed("cd /nonexistent-arena && mv '/nonexistent-arena/x.part' '/nonexistent-arena/x'; mv '/nonexistent-arena/y.part' '/nonexistent-arena/y'");
-    const shell = job["run-shell -b \"".len .. job.len - 1];
-    const ran = try std.process.run(std.testing.allocator, std.testing.io, .{ .argv = &.{ "sh", "-c", shell } });
+fn runJob(comptime job: []const u8) !void {
+    const quoted = comptime std.fmt.comptimePrint(job, .{});
+    // no notify-send, nor any command, so a failure is the job's own and sends no notification
+    var shell: [quoted.len + 32]u8 = undefined;
+    var n: usize = 0;
+    for ("PATH=/nonexistent-arena; ") |c| {
+        shell[n] = c;
+        n += 1;
+    }
+    var i: usize = "run-shell -b \"".len;
+    while (i < quoted.len - 1) : (i += 1) {
+        if (quoted[i] == '\\') i += 1;
+        shell[n] = quoted[i];
+        n += 1;
+    }
+    const ran = try std.process.run(std.testing.allocator, std.testing.io, .{ .argv = &.{ "sh", "-c", shell[0..n] } });
     defer std.testing.allocator.free(ran.stdout);
     defer std.testing.allocator.free(ran.stderr);
     try std.testing.expectEqualStrings("", ran.stdout);
     try std.testing.expectEqualStrings("", ran.stderr);
+    try std.testing.expect(ran.term.success());
+}
+
+test silent {
+    try runJob(silent("cd /nonexistent-arena && mv '/nonexistent-arena/x.part' '/nonexistent-arena/x'; mv '/nonexistent-arena/y.part' '/nonexistent-arena/y'"));
+}
+
+test captured {
+    try runJob(captured("false"));
 }
 
 /// How long arena keeps trying to have a Claude show a subagent, how long it leaves a key to be
@@ -1013,8 +1036,7 @@ pub const App = struct {
 
     /// Answers babylon's ask `id` with option `choice`; its refusal is said.
     pub fn answerAsk(app: *App, id: u32, choice: u8) !void {
-        try app.send(.ignore, "run-shell -b \"out=\\$(babylon answer {d} {d} 2>&1) || " ++
-            "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}\"", .{ id, choice });
+        try app.send(.ignore, captured("babylon answer {d} {d}"), .{ id, choice });
     }
 
     /// A key while the popup's foot has the question's options: a digit answers, `r` replies
@@ -2869,7 +2891,7 @@ pub const App = struct {
         view.withdrawing = false;
         view.reopening = false;
         app.detail.clearRetainingCapacity();
-        try app.send(.ignore, filed("babylon " ++ cmd ++ " {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
+        try app.send(.ignore, silent("babylon " ++ cmd ++ " {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
         return true;
     }
 
@@ -2990,7 +3012,7 @@ pub const App = struct {
             std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
             if (app.detail_asked.items.len == 16) _ = app.detail_asked.orderedRemove(0);
             try app.detail_asked.append(app.gpa, 0);
-            try app.send(.ignore, filed("git -C \\\"\\$HOME/projects/{s}\\\" log --oneline origin/main..main >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ need.repo, path, path, path });
+            try app.send(.ignore, silent("git -C \\\"\\$HOME/projects/{s}\\\" log --oneline origin/main..main >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ need.repo, path, path, path });
             return;
         }
         try text.appendClean(&app.detail, app.gpa, need.text);
@@ -3254,7 +3276,7 @@ pub const App = struct {
         std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
         if (app.detail_asked.items.len == 16) _ = app.detail_asked.orderedRemove(0);
         try app.detail_asked.append(app.gpa, 0);
-        try app.send(.ignore, filed("git -C '{s}' diff --no-color --no-ext-diff main...HEAD >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ dir, path, path, path });
+        try app.send(.ignore, silent("git -C '{s}' diff --no-color --no-ext-diff main...HEAD >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ dir, path, path, path });
     }
 
     /// A key in normal mode with a Claude in the middle column: `esc` closes it, `i` types into

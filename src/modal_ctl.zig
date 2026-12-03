@@ -950,7 +950,6 @@ pub fn giveKey(app: *App, key: []const u8) !void {
     const to = if (isOpen(key)) picked else if (key.len == 1 and key[0] >= '1' and key[0] <= '9') key[0] - '1' else return;
     if (to >= n) return;
     // babylon's refusal (that Claude is mid-turn, the card was claimed meanwhile) is said
-    try app.send(.ignore, "run-shell -b \"out=\\$(babylon give {d} %{d} 2>&1) || " ++
-        "{{ command -v notify-send >/dev/null && notify-send -a arena -- \\\"\\$out\\\"; }}\"", .{ view.giving_ticket, found[to].win.agent_pane });
+    try app.send(.ignore, captured("babylon give {d} %{d}"), .{ view.giving_ticket, found[to].win.agent_pane });
     view.giving = null;
 }

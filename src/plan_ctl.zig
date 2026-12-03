@@ -40,7 +40,7 @@ const isOpen = app_mod.isOpen;
 const isUp = app_mod.isUp;
 const branchTicket = app_mod.branchTicket;
 const captured = app_mod.captured;
-const filed = app_mod.filed;
+const silent = app_mod.silent;
 const cellCount = app_mod.cellCount;
 const plainName = app_mod.plainName;
 const draft_max = App.draft_max;
@@ -671,7 +671,7 @@ pub fn askSide(app: *App) !void {
     const path = app.sidePath(id, &buf) orelse return;
     app.side_of = id;
     app.side.clearRetainingCapacity();
-    try app.send(.ignore, filed("babylon detail {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
+    try app.send(.ignore, silent("babylon detail {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
 }
 
 /// Where the line of what is being made is on the screen; no rows of it on a short plan.
