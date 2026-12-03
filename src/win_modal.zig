@@ -447,11 +447,15 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     for (parts, 0..) |part, at| {
         if (part.text.len == 0) continue;
         var lines = app_mod.DetailLines.init(part.text, inner);
+        // a link line wrapped onto more rows says the ids on each in their repo's hue
+        var in_links = false;
         while (lines.next()) |shown| : (row += 1) {
+            const marked = at == 3 and shown.len > 0 and shown[0] == text_mod.links_mark;
+            if (lines.dropped == null) in_links = marked;
             if (row < scroll or y >= text_end) continue;
             const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
-            const linked = at == 3 and shown.len > 0 and shown[0] == text_mod.links_mark;
-            const line = if (mark or linked) shown[1..] else shown;
+            const linked = marked or in_links;
+            const line = if (mark or marked) shown[1..] else shown;
             const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
             if (mark) try sectionName(w, r, x0, y, cut(line, inner), r.panel, app.sized_text) else if (linked) try sayLinks(app, w, r, x0, y, cut(line, inner), part.fg) else try bench.say(w, x0, y, cut(line, inner), if (bullet) r.text else part.fg, r.panel, false);
             try app.grab.row(app.gpa, x0, y, cut(line, inner), lines.dropped);
@@ -486,7 +490,6 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     if (end + cellCount(hint) < rect.x + rect.w - 2) try bench.say(w, end, foot, hint, r.dim, r.panel, false);
 }
 
-/// A section's name in a card: capitals in the accent, `small` where the terminal sizes text.
 /// A link line said at (`x`, `y`) with each `#id` in the hue of its ticket's repo, the rest in `fg`.
 fn sayLinks(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, line: []const u8, fg: color.RGB) !void {
     var words = std.mem.splitScalar(u8, line, ' ');
@@ -501,6 +504,7 @@ fn sayLinks(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, lin
     }
 }
 
+/// A section's name in a card: capitals in the accent, `small` where the terminal sizes text.
 fn sectionName(w: *Writer, r: theme.Roles, x: usize, y: usize, name: []const u8, bg: color.RGB, small: bool) !void {
     var buf: [96]u8 = undefined;
     const caps = std.ascii.upperString(&buf, name[0..@min(name.len, buf.len)]);
