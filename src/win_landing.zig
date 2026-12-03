@@ -71,6 +71,16 @@ fn stageWord(card: *const Card) []const u8 {
     return stage;
 }
 
+/// The colour of a ticket's stage word, by its role: held is the human's, gating and review are
+/// checking, fixing and landing are being made, the rest wait their turn.
+fn stageInk(r: @import("theme.zig").Roles, card: *const Card) @TypeOf(r.text) {
+    if (held(card)) return r.you;
+    const stage = card.stage orelse return r.queued;
+    if (std.mem.eql(u8, stage, "verifying") or std.mem.eql(u8, stage, "reviewing")) return r.checking;
+    if (std.mem.eql(u8, stage, "fixing") or std.mem.eql(u8, stage, "landing")) return r.building;
+    return r.queued;
+}
+
 /// The rows of the window: a repo's name, then its tickets, each fixing one followed by its why.
 fn layout(cards: []const *const Card, out: *[3 * max_cards]Line) []Line {
     var n: usize = 0;
@@ -260,16 +270,16 @@ fn paintTicket(app: *App, w: *Writer, r: @import("theme.zig").Roles, card: *cons
     if (picked) try bench.say(w, x0 - 1, y, "▌", r.accent, bg, true);
     var place: [8]u8 = undefined;
     const num = std.fmt.bufPrint(&place, "{d}", .{card.land_place}) catch "";
-    try bench.say(w, x0 + 1 -| cellCount(num), y, num, r.dim, bg, false);
+    try bench.say(w, x0 + 2 -| cellCount(num), y, num, r.dim, bg, false);
     var idb: [16]u8 = undefined;
     const id = std.fmt.bufPrint(&idb, "#{d}", .{card.id}) catch "";
     try bench.say(w, x0 + 3, y, id, draw.repoHue(r, card.repo).hue, bg, true);
     var age_buf: [16]u8 = undefined;
     const age = sheets.ago(&age_buf, card.stage_at, app.epoch);
-    var right_buf: [64]u8 = undefined;
-    const right = std.fmt.bufPrint(&right_buf, "{s}  {s}", .{ stageWord(card), age }) catch "";
-    const right_x = x0 + inner -| cellCount(right);
-    try bench.say(w, right_x, y, right, if (held(card)) r.you else r.dim, bg, held(card));
+    const word = stageWord(card);
+    const right_x = x0 + inner -| (cellCount(word) + 2 + cellCount(age));
+    try bench.say(w, right_x, y, word, stageInk(r, card), bg, held(card));
+    try bench.say(w, right_x + cellCount(word) + 2, y, age, r.dim, bg, false);
     const title_x = x0 + 4 + cellCount(id);
     try draw.sayCut(w, title_x, y, card.name(), right_x -| title_x -| 1, r.text, bg, false);
 }

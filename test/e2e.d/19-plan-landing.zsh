@@ -21,10 +21,10 @@ key K
 check "K moves it above the one before it, through babylon" await last 'queue move 22 before 21'
 key j
 key L
-check "L on a ticket that is not held says nothing to babylon" await last 'queue move 22 before 21'
 key j
 key L
 check "L on a held ticket lands it, through babylon" await last 'land 23'
+check "L on a ticket that is not held said nothing to babylon before it" eval "! grep -qx 'land 22' $tmp/babylon"
 click $(spot 'esc back')
 check "a click on the foot's esc closes it" gone 'landing · R7'
 leave "plan landing"
