@@ -275,7 +275,7 @@ orch_before=$(inner capture-pane -p -t orchestrator:orch)
 key z
 key Enter
 check "⏎ on an item whose action has no command opens its ticket's pane" await shows 'esc back'
-check "and the orchestrator's input got no key of it, nor of an unbound z" eval '[[ $(inner capture-pane -p -t orchestrator:orch) == $orch_before ]]'
+check "and the orchestrator's input got no key of it, nor of an unbound z" eval '[[ $(inner capture-pane -p -t orchestrator:orch) == "$orch_before" ]]'
 key Escape
 cp $tmp/board.nolook $tmp/run/babylon/board.json
 leave "plan needs you"
