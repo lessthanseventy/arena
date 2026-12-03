@@ -134,7 +134,7 @@ check "resumed, the head's pause is gone" gone '⏸'
 check "with nothing of the orchestrator in babylon's file, Plan's head has no button for it" hides ' ● orch '
 print -r -- "${$(<$tmp/board.noauto)%\}}"',"auto":{"on":true,"cap":4,"working":4,"tools":{"working":1,"cap":1}}}' | board_json
 check "with room, Plan's head says the tools slots when babylon's file gives them" see ' ◐ auto 4/4 · tools 1/1( |$)'
-outer resize-window -t o -x 78
+outer resize-window -t o -x 70
 check "and with less room, without the tools slots" see ' ◐ auto 4/4 +▲ 0 +≡'
 outer resize-window -t o -x 200
 cp $tmp/board.noauto $tmp/run/babylon/board.json
