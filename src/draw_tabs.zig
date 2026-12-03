@@ -17,6 +17,8 @@ const win_now = @import("win_now.zig");
 const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const draw_making = @import("draw_making.zig");
+const draw_machine = @import("draw_machine.zig");
+const machine = @import("machine.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -83,8 +85,8 @@ const crumb_least = 12;
 
 /// Whether, gone into a thing, the labels leave its name too little of the border: the labels
 /// after the tab shown then give way to it.
-pub fn crumbTight(f: Frame, deep: bool) bool {
-    const last = tabAt(f, .lately);
+pub fn crumbTight(f: Frame, deep: bool, last_tab: tabs.Tab) bool {
+    const last = tabAt(f, last_tab);
     return deep and last.x + last.w + 1 + crumb_least > f.rule();
 }
 
@@ -215,18 +217,28 @@ fn footSay(w: *Writer, f: anytype, why: []const u8, mark: []const u8, fg: @Field
 /// Making's panels, where the frame is wide and tall enough to hold them: the tab is Making and
 /// the frame lists its things, not Needs you's or what is being made.
 pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.Layout {
-    const view = app.home orelse return null;
-    if (view.tab != .making or listed(app, sheet) != .rail) return null;
+    if (app.home == null or plan_ctl.tabShown(app) != .making or listed(app, sheet) != .rail) return null;
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return null;
     return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 });
+}
+
+/// Machine's panels, where the frame is wide and tall enough to hold them, as Making's.
+pub fn machineLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_machine.Layout {
+    if (app.home == null or plan_ctl.tabShown(app) != .machine or listed(app, sheet) != .rail) return null;
+    const f = frame(app, sheet);
+    if (f.h < 4 or f.w < 24) return null;
+    return draw_machine.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, machine.units(&app.board.?).len);
 }
 
 fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView) !void {
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return;
     const panels = makingLayout(app, sheet);
-    const whole = !f.railOnly() and panels == null;
+    const machine_panels = machineLayout(app, sheet);
+    const whole = !f.railOnly() and panels == null and machine_panels == null;
+    const shown = plan_ctl.tabShown(app);
+    const last_tab = tabs.Tab.last(plan_ctl.machineShown(app));
     const picked = sheet.picked(view.plan_pick);
     const focused = !app.columnFocused() and picked != null;
     const edge = if (focused) r.text else r.dim;
@@ -241,29 +253,30 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     // with the pick on a Needs-you item the rail lists those, which are no tab's
     const on_needs = if (picked) |row| row.kind == .need else false;
     const on_work = if (picked) |row| row.win == .work else false;
-    const tight = crumbTight(f, view.deep) and !on_needs and !on_work;
+    const tight = crumbTight(f, view.deep, last_tab) and !on_needs and !on_work;
     for (std.enums.values(tabs.Tab)) |tab| {
-        if (tight and @backingInt(tab) > @backingInt(view.tab)) break;
+        if (@backingInt(tab) > @backingInt(last_tab)) break;
+        if (tight and @backingInt(tab) > @backingInt(shown)) break;
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
         const label = std.fmt.bufPrint(&buf, " {s} ", .{tab.label()}) catch "";
-        const current = tab == view.tab and !on_needs and !on_work;
+        const current = tab == shown and !on_needs and !on_work;
         try bench.say(w, at.x, f.y, label, if (current) r.on_accent else r.dim, if (current) r.accent else r.panel, current);
     }
     const b = &app.board.?;
     var head_buf: [160]u8 = undefined;
     if (on_needs or on_work) {
-        const from = tabAt(f, .lately).x + tabAt(f, .lately).w + 1;
+        const from = tabAt(f, last_tab).x + tabAt(f, last_tab).w + 1;
         if (from + 14 < f.rule()) try bench.say(w, from, f.y, if (on_needs) " ▲ needs you " else " ◆ being made ", r.on_accent, r.accent, true);
     } else if (view.deepThing()) |d| {
-        const last = tabAt(f, if (tight) view.tab else .lately);
+        const last = tabAt(f, if (tight) shown else last_tab);
         const from = last.x + last.w + 1;
         var crumb: [168]u8 = undefined;
         const said = std.fmt.bufPrint(&crumb, " › {s} ", .{tabs.title(b, tabs.deepRow(b, d), &head_buf)}) catch "";
         try draw.sayCut(w, from, f.y, said, @as(usize, f.rule()) -| from -| 1, r.text, r.panel, true);
     }
     if (picked) |row| title: {
-        if (panels != null) break :title;
+        if (panels != null or machine_panels != null) break :title;
         var title_buf: [160]u8 = undefined;
         const title = tabs.paneHead(b, row.*, &title_buf);
         if (title.len > 0) {
@@ -295,6 +308,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     }
 
     if (panels) |lay| return draw_making.paint(app, w, r, lay, sheet);
+    if (machine_panels) |lay| return draw_machine.paint(app, w, r, lay, sheet);
 
     // the rail
     const body = f.body();
@@ -889,7 +903,11 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             .line => if (!view.deep) {
                 add(out, &n, "⏎", "into the list", "\r");
                 add(out, &n, "h l", "panel", "l");
-                add(out, &n, "[ ]", "repo", "]");
+                if (plan_ctl.tabShown(app) == .making) add(out, &n, "[ ]", "repo", "]");
+            },
+            .machine => if (tabs.machineEntry(&app.board.?, row.*)) |e| {
+                if (plan_ctl.machineAction(&app.board.?, e)) |action| add(out, &n, "⏎", action.label, "\r");
+                if (e.ticket != null) add(out, &n, "space", "card", " ");
             },
             .entry => {
                 add(out, &n, "⏎", "its card", "\r");
@@ -928,7 +946,7 @@ pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize
         return if (at < sheet.n and sheet.rows[at].kind == .need) at else null;
     }
     const f = frame(app, sheet);
-    if (makingLayout(app, sheet) != null) return null;
+    if (makingLayout(app, sheet) != null or machineLayout(app, sheet) != null) return null;
     if (y <= f.y or y + 1 >= f.y + f.h or x <= f.x or x > f.x + f.rail) return null;
     const win = listed(app, sheet);
     const mine = sheet.span(win);
@@ -975,9 +993,11 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     }
     if (m.y < f.y or m.y >= f.y + f.h or m.x < f.x or m.x + 1 >= f.x + f.w) return;
     if (m.y == f.y) {
-        const tight = crumbTight(f, view.deep);
+        const last_tab = tabs.Tab.last(plan_ctl.machineShown(app));
+        const tight = crumbTight(f, view.deep, last_tab);
         for (std.enums.values(tabs.Tab)) |tab| {
-            if (tight and @backingInt(tab) > @backingInt(view.tab)) break;
+            if (@backingInt(tab) > @backingInt(last_tab)) break;
+            if (tight and @backingInt(tab) > @backingInt(plan_ctl.tabShown(app))) break;
             const at = tabAt(f, tab);
             if (m.x >= at.x and m.x < at.x + at.w) return plan_ctl.showTab(app, tab);
         }
@@ -993,6 +1013,10 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     }
     if (makingLayout(app, sheet)) |lay| {
         _ = try draw_making.click(app, sheet, lay, m);
+        return;
+    }
+    if (machineLayout(app, sheet)) |lay| {
+        _ = try draw_machine.click(app, sheet, lay, m);
         return;
     }
     const line = m.y - f.y - 1;

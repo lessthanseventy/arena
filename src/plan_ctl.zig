@@ -354,9 +354,10 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
     };
     var tab = view.tab;
     for (std.enums.values(tabs.Tab)) |_| {
-        defer tab = tab.step(true);
-        // Lately says what happened to a ticket; the ticket itself is in another tab
-        if (tab == .lately) continue;
+        defer tab = tab.step(true, true);
+        // Lately says what happened to a ticket, and Machine what of it waits; the ticket itself
+        // is in another tab
+        if (tab == .lately or tab == .machine) continue;
         var sheet: sheets.Sheet = undefined;
         if (!railOf(app, tab, null, &sheet)) return false;
         if (pickOf(&sheet, id)) |pick| {
@@ -416,14 +417,31 @@ pub fn planShown(app: *const App) bool {
 /// into; false when it is not shown.
 pub fn planSheet(app: *const App, sheet: *sheets.Sheet) bool {
     const view = app.home orelse return false;
-    return railOf(app, view.tab, view.deepThing(), sheet);
+    return railOf(app, tabShown(app), view.deepThing(), sheet);
+}
+
+/// Whether the Machine tab is there: babylon sends the machine, and the scope is all or the
+/// project that is this computer.
+pub fn machineShown(app: *const App) bool {
+    const b = if (app.board) |*b| b else return false;
+    if (b.machine() == null) return false;
+    const view = app.home orelse return false;
+    if (view.plan_repo == 0) return true;
+    const i = planProject(app) orelse return false;
+    return b.projects()[i].computer;
+}
+
+/// The tab drawn: the one picked, but Making for Machine where the scope has none.
+pub fn tabShown(app: *const App) tabs.Tab {
+    const view = app.home orelse return .making;
+    return if (view.tab == .machine and !machineShown(app)) .making else view.tab;
 }
 
 /// What the rail is narrowed to: the scope picked and the find line.
 pub fn planSee(app: *const App) tabs.See {
     const view = app.home orelse return .{ .find = app.findText() };
     const row = repoRow(app);
-    if (view.tab == .making and view.making_repo > 0 and view.making_repo <= row.len) {
+    if (tabShown(app) == .making and view.making_repo > 0 and view.making_repo <= row.len) {
         return .{ .repos = row[view.making_repo - 1 ..][0..1], .find = app.findText() };
     }
     return .{ .repos = planScope(app), .find = app.findText() };
@@ -454,7 +472,7 @@ fn movePanel(app: *App, sheet: *const sheets.Sheet, forward: bool) bool {
     const row = sheet.picked(view.plan_pick) orelse return false;
     const at = tabs.lineRow(row.*);
     const to: usize = @as(usize, @backingInt(at.panel)) +% (if (forward) @as(usize, 1) else std.math.maxInt(usize));
-    if (to >= making.panels.len) return false;
+    if (to >= std.enums.values(making.Panel).len) return false;
     var best: ?usize = null;
     for (sheet.rows[0..sheet.n]) |r| {
         if (r.kind != .line) continue;
@@ -472,11 +490,12 @@ fn movePanel(app: *App, sheet: *const sheets.Sheet, forward: bool) bool {
 pub fn showTab(app: *App, to: tabs.Tab) void {
     const view = &app.home.?;
     app.dirty = true;
-    if (view.tab == to) return;
+    const from = tabShown(app);
+    if (from == to) return;
     var sheet: sheets.Sheet = undefined;
     const needs = if (planSheet(app, &sheet)) needCount(&sheet) else 0;
     leaveDeep(view);
-    if (view.plan_pick >= needs) view.tabPick(view.tab).* = view.plan_pick - needs;
+    if (view.plan_pick >= needs) view.tabPick(from).* = view.plan_pick - needs;
     view.tab = to;
     if (view.plan_pick >= needs) view.plan_pick = needs + view.tabPick(to).*;
     view.detail = null;
@@ -853,7 +872,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (isDown(key) or isUp(key)) return app.toSide();
     if (is(key, &.{"?"})) view.help = true;
     if (is(key, &.{"??"})) view.legend = true;
-    if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, view.tab.step(is(key, &.{"\t"})));
+    if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, tabShown(app).step(is(key, &.{"\t"}), machineShown(app)));
     // straight to a pane, from anywhere in the plan
     if (is(key, &.{ "N", "M", "T" })) {
         const win: sheets.Window = if (is(key, &.{"N"})) .move else if (is(key, &.{"M"})) .work else .rail;
@@ -870,7 +889,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
         if (row.kind != .made) return;
         return verdict(app, row.ticket orelse return, is(key, &.{"y"}));
     }
-    const on_panels = view.tab == .making and !view.deep and if (picked) |row| row.kind == .line else false;
+    const on_panels = (tabShown(app) == .making or tabShown(app) == .machine) and !view.deep and if (picked) |row| row.kind == .line else false;
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" })) {
         if (on_panels) {
             if (movePanel(app, &sheet, true)) return;
@@ -1004,6 +1023,7 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
         .now => try goNow(app, given.now[row.item]),
         .next => try app.tellBabylon("babylon start {d}", .{row.ticket.?}),
         .todo => try modal_ctl.act(app, .go),
+        .machine => try machineGo(app, row.*),
         .entry => for (given.now) |item| {
             if (item.ticket == row.ticket.?) return goNow(app, item);
         } else {
@@ -1013,6 +1033,27 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
             _ = try app.openDetail(id);
         },
     }
+}
+
+/// Enter on a row of the Machine tab: an item's own action, as Needs you offers it; else its card.
+fn machineGo(app: *App, row: sheets.Row) !void {
+    const b = &app.board.?;
+    const e = tabs.machineEntry(b, row) orelse return;
+    if (machineAction(b, e)) |action| {
+        _ = try app.runNeed(b.needsYou()[e.what.need].id, action.argv.?);
+        return;
+    }
+    if (e.ticket) |id| _ = try app.openDetail(id);
+}
+
+/// The action ⏎ runs on machine row `e`: its item's first that runs a command.
+pub fn machineAction(b: *const tickets.Board, e: @import("machine.zig").Entry) ?tickets.Action {
+    const i = switch (e.what) {
+        .need => |i| i,
+        else => return null,
+    };
+    for (b.needsYou()[i].actions) |action| if (action.argv != null and action.needs == null) return action;
+    return null;
 }
 
 /// Enter on a ticket in flight: to the Claude building it, or on a stalled one with no Claude a

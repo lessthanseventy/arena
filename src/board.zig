@@ -845,6 +845,7 @@ const File = struct {
     needs_you: []Need = &.{},
     decided_for: []Decided = &.{},
     release: ?Release = null,
+    machine: ?Machine = null,
     suggestions: []Suggestion = &.{},
     pulse: []PulseEvent = &.{},
     events: []Event = &.{},
@@ -883,6 +884,40 @@ test "a release's progress is what landed of all, with its share, and says nothi
     try std.testing.expectEqualStrings("31/44  70%", rel.progress(&buf));
     try std.testing.expectEqualStrings("", (Release{}).progress(&buf));
 }
+
+/// This computer, sent only while a project is it: the package's heat in °C, the job slots
+/// (`allowed` of `of`, and what cut them), and each repo's unit with the build it runs.
+pub const Machine = struct {
+    temp: ?u32 = null,
+    slots: Slots = .{},
+    units: []Unit = &.{},
+
+    pub const Slots = struct { allowed: ?u32 = null, of: ?u32 = null, cut_for: ?[]const u8 = null };
+
+    /// A repo's systemd user unit; `unit` none for a repo whose install restarts itself. `build`
+    /// is what its last good install holds and `main` its main's head.
+    pub const Unit = struct {
+        repo: []const u8 = "",
+        unit: ?[]const u8 = null,
+        active: ?[]const u8 = null,
+        since: ?i64 = null,
+        build: ?[]const u8 = null,
+        main: ?[]const u8 = null,
+        failed: bool = false,
+
+        /// Whether it runs a build other than main's; unknown is not old.
+        pub fn old(u: Unit) bool {
+            const build = u.build orelse return false;
+            const main = u.main orelse return false;
+            return !std.mem.eql(u8, build, main);
+        }
+    };
+
+    /// Whether the slots are fewer than the pool.
+    pub fn cut(m: Machine) bool {
+        return m.slots.cut_for != null;
+    }
+};
 
 /// The tests babylon holds out of its gate in one repo: `text` says how many and which, as one line.
 pub const Quarantined = struct { repo: []const u8 = "", text: []const u8 = "" };
@@ -1368,6 +1403,11 @@ pub const Board = struct {
     /// What is the human's move, in the order babylon gives it.
     pub fn needsYou(b: *const Board) []const Need {
         return b.parsed.value.needs_you;
+    }
+
+    /// This computer's heat, slots and units; none when no project is the computer.
+    pub fn machine(b: *const Board) ?Machine {
+        return b.parsed.value.machine;
     }
 
     /// The release being landed, when babylon names one.

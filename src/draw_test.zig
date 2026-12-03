@@ -1983,7 +1983,7 @@ const quiet_board =
 test "the rail's width goes by the frame's, the same on every tab whatever its rows hold" {
     var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
     defer board.deinit();
-    var widths: [4]u16 = undefined;
+    var widths: [std.enums.values(tabs.Tab).len]u16 = undefined;
     for (std.enums.values(tabs.Tab), 0..) |tab, i| {
         var shot = try planGridOn(&board, 120, tab);
         defer shot.app.grab.deinit(std.testing.allocator);
@@ -1992,9 +1992,7 @@ test "the rail's width goes by the frame's, the same on every tab whatever its r
         widths[i] = draw_tabs.frame(&shot.app, &sheet).rail;
     }
     try std.testing.expectEqual(@as(u16, 50), widths[0]);
-    try std.testing.expectEqual(widths[0], widths[1]);
-    try std.testing.expectEqual(widths[0], widths[2]);
-    try std.testing.expectEqual(widths[0], widths[3]);
+    for (widths[1..]) |w| try std.testing.expectEqual(widths[0], w);
 }
 
 test "a word every row would say is left out: a plain idea's, an untried thing's, a ready step's, auto off" {

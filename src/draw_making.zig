@@ -57,7 +57,7 @@ pub fn layout(inner: Rect) ?Layout {
 }
 
 /// The line the pick is on: of the panels, or the one gone into.
-fn pickedLine(app: *const App, sheet: *const sheets.Sheet) ?struct { panel: making.Panel, line: usize } {
+pub fn pickedLine(app: *const App, sheet: *const sheets.Sheet) ?struct { panel: making.Panel, line: usize } {
     const view = app.home.?;
     if (view.deepThing()) |d| if (d.kind == .line) {
         const at = tabs.lineOf(d);
@@ -75,7 +75,7 @@ fn scopeOf(app: *const App) making.Scope {
 }
 
 /// The first row of a list of `n` that a body of `rows` shows with `at` in view.
-fn topOf(at: usize, n: usize, rows: usize) usize {
+pub fn topOf(at: usize, n: usize, rows: usize) usize {
     return sheets.windowTop(at, n, rows, 0);
 }
 
@@ -188,7 +188,7 @@ pub fn frameBox(w: *Writer, r: theme.Roles, rect: Rect, edge: anytype) !void {
 /// The cells of a repos panel's columns, right to left: parked, next, moving, slots.
 const col_w = [_]u16{ 7, 6, 7, 7 };
 
-fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Panel, ls: *const making.Lines, picked: ?usize, deep: bool) !void {
+pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Panel, ls: *const making.Lines, picked: ?usize, deep: bool) !void {
     const focused = picked != null;
     const edge = if (focused and !deep) r.text else r.dim;
     try frameBox(w, r, rect, edge);

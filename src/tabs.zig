@@ -1,17 +1,20 @@
-//! The plan's three tabs: Want, what has been asked for; Making, what is being built; Made, what
-//! landed. Each lists its things down the left rail, and the thing picked holds rows of its own
-//! for the right; going right on a thing makes its rows the rail.
+//! The plan's tabs: Want, what has been asked for; Making, what is being built; Made, what
+//! landed; Lately, what happened; and on this computer's project Machine, its units and what of
+//! it waits on the human. Each lists its things down the left rail, and the thing picked holds
+//! rows of its own for the right; going right on a thing makes its rows the rail.
 const std = @import("std");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const text_mod = @import("text.zig");
 const making = @import("making.zig");
+const machine = @import("machine.zig");
 
 pub const Tab = enum {
     want,
     making,
     made,
     lately,
+    machine,
 
     pub fn label(tab: Tab) []const u8 {
         return switch (tab) {
@@ -19,14 +22,20 @@ pub const Tab = enum {
             .making => "Making",
             .made => "Made",
             .lately => "Lately",
+            .machine => "Machine",
         };
     }
 
-    /// The tab after `tab`, or before it, round them all.
-    pub fn step(tab: Tab, forward: bool) Tab {
-        const n = @typeInfo(Tab).@"enum".field_names.len;
-        const at: usize = @backingInt(tab);
+    /// The tab after `tab`, or before it, round the tabs shown: Machine only `with_machine`.
+    pub fn step(tab: Tab, forward: bool, with_machine: bool) Tab {
+        const n: usize = if (with_machine) 5 else 4;
+        const at: usize = @min(@backingInt(tab), n - 1);
         return @fromBackingInt(@intCast(if (forward) (at + 1) % n else (at + n - 1) % n));
+    }
+
+    /// The last tab shown.
+    pub fn last(with_machine: bool) Tab {
+        return if (with_machine) .machine else .lately;
     }
 };
 
@@ -67,7 +76,22 @@ pub fn rail(s: *sheets.Sheet, b: *const tickets.Board, tab: Tab, deep: ?Deep, se
         .want => wantThings(s, given, b, see),
         .made => madeThings(s, given, b, see),
         .lately => latelyThings(s, b, see),
+        .machine => machineThings(s, b),
     }
+}
+
+/// Machine's things: every line of its panels, the units' first.
+fn machineThings(s: *sheets.Sheet, b: *const tickets.Board) void {
+    var ls: making.Lines = undefined;
+    for (machine.panels) |panel| {
+        machine.lines(b, panel, &ls);
+        for (ls.slice(), 0..) |line, i| s.add(.{ .kind = .line, .pick = 0, .item = lineItem(panel, i), .text = line.label, .count = line.count });
+    }
+}
+
+/// Whether `panel` is one of Machine's.
+pub fn ofMachine(panel: making.Panel) bool {
+    return panel == .units or panel == .waiting;
 }
 
 /// Where a row of Lately comes from: the orchestrator's pulse, or the board's events.
@@ -184,7 +208,11 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
                 s.add(.{ .kind = .todo, .pick = p, .ticket = card.id });
             };
         },
-        .line => {
+        .line => if (ofMachine(lineOf(d).panel)) {
+            var found: machine.Found = .{};
+            machine.collect(b, lineOf(d).panel, lineOf(d).line, &found);
+            for (found.slice(), 0..) |entry, i| s.add(.{ .kind = .machine, .pick = p, .ticket = entry.ticket, .item = i, .part = @intCast(d.item) });
+        } else {
             var found: making.Found = .{};
             making.collect(b, .{ .repos = see.repos, .find = see.find }, 0, lineOf(d).panel, lineOf(d).line, &found);
             for (found.slice()) |entry| s.add(.{ .kind = .entry, .pick = p, .ticket = entry.ticket });
@@ -378,6 +406,14 @@ pub fn lineOf(d: Deep) LineAt {
 /// The line the row picked is, of Making's panels.
 pub fn lineRow(row: sheets.Row) LineAt {
     return lineOf(.{ .kind = .line, .item = row.item });
+}
+
+/// The machine row `row` is: its line in `part`, its place among the line's in `item`.
+pub fn machineEntry(b: *const tickets.Board, row: sheets.Row) ?machine.Entry {
+    const at = lineOf(.{ .kind = .line, .item = row.part });
+    var found: machine.Found = .{};
+    machine.collect(b, at.panel, at.line, &found);
+    return if (row.item < found.n) found.items[row.item] else null;
 }
 
 /// Making's things: every line of every panel, the first panel's first.
@@ -607,6 +643,10 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .entry => {
             const card = cardOf(b, row.ticket orelse 0) orelse return .{ .name = "" };
             return .{ .mark = .none, .repo = card.repo, .name = card.name() };
+        },
+        .machine => {
+            const e = machineEntry(b, row) orelse return .{ .name = "" };
+            return .{ .mark = .none, .repo = e.repo, .name = machine.entryName(b, e) };
         },
         .repo => return .{ .mark = .group, .repo = row.text, .name = row.text, .count = row.count },
         .shelf => return .{ .mark = .group, .name = row.text, .count = row.count },
@@ -963,10 +1003,13 @@ test "golden board: the scope keeps the rail to its repos, and the find line to 
     try std.testing.expectEqual(@as(?u32, 6), inside.rows[0].ticket);
 }
 
-test "the tabs step round, and only things with rows open" {
-    try std.testing.expectEqual(Tab.made, Tab.making.step(true));
-    try std.testing.expectEqual(Tab.lately, Tab.made.step(true));
-    try std.testing.expectEqual(Tab.want, Tab.lately.step(true));
-    try std.testing.expectEqual(Tab.lately, Tab.want.step(false));
+test "the tabs step round, Machine among them only where it shows, and only things with rows open" {
+    try std.testing.expectEqual(Tab.made, Tab.making.step(true, false));
+    try std.testing.expectEqual(Tab.lately, Tab.made.step(true, false));
+    try std.testing.expectEqual(Tab.want, Tab.lately.step(true, false));
+    try std.testing.expectEqual(Tab.lately, Tab.want.step(false, false));
+    try std.testing.expectEqual(Tab.machine, Tab.lately.step(true, true));
+    try std.testing.expectEqual(Tab.want, Tab.machine.step(true, true));
+    try std.testing.expectEqual(Tab.machine, Tab.want.step(false, true));
     try std.testing.expect(opens(.goal) and opens(.repo) and !opens(.made) and !opens(.idea));
 }

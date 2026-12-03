@@ -7,7 +7,7 @@ const tickets = @import("board.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
 
-pub const Screen = enum { want, making, made, needs };
+pub const Screen = enum { want, making, made, machine, needs };
 
 pub fn parseScreen(name: []const u8) ?Screen {
     return std.meta.stringToEnum(Screen, name);
@@ -31,10 +31,11 @@ pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palett
     app.term_w = cols;
     app.view_h = @max(1, rows -| 1);
     switch (screen) {
-        .want, .making, .made => {
+        .want, .making, .made, .machine => {
             app.home = .{ .tab = switch (screen) {
                 .want => .want,
                 .making => .making,
+                .machine => .machine,
                 else => .made,
             }, .alone = false, .plan_pick = if (app.board) |*b| b.needsYou().len else 0 };
             app.side_folded = true;
@@ -79,6 +80,7 @@ test "a snapshot of the fixture board matches its golden file at each screen" {
         .{ Screen.want, @embedFile("fixtures/snapshot-want.txt") },
         .{ Screen.making, @embedFile("fixtures/snapshot-making.txt") },
         .{ Screen.made, @embedFile("fixtures/snapshot-made.txt") },
+        .{ Screen.machine, @embedFile("fixtures/snapshot-machine.txt") },
         .{ Screen.needs, @embedFile("fixtures/snapshot-needs.txt") },
     };
     inline for (golden) |case| {

@@ -12,6 +12,8 @@ pub const Panel = enum(u8) {
     parked,
     look,
     repos,
+    units,
+    waiting,
 
     pub fn title(p: Panel) []const u8 {
         return switch (p) {
@@ -21,11 +23,14 @@ pub const Panel = enum(u8) {
             .parked => "parked",
             .look => "needs a look",
             .repos => "by repo",
+            .units => "units",
+            .waiting => "waiting on you",
         };
     }
 };
 
-pub const panels = std.enums.values(Panel);
+/// Making's panels; the Machine tab's are `machine.panels`.
+pub const panels = [_]Panel{ .where, .goals, .why, .parked, .look, .repos };
 
 /// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
 /// them are moving, a repo's its slots and what it has next and parked.
@@ -47,7 +52,7 @@ pub const Lines = struct {
     items: [max_lines]Line = undefined,
     n: usize = 0,
 
-    fn add(l: *Lines, line: Line) void {
+    pub fn add(l: *Lines, line: Line) void {
         if (l.n == l.items.len) return;
         l.items[l.n] = line;
         l.n += 1;
@@ -223,6 +228,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
             if (b.autoState()) |auto| line.cap = auto.repo_caps.map.get(repo);
             out.add(line);
         },
+        .units, .waiting => {},
     }
 }
 
@@ -290,6 +296,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
                 out.add(card.id, card.repo, card.name(), "parked: {s}", .{card.parked.?.why});
             }
         },
+        .units, .waiting => {},
     }
 }
 

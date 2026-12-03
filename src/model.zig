@@ -376,6 +376,7 @@ pub const HomeView = struct {
     making_pick: usize = 0,
     made_pick: usize = 0,
     lately_pick: usize = 0,
+    machine_pick: usize = 0,
     /// The thing gone right into, whose rows are the rail: its kind, ticket and place, and the
     /// pick among the tab's things to come back to.
     deep: bool = false,
@@ -454,6 +455,7 @@ pub const HomeView = struct {
             .making => &view.making_pick,
             .made => &view.made_pick,
             .lately => &view.lately_pick,
+            .machine => &view.machine_pick,
         };
     }
 };

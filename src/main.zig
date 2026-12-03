@@ -414,7 +414,7 @@ const usage =
     \\       arena [-L socket] inbox                  home, with what needs you
     \\       arena [-L socket] claudes                home, with every Claude listed
     \\       arena [-L socket] landing                home, with each repo's landing queue
-    \\       arena snapshot want|making|made|needs [--width N] [--height M]
+    \\       arena snapshot want|making|made|machine|needs [--width N] [--height M]
     \\                                                that screen as text, from babylon's board
     \\
     \\plan, board, planning, show, inbox, claudes and landing tell the arena that is running; with none,
@@ -855,7 +855,7 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
     }
 }
 
-const snapshot_usage = "usage: arena snapshot want|making|made|needs [--width N] [--height M]\n";
+const snapshot_usage = "usage: arena snapshot want|making|made|machine|needs [--width N] [--height M]\n";
 
 /// `arena snapshot`: one screen of home drawn from the board file, as text on stdout. It needs no
 /// tmux and no running arena.
@@ -1161,6 +1161,8 @@ test {
     _ = @import("swarm.zig");
     _ = @import("draw_swarm.zig");
     _ = @import("making.zig");
+    _ = @import("machine.zig");
+    _ = @import("draw_machine.zig");
     _ = @import("keybar.zig");
     _ = @import("goal.zig");
     _ = @import("queues.zig");

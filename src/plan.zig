@@ -10,7 +10,7 @@ pub const max_rows = 320;
 /// goal, the backlog (`shelf`), a thing made; the rows of one: a ticket in flight, in next, a
 /// goal's other step, a ticket to do, one kept in the backlog. Then Needs you's items, headings,
 /// gaps and dim notes.
-pub const Kind = enum { head, blank, note, need, goal, alone, idea, repo, shelf, made_goal, made, event, now, next, step, todo, backlog, line, entry, release };
+pub const Kind = enum { head, blank, note, need, goal, alone, idea, repo, shelf, made_goal, made, event, now, next, step, todo, backlog, line, entry, machine, release };
 pub const Style = enum { normal, dim, heading, attention };
 
 /// The plan's windows: Needs you's, a fixed slot at the top, and the tabs' frame under it.
