@@ -36,7 +36,7 @@ drawing in `src/draw.zig`.
 | `P` the oldest proposal | `]` gets there: Your move puts it first | **dropped** |
 | `A` auto, `g` gate, `o` orchestrator, `` ` `` fold the side, `?` keys | the same keys on Plan (all but `g` already work there) | |
 | `+` new ticket | `+` adds to the window the pick is in: in **not planned** a ticket (its `+ new` button), anywhere else a goal (#818) | `n` (the inbox) is dropped: `]` does it, and `n` is ✗ on a to-try row |
-| **hover peek** on a card (the Claude holding it, live) | the same peek on any ticket row: the pointer rests on it, or the pick rests after a key | |
+| **hover peek** on a card (the Claude holding it, live) | the same peek on any ticket row: the pointer rests on it (a key move opens none, #2628) | |
 | the picked card's box of action buttons | Workbench buttons on the picked row, on its second line | clicks for every key, per [principle 7](~/projects/ficciones/docs/principles.md) |
 | **drag** between columns (todo↔backlog, todo→done, done→todo) | dropped | the keys do the same thing (`t`, `>`, `<`). A drag across windows would have to aim at another window, and nothing on Plan lines up for that |
 | drag a card onto the `b plan` tab (to next) | dragging a not planned row onto **next** | |

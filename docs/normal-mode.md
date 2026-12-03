@@ -73,7 +73,7 @@ One ladder for everything that stands for a thing: a Claude, a session, a card, 
 
 | rung | how | what | moves |
 | --- | --- | --- | --- |
-| **peek** | the pointer rests on it, or the pick rests on it for 400 ms in normal mode (#392) | small, live, read-only, beside the thing | nothing |
+| **peek** | the pointer rests on it for 400 ms; a key move opens none, the side pane already shows the pick (#2628) | small, live, read-only, beside the thing | nothing |
 | **modal** | `space`, or a click on what is already picked | centred over arena: the thing whole, with its actions as buttons | nothing behind it |
 | **go** | `⏎`, from the list or from the modal | goes there for real, into insert | the view |
 

@@ -267,7 +267,6 @@ pub const App = struct {
     pic_shown: [@import("picture.zig").max]?@import("picture.zig").Place = @splat(null),
     /// The orchestrator's window while arena holds its size itself, tmux's `window-size` off it.
     orch_sized: ?u32 = null,
-
     /// Set when the session's current window changed in tmux, so focus goes to it when listed.
     follow_active: bool = false,
     palette: color.Palette = .{},
@@ -1303,8 +1302,8 @@ pub const App = struct {
         app.dirty = true;
     }
 
-    /// Puts the peek away, and keeps what it was of from coming back until the pointer or the
-    /// pick has been elsewhere.
+    /// Puts the peek away, and keeps what it was of from coming back until the pointer has been
+    /// elsewhere.
     pub fn lookAway(app: *App) void {
         if (app.look) |was| {
             app.look_off = was;
