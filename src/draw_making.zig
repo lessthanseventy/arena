@@ -152,7 +152,7 @@ fn entry(w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: making.Entry, must: 
     if (lit) try bench.say(w, pane.x + 1, y, "▌", r.accent, bg, true);
     const repo_w = 11;
     const hue = draw.repoHue(r, e.repo).hue;
-    try draw.sayCut(w, pane.x + 3, y, e.repo orelse "", repo_w - 1, r.dim, bg, false);
+    try draw.sayCut(w, pane.x + 3, y, e.repo orelse "", repo_w - 1, hue, bg, false);
     var id_buf: [16]u8 = undefined;
     const id = std.fmt.bufPrint(&id_buf, "#{d}", .{e.ticket}) catch "";
     const id_x = pane.x + 3 + repo_w;
