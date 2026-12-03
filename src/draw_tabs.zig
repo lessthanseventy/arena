@@ -118,7 +118,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
 
 /// The line of what is being made, under Needs you: how many, then each in babylon's order with
 /// its mark, name, state and time, as many as fit, and `+K` for the rest.
-fn working(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !void {
+fn working(app: *App, w: *Writer, r: theme.Roles, _: *const sheets.Sheet) !void {
     const rect = plan_ctl.workSlot(app);
     if (rect.h == 0 or rect.w < 24) return;
     const b = &app.board.?;
@@ -126,8 +126,6 @@ fn working(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !v
     if (now.len == 0) return bench.say(w, rect.x + 2, rect.y, "· no one working", r.dim, r.ground, false);
     var head_buf: [32]u8 = undefined;
     const head = std.fmt.bufPrint(&head_buf, "{d} working", .{now.len}) catch "";
-    const open = if (sheet.picked(app.home.?.plan_pick)) |row| row.win == .work else false;
-    if (open) try bench.say(w, rect.x, rect.y, "▌", r.accent, r.ground, true);
     try bench.say(w, rect.x + 1, rect.y, head, r.building, r.ground, true);
     const end = rect.x + rect.w -| 2;
     var x = rect.x + 1 + cellCount(head);
@@ -222,7 +220,7 @@ pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.La
     if (app.home == null or plan_ctl.tabShown(app) != .making or listed(app, sheet) != .rail) return null;
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return null;
-    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 });
+    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app));
 }
 
 /// Machine's panels, where the frame is wide and tall enough to hold them, as Making's.
@@ -254,22 +252,21 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     if (whole) try bench.say(w, f.rule(), f.y, "┬", edge, r.panel, false);
     // with the pick on a Needs-you item the rail lists those, which are no tab's
     const on_needs = if (picked) |row| row.kind == .need else false;
-    const on_work = if (picked) |row| row.win == .work else false;
-    const tight = crumbTight(f, view.deep, last_tab) and !on_needs and !on_work;
+    const tight = crumbTight(f, view.deep, last_tab) and !on_needs;
     for (std.enums.values(tabs.Tab)) |tab| {
         if (@backingInt(tab) > @backingInt(last_tab)) break;
         if (tight and @backingInt(tab) > @backingInt(shown)) break;
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
         const label = std.fmt.bufPrint(&buf, " {s} ", .{tab.label()}) catch "";
-        const current = tab == shown and !on_needs and !on_work;
+        const current = tab == shown and !on_needs;
         try bench.say(w, at.x, f.y, label, if (current) r.on_accent else r.dim, if (current) r.accent else r.panel, current);
     }
     const b = &app.board.?;
     var head_buf: [160]u8 = undefined;
-    if (on_needs or on_work) {
+    if (on_needs) {
         const from = tabAt(f, last_tab).x + tabAt(f, last_tab).w + 1;
-        if (from + 14 < f.rule()) try bench.say(w, from, f.y, if (on_needs) " ▲ needs you " else " ◆ being made ", r.on_accent, r.accent, true);
+        if (from + 14 < f.rule()) try bench.say(w, from, f.y, " ▲ needs you ", r.on_accent, r.accent, true);
     } else if (view.deepThing()) |d| {
         const last = tabAt(f, if (tight) shown else last_tab);
         const from = last.x + last.w + 1;
@@ -344,6 +341,12 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         for (rows.rows[0..@min(rows.n, body)], 0..) |item, line| try rowLine(app, w, r, item, rx - 1, f.y + 1 + @as(u16, @intCast(line)), rw + 1, false);
         return;
     }
+    return cardPane(app, w, r, row, rx, f.y + 1, rw, body);
+}
+
+/// What the plan says of the ticket or thing `row`, in the `rw` cells from column `rx` and the
+/// `body` rows from `top`: its fields, its picture, the words babylon has of it.
+pub fn cardPane(app: *App, w: *Writer, r: theme.Roles, row: *const sheets.Row, rx: u16, top: u16, rw: usize, body: usize) !void {
     // every pane's words start one cell in, where a goal's rows have their marks
     const tx = rx + 1;
     const tw = rw -| 1;
@@ -366,7 +369,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     };
     for (@min(skip, lines.n)..@min(lines.n, skip + body)) |i| {
         const line = lines.items[i];
-        const ly = f.y + 1 + @as(u16, @intCast(i - skip));
+        const ly = top + @as(u16, @intCast(i - skip));
         const x = tx + line.indent;
         if (line.size == .under) continue;
         if (line.size == .picture) {
@@ -392,7 +395,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
     }
     const above = (lines.n + 1) -| skip;
     if (row.ticket == app.side_of and above + 1 < body) {
-        if (try ticketWords(app, w, r, tx, f.y + 1 + @as(u16, @intCast(above)), tw, body - above, skip -| (lines.n + 1))) app.side_more = true;
+        if (try ticketWords(app, w, r, tx, top + @as(u16, @intCast(above)), tw, body - above, skip -| (lines.n + 1))) app.side_more = true;
     }
 }
 
@@ -1036,13 +1039,6 @@ fn listed(app: *const App, sheet: *const sheets.Sheet) sheets.Window {
 pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     const view = &app.home.?;
     const f = frame(app, sheet);
-    const made = plan_ctl.workSlot(app);
-    if (made.h > 0 and m.y == made.y) {
-        const first = sheet.pickRange(.work) orelse return;
-        view.plan_pick = first.first;
-        app.dirty = true;
-        return;
-    }
     if (rowAt(app, sheet, m.x, m.y)) |at| {
         const row = sheet.rows[at];
         const pick = row.pick orelse return;

@@ -3236,7 +3236,7 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
     view.plan_pick = sheet.pickRange(.rail).?.first;
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(usize, 1), sheet.span(.rail).len);
+    try eq(@as(usize, 2), sheet.span(.rail).len);
     try eq(@as(?u32, 1), sheet.rows[sheet.span(.rail).start].ticket);
     try plan_ctl.planKey(&app, "h");
     try plan_ctl.planDo(&app, "r");
@@ -3353,25 +3353,27 @@ test "on Making j and k move between lines, h and l between panels, ⏎ goes int
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(view.deep);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(usize, 2), sheet.span(.rail).len);
+    // the first panel is the goals' and its first line is everything: a goal's steps, then what has none
+    try eq(@as(usize, 3), sheet.span(.rail).len);
     try eq(sheets.Kind.entry, sheet.picked(view.plan_pick).?.kind);
-    try eq(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(?u32, 4), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "l");
     try std.testing.expect(view.deep);
     try plan_ctl.planKey(&app, "j");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 2), sheet.picked(view.plan_pick).?.ticket);
+    try eq(sheets.Kind.now, sheet.picked(view.plan_pick).?.kind);
+    try eq(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "h");
     try std.testing.expect(!view.deep);
     try eq(@as(usize, 0), view.plan_pick);
 
-    // right from the first panel's line: the same place in the goals panel, the goal's line
+    // right from the first panel's line: the same place in the next panel, where it is, building
     try plan_ctl.planKey(&app, "\x1b[C");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 9), sheet.picked(view.plan_pick).?.under);
+    try eq(@import("making.zig").Panel.where, tabs.lineRow(sheet.picked(view.plan_pick).?.*).panel);
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 4), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "\x1b[D");
     try std.testing.expect(!view.deep);
     try plan_ctl.planKey(&app, "h");

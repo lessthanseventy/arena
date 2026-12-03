@@ -401,8 +401,6 @@ fn railOf(app: *const App, tab: tabs.Tab, deep: ?tabs.Deep, sheet: *sheets.Sheet
     sheet.needRows(b);
     sheet.begin(.rail);
     tabs.rail(sheet, b, tab, deep, planSee(app));
-    // after the rail's, so a tab's things keep their picks whatever is being made
-    sheet.workRows(b);
     return true;
 }
 
@@ -896,8 +894,8 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"??"})) view.legend = true;
     if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, tabShown(app).step(is(key, &.{"\t"}), machineShown(app)));
     // straight to a pane, from anywhere in the plan
-    if (is(key, &.{ "N", "M", "T" })) {
-        const win: sheets.Window = if (is(key, &.{"N"})) .move else if (is(key, &.{"M"})) .work else .rail;
+    if (is(key, &.{ "N", "T" })) {
+        const win: sheets.Window = if (is(key, &.{"N"})) .move else .rail;
         if (sheet.pickRange(win)) |range| {
             if (win == .rail) leaveDeep(view);
             view.plan_pick = range.first;
@@ -1012,7 +1010,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
 
 /// The goal a new ticket goes into from the pick: the picked goal, or the one gone into.
 fn deepEpic(view: *const model.HomeView, picked: ?*const sheets.Row) ?u32 {
-    if (picked) |row| if (row.kind == .goal) return row.ticket else if (row.kind == .line) return row.under;
+    if (picked) |row| if (row.kind == .goal) return row.ticket else if (row.kind == .line or row.kind == .entry) return row.under;
     if (view.deep and (view.deep_kind == .goal or view.deep_kind == .line)) return view.deep_ticket;
     return null;
 }

@@ -215,7 +215,7 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
         } else {
             var found: making.Found = .{};
             making.collect(b, .{ .repos = see.repos, .find = see.find }, 0, lineOf(d).panel, lineOf(d).line, &found);
-            for (found.slice()) |entry| s.add(.{ .kind = .entry, .pick = p, .ticket = entry.ticket });
+            for (found.slice()) |entry| s.add(entryRow(given, entry.ticket, p));
         },
         .shelf => for (b.backlog()) |*card| {
             if (card.isEpic() or !see.inScope(card.repo) or !see.finds(card.id, card.name(), card.repo)) continue;
@@ -680,6 +680,20 @@ fn stepRow(given: *const tickets.Plan, ticket: u32, goal: usize, i: usize, pick:
     return .{ .kind = .step, .pick = pick, .ticket = ticket, .item = goal, .part = @intCast(i), .under = given.goals[goal].epic };
 }
 
+/// A ticket of one of Making's lines as a row: in flight when babylon's now has it, so it is
+/// drawn with its stages, else an entry.
+pub fn entryRow(given: *const tickets.Plan, ticket: u32, pick: ?usize) sheets.Row {
+    var row: sheets.Row = .{ .kind = .entry, .pick = pick, .ticket = ticket };
+    for (given.now, 0..) |item, at| if (item.ticket == ticket) {
+        row.kind = .now;
+        row.item = at;
+    };
+    for (given.goals) |goal| for (goal.steps) |step| if (step.ticket == ticket) {
+        row.under = goal.epic;
+    };
+    return row;
+}
+
 fn inGoals(given: *const tickets.Plan, ticket: u32) bool {
     for (given.goals) |goal| for (goal.steps) |step| if (step.ticket == ticket) return true;
     return false;
@@ -758,7 +772,14 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .alone => return .{ .mark = .group, .name = "standing alone", .count = row.count },
         .line => return .{ .mark = .group, .name = row.text, .count = row.count },
         .entry => {
-            const card = cardOf(b, row.ticket orelse 0) orelse return .{ .name = "" };
+            const id = row.ticket orelse 0;
+            for (given.next, 0..) |item, at| if (item.ticket == id) return describe(b, .{ .kind = .next, .item = at, .ticket = id }, epoch, words);
+            for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == id) {
+                return describe(b, .{ .kind = .step, .item = gi, .part = @intCast(si), .ticket = id }, epoch, words);
+            };
+            const card = cardOf(b, id) orelse return .{ .name = nameOf(given, b, id) };
+            if (card.parked) |parked| return .{ .mark = .held, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "parked: {s}", .{parked.why}) catch "parked" };
+            if (card.blocked_by.len > 0) return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "waits" };
             return .{ .mark = .none, .repo = card.repo, .name = card.name() };
         },
         .machine => {

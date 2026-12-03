@@ -1345,7 +1345,7 @@ test "beside an open card the frame stays as the rail alone: its tabs, its thing
     var named = false;
     for (slot.y + 1..slot.y + slot.h) |y| {
         const row = try screenRow(out.buffered(), app.term_w, y, &line);
-        named = named or std.mem.indexOf(u8, row, "building") != null;
+        named = named or std.mem.indexOf(u8, row, "everything") != null;
     }
     try std.testing.expect(named);
 }
@@ -2356,42 +2356,6 @@ test "a ticket's words from babylon are under its fields on the right, the gate'
     try std.testing.expect(gate > anyRow(&grid, "What it was for").?);
 }
 
-test "with the pick on what is being made, the frame's left lists every one of them, and a tab's things keep their picks" {
-    var board = try tickets.Board.parse(std.testing.allocator, working_board);
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 120;
-    app.view_w = 120;
-    app.view_h = 38;
-    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
-    app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
-    app.side_folded = true;
-    var sheet: sheets.Sheet = undefined;
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    const work = sheet.pickRange(.work).?;
-    const rail = sheet.pickRange(.rail).?;
-    try std.testing.expectEqual(@as(usize, 2), work.n);
-    try std.testing.expect(rail.first < work.first);
-
-    app.home.?.plan_pick = work.first + 1;
-    var buf: [262144]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try planView(&app, &out, app.home.?);
-    const grid = try bench.Grid.init(out.buffered());
-    const line = anyRow(&grid, "2 working").?;
-    try std.testing.expect(grid.find(line, 0, 4, "▌") != null);
-    var first: ?usize = null;
-    for (line + 2..line + 8) |y| {
-        if (first == null and grid.find(y, 0, 6, "◆") != null) first = y;
-    }
-    const at = first.?;
-    try std.testing.expect(grid.find(at + 1, 0, 6, "⏸") != null or grid.find(at + 1, 0, 6, "◆") != null);
-    try std.testing.expect(grid.find(at + 1, 0, 4, "▌") != null);
-    try std.testing.expect(grid.find(at, 0, 4, "▌") == null);
-}
-
 test "Lately lists what the orchestrator did, a why said once" {
     var buf: [4096]u8 = undefined;
     var json: Writer = .fixed(&buf);
@@ -2487,7 +2451,7 @@ test "lately has what the machine did among the orchestrator's moves, by time, a
     try std.testing.expect(anyRow(&shot.grid, "#7 to done") == null);
 }
 
-test "the pane menu's Working goes straight to what is being made, its list back to the tab's things, and Needs you with nothing needing the human stays put" {
+test "the pane menu's list goes back to the tab's things, and Needs you with nothing needing the human stays put" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();
     var app = homeApp(&board);
@@ -2500,12 +2464,9 @@ test "the pane menu's Working goes straight to what is being made, its list back
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     const rail = sheet.pickRange(.rail).?.first;
-    const work = sheet.pickRange(.work).?.first;
 
-    try plan_ctl.planDo(&app, "M");
-    try std.testing.expectEqual(work, app.home.?.plan_pick);
     try plan_ctl.planDo(&app, "N");
-    try std.testing.expectEqual(work, app.home.?.plan_pick);
+    try std.testing.expectEqual(rail, app.home.?.plan_pick);
     try plan_ctl.planDo(&app, "T");
     try std.testing.expectEqual(rail, app.home.?.plan_pick);
 }

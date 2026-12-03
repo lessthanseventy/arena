@@ -6,8 +6,8 @@ const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 
 pub const Panel = enum(u8) {
-    where,
     goals,
+    where,
     why,
     parked,
     look,
@@ -30,7 +30,7 @@ pub const Panel = enum(u8) {
 };
 
 /// Making's panels; the Machine tab's are `machine.panels`.
-pub const panels = [_]Panel{ .where, .goals, .why, .parked, .look, .repos };
+pub const panels = [_]Panel{ .goals, .where, .why, .parked, .look, .repos };
 
 /// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
 /// them are moving, a repo's its slots and what it has next and parked.
@@ -44,6 +44,8 @@ pub const Line = struct {
     cap: ?u32 = null,
     next: usize = 0,
     parked: usize = 0,
+    landed: u32 = 0,
+    total: u32 = 0,
 };
 
 pub const max_lines = 96;
@@ -64,7 +66,19 @@ pub const Lines = struct {
 };
 
 /// A ticket of a line and why it is there.
-pub const Entry = struct { ticket: u32, repo: ?[]const u8, name: []const u8, why: []const u8 };
+pub const Entry = struct {
+    ticket: u32,
+    repo: ?[]const u8,
+    name: []const u8,
+    why: []const u8,
+    /// Its place in `plan.goals`, `no_goal` for a ticket in none; set by `collect`.
+    goal: u16 = no_goal,
+    /// How far along it is, what a goal's tickets are ordered by, then their place in the goal.
+    rank: u8 = 0,
+    step: u16 = 0,
+};
+
+pub const no_goal = std.math.maxInt(u16);
 
 pub const Found = struct {
     items: [sheets.max_rows]Entry = undefined,
@@ -211,13 +225,14 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
         .goals => {
             var which: [max_lines]usize = undefined;
             const n = openGoals(b, scope, &which);
+            out.add(.{ .label = "everything", .count = countOf(b, scope, panel, 0, &found) });
             for (which[0..n], 0..) |gi, i| {
                 const goal = given.goals[gi];
                 var moving: usize = 0;
                 for (goal.steps) |step| moving += @intFromBool(inNow(given, step.ticket));
-                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused or @import("tabs.zig").pausedWhy(given, b, goal) != null });
+                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i + 1, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused or @import("tabs.zig").pausedWhy(given, b, goal) != null, .landed = goal.landed, .total = goal.total });
             }
-            out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n, &found) });
+            out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n + 1, &found) });
         },
         .repos => for (repoNames(b, scope), 0..) |repo, i| {
             var line: Line = .{ .label = repo, .repo = repo, .count = countOf(b, scope, panel, i, &found) };
@@ -240,8 +255,39 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
     return found.total;
 }
 
-/// The tickets line `line` of `panel` counts, `epoch` the second their ages are counted from.
+/// The tickets line `line` of `panel` counts, `epoch` the second their ages are counted from, by
+/// goal, those of none last, and within a goal by how far along each is.
 pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, line: usize, out: *Found) void {
+    const given = b.plan() orelse return;
+    const from = out.n;
+    collectLine(b, scope, epoch, panel, line, out);
+    for (out.items[from..out.n]) |*entry| settle(given, entry);
+    std.sort.insertion(Entry, out.items[from..out.n], {}, before);
+}
+
+fn before(_: void, a: Entry, c: Entry) bool {
+    if (a.goal != c.goal) return a.goal < c.goal;
+    if (a.rank != c.rank) return a.rank < c.rank;
+    return a.step < c.step;
+}
+
+/// Entry `e`'s goal and how far along it is: in flight by its stage, then next, then the rest.
+fn settle(given: *const tickets.Plan, e: *Entry) void {
+    for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == e.ticket) {
+        e.goal = @intCast(gi);
+        e.step = @intCast(si);
+    };
+    e.rank = 8;
+    for (given.now) |item| if (item.ticket == e.ticket) {
+        e.rank = @intCast(whereOf(item));
+    };
+    if (e.rank == 8) for (given.next) |item| if (item.ticket == e.ticket) {
+        e.rank = 7;
+    };
+    if (e.goal != no_goal and given.goals[e.goal].stack != null) e.rank = 0;
+}
+
+fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, line: usize, out: *Found) void {
     const given = b.plan() orelse return;
     out.find = scope.find;
     switch (panel) {
@@ -252,12 +298,14 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         .goals => {
             var which: [max_lines]usize = undefined;
             const n = openGoals(b, scope, &which);
-            if (line < n) {
-                for ([_]bool{ true, false }) |moving| for (given.goals[which[line]].steps) |step| {
-                    if (!stepOpen(step) or inNow(given, step.ticket) != moving or !scope.has(repoOf(b, given, step.ticket))) continue;
+            for (which[0..n], 1..) |gi, at| {
+                if (line != 0 and line != at) continue;
+                for (given.goals[gi].steps) |step| {
+                    if (!stepOpen(step) or !scope.has(repoOf(b, given, step.ticket))) continue;
                     stepEntry(b, given, out, step.ticket, step.short orelse "", epoch);
-                };
-            } else {
+                }
+            }
+            if (line == 0 or line == n + 1) {
                 for (given.now) |item| if (!inGoals(given, item.ticket) and scope.has(item.repo)) nowEntry(out, item, epoch);
                 for (given.next) |item| if (!inGoals(given, item.ticket) and !inNow(given, item.ticket) and scope.has(item.repo)) stepEntry(b, given, out, item.ticket, "", epoch);
             }

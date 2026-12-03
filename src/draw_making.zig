@@ -1,6 +1,7 @@
-//! Making's body: its head line and repo row, the panels of counts, and under them the pane of the
-//! tickets of the line picked. Drawn inside the tab frame; its rows are the sheet's `.line` rows
-//! and, gone into a line, its `.entry` rows.
+//! Making's body: its head line and repo row, the panels of counts, and under them the list of the
+//! tickets of the line picked, grouped by goal, with the card of the one picked beside it. Drawn
+//! inside the tab frame; its rows are the sheet's `.line` rows and, gone into a line, its ticket
+//! rows. `layout` places any panels over a list and is not Making's alone.
 const std = @import("std");
 const theme = @import("theme.zig");
 const bench = @import("parts.zig");
@@ -10,48 +11,110 @@ const making = @import("making.zig");
 const sheets = @import("plan.zig");
 const tabs = @import("tabs.zig");
 const draw = @import("draw.zig");
+const draw_tabs = @import("draw_tabs.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
+const Ink = @FieldType(theme.Roles, "text");
 
 pub const Rect = struct { x: u16, y: u16, w: u16, h: u16 };
 
-const panel_w_least = 30;
-const panel_h_least = 4;
-const bottom_h = 7;
+const panel_w_least = 22;
+const panel_w_most = 48;
 const box_h_most = 10;
+/// The rows of the list, its frame and all, that the panels give way for.
+const list_least = 6;
+/// From this width the list has the card of the ticket picked beside it.
+const card_from = 100;
+
+/// What a panel needs to show whole: the cells across and down, its frame in.
+pub const Need = struct { w: u16, h: u16 };
 
 pub const Layout = struct {
     head: u16,
     repo_row: u16,
     boxes: [making.panels.len]Rect,
-    bottom: Rect,
+    /// The panels are left out, the head line and the list kept, when the list would lose rows.
+    folded: bool,
+    list: Rect,
+    card: ?Rect,
+
+    /// The cells across, the list's and the card's.
+    pub fn wide(lay: Layout) u16 {
+        return if (lay.card) |card| card.x + card.w - lay.list.x else lay.list.w;
+    }
 };
 
-/// Where the parts sit inside `inner`; none when it is too small to hold the panels, and the
-/// plan is drawn as its rail instead.
-pub fn layout(inner: Rect) ?Layout {
+/// Where the parts sit inside `inner`: the head and repo rows, the panels each as wide and tall
+/// as its lines need, wrapped into rows, and the list in all the rows left, the panels folded to
+/// the head line before it has fewer than `list_least`. None when `inner` is too small for the
+/// list; the plan is drawn as its rail instead.
+pub fn layout(inner: Rect, need: [making.panels.len]Need) ?Layout {
     const n = making.panels.len;
-    const per_row: u16 = @max(1, @min(n, inner.w / panel_w_least));
-    const rows: u16 = @intCast((n + per_row - 1) / per_row);
-    const bottom: u16 = @min(bottom_h, inner.h / 3);
-    if (inner.h < 2 + bottom + rows * panel_h_least or bottom < 4 or inner.w < panel_w_least) return null;
-    const area_h = inner.h - 2 - bottom;
-    // a panel is as tall as its longest list, not as the screen: the pane follows right under
-    const box_h: u16 = @min(area_h / rows, box_h_most);
-    var out: Layout = .{ .head = inner.y, .repo_row = inner.y + 1, .boxes = undefined, .bottom = .{ .x = inner.x, .y = inner.y + 2 + rows * box_h, .w = inner.w, .h = bottom } };
-    for (0..n) |i| {
-        const row: u16 = @intCast(i / per_row);
-        const in_row: u16 = @intCast(@min(per_row, n - row * per_row));
-        const col: u16 = @intCast(i % per_row);
-        const bw = inner.w / in_row;
-        out.boxes[i] = .{
-            .x = inner.x + col * bw,
-            .y = inner.y + 2 + row * box_h,
-            .w = if (col + 1 == in_row) inner.w - col * bw else bw,
-            .h = box_h,
+    if (inner.h < 2 + list_least or inner.w < 30) return null;
+    var out: Layout = .{ .head = inner.y, .repo_row = inner.y + 1, .boxes = undefined, .folded = false, .list = undefined, .card = null };
+    var widths: [n]u16 = undefined;
+    var row_of: [n]usize = undefined;
+    var row_h: [n]u16 = @splat(0);
+    var row_n: [n]u16 = @splat(0);
+    var row_used: [n]u16 = @splat(0);
+    var row: usize = 0;
+    var x: u16 = 0;
+    for (need, 0..) |each, i| {
+        const want = @min(@max(each.w, panel_w_least), inner.w);
+        if (x > 0 and x + want > inner.w) {
+            row += 1;
+            x = 0;
+        }
+        widths[i] = want;
+        row_of[i] = row;
+        x += want;
+        row_h[row] = @max(row_h[row], @min(each.h, box_h_most));
+        row_n[row] += 1;
+        row_used[row] += want;
+    }
+    var total: u16 = 0;
+    for (row_h[0 .. row + 1]) |h| total += h;
+    out.folded = 2 + total + list_least > inner.h;
+    const used_h: u16 = if (out.folded) 0 else total;
+    out.list = .{ .x = inner.x, .y = inner.y + 2 + used_h, .w = inner.w, .h = inner.h - 2 - used_h };
+    if (inner.w >= card_from) {
+        out.list.w = inner.w * 3 / 5;
+        out.card = .{ .x = inner.x + out.list.w, .y = out.list.y, .w = inner.w - out.list.w, .h = out.list.h };
+    }
+    var y = inner.y + 2;
+    var at: usize = 0;
+    for (0..row + 1) |r| {
+        var bx = inner.x;
+        const spare = inner.w - row_used[r];
+        for (0..row_n[r]) |k| {
+            const bw = widths[at] + spare / row_n[r] + (if (k + 1 == row_n[r]) spare % row_n[r] else 0);
+            out.boxes[at] = if (out.folded) .{ .x = 0, .y = 0, .w = 0, .h = 0 } else .{ .x = bx, .y = y, .w = bw, .h = row_h[r] };
+            bx += bw;
+            at += 1;
+        }
+        y += row_h[r];
+    }
+    return out;
+}
+
+/// What each of Making's panels needs, by its longest line and how many it has.
+pub fn needs(app: *const App) [making.panels.len]Need {
+    var out: [making.panels.len]Need = undefined;
+    var ls: making.Lines = undefined;
+    const scope = scopeOf(app);
+    for (making.panels, 0..) |panel, i| {
+        making.lines(&app.board.?, scope, panel, &ls);
+        var wide: usize = cellCount(panel.title()) + 6;
+        const extra: usize = switch (panel) {
+            .repos => col_w[0] + col_w[1] + col_w[2] + col_w[3] + 4,
+            .goals => 18,
+            else => 7,
         };
+        for (ls.slice()) |line| wide = @max(wide, cellCount(line.label) + extra);
+        const head_rows: usize = if (panel == .repos) 1 else 0;
+        out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2 + head_rows) };
     }
     return out;
 }
@@ -79,96 +142,159 @@ pub fn topOf(at: usize, n: usize, rows: usize) usize {
     return sheets.windowTop(at, n, rows, 0);
 }
 
+/// A line of the list: the head of a goal's tickets, or a ticket's place in the found ones.
+const Disp = union(enum) { head: u16, row: usize };
+
+/// `found` as the lines of the list: a head where the goal changes, then its tickets.
+fn display(found: *const making.Found, out: []Disp) usize {
+    var n: usize = 0;
+    var last: ?u16 = null;
+    for (found.slice(), 0..) |e, i| {
+        if (last == null or last.? != e.goal) {
+            out[n] = .{ .head = e.goal };
+            n += 1;
+            last = e.goal;
+        }
+        out[n] = .{ .row = i };
+        n += 1;
+    }
+    return n;
+}
+
+/// The first line of the list shown, the ticket `pick_at` in view when the list is gone into.
+fn listTop(disp: []const Disp, deep: bool, pick_at: usize, rows: usize) usize {
+    if (!deep) return 0;
+    for (disp, 0..) |d, i| if (d == .row and d.row == pick_at) return topOf(i, disp.len, rows);
+    return 0;
+}
+
+fn goalOfEpic(given: anytype, epic: ?u32) ?usize {
+    for (given.goals, 0..) |goal, i| if (goal.epic == epic) return i;
+    return null;
+}
+
+/// The head line's goals, each in its colour with how many of its steps have landed; the cell
+/// the next word starts at.
+fn headGoals(app: *const App, w: *Writer, r: theme.Roles, x_from: usize, y: u16, end: usize, scope: making.Scope) !usize {
+    const b = &app.board.?;
+    const given = b.plan() orelse return x_from;
+    var ls: making.Lines = undefined;
+    making.lines(b, scope, .goals, &ls);
+    var x = x_from;
+    for (ls.slice()) |line| {
+        const gi = goalOfEpic(given, line.epic orelse continue) orelse continue;
+        const goal = given.goals[gi];
+        var buf: [16]u8 = undefined;
+        const count = std.fmt.bufPrint(&buf, " {d}/{d}", .{ line.landed, line.total }) catch "";
+        const name_w = @min(cellCount(line.label), 18);
+        if (x + name_w + cellCount(count) + 3 > end) break;
+        try draw.sayCut(w, x, y, line.label, name_w, draw.goalHue(b, r, goal), r.panel, true);
+        x += name_w;
+        try bench.say(w, x, y, count, if (line.total > 0 and line.landed == line.total) r.landed else r.dim, r.panel, false);
+        x += cellCount(count);
+        try bench.say(w, x, y, " · ", r.dim, r.panel, false);
+        x += 3;
+    }
+    return x;
+}
+
+/// A goal's head over its tickets in the list: its name in its colour, how far it has got.
+fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, goal: u16) !void {
+    const b = &app.board.?;
+    const given = b.plan() orelse return;
+    try bench.fill(w, x, y, width, r.panel);
+    if (goal == making.no_goal) return draw.sayCut(w, x + 1, y, "no goal", width -| 2, r.dim, r.panel, true);
+    const g = given.goals[goal];
+    const hue = draw.goalHue(b, r, g);
+    var buf: [24]u8 = undefined;
+    const count = std.fmt.bufPrint(&buf, "{d}/{d}", .{ g.landed, g.total }) catch "";
+    const count_x = x + width -| (cellCount(count) + 1);
+    try bench.say(w, count_x, y, count, if (g.total > 0 and g.landed == g.total) r.landed else r.text, r.panel, false);
+    const filled: usize = if (g.total == 0) 0 else @intCast(@as(u64, g.landed) * 5 / g.total);
+    var bar_buf: [32]u8 = undefined;
+    var bw: Writer = .fixed(&bar_buf);
+    for (0..5) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
+    try bench.say(w, count_x -| 6, y, bw.buffered(), hue, r.panel, false);
+    try draw.sayCut(w, x + 1, y, g.name(), (count_x -| 7) -| (x + 2), hue, r.panel, true);
+}
+
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const sheets.Sheet) !void {
     const view = app.home.?;
     const b = &app.board.?;
     const scope = scopeOf(app);
     const at = pickedLine(app, sheet);
     const deep = view.deep;
-    const inner_x = lay.boxes[0].x;
-    const inner_w = lay.bottom.w;
+    const inner_x = lay.list.x;
+    const inner_w = lay.wide();
 
-    // the head: each repo's slots, and what auto started
+    // the head: each goal's progress, each repo's slots, and what auto started
     var head_buf: [200]u8 = undefined;
     var auto_buf: [64]u8 = undefined;
     const auto_said = making.autoWords(b, &auto_buf);
     try bench.fill(w, inner_x, lay.head, inner_w, r.panel);
-    try draw.sayCut(w, inner_x + 1, lay.head, making.headWords(b, scope, app.epoch, &head_buf), inner_w -| (cellCount(auto_said) + 4), r.text, r.panel, false);
+    const head_end = inner_x + inner_w -| (cellCount(auto_said) + 3);
+    const goals_end = try headGoals(app, w, r, inner_x + 1, lay.head, head_end, scope);
+    try draw.sayCut(w, goals_end, lay.head, making.headWords(b, scope, app.epoch, &head_buf), head_end -| goals_end, r.text, r.panel, false);
     try bench.say(w, inner_x + inner_w -| (cellCount(auto_said) + 1), lay.head, auto_said, r.dim, r.panel, false);
 
     try repoRow(app, w, r, lay);
 
     var ls: making.Lines = undefined;
-    for (making.panels, 0..) |panel, i| {
+    if (!lay.folded) for (making.panels, 0..) |panel, i| {
         making.lines(b, scope, panel, &ls);
         try box(app, w, r, lay.boxes[i], panel, &ls, if (at) |a| (if (a.panel == panel) a.line else null) else null, deep);
-    }
+    };
 
-    // the pane under: the tickets of the line picked
-    const pane = lay.bottom;
+    // the list under: the tickets of the line picked, by goal, and beside it the card of the one picked
+    const pane = lay.list;
+    if (lay.card) |card| try frameBox(w, r, card, if (deep) r.text else r.dim);
     const line_at = at orelse return paintEmpty(w, r, pane);
     making.lines(b, scope, line_at.panel, &ls);
     const line = ls.items[@min(line_at.line, ls.n -| 1)];
     var found: making.Found = .{};
     making.collect(b, scope, app.epoch, line_at.panel, line_at.line, &found);
     const rows = pane.h - 2;
-    const edge = if (deep) r.text else r.dim;
-    try frameBox(w, r, pane, edge);
+    try frameBox(w, r, pane, if (deep) r.text else r.dim);
     var title_buf: [96]u8 = undefined;
-    const title = std.fmt.bufPrint(&title_buf, " {s} · {d} ", .{ line.label, found.total }) catch "";
+    const title = if (lay.folded)
+        std.fmt.bufPrint(&title_buf, " {s} \u{203a} {s} \u{b7} {d} ", .{ line_at.panel.title(), line.label, found.total }) catch ""
+    else
+        std.fmt.bufPrint(&title_buf, " {s} \u{b7} {d} ", .{ line.label, found.total }) catch "";
     try draw.sayCut(w, pane.x + 2, pane.y, title, pane.w -| 4, if (deep) r.accent else r.text, r.panel, true);
     const pick_at: usize = if (deep) blk: {
         const first = (sheet.pickRange(.rail) orelse break :blk 0).first;
         break :blk view.plan_pick -| first;
     } else 0;
-    const top = if (deep) topOf(pick_at, found.n, rows) else 0;
     if (found.n == 0) return bench.say(w, pane.x + 2, pane.y + 1, "nothing", r.dim, r.panel, false);
+    var disp_buf: [sheets.max_rows * 2]Disp = undefined;
+    const disp = disp_buf[0..display(&found, &disp_buf)];
+    const top = listTop(disp, deep, pick_at, rows);
     app.grab.pane(.{ .x = pane.x + 1, .y = pane.y + 1, .w = pane.w -| 2, .h = @intCast(rows) });
     bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
     defer bench.tap = null;
+    const given = b.plan() orelse return;
     for (0..rows) |k| {
-        const i = top + k;
+        const di = top + k;
+        if (di >= disp.len) break;
         const y: u16 = pane.y + 1 + @as(u16, @intCast(k));
-        if (i >= found.n) break;
-        const last = k + 1 == rows and found.total > top + rows;
-        if (last and !deep) {
-            var more: [48]u8 = undefined;
-            try bench.say(w, pane.x + 2, y, std.fmt.bufPrint(&more, "… {d} more  ⏎ opens the list", .{found.total - k}) catch "…", r.dim, r.panel, false);
-            break;
+        switch (disp[di]) {
+            .head => |goal| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
+            .row => |i| try draw_tabs.rowLine(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 1, y, pane.w -| 2, deep and i == pick_at),
         }
-        const must: u32 = if (app.cardById(found.items[i].ticket)) |card| (if (card.open_comments) |open| open.must() else 0) else 0;
-        try entry(w, r, pane, y, found.items[i], must, deep and i == pick_at);
     }
+    if (top + rows < disp.len) {
+        var more: [24]u8 = undefined;
+        const said = std.fmt.bufPrint(&more, " \u{2193} {d} more ", .{disp.len - (top + rows)}) catch "";
+        try bench.say(w, pane.x + pane.w -| (cellCount(said) + 2), pane.y + pane.h - 1, said, r.dim, r.panel, false);
+    }
+    if (lay.card) |card| if (deep) if (sheet.picked(view.plan_pick)) |row| if (row.ticket != null) {
+        app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
+        try draw_tabs.cardPane(app, w, r, row, card.x, card.y + 1, card.w -| 1, card.h -| 2);
+    };
 }
 
 fn paintEmpty(w: *Writer, r: theme.Roles, pane: Rect) !void {
     try frameBox(w, r, pane, r.dim);
-}
-
-/// A ticket's line in the pane: its repo named in its hue, its number in the same hue, its name, and why at the right.
-fn entry(w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: making.Entry, must: u32, lit: bool) !void {
-    const bg = if (lit) r.raised else r.panel;
-    try bench.fill(w, pane.x + 1, y, pane.w -| 2, bg);
-    if (lit) try bench.say(w, pane.x + 1, y, "▌", r.accent, bg, true);
-    const repo_w = 11;
-    const hue = draw.repoHue(r, e.repo).hue;
-    try draw.sayCut(w, pane.x + 3, y, e.repo orelse "", repo_w - 1, hue, bg, false);
-    var id_buf: [16]u8 = undefined;
-    const id = std.fmt.bufPrint(&id_buf, "#{d}", .{e.ticket}) catch "";
-    const id_x = pane.x + 3 + repo_w;
-    try bench.say(w, id_x, y, id, hue, bg, false);
-    var name_x = id_x + cellCount(id) + 1;
-    if (must > 0) {
-        var must_buf: [16]u8 = undefined;
-        const said = std.fmt.bufPrint(&must_buf, "!{d}", .{must}) catch "";
-        try bench.say(w, name_x, y, said, r.failed, bg, true);
-        name_x += cellCount(said) + 1;
-    }
-    const end = pane.x + pane.w -| 2;
-    const room = end -| name_x;
-    const why_w = @min(cellCount(e.why), room / 2);
-    try draw.sayCut(w, end -| why_w, y, e.why, why_w, r.dim, bg, false);
-    try draw.sayCut(w, name_x, y, e.name, room -| (why_w + 2), r.text, bg, false);
 }
 
 pub fn frameBox(w: *Writer, r: theme.Roles, rect: Rect, edge: anytype) !void {
@@ -218,7 +344,6 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         const bg = if (lit) r.raised else r.panel;
         try bench.fill(w, inner_x, y, inner_w, bg);
         if (lit) try bench.say(w, inner_x, y, "▌", if (deep) r.dim else r.accent, bg, true);
-        const ink = if (line.count == 0) r.dim else r.text;
         var right_w: usize = 0;
         if (panel == .repos) {
             var x: usize = inner_x + inner_w;
@@ -236,31 +361,64 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
                 try bench.say(w, x + cw - cellCount(text) - 1, y, text, if (n == 0) r.dim else r.text, bg, false);
                 right_w += cw;
             }
-            try bench.say(w, inner_x + 1, y, "▌", draw.repoHue(r, line.repo).hue, bg, true);
-            try draw.sayCut(w, inner_x + 3, y, line.label, inner_w -| (right_w + 4), r.text, bg, false);
+            const hue = draw.repoHue(r, line.repo).hue;
+            try bench.say(w, inner_x + 1, y, "▌", hue, bg, true);
+            try draw.sayCut(w, inner_x + 3, y, line.label, inner_w -| (right_w + 4), hue, bg, false);
             continue;
         }
         var count_buf: [24]u8 = undefined;
         const count = if (line.moving) |m| std.fmt.bufPrint(&count_buf, "{d}/{d}", .{ m, line.count }) catch "" else std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";
-        const count_ink = if (line.moving) |m| (if (m == 0) r.dim else r.text) else ink;
+        const hue = lineHue(app, r, panel, i, line);
+        const count_ink = if (line.moving) |m| (if (m == 0) r.dim else hue) else if (line.count == 0) r.dim else hue;
         try bench.say(w, inner_x + inner_w -| (cellCount(count) + 1), y, count, count_ink, bg, false);
         right_w = cellCount(count) + 1;
+        if (panel == .goals and line.total > 0) {
+            var done_buf: [16]u8 = undefined;
+            const done = std.fmt.bufPrint(&done_buf, "{d}/{d}", .{ line.landed, line.total }) catch "";
+            const done_x = inner_x + inner_w -| (right_w + cellCount(done) + 1);
+            try bench.say(w, done_x, y, done, if (line.landed == line.total) r.landed else r.dim, bg, false);
+            right_w += cellCount(done) + 1;
+        }
         var label_room = inner_w -| (right_w + 3);
         if (line.paused and label_room > 12) {
             try bench.say(w, inner_x + inner_w -| (right_w + 8), y, "paused", r.you, bg, false);
             label_room -|= 7;
         }
-        try draw.sayCut(w, inner_x + 2, y, line.label, label_room, if (line.count == 0 and line.moving == null) r.dim else r.text, bg, false);
+        try draw.sayCut(w, inner_x + 2, y, line.label, label_room, if (line.count == 0 and line.moving == null) r.dim else hue, bg, false);
     }
-    _ = app;
+}
+
+/// The colour a line of a panel says itself in: a goal's own, the stage a place stands for, amber
+/// for what holds a ticket back on a limit or on the human, blue-grey for what waits on a ticket,
+/// red for what is sent back; dim when nothing is on it.
+fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line: making.Line) Ink {
+    if (line.count == 0 and line.moving == null) return r.dim;
+    const b = &app.board.?;
+    return switch (panel) {
+        .goals => if (line.epic) |epic| (if (goalOfEpic(b.plan() orelse return r.text, epic)) |gi| draw.goalHue(b, r, b.plan().?.goals[gi]) else r.text) else if (i == 0) r.text else r.dim,
+        .where => switch (i) {
+            0 => r.building,
+            1 => r.failed,
+            2 => r.queued,
+            3, 4, 5 => r.checking,
+            else => r.you,
+        },
+        .why => switch (i) {
+            1, 2 => r.queued,
+            else => r.you,
+        },
+        .parked => r.queued,
+        .look => if (i == 0) r.you else r.failed,
+        else => r.text,
+    };
 }
 
 /// The repo row: `all` and each repo, the one the panels are narrowed to marked.
 fn repoRow(app: *const App, w: *Writer, r: theme.Roles, lay: Layout) !void {
     const view = app.home.?;
     const y = lay.repo_row;
-    try bench.fill(w, lay.boxes[0].x, y, lay.bottom.w, r.panel);
-    var x: usize = lay.boxes[0].x + 1;
+    try bench.fill(w, lay.list.x, y, lay.wide(), r.panel);
+    var x: usize = lay.list.x + 1;
     var spans: [64]Span = undefined;
     const n = repoSpans(app, lay, &spans);
     for (spans[0..n], 0..) |span, i| {
@@ -274,7 +432,7 @@ fn repoRow(app: *const App, w: *Writer, r: theme.Roles, lay: Layout) !void {
         x = span.x + span.w + 2;
     }
     const hint = "[ ] repo";
-    const room_end = lay.boxes[0].x + lay.bottom.w;
+    const room_end = lay.list.x + lay.wide();
     if (x + hint.len + 2 < room_end) try bench.say(w, room_end -| (hint.len + 1), y, hint, r.dim, r.panel, false);
 }
 
@@ -283,8 +441,8 @@ const Span = struct { x: u16, w: u16 };
 /// Where each name of the repo row sits (`all` first): its first cell and its width.
 fn repoSpans(app: *const App, lay: Layout, out: *[64]Span) usize {
     const names = plan_ctl.repoRow(app);
-    var x: u16 = lay.boxes[0].x + 1;
-    const end = lay.boxes[0].x + lay.bottom.w -| 10;
+    var x: u16 = lay.list.x + 1;
+    const end = lay.list.x + lay.wide() -| 10;
     var n: usize = 0;
     var i: usize = 0;
     while (i <= names.len and n < out.len) : (i += 1) {
@@ -299,7 +457,7 @@ fn repoSpans(app: *const App, lay: Layout, out: *[64]Span) usize {
 }
 
 /// A click inside Making's body: a name of the repo row, a line of a panel, a ticket of the
-/// pane under. Whether it was one.
+/// list under. Whether it was one.
 pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) !bool {
     const view = &app.home.?;
     if (m.y == lay.repo_row) {
@@ -316,7 +474,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
     }
     const scope = scopeOf(app);
     const at = pickedLine(app, sheet);
-    for (making.panels, 0..) |panel, i| {
+    if (!lay.folded) for (making.panels, 0..) |panel, i| {
         const rect = lay.boxes[i];
         if (m.x < rect.x or m.x >= rect.x + rect.w or m.y <= rect.y or m.y + 1 >= rect.y + rect.h) continue;
         var ls: making.Lines = undefined;
@@ -339,8 +497,8 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
             return true;
         }
         return true;
-    }
-    const pane = lay.bottom;
+    };
+    const pane = lay.list;
     if (m.x > pane.x and m.x + 1 < pane.x + pane.w and m.y > pane.y and m.y + 1 < pane.y + pane.h) {
         const line_at = at orelse return true;
         var found: making.Found = .{};
@@ -348,9 +506,14 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         const rows = pane.h - 2;
         const first = (sheet.pickRange(.rail) orelse return true).first;
         const pick_at = if (view.deep) view.plan_pick -| first else 0;
-        const top = if (view.deep) topOf(pick_at, found.n, rows) else 0;
-        const i = top + (m.y - pane.y - 1);
-        if (i >= found.n) return true;
+        var disp_buf: [sheets.max_rows * 2]Disp = undefined;
+        const disp = disp_buf[0..display(&found, &disp_buf)];
+        const di = listTop(disp, view.deep, pick_at, rows) + (m.y - pane.y - 1);
+        if (di >= disp.len) return true;
+        const i = switch (disp[di]) {
+            .head => return true,
+            .row => |i| i,
+        };
         if (!view.deep) {
             if (!plan_ctl.goDeeper(app)) return true;
             var fresh: sheets.Sheet = undefined;

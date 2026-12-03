@@ -262,13 +262,6 @@ pub const Sheet = struct {
         if (s.n == s.from) s.add(.{ .kind = .note, .style = .dim, .text = "✓ nothing needs you" });
     }
 
-    /// What is being made, a row each in babylon's order.
-    pub fn workRows(s: *Sheet, b: *const tickets.Board) void {
-        s.begin(.work);
-        const given = b.plan() orelse return;
-        for (given.now, 0..) |item, at| s.add(.{ .kind = .now, .pick = 0, .ticket = item.ticket, .item = at });
-    }
-
     pub const IdeaState = enum { idea, planning, draft };
 
     /// An idea's state as one of the three drawn; one babylon names otherwise is a plain idea.
