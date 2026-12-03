@@ -172,6 +172,9 @@ test "a cut ends at a word with an ellipsis, and a lone long word is cut in it" 
 /// What a heading line in `landed`'s text starts with, taken off when it is drawn.
 pub const heading_mark = '\x01';
 
+/// What a link-group line from `appendTicket` starts with: its `#id`s are drawn in their repo's hue.
+pub const links_mark = '\x02';
+
 /// The whole commit hash of a landing, null for a note not in `landed`'s shape.
 pub fn fullHash(note: []const u8, landing: ?Landing) ?[]const u8 {
     if (landing) |l| return if (l.sha.len > 0) l.sha else null;
@@ -357,6 +360,7 @@ pub fn appendTicket(out: *std.ArrayList(u8), gpa: Allocator, text: []const u8, e
 }
 
 fn appendGroup(out: *std.ArrayList(u8), gpa: Allocator, group: LinkGroup) !void {
+    try out.append(gpa, links_mark);
     try out.appendSlice(gpa, group.kind);
     if (group.ids.items.len > 1) {
         var buf: [16]u8 = undefined;
@@ -399,14 +403,14 @@ test "a ticket's detail loses its title and facts, groups its links and tightens
     defer out.deinit(std.testing.allocator);
     const detail = "#9 A title\nrepo · doing · med\nholds #1, holds #2, relates to #3, in epic #7\n\nIntro words.\n\n\n## Part\n\nUnder it.\n\nMore.\n";
     try appendTicket(&out, std.testing.allocator, detail, false);
-    try std.testing.expectEqualStrings("holds 2 \u{b7} #1 #2\nrelates #3\nin epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
+    try std.testing.expectEqualStrings("\x02holds 2 \u{b7} #1 #2\n\x02relates #3\n\x02in epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
     out.clearRetainingCapacity();
     try appendTicket(&out, std.testing.allocator, detail, true);
-    try std.testing.expectEqualStrings("relates #3\nin epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
+    try std.testing.expectEqualStrings("\x02relates #3\n\x02in epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
     // a labels line before the links leaves them grouped, and an id linked both ways shows once
     out.clearRetainingCapacity();
     try appendTicket(&out, std.testing.allocator, "#9 A title\nrepo · doing\nlabels: ui\nrelates to #3, relates to #3\n\nWords.\n", false);
-    try std.testing.expectEqualStrings("labels: ui\nrelates #3\n\nWords.\n", out.items);
+    try std.testing.expectEqualStrings("labels: ui\n\x02relates #3\n\nWords.\n", out.items);
     try std.testing.expectEqual(@as(?u32, 9), detailTicket(detail));
     try std.testing.expectEqual(@as(?u32, null), detailTicket("the gate ran"));
 }

@@ -203,7 +203,8 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
         while (lines.next()) |shown| : (row += 1) {
             if (row < scroll or y >= text_end) continue;
             const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
-            const line = if (mark) shown[1..] else shown;
+            const linked = at == 3 and shown.len > 0 and shown[0] == text_mod.links_mark;
+            const line = if (mark or linked) shown[1..] else shown;
             const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
             try boxLine(w, &pen, edge, if (mark) heading(app) else if (bullet) .{} else part.style, x, y, line, inner);
             try app.grab.row(app.gpa, x + 2, y - 1, line, lines.dropped);
@@ -449,9 +450,10 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
         while (lines.next()) |shown| : (row += 1) {
             if (row < scroll or y >= text_end) continue;
             const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
-            const line = if (mark) shown[1..] else shown;
+            const linked = at == 3 and shown.len > 0 and shown[0] == text_mod.links_mark;
+            const line = if (mark or linked) shown[1..] else shown;
             const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
-            if (mark) try sectionName(w, r, x0, y, cut(line, inner), r.panel, app.sized_text) else try bench.say(w, x0, y, cut(line, inner), if (bullet) r.text else part.fg, r.panel, false);
+            if (mark) try sectionName(w, r, x0, y, cut(line, inner), r.panel, app.sized_text) else if (linked) try sayLinks(app, w, r, x0, y, cut(line, inner), part.fg) else try bench.say(w, x0, y, cut(line, inner), if (bullet) r.text else part.fg, r.panel, false);
             try app.grab.row(app.gpa, x0, y, cut(line, inner), lines.dropped);
             y += 1;
         }
@@ -485,6 +487,20 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
 }
 
 /// A section's name in a card: capitals in the accent, `small` where the terminal sizes text.
+/// A link line said at (`x`, `y`) with each `#id` in the hue of its ticket's repo, the rest in `fg`.
+fn sayLinks(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, line: []const u8, fg: color.RGB) !void {
+    var words = std.mem.splitScalar(u8, line, ' ');
+    var col = x;
+    while (words.next()) |word| {
+        var ink_of = fg;
+        if (word.len > 1 and word[0] == '#') if (std.fmt.parseInt(u32, word[1..], 10)) |n| {
+            if (app.cardById(n)) |card| ink_of = repoHue(r, card.repo).hue;
+        } else |_| {};
+        try bench.say(w, col, y, word, ink_of, r.panel, false);
+        col += cellCount(word) + 1;
+    }
+}
+
 fn sectionName(w: *Writer, r: theme.Roles, x: usize, y: usize, name: []const u8, bg: color.RGB, small: bool) !void {
     var buf: [96]u8 = undefined;
     const caps = std.ascii.upperString(&buf, name[0..@min(name.len, buf.len)]);
@@ -738,4 +754,28 @@ test "a long its Claude line takes three rows and then ends in an ellipsis" {
     var none: ClaudeRows = .{};
     claudeRows(&none, said, 30, 0);
     try std.testing.expectEqual(@as(usize, 0), none.n);
+}
+
+test "a link line's ids are said in their ticket's repo hue and the words in the body's" {
+    const gpa = std.testing.allocator;
+    var board = try tickets.Board.parse(gpa,
+        \\{"tickets":[{"id":7,"repo":"tlon","title":"a","status":"doing"},{"id":8,"repo":"menard","title":"b","status":"doing"}],"backlog":[]}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = gpa, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    const r = bench.roles();
+    var buf: [1024]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try sayLinks(&app, &out, r, 2, 3, "holds 3 \u{b7} #7 #8 #99", r.text);
+    const got = out.buffered();
+    var want: [1024]u8 = undefined;
+    var exp: Writer = .fixed(&want);
+    try bench.say(&exp, 2, 3, "holds", r.text, r.panel, false);
+    try bench.say(&exp, 8, 3, "3", r.text, r.panel, false);
+    try bench.say(&exp, 10, 3, "\u{b7}", r.text, r.panel, false);
+    try bench.say(&exp, 12, 3, "#7", repoHue(r, "tlon").hue, r.panel, false);
+    try bench.say(&exp, 15, 3, "#8", repoHue(r, "menard").hue, r.panel, false);
+    try bench.say(&exp, 18, 3, "#99", r.text, r.panel, false);
+    try std.testing.expectEqualStrings(exp.buffered(), got);
 }
