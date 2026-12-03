@@ -1012,9 +1012,15 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     }
 
     var was_silent: ?i64 = null;
+    var seen_detail: ?u32 = null;
     while (!app.quit) {
         const now = std.Io.Timestamp.now(io, .awake).toMilliseconds();
         app.now = now;
+        const shown: ?u32 = if (app.home) |view| view.detail else null;
+        if (shown != seen_detail) {
+            if (now - typed_at > 2000) app.logLine("card {?d} -> {?d} with no input for {d} ms", .{ seen_detail, shown, now - typed_at });
+            seen_detail = shown;
+        }
         const silent = app.tmuxSilent();
         if (silent != was_silent) app.dirty = true;
         was_silent = silent;

@@ -2174,7 +2174,7 @@ pub const App = struct {
     }
 
     /// A line added to arena's log, beside its reports.
-    fn logLine(app: *App, comptime fmt: []const u8, args: anytype) void {
+    pub fn logLine(app: *App, comptime fmt: []const u8, args: anytype) void {
         const dir = std.fs.path.dirname(app.reports_dir orelse return) orelse return;
         var path_buf: [std.fs.max_path_bytes]u8 = undefined;
         const path = std.fmt.bufPrint(&path_buf, "{s}/log", .{dir}) catch return;

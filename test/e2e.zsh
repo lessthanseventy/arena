@@ -432,6 +432,7 @@ if section "plan landing" fresh; then source $root/test/e2e.d/19-plan-landing.zs
 if section "plan release" fresh; then source $root/test/e2e.d/20-plan-release.zsh; fi
 if section swarm fresh; then source $root/test/e2e.d/21-swarm.zsh; fi
 if section machine fresh; then source $root/test/e2e.d/21-machine.zsh; fi
+if section "pick holds" fresh; then source $root/test/e2e.d/22-pick-holds.zsh; fi
 
 if ((sections_run == 0)); then
   print "FAIL  E2E_ONLY=$E2E_ONLY matched no section"
