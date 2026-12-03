@@ -111,6 +111,8 @@ check "and the card stays open" shows "$card"
 click ${(z)$(spot 'after-mode-jkdufltb')}
 key -l 'typed-again'
 check "a click on the column again gives it the keys again" await in_orch typed-again
+click ${(z)$(spot ' × ')}
+check "the peek's × closes it, the column having had the keys" gone "$card"
 key M-b
 await in_session alpha
 plan_at 7
