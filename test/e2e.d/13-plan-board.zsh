@@ -215,7 +215,15 @@ menu t u
 check "put it back undoes #7's moves, back where the first began" await last 'next 7 --at 1'
 : >$tmp/babylon
 menu t o
-check "out of next takes it out, through babylon" await last 'next 7 --drop'
+check "out of next asks first, at the foot" see 'drop #7 .* from next\?  x again'
+sleep 0.5
+check "and sent nothing" test ! -s $tmp/babylon
+key x
+check "x again takes it out, through babylon" await last 'next 7 --drop'
+check "and the foot says what it did, with u to undo" see 'dropped #7 from next — u to undo'
+: >$tmp/babylon
+key u
+check "u puts it back at its place" await last 'next 7 --at 1'
 key h
 
 key Tab

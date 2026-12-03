@@ -821,6 +821,7 @@ pub fn askingText(app: *const App, buf: []u8) ?[]const u8 {
         .pull => std.fmt.bufPrint(buf, "withdraw #{d} {s} from the pipeline? a green gate run is lost  y withdraw · n keep", .{ asked.id, name }),
         .machine => std.fmt.bufPrint(buf, "run {s}?  y run · n keep", .{app.actions.items[asked.id].label()}),
         .priority => std.fmt.bufPrint(buf, "priority of #{d} {s}, now {s}:  l low · m med · h high · n keep", .{ asked.id, name, if (card) |it| it.priority else "?" }),
+        .drop => std.fmt.bufPrint(buf, "drop #{d} {s} from next?  x again · esc keep", .{ asked.id, name }),
         inline else => |what| std.fmt.bufPrint(buf, @tagName(what) ++ " #{d} {s}?  y " ++ @tagName(what) ++ " · n keep", .{ asked.id, name }),
     } catch null;
 }
@@ -843,6 +844,7 @@ pub fn answer(app: *App, key: []const u8) !void {
             };
         },
         .machine => if (is(key, &.{"y"})) try actions.start(app, id),
+        .drop => if (is(key, &.{ "x", "y" })) try dropNext(app, id),
         .cut => if (is(key, &.{"y"})) {
             _ = try app.runNeed("release", &.{ "babylon", "release", "cut" });
         },
@@ -1200,7 +1202,10 @@ pub fn nextKey(app: *App, at: usize, pick: *usize, key: []const u8) !bool {
     const ticket = std.fmt.bufPrint(&id, "{d}", .{plan[at].ticket}) catch return true;
     var said: [24]u8 = undefined;
     const refusal = std.fmt.bufPrint(&said, "next:{d}", .{plan[at].ticket}) catch return true;
-    if (anyKey(key, &.{"x"})) return app.runNeed(refusal, &.{ "babylon", "next", ticket, "--drop" });
+    if (anyKey(key, &.{"x"})) {
+        ask(app, .drop, plan[at].ticket);
+        return true;
+    }
     const down = anyKey(key, &.{"J"});
     if (!down and !anyKey(key, &.{"K"})) return false;
     if (if (down) at + 1 >= plan.len else at == 0) return true;
@@ -1267,6 +1272,27 @@ pub fn movedNext(app: *App, ticket: u32, from: usize, to: usize) !void {
     app.report_failed = false;
     app.report_until = app.now + undo_ms;
     app.next_undo = .{ .ticket = ticket, .at = was, .until = app.report_until };
+    app.dirty = true;
+}
+
+/// Takes `ticket` out of next, through babylon, and says so in the foot with `u` to put it back
+/// at the place it had.
+fn dropNext(app: *App, ticket: u32) !void {
+    const b = if (app.board) |*b| b else return;
+    const at = for (b.next(), 0..) |item, at| {
+        if (item.ticket == ticket) break at;
+    } else return;
+    var id: [12]u8 = undefined;
+    var said: [24]u8 = undefined;
+    const number = std.fmt.bufPrint(&id, "{d}", .{ticket}) catch return;
+    const refusal = std.fmt.bufPrint(&said, "next:{d}", .{ticket}) catch return;
+    if (!try app.runNeed(refusal, &.{ "babylon", "next", number, "--drop" })) return;
+    var line: [56]u8 = undefined;
+    app.clearReportSaid();
+    app.report_said = try app.gpa.dupe(u8, std.fmt.bufPrint(&line, "dropped #{d} from next — u to undo", .{ticket}) catch "dropped · u undo");
+    app.report_failed = false;
+    app.report_until = app.now + undo_ms;
+    app.next_undo = .{ .ticket = ticket, .at = at + 1, .until = app.report_until };
     app.dirty = true;
 }
 
