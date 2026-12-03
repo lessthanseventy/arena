@@ -744,7 +744,6 @@ pub fn planKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (draw_swarm.on(app) and try draw_swarm.key(app, key)) return;
-    if (tabShown(app) == .machine) if (actions.byKey(&app.actions, key)) |i| return actions.press(app, i);
     if (is(key, &.{page_down})) return paneScroll(app, app.side_page, true);
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
@@ -764,6 +763,8 @@ pub fn planKey(app: *App, key: []const u8) !void {
             }
         }
     }
+    // after the picked row's own answer keys; capitals, which the plan has no use for
+    if (tabShown(app) == .machine) if (actions.byKey(&app.actions, key)) |i| return actions.press(app, i);
     if (is(key, &.{"G"})) {
         var sheet: sheets.Sheet = undefined;
         if (!planSheet(app, &sheet)) return;

@@ -67,10 +67,10 @@ pub const Set = struct {
     }
 };
 
-/// The key of the action `id`, taken from its id; an action with no key is a row to click.
+/// The key of the action `id`, the capital of its id's first letter (the plan keeps the small ones); an action with no key is a row to click.
 pub fn keyOf(id: []const u8) ?[]const u8 {
     const keys = [_][2][]const u8{
-        .{ "switch", "s" }, .{ "update", "u" }, .{ "shell", "r" }, .{ "babylon", "b" }, .{ "failed", "f" },
+        .{ "switch", "S" }, .{ "update", "U" }, .{ "shell", "R" }, .{ "babylon", "B" }, .{ "failed", "F" },
     };
     for (keys) |pair| if (std.mem.eql(u8, pair[0], id)) return pair[1];
     return null;
@@ -217,9 +217,9 @@ test "the list is read as it prints, an id that is no plain word is left out, an
     parse(&set, std.testing.allocator, list);
     try std.testing.expectEqual(@as(usize, 3), set.n);
     try std.testing.expectEqualStrings("home:switch", set.items[0].label());
-    try std.testing.expectEqual(@as(?usize, 1), byKey(&set, "f"));
-    try std.testing.expectEqual(@as(?usize, 0), byKey(&set, "s"));
-    try std.testing.expectEqual(@as(?usize, null), byKey(&set, "u"));
+    try std.testing.expectEqual(@as(?usize, 1), byKey(&set, "F"));
+    try std.testing.expectEqual(@as(?usize, 0), byKey(&set, "S"));
+    try std.testing.expectEqual(@as(?usize, null), byKey(&set, "U"));
     try std.testing.expectEqual(@as(?[]const u8, null), keyOf("hypr"));
 }
 

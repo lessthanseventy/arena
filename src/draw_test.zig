@@ -2634,3 +2634,43 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
     try win_landing.key(&app, "\x1b");
     try std.testing.expect(!app.home.?.landing);
 }
+
+test "the Machine tab's actions panel is drawn with a key, a name and where its run is, a run's pane with its title and last lines, and is left off where there is no room" {
+    const actions = @import("actions.zig");
+    const draw_machine = @import("draw_machine.zig");
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.roles = @import("parts.zig").roles();
+    actions.parse(&app.actions, std.testing.allocator,
+        \\{"id":"switch","label":"home:switch","does":"a"}
+        \\{"id":"shell","label":"restart shell","does":"b"}
+        \\{"id":"hypr","label":"hypr:check","does":"c"}
+        \\
+    );
+    app.actions.items[0].state = .ok;
+    app.actions.items[1].state = .running;
+    app.actions.items[2].state = .failed;
+    const r = app.roles.?;
+
+    var buf: [4096]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try draw_machine.actionsBox(&app, &out, r, .{ .x = 0, .y = 0, .w = 28, .h = 5 });
+    const panel = out.buffered();
+    for ([_][]const u8{ " actions ", "S", "home:switch", "✓", "R", "restart shell", "…", "·", "hypr:check", "✗" }) |want|
+        try std.testing.expect(std.mem.indexOf(u8, panel, want) != null);
+
+    var pane_buf: [4096]u8 = undefined;
+    var pane: Writer = .fixed(&pane_buf);
+    @memcpy(app.actions.items[0].tail_buf[0..21], "one\ntwo\nbar: it broke");
+    app.actions.items[0].tail_len = 21;
+    app.actions.items[0].state = .failed;
+    try draw_machine.runPane(&pane, r, .{ .x = 0, .y = 0, .w = 60, .h = 5 }, &app.actions.items[0]);
+    const run = pane.buffered();
+    for ([_][]const u8{ " home:switch · failed ", "one", "two", "bar: it broke" }) |want|
+        try std.testing.expect(std.mem.indexOf(u8, run, want) != null);
+
+    const wide: draw_machine.Rect = .{ .x = 0, .y = 0, .w = 120, .h = 30 };
+    try std.testing.expect(draw_machine.layout(wide, 3, 3).?.actions != null);
+    try std.testing.expect(draw_machine.layout(wide, 3, 0).?.actions == null);
+    const narrow: draw_machine.Rect = .{ .x = 0, .y = 0, .w = 80, .h = 30 };
+    try std.testing.expect(draw_machine.layout(narrow, 3, 3).?.actions == null);
+}

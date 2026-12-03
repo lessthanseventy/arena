@@ -5681,29 +5681,39 @@ test "on the Machine tab an action's key runs it, a restarting one after y, a bu
     // the list is asked for once the tab is up, and taken in from the file the job writes
     @import("actions.zig").polled(&app);
     try expectSent(sent, &got, "machine-action list");
-    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "machine-actions", .data = "{\"id\":\"shell\",\"label\":\"restart shell\",\"does\":\"x\"}\n{\"id\":\"failed\",\"label\":\"failed unit's journal\",\"does\":\"y\"}\n" });
+    try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "machine-actions", .data = "{\"id\":\"shell\",\"label\":\"restart shell\",\"does\":\"x\"}\n{\"id\":\"failed\",\"label\":\"failed unit's journal\",\"does\":\"y\"}\n{\"id\":\"switch\",\"label\":\"home:switch\",\"does\":\"z\"}\n" });
     @import("actions.zig").polled(&app);
-    try std.testing.expectEqual(@as(usize, 2), app.actions.n);
+    try std.testing.expectEqual(@as(usize, 3), app.actions.n);
 
-    // r restarts the shell: it asks, and n runs nothing
-    try app.homeKey("r");
     var said: [240]u8 = undefined;
+    // the plan keeps its small letters: r is the scope window, u undo, s the switcher; the actions are capitals
+    try app.homeKey("r");
+    try std.testing.expect(app.asking == null);
+    try app.homeKey("\x1b");
+    try app.homeKey("u");
+    try std.testing.expect(app.asking == null);
+    try app.homeKey("S");
+    try std.testing.expectEqualStrings("run home:switch?  y run · n keep", plan_ctl.askingText(&app, &said).?);
+    try app.homeKey("n");
+
+    // R restarts the shell: it asks, and n runs nothing
+    try app.homeKey("R");
     try std.testing.expectEqualStrings("run restart shell?  y run · n keep", plan_ctl.askingText(&app, &said).?);
     try app.homeKey("n");
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "machine-action run") == null);
-    try app.homeKey("r");
+    try app.homeKey("R");
     try app.homeKey("y");
     try expectSent(sent, &got, "machine-action run shell");
     try std.testing.expectEqual(@import("actions.zig").State.running, app.actions.items[0].state);
 
     // pressed again while it runs, it says so and sends nothing more
-    try app.homeKey("r");
+    try app.homeKey("R");
     try std.testing.expect(app.asking == null);
     try std.testing.expectEqualStrings("restart shell is running", app.sent_refused.?);
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), "machine-action run shell"));
 
     // a log runs at once, with no question
-    try app.homeKey("f");
+    try app.homeKey("F");
     try std.testing.expect(app.asking == null);
     try expectSent(sent, &got, "machine-action run failed");
 

@@ -48,23 +48,23 @@ key h h
 check "h comes back out, then to the units panel, on the same row" see '╭─ babylon ─'
 click ${(z)$(spot 'ficciones  astal-shell')}
 check "a click on a unit picks it" await shows '╭─ ficciones ─'
-check "the actions panel lists the shared list, a key by each" await shows 's +home:switch'
+check "the actions panel lists the shared list, a key by each" await shows 'S +home:switch'
 check "an action with no key is a row to click" see '· +hypr:check'
-check "the foot offers the action keys" see 's home:switch'
-check "an action's key is taken from its id" see 'f +failed unit.s journal'
-key r
+check "the foot offers the action keys" see 'S home:switch'
+check "an action's key is taken from its id" see 'F +failed unit.s journal'
+key R
 check "r asks before it restarts the shell" see 'run restart shell\?'
 key n
 ran_nothing() { ! grep -q '^run' $tmp/machine-action }
 check "n runs nothing" ran_nothing
-key r y
+key R y
 check "y runs it, the pane named for it while it runs" see '╭─ restart shell · running ─'
 check "its output streams into the pane" see 'restarting the shell'
-key r
+key R
 check "a busy action says so" see 'restart shell is running'
 check "it ends with ok" await shows '╭─ restart shell · ok ─'
 check "an ok run marks its row" see '✓'
-key f
+key F
 check "a log runs with no question" await shows '╭─ failed unit.s journal · ok ─'
 check "and says what it printed" see 'no failed unit'
 click ${(z)$(spot 'home:switch')}

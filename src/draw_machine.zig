@@ -17,7 +17,7 @@ const draw_making = @import("draw_making.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
-const Rect = draw_making.Rect;
+pub const Rect = draw_making.Rect;
 const cellCount = draw.cellCount;
 
 const actions_w = 28;
@@ -39,7 +39,7 @@ pub const Layout = struct {
 pub fn layout(inner: Rect, units: usize, listed: usize) ?Layout {
     const with = listed > 0 and inner.w >= units_w_least + waiting_w + actions_w;
     const rows = @max(units, std.enums.values(machine.Wait).len);
-    if (with) if (place(inner, @max(rows, @min(listed, 8)), true)) |lay| return lay;
+    if (with) if (place(inner, @max(rows, @min(listed, actions.max)), true)) |lay| return lay;
     return place(inner, rows, false);
 }
 
@@ -107,7 +107,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
 
 /// The actions panel: a row for each action, its key, its name, and at the right where its run
 /// is: running, ok or failed.
-fn actionsBox(app: *const App, w: *Writer, r: theme.Roles, rect: Rect) !void {
+pub fn actionsBox(app: *const App, w: *Writer, r: theme.Roles, rect: Rect) !void {
     try draw_making.frameBox(w, r, rect, r.dim);
     try draw.sayCut(w, rect.x + 2, rect.y, " actions ", rect.w -| 4, r.dim, r.panel, true);
     for (app.actions.slice(), 0..) |*a, i| {
@@ -128,7 +128,7 @@ fn actionsBox(app: *const App, w: *Writer, r: theme.Roles, rect: Rect) !void {
 }
 
 /// The pane of a run: the action's name and where it is, then the last lines it printed.
-fn runPane(w: *Writer, r: theme.Roles, pane: Rect, run: *const actions.Action) !void {
+pub fn runPane(w: *Writer, r: theme.Roles, pane: Rect, run: *const actions.Action) !void {
     try draw_making.frameBox(w, r, pane, r.text);
     var title_buf: [64]u8 = undefined;
     const title = std.fmt.bufPrint(&title_buf, " {s} · {s} ", .{ run.label(), switch (run.state) {
