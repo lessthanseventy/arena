@@ -844,7 +844,7 @@ pub fn answer(app: *App, key: []const u8) !void {
             };
         },
         .machine => if (is(key, &.{"y"})) try actions.start(app, id),
-        .drop => if (is(key, &.{ "x", "y" })) try dropNext(app, id),
+        .drop => if (is(key, &.{"x"})) try dropNext(app, id),
         .cut => if (is(key, &.{"y"})) {
             _ = try app.runNeed("release", &.{ "babylon", "release", "cut" });
         },

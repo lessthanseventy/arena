@@ -144,7 +144,7 @@ column focused:
 | `1`…`9` | answer the picked ask with that option |
 | `⏎` | the picked item's first action: `go` on a proposal, `start` on a free send-back, and go to its Claude on a landing or building item |
 | `x` | `no` on a proposal, `close` on a free send-back |
-| `J` `K` | on a ticket of next, move it down or up; `p` pins it where it is, `x` drops it. Each goes through `babylon next` as the human, so the orchestrator moves a pinned one only with a proposal |
+| `J` `K` | on a ticket of next, move it down or up; `p` pins it where it is, `x` asks at the foot and a second `x` drops it, `u` putting it back at its place. Each goes through `babylon next` as the human, so the orchestrator moves a pinned one only with a proposal |
 | `G` | give the picked free send-back to a running Claude, as on the board. With no Claude idle to take it, give is left off the item and its card, `⏎ start` is what they offer, and `G` says so in the foot |
 | `,` | the settings card for the scope picked in the head, in the middle column: every key with its source (`set here`, `from project`, `from global`, `default`), a project's repos with their cap and model. `j` `k` pick a row, `⏎` turns it or opens its field, `x` sets it back to inherit, `esc` closes it; its `pause` row is `babylon pause` and `resume`. Each change is `babylon set [--project P] [--repo R] KEY VALUE` |
 | `c` | answer the picked ask in words, in a line at the column's foot |

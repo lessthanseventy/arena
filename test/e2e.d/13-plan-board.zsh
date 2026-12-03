@@ -216,7 +216,6 @@ check "put it back undoes #7's moves, back where the first began" await last 'ne
 : >$tmp/babylon
 menu t o
 check "out of next asks first, at the foot" see 'drop #7 .* from next\?  x again'
-sleep 0.5
 check "and sent nothing" test ! -s $tmp/babylon
 key x
 check "x again takes it out, through babylon" await last 'next 7 --drop'

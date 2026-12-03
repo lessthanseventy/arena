@@ -123,6 +123,8 @@ key -l ' now'
 key Enter
 check "and Enter keeps it there with the new why, through babylon" await last 'next 7 --why the light switch now'
 menu t o
-check "x on a next row takes it out of next, through babylon" await last 'next 7 --drop'
+check "x on a next row asks at the foot before taking it out" see 'drop #7 .* from next\?  x again'
+key x
+check "and x again takes it out of next, through babylon" await last 'next 7 --drop'
 : >$tmp/babylon
 leave "plan doors"
