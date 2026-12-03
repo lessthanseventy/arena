@@ -153,6 +153,28 @@ test boardPath {
     try std.testing.expectEqualStrings("/run/user/1000/babylon/board.json", linux);
 }
 
+/// The folder babylon keeps its repos in, by babylon's own rule.
+fn projectsPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]u8 {
+    if (env.get("BABYLON_PROJECTS")) |dir| return try gpa.dupe(u8, std.mem.trimEnd(u8, dir, "/"));
+    if (env.get("HOME")) |home| return try std.fs.path.join(gpa, &.{ home, "projects" });
+    return null;
+}
+
+test projectsPath {
+    const gpa = std.testing.allocator;
+    var env: std.process.Environ.Map = .init(gpa);
+    defer env.deinit();
+    try std.testing.expectEqual(null, try projectsPath(gpa, &env));
+    try env.put("HOME", "/home/a");
+    const home = (try projectsPath(gpa, &env)).?;
+    defer gpa.free(home);
+    try std.testing.expectEqualStrings("/home/a/projects", home);
+    try env.put("BABYLON_PROJECTS", "/srv/code/");
+    const set = (try projectsPath(gpa, &env)).?;
+    defer gpa.free(set);
+    try std.testing.expectEqualStrings("/srv/code", set);
+}
+
 /// Where reports are saved: beside the state babylon keeps, under arena's name.
 fn reportsPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]u8 {
     if (env.get("XDG_STATE_HOME")) |dir| return try std.fs.path.join(gpa, &.{ dir, "arena/reports" });
@@ -943,7 +965,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     defer board_file.deinit(&app);
     app.board_dir = if (board_file.path) |path| std.fs.path.dirname(path) else null;
     BoardFile.sweep(&app);
-    const projects_dir = if (init.environ_map.get("HOME")) |home| try std.fs.path.join(gpa, &.{ home, "projects" }) else null;
+    const projects_dir = try projectsPath(gpa, init.environ_map);
     defer if (projects_dir) |dir| gpa.free(dir);
     app.projects_dir = projects_dir;
     const reports_dir = try reportsPath(gpa, init.environ_map);

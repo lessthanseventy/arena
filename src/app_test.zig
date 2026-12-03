@@ -2906,6 +2906,7 @@ test "o on a check to look at the diff opens meatcheck on the landed range in a 
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.home.?.pick = 0;
+    app.projects_dir = "/srv/code";
     var f: feed.Feed = undefined;
     try std.testing.expect(app.feedOf(&f));
     try std.testing.expectEqualStrings("o open   y ✓   n ✗", f.line(rowOf(&f, .try_buttons, 0)).text);
@@ -2913,6 +2914,7 @@ test "o on a check to look at the diff opens meatcheck on the landed range in a 
     try std.testing.expect(try win_feed.press(&app, "o"));
     var got: [4096]u8 = undefined;
     const said = try sentText(sent, &got);
+    try std.testing.expect(std.mem.indexOf(u8, said, "/srv/code") != null);
     try std.testing.expect(std.mem.indexOf(u8, said, "new-session -d -P") != null);
     try std.testing.expect(std.mem.indexOf(u8, said, "new-window") == null);
     try std.testing.expect(std.mem.indexOf(u8, said, "meatcheck --diff") != null);
@@ -3123,14 +3125,16 @@ test "the orchestrator is the picked card's project's own when it runs, else the
 
 test "a session's repo is where its Claudes' panes are, a worktree's included, never its name" {
     const eq = std.testing.expectEqualStrings;
-    try eq("babylon", App.pathRepo("/home/a/projects/babylon/.worktrees/t1-x"));
-    try eq("arena", App.pathRepo("/home/a/projects/arena"));
-    try eq("", App.pathRepo("/home/a/elsewhere"));
+    try eq("babylon", App.pathRepo("/srv/code", "/srv/code/babylon/.worktrees/t1-x"));
+    try eq("arena", App.pathRepo("/srv/code", "/srv/code/arena"));
+    try eq("", App.pathRepo("/srv/code", "/home/a/projects/arena"));
+    try eq("", App.pathRepo("/srv/code", "/srv/codex/arena"));
+    try eq("", App.pathRepo(null, "/srv/code/arena"));
 
-    var one: Window = .{ .id = 1, .claude = .working, .info = @constCast("\t\t\t\t\t\t\t/h/projects/babylon/.worktrees/x") };
-    var two: Window = .{ .id = 2, .claude = .working, .info = @constCast("\t\t\t\t\t\t\t/h/projects/arena") };
-    var three: Window = .{ .id = 3, .claude = .working, .info = @constCast("\t\t\t\t\t\t\t/h/projects/arena/.worktrees/y") };
-    var shell: Window = .{ .id = 4, .info = @constCast("\t\t\t\t\t\t\t/h/projects/tlon") };
+    var one: Window = .{ .id = 1, .claude = .working, .info = @constCast("\t\t\t\t\t\t\t/h/work/babylon/.worktrees/x") };
+    var two: Window = .{ .id = 2, .claude = .working, .info = @constCast("\t\t\t\t\t\t\t/h/work/arena") };
+    var three: Window = .{ .id = 3, .claude = .working, .info = @constCast("\t\t\t\t\t\t\t/h/work/arena/.worktrees/y") };
+    var shell: Window = .{ .id = 4, .info = @constCast("\t\t\t\t\t\t\t/h/work/tlon") };
     var mixed: Session = .{ .id = 2, .name = @constCast("babylon-work") };
     var wins = [_]*Window{ &one, &two, &three, &shell };
     mixed.wins = .fromOwnedSlice(&wins);
@@ -3138,7 +3142,7 @@ test "a session's repo is where its Claudes' panes are, a worktree's included, n
     var only = [_]*Window{&one};
     plain.wins = .fromOwnedSlice(&only);
     var sessions = [_]*Session{ &mixed, &plain };
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined, .projects_dir = "/h/work" };
     app.sessions = .fromOwnedSlice(&sessions);
     try eq("arena", app.workspaceRepo(0));
     try eq("babylon", app.workspaceRepo(1));
@@ -4665,12 +4669,13 @@ test "a push item in Your move opens in the middle column asking for its repo's 
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
     app.home.?.focus = .plan;
+    app.projects_dir = "/srv/code";
     const view = &app.home.?;
     var got: [4096]u8 = undefined;
 
     try plan_ctl.planKey(&app, " ");
     try std.testing.expect(view.item_open);
-    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "log --oneline origin/main..main") != null);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "/srv/code/arena\\\" log --oneline origin/main..main") != null);
 
     try app.detail.appendSlice(std.testing.allocator, "a1b2c3d one commit\ne4f5a6b another commit\n");
     var shot: Writer.Allocating = .init(std.testing.allocator);

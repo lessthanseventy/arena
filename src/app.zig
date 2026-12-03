@@ -817,11 +817,11 @@ pub const App = struct {
         };
     }
 
-    /// The repo a path is in, `~/projects/<repo>/…` worktrees included; empty for any other.
-    pub fn pathRepo(path: []const u8) []const u8 {
-        const marker = "/projects/";
-        const at = std.mem.indexOf(u8, path, marker) orelse return "";
-        const rest = path[at + marker.len ..];
+    /// The repo a path is in, `<projects>/<repo>/…` worktrees included; empty for any other.
+    pub fn pathRepo(projects: ?[]const u8, path: []const u8) []const u8 {
+        const dir = projects orelse return "";
+        if (path.len <= dir.len or !std.mem.startsWith(u8, path, dir) or path[dir.len] != '/') return "";
+        const rest = path[dir.len + 1 ..];
         return rest[0 .. std.mem.indexOfScalar(u8, rest, '/') orelse rest.len];
     }
 
@@ -838,10 +838,10 @@ pub const App = struct {
         var most: usize = 0;
         for (wins) |win| {
             if (!win.agent()) continue;
-            const repo = pathRepo(win.text(.path));
+            const repo = pathRepo(app.projects_dir, win.text(.path));
             if (repo.len == 0) continue;
             var count: usize = 0;
-            for (wins) |other| count += @intFromBool(other.agent() and std.mem.eql(u8, pathRepo(other.text(.path)), repo));
+            for (wins) |other| count += @intFromBool(other.agent() and std.mem.eql(u8, pathRepo(app.projects_dir, other.text(.path)), repo));
             if (count > most) {
                 best = repo;
                 most = count;
@@ -2021,8 +2021,9 @@ pub const App = struct {
     pub fn lookAtDiff(app: *App, need: tickets.Need, step: tickets.TryStep) !bool {
         const ticket = need.ticket orelse return true;
         if (!plainName(need.repo)) return true;
+        const projects = app.projects_dir orelse return true;
         const script =
-            "cd \"$HOME/projects/$1\" || exit; " ++
+            "cd \"$6/$1\" || exit; " ++
             "d=$(mktemp) && git diff \"$2\" >\"$d\" && out=$(meatcheck --diff \"$d\" --prompt \"$3\"); rc=$?; rm -f \"$d\"; " ++
             "[ $rc -eq 0 ] || { echo \"meatcheck failed\"; read _; exit; }; " ++
             "words=$(printf '%s\\n' \"$out\" | awk '" ++ toon_words ++ "'); " ++
@@ -2036,7 +2037,7 @@ pub const App = struct {
             script,                                                   "_",
             need.repo,                                                step.range,
             step.text,                                                std.fmt.bufPrint(&id, "{d}", .{ticket}) catch return true,
-            std.fmt.bufPrint(&n, "{d}", .{step.n}) catch return true,
+            std.fmt.bufPrint(&n, "{d}", .{step.n}) catch return true, projects,
         };
         for (args, 0..) |arg, i| {
             if (i > 0) try cmd.writer.writeAll(" ");
@@ -3079,7 +3080,8 @@ pub const App = struct {
             std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
             if (app.detail_asked.items.len == 16) _ = app.detail_asked.orderedRemove(0);
             try app.detail_asked.append(app.gpa, 0);
-            try app.send(.ignore, silent("git -C \\\"\\$HOME/projects/{s}\\\" log --oneline origin/main..main >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ need.repo, path, path, path });
+            const projects = app.projects_dir orelse return;
+            try app.send(.ignore, silent("git -C \\\"{s}/{s}\\\" log --oneline origin/main..main >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ projects, need.repo, path, path, path });
             return;
         }
         try text.appendClean(&app.detail, app.gpa, need.text);
