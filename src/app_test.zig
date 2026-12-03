@@ -97,6 +97,24 @@ test "land and send back are the actions of a card whose stage is held, and no o
     try std.testing.expect(std.mem.indexOfScalar(App.CardAction, modal_ctl.cardActions(&c, &have), .land) == null);
 }
 
+test "withdraw is a pipeline card's action until it lands, and bump only while it is queued" {
+    var have: [12]App.CardAction = undefined;
+    var c: tickets.Card = .{ .id = 1, .title = "a", .status = .review, .stage = "queued" };
+    const has = struct {
+        fn in(list: []App.CardAction, a: App.CardAction) bool {
+            return std.mem.indexOfScalar(App.CardAction, list, a) != null;
+        }
+    }.in;
+    try std.testing.expect(has(modal_ctl.cardActions(&c, &have), .pull) and has(modal_ctl.cardActions(&c, &have), .bump));
+    c.stage = "verifying";
+    try std.testing.expect(has(modal_ctl.cardActions(&c, &have), .pull) and !has(modal_ctl.cardActions(&c, &have), .bump));
+    c.stage = "landed";
+    try std.testing.expect(!has(modal_ctl.cardActions(&c, &have), .pull));
+    c.status = .doing;
+    c.stage = null;
+    try std.testing.expect(!has(modal_ctl.cardActions(&c, &have), .pull));
+}
+
 test "a card is given only while it is free to claim, whatever its repo" {
     const free: tickets.Card = .{ .id = 1, .title = "a", .status = .todo };
     try std.testing.expect(givable(&free));

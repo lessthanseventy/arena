@@ -4,7 +4,7 @@
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
  ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────╮
- │ arena 3/3 · babylon 0/3                                                                             auto started 2 of 6 · 6 in flight │
+ │ arena 3/3 · babylon 0/3 · gate #1139 verifying now                                                  auto started 2 of 6 · 6 in flight │
  │  all ·  arena ·  babylon                                                                                                     [ ] repo │
  │╭─ where it is ─────────────────╮╭─ for what ────────────────────╮╭─ why next isn't starting ─────╮╭─ parked ─────────────────────────╮│
  ││▌ building                   3 ││  The orchestrator's…      0/2 ││  slot full                  0 ││  parked                        0 ││

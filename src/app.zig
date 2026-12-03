@@ -2213,7 +2213,7 @@ pub const App = struct {
         return if (app.sent_len > 0 and app.now < app.sent_until) app.sent[0..app.sent_len] else null;
     }
 
-    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push }, id: u32 };
+    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull }, id: u32 };
 
     pub const Undo = struct {
         said_buf: [48]u8 = undefined,
@@ -3605,6 +3605,10 @@ pub const App = struct {
         land,
         /// A ticket held for the human: send it back.
         send_back,
+        /// A ticket in the pipeline: take it back out (asks first).
+        pull,
+        /// A ticket queued in the pipeline: to the front.
+        bump,
 
         /// The key that does it, as the box on the board writes it.
         pub fn key(action: CardAction) []const u8 {
@@ -3626,6 +3630,8 @@ pub const App = struct {
                 .new_ticket => "+",
                 .land => "y",
                 .send_back => "s",
+                .pull => "w",
+                .bump => "b",
             };
         }
 
@@ -3648,6 +3654,8 @@ pub const App = struct {
                 .new_ticket => "ticket",
                 .land => "land",
                 .send_back => "send back",
+                .pull => "withdraw",
+                .bump => "bump",
             };
         }
     };

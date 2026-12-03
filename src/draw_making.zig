@@ -93,7 +93,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     var auto_buf: [64]u8 = undefined;
     const auto_said = making.autoWords(b, &auto_buf);
     try bench.fill(w, inner_x, lay.head, inner_w, r.panel);
-    try draw.sayCut(w, inner_x + 1, lay.head, making.headWords(b, scope, &head_buf), inner_w -| (cellCount(auto_said) + 4), r.text, r.panel, false);
+    try draw.sayCut(w, inner_x + 1, lay.head, making.headWords(b, scope, app.epoch, &head_buf), inner_w -| (cellCount(auto_said) + 4), r.text, r.panel, false);
     try bench.say(w, inner_x + inner_w -| (cellCount(auto_said) + 1), lay.head, auto_said, r.dim, r.panel, false);
 
     try repoRow(app, w, r, lay);

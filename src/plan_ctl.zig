@@ -782,6 +782,7 @@ pub fn askingText(app: *const App, buf: []u8) ?[]const u8 {
     return switch (asked.what) {
         .cut => std.fmt.bufPrint(buf, "cut the release, what has not landed moves to the next?  y cut · n keep", .{}),
         .push => std.fmt.bufPrint(buf, "push every repo of the release?  y push · n keep", .{}),
+        .pull => std.fmt.bufPrint(buf, "withdraw #{d} {s} from the pipeline? a green gate run is lost  y withdraw · n keep", .{ asked.id, name }),
         .priority => std.fmt.bufPrint(buf, "priority of #{d} {s}, now {s}:  l low · m med · h high · n keep", .{ asked.id, name, if (card) |it| it.priority else "?" }),
         inline else => |what| std.fmt.bufPrint(buf, @tagName(what) ++ " #{d} {s}?  y " ++ @tagName(what) ++ " · n keep", .{ asked.id, name }),
     } catch null;
@@ -798,6 +799,12 @@ pub fn answer(app: *App, key: []const u8) !void {
     const id = asked.id;
     switch (asked.what) {
         .withdraw => if (is(key, &.{"y"})) try app.tellBabylon("babylon withdraw {d}", .{id}),
+        .pull => if (is(key, &.{"y"})) {
+            try app.tellBabylon("babylon withdraw {d} --force", .{id});
+            if (app.home) |*view| if (view.detail == id) {
+                view.detail = null;
+            };
+        },
         .cut => if (is(key, &.{"y"})) {
             _ = try app.runNeed("release", &.{ "babylon", "release", "cut" });
         },
@@ -948,6 +955,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"W"})) if (pickedCard(app)) |card| {
         if (card.status == .todo) return toNext(app, card.id, true);
     };
+    if (is(key, &.{ "w", "b" })) if (pickedCard(app)) |card| if (card.status == .review) return modal_ctl.act(app, if (is(key, &.{"w"})) .pull else .bump);
     const keyed = [_]struct { []const u8, CardAction }{
         .{ "p", .priority }, .{ ">", .close },   .{ "<", .reopen },  .{ "t", .to_todo },
         .{ "G", .give },     .{ "w", .to_next }, .{ "H", .handoff },

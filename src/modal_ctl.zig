@@ -46,6 +46,16 @@ fn heldCard(card: *const tickets.Card) bool {
 /// in the backlog and reopen once done, to todo while in the backlog, and edit and priority
 /// until it is tried or done (a backlog ticket has no priority). A ticket to try or done keeps
 /// only what its state can use.
+/// A ticket handed in and not yet landed or failed: withdrawing takes it back out.
+fn inPipeline(card: *const tickets.Card) bool {
+    const stage = card.stage orelse return false;
+    return card.status == .review and !std.mem.eql(u8, stage, "landed") and !std.mem.eql(u8, stage, "failed");
+}
+
+fn queued(card: *const tickets.Card) bool {
+    return card.status == .review and std.mem.eql(u8, card.stage orelse "", "queued");
+}
+
 pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction {
     var n: usize = 0;
     const open = card.status != .@"try" and card.status != .done;
@@ -59,6 +69,7 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
         .{ .to_todo, card.status == .backlog },                                               .{ .to_next, card.status == .todo },
         .{ .goal, open and !card.isEpic() },                                                  .{ .drive, open and card.isEpic() and card.status != .backlog },
         .{ .new_ticket, open and card.isEpic() and card.status != .backlog },                 .{ .gate, card.status == .review },
+        .{ .pull, inPipeline(card) },                                                         .{ .bump, queued(card) },
     };
     for (all) |pair| if (pair[1]) {
         out[n] = pair[0];
@@ -101,6 +112,8 @@ pub fn act(app: *App, action: CardAction) !void {
         .new_ticket => try plan_ctl.newTicketIn(app, card.id),
         .handoff => try askHandoff(app, card),
         .gate => try app.openGate(card.id),
+        .pull => plan_ctl.ask(app, .pull, card.id),
+        .bump => try app.tellBabylon("babylon bump {d}", .{card.id}),
         // landed, sent back or reopened, the card has nothing more to ask: it closes on the next thing
         .land => {
             try settleProposal(app, "land", card.id, card.id);
@@ -534,6 +547,8 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
                 .new_ticket => "+",
                 .land => "y",
                 .send_back => "s",
+                .pull => "w",
+                .bump => "b",
                 else => continue,
             };
             const label = if (action == .close and card.status == .backlog) (if (card.isEpic()) "close idea…" else "close ticket…") else if (action == .close) "close ticket" else app.buttonLabel("", card.id, action.label());
@@ -922,7 +937,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     };
     if (askWords(app, card)) |w| if (is(key, &.{w.action.key})) return pressModal(app, .words);
     const claude_key = claudeKey(app, card);
-    const action: ?ModalAction = if (isOpen(key)) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{"x"})) .{ .card = .close } else if (is(key, &.{"r"})) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
+    const action: ?ModalAction = if (isOpen(key)) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{"x"})) .{ .card = .close } else if (is(key, &.{"r"})) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{"w"}) and inPipeline(card)) .{ .card = .pull } else if (is(key, &.{"b"}) and queued(card)) .{ .card = .bump } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
     if (action) |pressed| return pressModal(app, pressed);
     var buttons: [48]ModalButton = undefined;
     for (modalButtons(app, &buttons)) |button| if (button.action == .need and is(key, &.{button.key})) return pressModal(app, button.action);

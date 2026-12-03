@@ -361,7 +361,7 @@ fn waitTicket(item: tickets.Next) ?u32 {
 }
 
 /// What the head says: each repo's slots, `arena 1/1 · babylon 2/2`, then what auto started.
-pub fn headWords(b: *const tickets.Board, scope: Scope, buf: []u8) []const u8 {
+pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) []const u8 {
     const given = b.plan() orelse return "";
     var w: std.Io.Writer = .fixed(buf);
     for (repoNames(b, scope)) |repo| {
@@ -372,7 +372,32 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, buf: []u8) []const u8 {
         if (w.buffered().len > 0) w.writeAll(" · ") catch break;
         if (cap) |c| w.print("{s} {d}/{d}", .{ repo, working, c }) catch break else w.print("{s} {d}", .{ repo, working }) catch break;
     }
+    gateSlots(&w, given, scope, epoch);
     return w.buffered();
+}
+
+/// The gate's slots as the head ends: `gate #2427 verifying 12m · #2539 reviewing 3m`, one per ticket
+/// the pipeline has a stage running on; nothing when none is.
+fn gateSlots(w: *std.Io.Writer, given: *const tickets.Plan, scope: Scope, epoch: i64) void {
+    var first = true;
+    for (given.now) |item| {
+        const stage = item.stage orelse continue;
+        if (!scope.has(item.repo)) continue;
+        if (!(std.mem.eql(u8, stage, "verifying") or std.mem.eql(u8, stage, "reviewing") or std.mem.eql(u8, stage, "landing"))) continue;
+        var age: [16]u8 = undefined;
+        w.print("{s}#{d} {s} {s}", .{ if (first) (if (w.buffered().len > 0) " · gate " else "gate ") else " · ", item.ticket, stage, sheets.ago(&age, item.since, epoch) }) catch return;
+        first = false;
+    }
+}
+
+test "the head names each ticket holding a gate slot, its stage and how long" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":7,"repo":"arena","state":"landing","stage":"verifying","since":"2026-12-03T10:00:00Z"},{"ticket":8,"repo":"arena","state":"landing","stage":"queued"}],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    const at = tickets.epochOf("2026-12-03T10:12:00Z").?;
+    try std.testing.expectEqualStrings("gate #7 verifying 12m", headWords(&b, .{}, at, &buf));
 }
 
 /// `auto started 2 of 3 · 6 in flight`.
