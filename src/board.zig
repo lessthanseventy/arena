@@ -651,6 +651,7 @@ pub const MadeStep = struct {
     verdict: []const u8 = "not_tried",
     landed_at: ?[]const u8 = null,
     installed: bool = false,
+    changed: []const u8 = "",
 };
 
 /// A goal with what of it has landed, newest first.
@@ -716,7 +717,7 @@ pub const Plan = struct {
     }
 
     fn fromStep(step: MadeStep) Made {
-        return .{ .ticket = step.ticket, .evidence = step.evidence, .short = step.short, .repo = step.repo, .at = step.landed_at, .verdict = step.verdict, .live = step.installed };
+        return .{ .ticket = step.ticket, .evidence = step.evidence, .short = step.short, .repo = step.repo, .at = step.landed_at, .changed = if (step.changed.len > 0) step.changed else null, .verdict = step.verdict, .live = step.installed };
     }
 };
 
@@ -1033,11 +1034,13 @@ pub const Board = struct {
                     goal.title = try cleanLine(arena, goal.title);
                     for (goal.steps) |*step| {
                         step.short = try cleanLine(arena, step.short);
+                        step.changed = try cleanLine(arena, step.changed);
                         if (step.repo) |repo| step.repo = try cleanLine(arena, repo);
                     }
                 }
                 for (project.alone) |*step| {
                     step.short = try cleanLine(arena, step.short);
+                    step.changed = try cleanLine(arena, step.changed);
                     if (step.repo) |repo| step.repo = try cleanLine(arena, repo);
                 }
             }
@@ -1971,6 +1974,17 @@ test "a board's quarantined list is read per repo with its text cleaned, and is 
     );
     defer none.deinit();
     try std.testing.expectEqual(@as(usize, 0), none.quarantined().len);
+}
+
+test "a landed step's changed line reaches madeOf, and an empty one is none" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"made":[],"made_by_goal":[{"project":"P","goals":[{"id":5,"title":"g","total":2,"done":2,"steps":[{"ticket":7,"short":"a","changed":"Made shows the words"},{"ticket":8,"short":"b","changed":""}]}],"alone":[{"ticket":9,"short":"c","changed":"Alone words"}]}]}}
+    );
+    defer b.deinit();
+    const given = b.plan().?;
+    try std.testing.expectEqualStrings("Made shows the words", given.madeOf(7).?.changed.?);
+    try std.testing.expectEqual(@as(?[]const u8, null), given.madeOf(8).?.changed);
+    try std.testing.expectEqualStrings("Alone words", given.madeOf(9).?.changed.?);
 }
 
 test "a now row reads its card's wait, and one babylon's pause holds is paused: neither is stalled" {
