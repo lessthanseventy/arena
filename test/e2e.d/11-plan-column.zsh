@@ -118,6 +118,13 @@ check "a click on the column again gives it the keys again" await in_orch typed-
 click ${(z)$(spot ' × ')}
 check "the peek's × closes it, the column having had the keys" gone 'Which colour|built in'
 plan_at 8
+r=$(rowof '#8 Board of the lanes'); click $(colof $r 'Board of the lanes') $r
+check "a click on the session's row opens its view" see 'back to arena'
+key -l 'typed-by-click-open'
+check "and the first key typed reaches the session, no second click" await in_peek typed-by-click-open
+key C-Space
+key Escape
+plan_at 8
 key Enter
 check "Enter on the session's row opens its view, in normal mode" see 'esc back +i type'
 key i

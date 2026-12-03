@@ -591,7 +591,20 @@ fn popupClick(app: *App, m: keys.Mouse) !void {
     if (draw_popup.footKey(rect, m.x)) |key| try app.popupKey(key);
 }
 
+/// A left click that opens a session's view in the column leaves it in insert, its input
+/// focused: the click already said where the keys go.
 pub fn onMouse(app: *App, m: keys.Mouse) !void {
+    const before = if (app.home) |view| view.claude else null;
+    try mouseIn(app, m);
+    if (!m.leftPress()) return;
+    const view = app.home orelse return;
+    const opened = view.claude orelse return;
+    if (before == opened) return;
+    app.normal = false;
+    app.dirty = true;
+}
+
+fn mouseIn(app: *App, m: keys.Mouse) !void {
     app.pointer = .{ .x = m.x, .y = m.y };
     if (app.popup != null and app.prompt == null and m.leftPress()) return popupClick(app, m);
     if (try grabMouse(app, m)) return;
