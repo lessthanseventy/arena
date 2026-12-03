@@ -374,7 +374,13 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             },
             .moved => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
-                try bench.say(w, x0, y, cut(line, inner), r.dim, bg, false);
+                const lead = modal_ctl.moved_lead;
+                const tail = std.mem.lastIndexOf(u8, line, " \u{b7} ") orelse line.len;
+                const hue = draw.repoHue(r, if (app.board) |*b| (if (b.movedOn(card.?)) |other| other.repo else null) else null).hue;
+                try bench.say(w, x0, y, cut(line[0..@min(lead.len, tail)], inner), r.dim, bg, false);
+                if (tail > lead.len) try bench.say(w, x0 + lead.len, y, cut(line[lead.len..tail], inner -| lead.len), hue, bg, false);
+                const gap_at = cellCount(line[0..tail]);
+                if (tail < line.len and gap_at + 3 < inner) try bench.say(w, x0 + gap_at, y, cut(line[tail..], inner -| gap_at), r.dim, bg, false);
             },
             .step => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
@@ -624,6 +630,7 @@ fn modalFrame(app: *const App, w: *Writer, rect: App.ModalRect, head: []const u8
     var buttons: [48]App.ModalButton = undefined;
     var end = rect.x + 2;
     for (modal_ctl.modalButtons(app, &buttons)) |button| {
+        if (button.action == .moved or button.action == .step) continue;
         var style = ink(app, "amber", 4);
         style.flags.inverse = true;
 

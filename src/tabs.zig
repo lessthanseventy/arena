@@ -920,6 +920,19 @@ test "golden board: Made's rail is each project's goals with what landed of them
     try std.testing.expectEqual(Mark.landed, no_check.mark);
 }
 
+test "a now row installing while its pane works another ticket says it was handed on" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"Old","status":"try","stage":"installing","claimed_by":"%9"},
+        \\{"id":8,"repo":"arena","title":"New","status":"doing","claimed_by":"%9"}],
+        \\"plan":{"now":[{"ticket":7,"repo":"arena","title":"Old","state":"landing","stage":"installing","pane":"%9"},
+        \\{"ticket":8,"repo":"arena","title":"New","state":"building","pane":"%9"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer b.deinit();
+    var words: Words = .{};
+    try std.testing.expectEqualStrings("handed on \u{2192} #8", describe(&b, .{ .kind = .now, .item = 0 }, 0, &words).state);
+    try std.testing.expect(!std.mem.startsWith(u8, describe(&b, .{ .kind = .now, .item = 1 }, 0, &words).state, "handed on"));
+}
+
 test "a landed thing babylon's groups leave out is still listed, in no goal" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"made":[{"ticket":9,"repo":"arena","short":"newest"},{"ticket":7,"repo":"arena","short":"in a goal"}],

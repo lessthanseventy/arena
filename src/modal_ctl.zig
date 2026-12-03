@@ -225,7 +225,7 @@ pub fn showsAsk(app: *const App, id: u32) bool {
 fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     head.* = .{};
     if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
-        if (moved) |other| head.add(.moved, "its session is now on #{d} {s} \u{b7} click to open", .{ other.id, other.name() });
+        if (moved) |other| movedLine(head, other);
         sheetHead(card, sheet, inner, head);
         checkHead(card, ask_first, inner, squeeze, head);
         head.fold = head.n;
@@ -235,6 +235,13 @@ fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool
     };
     factsHead(card, inner, epoch, words, squeeze, big, moved, head);
     checkHead(card, ask_first, inner, squeeze, head);
+}
+
+/// What leads a card's line saying its session works another ticket.
+pub const moved_lead = "its session is now on ";
+
+fn movedLine(head: *CardHead, other: *const tickets.Card) void {
+    head.add(.moved, moved_lead ++ "#{d} {s} \u{b7} f follows it", .{ other.id, other.name() });
 }
 
 fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, head: *CardHead) void {
@@ -263,7 +270,7 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, s
     }
     head.add(.dim, "{s}", .{wr.buffered()});
     if (card.handed_off_from) |pane| head.add(.dim, "handed off from {s}", .{pane});
-    if (moved) |other| head.add(.moved, "its session is now on #{d} {s} \u{b7} click to open", .{ other.id, other.name() });
+    if (moved) |other| movedLine(head, other);
     if (card.blocked_by.len > 0) {
         wr = .fixed(&meta);
         wr.writeAll("blocked by") catch {};
@@ -902,6 +909,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
         if (open.status == .backlog) return pressModal(app, .{ .card = .close });
     };
     const card = modalCard(app) orelse return;
+    if (is(key, &.{"f"})) if (app.board) |*b| if (b.movedOn(card) != null) return pressModal(app, .moved);
     if (key.len == 1 and key[0] >= '1' and key[0] <= '9' and showsAsk(app, card.id)) return pressModal(app, .{ .option = key[0] - '0' });
     if (card.ask == null or card.ask.?.options.len == 0) if (claudeOf(app, card)) |win| if (win.subs() > 0) {
         const n: u8 = @intCast(@min(win.subs(), max_sub_rows));

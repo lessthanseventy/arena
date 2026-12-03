@@ -849,18 +849,26 @@ test "a card's modal says its session is now on another ticket and a ticket whos
         \\{"tickets":[{"id":7,"repo":"arena","title":"Old","status":"try","stage":"installing","claimed_by":"%9",
         \\"checks":[{"n":1,"text":"it is told","result":null}],"try":{"changed":"x","steps":["a"],"right":"r","wrong":"w"}},
         \\{"id":8,"repo":"arena","title":"New one","status":"doing","claimed_by":"%9"},
-        \\{"id":9,"repo":"arena","title":"Lone","status":"doing","claimed_by":"%4"}]}
+        \\{"id":9,"repo":"arena","title":"Lone","status":"doing","claimed_by":"%4"},
+        \\{"id":10,"repo":"arena","title":"Old plain","status":"try","claimed_by":"%5"},
+        \\{"id":11,"repo":"arena","title":"Next plain","status":"doing","claimed_by":"%5"}]}
     );
     defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.home = .{ .detail = 7 };
     var head: App.CardHead = undefined;
     modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
-    try std.testing.expectEqualStrings("its session is now on #8 New one \u{b7} click to open", head.lines[0]);
+    try std.testing.expectEqualStrings("its session is now on #8 New one \u{b7} f follows it", head.lines[0]);
     try std.testing.expectEqual(App.CardHead.Kind.moved, head.kinds[0]);
     app.home = .{ .detail = 9 };
     modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
     for (head.kinds[0..head.n]) |kind| try std.testing.expect(kind != .moved);
+    app.home = .{ .detail = 10 };
+    modal_ctl.modalHead(&app, modal_ctl.modalCard(&app).?, 60, false, &head);
+    try std.testing.expect(std.mem.indexOfScalar(App.CardHead.Kind, head.kinds[0..head.n], .moved) != null);
+    try modal_ctl.modalKey(&app, "f");
+    try std.testing.expectEqual(@as(?u32, 11), app.home.?.detail);
 }
 
 test "a card's modal says its overlaps, lines marked worse than file, and a todo card's clash" {
