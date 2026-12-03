@@ -346,7 +346,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
     try frameBox(w, r, rect, edge);
     var title_buf: [96]u8 = undefined;
     var narrow_buf: [64]u8 = undefined;
-    const narrow = if (panel == .where or panel == .why or panel == .look) narrowedTo(app, &narrow_buf) else "";
+    const narrow = if (panel == .where) narrowedTo(app, &narrow_buf) else "";
     const title = if (narrow.len > 0)
         std.fmt.bufPrint(&title_buf, " {s} \u{b7} {s} ", .{ panel.title(), narrow }) catch ""
     else
@@ -409,15 +409,6 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
             5 => r.landed,
             6 => r.failed,
             else => r.you,
-        },
-        .why => switch (i) {
-            1, 2 => r.queued,
-            else => r.you,
-        },
-        .look => switch (i) {
-            0 => r.queued,
-            1 => r.you,
-            else => r.failed,
         },
         else => r.text,
     };

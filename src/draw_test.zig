@@ -763,7 +763,7 @@ test "a selection is dropped when a redraw puts other text under it" {
     app.term_w = 100;
     app.view_h = 31;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.why, 0) };
+    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.goals, 0) };
     app.side_folded = true;
     var shot: Writer.Allocating = .init(std.testing.allocator);
     defer shot.deinit();
