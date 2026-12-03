@@ -36,6 +36,7 @@ const win_scope = @import("win_scope.zig");
 const win_modal = @import("win_modal.zig");
 const win_settings = @import("win_settings.zig");
 const draw_tabs = @import("draw_tabs.zig");
+const draw_swarm = @import("draw_swarm.zig");
 const win_repos = @import("win_repos.zig");
 const win_now = @import("win_now.zig");
 const win_decided = @import("win_decided.zig");
@@ -315,7 +316,7 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
     for (0..width) |_| try w.writeAll("─");
 
     const r = app.roles orelse bench.roles();
-    try draw_tabs.paint(app, w, r, &sheet, view);
+    if (draw_swarm.on(app) and draw_swarm.fits(app)) try draw_swarm.paint(app, w, r) else try draw_tabs.paint(app, w, r, &sheet, view);
     if (app.roles) |roles| try win_scope.paint(app, w, roles);
     try planBoxes(app, w, view);
 }

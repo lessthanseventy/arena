@@ -14,6 +14,7 @@ const win_into = @import("win_into.zig");
 const tabs = @import("tabs.zig");
 const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
+const draw_swarm = @import("draw_swarm.zig");
 const side = @import("side.zig");
 const win_move = @import("win_move.zig");
 const win_now = @import("win_now.zig");
@@ -713,6 +714,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
     app.clearSentRefused();
     const view = &app.home.?;
     const is = anyKey;
+    if (draw_swarm.on(app) and try draw_swarm.key(app, key)) return;
     if (is(key, &.{page_down})) return paneScroll(app, app.side_page, true);
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
@@ -1143,6 +1145,7 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
         };
         return;
     }
+    if (draw_swarm.on(app) and draw_swarm.fits(app)) return draw_swarm.click(app, m);
     var sheet: sheets.Sheet = undefined;
     if (m.y < 2 or !planSheet(app, &sheet)) return;
     try draw_tabs.click(app, &sheet, m);

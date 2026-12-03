@@ -171,7 +171,7 @@ fn entry(w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: making.Entry, must: 
     try draw.sayCut(w, name_x, y, e.name, room -| (why_w + 2), r.text, bg, false);
 }
 
-fn frameBox(w: *Writer, r: theme.Roles, rect: Rect, edge: anytype) !void {
+pub fn frameBox(w: *Writer, r: theme.Roles, rect: Rect, edge: anytype) !void {
     try bench.say(w, rect.x, rect.y, "╭", edge, r.panel, false);
     try draw.repeat(w, rect.x + 1, rect.y, "─", rect.w -| 2, edge, r.panel);
     try bench.say(w, rect.x + rect.w - 1, rect.y, "╮", edge, r.panel, false);

@@ -4,6 +4,7 @@ const color = @import("color.zig");
 const Pass = @import("pass.zig").Pass;
 const sheets = @import("plan.zig");
 const tabs = @import("tabs.zig");
+const swarm = @import("swarm.zig");
 const Allocator = std.mem.Allocator;
 
 const quiet_s = 600;
@@ -388,6 +389,18 @@ pub const HomeView = struct {
     /// Making's repo row: 0 for all of the scope, else the place from 1 of the repo its panels
     /// are narrowed to.
     making_repo: usize = 0,
+    /// A Swarm or Solo project's view: the panel the keys are in, each panel's pick, whether the
+    /// bottom pane's list has the keys (`swarm_item` its pick), and the made file read over the view
+    /// (its place in the project's made list, plus one) with how far down it is scrolled.
+    swarm_panel: swarm.Panel = .made,
+    swarm_made: usize = 0,
+    swarm_running: usize = 0,
+    swarm_needs: usize = 0,
+    swarm_sessions: usize = 0,
+    swarm_deep: bool = false,
+    swarm_item: usize = 0,
+    swarm_read: usize = 0,
+    swarm_scroll: usize = 0,
     /// The scope chip's dropdown is open, its keys on row `scope_row` (0 all, then the picker's).
     scope_open: bool = false,
     scope_row: usize = 0,
@@ -408,6 +421,29 @@ pub const HomeView = struct {
     /// The thing gone right into, while the rail is its rows.
     pub fn deepThing(view: HomeView) ?tabs.Deep {
         return if (view.deep) .{ .kind = view.deep_kind, .ticket = view.deep_ticket, .item = view.deep_item } else null;
+    }
+
+    /// The pick of Swarm panel `panel`.
+    pub fn swarmPick(view: *HomeView, panel: swarm.Panel) *usize {
+        return switch (panel) {
+            .made => &view.swarm_made,
+            .running => &view.swarm_running,
+            .needs => &view.swarm_needs,
+            .sessions => &view.swarm_sessions,
+        };
+    }
+
+    /// The Swarm view back at its first panel and first rows, nothing read.
+    pub fn swarmReset(view: *HomeView) void {
+        view.swarm_panel = .made;
+        view.swarm_made = 0;
+        view.swarm_running = 0;
+        view.swarm_needs = 0;
+        view.swarm_sessions = 0;
+        view.swarm_deep = false;
+        view.swarm_item = 0;
+        view.swarm_read = 0;
+        view.swarm_scroll = 0;
     }
 
     /// Where tab `tab` keeps its pick while another is shown.

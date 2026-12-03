@@ -1157,6 +1157,8 @@ test {
     _ = @import("win_detail.zig");
     _ = @import("draw_tabs.zig");
     _ = @import("draw_making.zig");
+    _ = @import("swarm.zig");
+    _ = @import("draw_swarm.zig");
     _ = @import("making.zig");
     _ = @import("keybar.zig");
     _ = @import("goal.zig");

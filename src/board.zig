@@ -761,9 +761,36 @@ pub const Setting = struct {
 /// The goal a project is driving: its epic's title and how far it has got.
 pub const ProjectGoal = struct { id: u32, title: []const u8 = "", total: u32 = 0, landed: u32 = 0 };
 
+/// A file a Swarm or Solo project has made: its path and folder from the project's home (the
+/// folder empty at the top), the title babylon read from it, and when it changed.
+pub const MadeFile = struct {
+    path: []const u8,
+    title: []const u8 = "",
+    folder: []const u8 = "",
+    changed_at: ?[]const u8 = null,
+};
+
+/// A session a Swarm or Solo project keeps, as babylon's board carries it: `state` is the
+/// session's own (working, waiting, asking, …) or `stopped`, `pane` its tmux pane (`%12`) or empty.
+pub const KeptSession = struct {
+    id: []const u8,
+    name: []const u8 = "",
+    group: []const u8 = "",
+    pinned: bool = false,
+    state: []const u8 = "",
+    pane: []const u8 = "",
+    cwd: []const u8 = "",
+    last_at: ?[]const u8 = null,
+};
+
 /// A made project: a named set of repos, the goal it drives, and its auto and hold.
 pub const Project = struct {
     name: []const u8,
+    /// `tickets`, `swarm` or `solo`.
+    type: []const u8 = "tickets",
+    made: []const MadeFile = &.{},
+    sessions: []const KeptSession = &.{},
+    sessions_archived: u32 = 0,
     /// The project that is this computer itself: it leads every list of projects.
     computer: bool = false,
     home: ?[]const u8 = null,
@@ -777,6 +804,11 @@ pub const Project = struct {
     pub const RepoSettings = struct { cap: ?Setting = null, model: ?Setting = null };
 
     pub const Settings = struct { auto: ?Setting = null, hold: ?Setting = null, cap: ?Setting = null, model: ?Setting = null, lead: ?Setting = null };
+
+    /// Whether the project is a Swarm or a Solo one, which has its own view in place of the plan's tabs.
+    pub fn kept(project: Project) bool {
+        return std.mem.eql(u8, project.type, "swarm") or std.mem.eql(u8, project.type, "solo");
+    }
 
     /// Whether the orchestrator decides for this project what it would ask the human.
     pub fn leads(project: Project) bool {
