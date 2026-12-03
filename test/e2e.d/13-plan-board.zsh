@@ -103,7 +103,7 @@ check "what is planned and waits its turn, a row for each repo" see '▪ q +1'
 check "the follow-ups to triage" see 'follow-ups to triage 0'
 check "and the backlog" see '▪ backlog +1'
 key Tab
-check "Tab on Want goes round to Making" see '▌ Ship the lanes'
+check "Tab on Want goes round to Making" see 'for what › '
 key BTab
 check "shift-Tab goes back to Want" see 'ideas, not yet steps'
 key BTab
@@ -111,14 +111,14 @@ check "and again to Lately" see 'doors after lights'
 key BTab
 check "and to Made" see 'landed · 1 not tried yet'
 key BTab
-check "and to Making" see '▌ Ship the lanes'
+check "and to Making" see 'for what › '
 mouse_tab() { local at=$(spot "$1"); click ${(z)at} }
 mouse_tab ' Made '
 check "a click on the Made label shows Made" await shows 'landed · 1 not tried yet'
 mouse_tab ' Want '
 check "a click on the Want label shows Want" await shows 'ideas, not yet steps'
 mouse_tab ' Making '
-check "and on the Making label shows Making" await shows '▌ Ship the lanes'
+check "and on the Making label shows Making" await shows 'for what › '
 
 mouse 35 118 1 M
 key Tab
@@ -144,11 +144,11 @@ check "⏎ steps into the pane: its first ticket is picked" see '▌◆ #701 +Fi
 key j
 check "j picks the next ticket, waiting on the first" see '▌○ #704 +Wire the lanes +waits on #701'
 key h
-check "h comes back out to the panels, the pick on the goal" see '▌ Ship the lanes'
+check "h comes back out to the panels, the pick on the goal" see 'for what › '
 key Right
 check "→ moves to the next panel" see 'where it is › '
 key Left
-check "and ← comes back" see '▌ Ship the lanes'
+check "and ← comes back" see 'for what › '
 menu g d
 check "d on a goal drives towards it, through babylon" await last 'drive 600'
 menu g N
@@ -157,7 +157,7 @@ menu g t
 check "to to-do" await last 'move-goal 600 --to todo'
 menu g b
 check "and to the backlog" await last 'move-goal 600 --to backlog'
-check "the pick stays on the goal" see '▌ Ship the lanes'
+check "the pick stays on the goal" see 'for what › '
 menu g s
 check "+ on a goal opens a new step for it in the middle column" see 'editing: new'
 key Escape
