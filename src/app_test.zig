@@ -5876,3 +5876,57 @@ test "the ticket menu's group lines fall before the same items on a made row as 
         try std.testing.expectEqual(labels.len, found);
     }
 }
+
+fn leftApp(tmp: *std.testing.TmpDir, sent: *std.Io.File, extra: []const u8) !App {
+    sent.* = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent.* };
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 30;
+    const json = try std.fmt.allocPrint(std.testing.allocator,
+        \\{{"tickets":[{{"id":7,"repo":"arena","title":"Lights","status":"done","checks":[]}}],
+        \\"needs_you":[{{"id":"left:7","kind":"left","ticket":7,"repo":"arena","text":"#7 is done, its session is left running",
+        \\"actions":[{{"key":"r","label":"check again","argv":["babylon","recheck","7"]{s}}}]}}]}}
+    , .{extra});
+    defer std.testing.allocator.free(json);
+    app.board = try tickets.Board.parse(std.testing.allocator, json);
+    app.home = .{ .detail = 7 };
+    return app;
+}
+
+test "r on a done card whose item offers r runs the item's action, and reopen is not drawn" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var sent: std.Io.File = undefined;
+    var app = try leftApp(&tmp, &sent, "");
+    defer sent.close(std.testing.io);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.refusals.deinit(app.gpa);
+
+    var buttons: [16]App.ModalButton = undefined;
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| {
+        try std.testing.expect(!std.meta.eql(button.action, App.ModalAction{ .card = .reopen }));
+    }
+    try modal_ctl.modalKey(&app, "r");
+    try std.testing.expect(!app.home.?.reopening);
+    var got: [512]u8 = undefined;
+    try expectSent(sent, &got, "babylon recheck 7");
+}
+
+test "an r the item's action does not draw, as one nobody can take, is reopen's" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var sent: std.Io.File = undefined;
+    var app = try leftApp(&tmp, &sent, ",\"needs\":\"pick\"");
+    defer sent.close(std.testing.io);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.refusals.deinit(app.gpa);
+
+    var buttons: [16]App.ModalButton = undefined;
+    const shown = modal_ctl.modalButtons(&app, &buttons);
+    try std.testing.expectEqual(App.ModalAction{ .card = .reopen }, shown[shown.len - 1].action);
+    try modal_ctl.modalKey(&app, "r");
+    try std.testing.expect(app.home.?.reopening);
+}
