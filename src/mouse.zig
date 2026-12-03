@@ -112,8 +112,10 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;
         if (view.claude != null and !view.claude_diff and !m.sideways() and over) {
             if (app.paneById(view.claude.?)) |pane| {
-                if (pane.term.screens.active_key == .alternate) try wheelToColumnPane(app, m, pane) else pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
-                app.dirty = true;
+                if (pane.term.screens.active_key == .alternate) try wheelToColumnPane(app, m, pane) else {
+                    pane.term.scrollViewport(.{ .delta = if (m.code & 1 == 0) -3 else 3 });
+                    app.dirty = true;
+                }
             }
             return true;
         }

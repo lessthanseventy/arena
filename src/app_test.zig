@@ -5465,6 +5465,35 @@ test "a key typed in insert sets @arena_insert on its pane once a second, and no
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), set));
 }
 
+test "a key typed into a pane draws no frame of its own, unless it brings a scrolled view back to the bottom" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var win: Window = .{ .id = 1 };
+    var wins = [_]*Window{&win};
+    var session: Session = .{ .id = 3, .name = @constCast("work") };
+    session.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&session};
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent, .current = 3, .epoch = 100 };
+    defer app.pending.deinit(app.gpa);
+    const pane = try Pane.create(app.gpa, app.io, 7, 20, 5);
+    defer pane.destroy(app.gpa);
+    var panes = [_]*Pane{pane};
+    win.panes = .fromOwnedSlice(&panes);
+    app.sessions = .fromOwnedSlice(&sessions);
+    pane.feed("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7\r\n8\r\n9");
+    app.dirty = false;
+
+    try app.forward("a");
+    try std.testing.expect(!app.dirty);
+
+    pane.term.scrollViewport(.{ .delta = -3 });
+    try app.forward("b");
+    try std.testing.expect(app.dirty);
+    try std.testing.expect(App.following(pane));
+}
+
 test "the Goal menu moves a goal, or a kept idea, whole: N to next, t to to-do, b to backlog" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

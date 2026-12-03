@@ -4853,9 +4853,11 @@ pub const App = struct {
     pub fn forward(app: *App, bytes: []const u8) !void {
         const pane = app.typedPane() orelse return;
         if (bytes.len == 0) return;
-        pane.term.screens.active.clearSelection();
+        const screen = pane.term.screens.active;
+        // a key the pane echoes is drawn when its echo comes: a frame now would only hold that one back
+        if (screen.selection != null or !screen.viewportIsBottom()) app.dirty = true;
+        screen.clearSelection();
         pane.term.scrollViewport(.bottom);
-        app.dirty = true;
         try app.sendKeys(pane, bytes);
         try app.markInsert(pane.id);
         if (app.claudeColumn() != null) app.claude_at = app.now - claude_live_ms + 150;
