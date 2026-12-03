@@ -340,7 +340,6 @@ pub fn appendTicket(out: *std.ArrayList(u8), gpa: Allocator, text: []const u8, e
             }
             continue;
         };
-        block = false;
         const hashes = std.mem.indexOfNone(u8, line, "#") orelse line.len;
         if (hashes > 0 and hashes < 4 and line.len > hashes and line[hashes] == ' ') {
             try out.append(gpa, heading_mark);
@@ -388,7 +387,9 @@ fn groupLinks(tmp: Allocator, line: []const u8, groups: *[8]LinkGroup) !?usize {
             n += 1;
             break :blk &groups[n - 1];
         };
-        try group.ids.append(tmp, id);
+        for (group.ids.items) |had| {
+            if (std.mem.eql(u8, had, id)) break;
+        } else try group.ids.append(tmp, id);
     }
     return if (n > 0) n else null;
 }
@@ -402,6 +403,10 @@ test "a ticket's detail loses its title and facts, groups its links and tightens
     out.clearRetainingCapacity();
     try appendTicket(&out, std.testing.allocator, detail, true);
     try std.testing.expectEqualStrings("relates #3\nin epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
+    // a labels line before the links leaves them grouped, and an id linked both ways shows once
+    out.clearRetainingCapacity();
+    try appendTicket(&out, std.testing.allocator, "#9 A title\nrepo · doing\nlabels: ui\nrelates to #3, relates to #3\n\nWords.\n", false);
+    try std.testing.expectEqualStrings("labels: ui\nrelates #3\n\nWords.\n", out.items);
     try std.testing.expectEqual(@as(?u32, 9), detailTicket(detail));
     try std.testing.expectEqual(@as(?u32, null), detailTicket("the gate ran"));
 }
