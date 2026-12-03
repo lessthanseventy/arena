@@ -799,7 +799,7 @@ const File = struct {
 pub const Decided = struct { ask: u32 = 0, ticket: u32 = 0, text: []const u8 = "" };
 
 /// The release being landed, which the landing queue's title names.
-pub const Release = struct { name: []const u8 = "" };
+pub const Release = struct { name: []const u8 = "", tried: u32 = 0, to_try: u32 = 0, total: u32 = 0 };
 
 /// The tests babylon holds out of its gate in one repo: `text` says how many and which, as one line.
 pub const Quarantined = struct { repo: []const u8 = "", text: []const u8 = "" };

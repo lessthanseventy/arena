@@ -197,6 +197,16 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     view.landing_pick = row;
 }
 
+/// `landing · R7 31/44 70%`: the release's landed tickets (tried or to try) of all its tickets.
+/// With less than `room` cells the release's name goes first, so the count stays.
+pub fn releaseTitle(buf: []u8, rel: tickets.Release, room: usize) []const u8 {
+    const landed = rel.tried + rel.to_try;
+    if (rel.total == 0) return std.fmt.bufPrint(buf, "landing · {s}", .{rel.name}) catch "landing";
+    const full = std.fmt.bufPrint(buf, "landing · {s} {d}/{d} {d}%", .{ rel.name, landed, rel.total, landed * 100 / rel.total }) catch "landing";
+    if (cellCount(full) <= room) return full;
+    return std.fmt.bufPrint(buf, "landing {d}/{d} {d}%", .{ landed, rel.total, landed * 100 / rel.total }) catch "landing";
+}
+
 pub fn paint(app: *App, w: *Writer) !void {
     const r = app.roles orelse bench.roles();
     const rect = app.columnRect() orelse return;
@@ -210,7 +220,7 @@ pub fn paint(app: *App, w: *Writer) !void {
     const foot = rect.y + rect.h - 1;
     app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
     var title_buf: [64]u8 = undefined;
-    const title = if (app.board.?.release()) |rel| (std.fmt.bufPrint(&title_buf, "landing · {s}", .{rel.name}) catch "landing") else "landing";
+    const title = if (app.board.?.release()) |rel| releaseTitle(&title_buf, rel, @as(usize, rect.w) -| 14) else "landing";
     try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, title, cards.len, true);
     if (cards.len == 0) {
         try bench.say(w, x0, rect.y + 1, "nothing in line", r.dim, r.panel, false);

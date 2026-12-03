@@ -2600,7 +2600,7 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
         \\{"id":2397,"repo":"babylon","title":"Rebase notes","status":"review","stage":"fixing","stage_note":"review: 2 must_change\nmore","land_place":2},
         \\{"id":2401,"repo":"babylon","title":"Hold counts once","status":"review","stage":"queued","stage_note":"held for you: 400 lines","land_place":3},
         \\{"id":2500,"repo":"babylon","title":"Not in line","status":"doing"}],
-        \\"release":{"name":"R7"},"needs_you":[],"plan":{"now":[],"next":[]}}
+        \\"release":{"name":"R7","tried":27,"to_try":4,"total":44},"needs_you":[],"plan":{"now":[],"next":[]}}
     );
     defer board.deinit();
     var app = homeApp(&board);
@@ -2614,7 +2614,7 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
     try planView(&app, &out, app.home.?);
     const text = out.buffered();
     var at: usize = 0;
-    for ([_][]const u8{ "landing · R7", "arena", "#2390", "babylon", "#2382", "gating", "#2397", "fixing", "review: 2 must_change", "#2401", "held ⚑" }) |want| {
+    for ([_][]const u8{ "landing · R7 31/44 70%", "arena", "#2390", "babylon", "#2382", "gating", "#2397", "fixing", "review: 2 must_change", "#2401", "held ⚑" }) |want| {
         const found = std.mem.indexOfPos(u8, text, at, want) orelse return error.TestExpectedEqual;
         at = found + want.len;
     }
@@ -2622,6 +2622,8 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
     try std.testing.expect(std.mem.indexOf(u8, text, "more") == null);
 
     const rect = app.columnRect().?;
+    var narrow: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("landing 31/44 70%", win_landing.releaseTitle(&narrow, .{ .name = "R7", .tried = 27, .to_try = 4, .total = 44 }, 20));
     try win_landing.click(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + 4, .release = false });
     try std.testing.expectEqual(@as(usize, 1), app.home.?.landing_pick);
     try win_landing.key(&app, "j");
