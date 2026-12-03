@@ -119,9 +119,27 @@ check "Enter on the session's row opens its view, in normal mode" see 'esc back 
 key i
 key -l 'typed-before-back'
 check "typing in the peeked session" await in_peek typed-before-back
+check "and the foot offers the way back" see 'back to arena'
 key C-Space
+check "one Ctrl+Space while typing takes the keys back to arena, the view still open" see 'esc back +i type'
 key Escape
-check "one Ctrl+Space then Esc closes the session's view from typing" gone 'esc back +i type'
+check "then Esc closes the session's view" gone 'Which colour|built in'
+plan_at 8
+key Enter
+see 'esc back +i type'
+key i
+see 'back to arena'
+key C-Space
+see 'esc back +i type'
+key q
+check "one Ctrl+Space then q closes it too" gone 'Which colour|built in'
+plan_at 8
+key Enter
+see 'esc back +i type'
+key i
+see 'back to arena'
+click ${(z)$(spot ' × ')}
+check "and a click on its × while typing closes it" gone 'Which colour|built in'
 key M-b
 await in_session alpha
 plan_at 7
