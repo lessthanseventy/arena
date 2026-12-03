@@ -132,6 +132,24 @@ pub fn stackHead(app: *const App, card: *const tickets.Card, head: *App.CardHead
     }
 }
 
+/// An epic's one line of progress on its card, `12 of 25 made · 3 being made · 10 waiting`, for a
+/// goal that is not a stack (a stack's card has its steps as lines); its steps are the goal's rows.
+pub fn epicHead(app: *const App, card: *const tickets.Card, head: *App.CardHead) void {
+    const given = (app.board orelse return).plan() orelse return;
+    for (given.goals) |goal| if (goal.epic == card.id and goal.stack == null and goal.total > 0) {
+        var building: u32 = 0;
+        for (goal.steps) |step| building += @intFromBool(std.mem.eql(u8, step.state, "building"));
+        const waiting = goal.total -| goal.landed -| building;
+        var said: [96]u8 = undefined;
+        var sw: std.Io.Writer = .fixed(&said);
+        sw.print("{d} of {d} made", .{ goal.landed, goal.total }) catch {};
+        if (building > 0) sw.print(" \u{b7} {d} being made", .{building}) catch {};
+        if (waiting > 0) sw.print(" \u{b7} {d} waiting", .{waiting}) catch {};
+        head.add(.shell, "{s}", .{sw.buffered()});
+        return;
+    };
+}
+
 /// Whether the step line of `ticket` on a stack's card is lit: the pointer is on that step's row
 /// of the plan.
 pub fn stepLit(app: *const App, ticket: ?u32) bool {

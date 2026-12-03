@@ -197,7 +197,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
         var lines = app_mod.DetailLines.init(part.text, inner);
         while (lines.next()) |shown| : (row += 1) {
             if (row < scroll or y >= text_end) continue;
-            const mark = at == 0 and shown.len > 0 and shown[0] == text_mod.heading_mark;
+            const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
             const line = if (mark) shown[1..] else shown;
             const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
             try boxLine(w, &pen, edge, if (mark) heading(app) else if (bullet) .{} else part.style, x, y, line, inner);
@@ -431,7 +431,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
         var lines = app_mod.DetailLines.init(part.text, inner);
         while (lines.next()) |shown| : (row += 1) {
             if (row < scroll or y >= text_end) continue;
-            const mark = at == 0 and shown.len > 0 and shown[0] == text_mod.heading_mark;
+            const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
             const line = if (mark) shown[1..] else shown;
             const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
             if (mark) try sectionName(w, r, x0, y, cut(line, inner), r.panel, app.sized_text) else try bench.say(w, x0, y, cut(line, inner), if (bullet) r.text else part.fg, r.panel, false);

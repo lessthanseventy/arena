@@ -343,6 +343,7 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
     }
     cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, head);
     win_detail.stackHead(app, card, head);
+    if (card.isEpic()) win_detail.epicHead(app, card, head);
     var close_id: [24]u8 = undefined;
     if (app.refusalOf(std.fmt.bufPrint(&close_id, "close:{d}", .{card.id}) catch "")) |said| {
         if (!std.mem.eql(u8, said, "ok")) head.add(.warn, "✗ not closed: {s}", .{said}) else if (card.status == .done) head.add(.plain, "✓ closed", .{});

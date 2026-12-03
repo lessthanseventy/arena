@@ -297,3 +297,111 @@ test "a send-back's first line says its cause in a few words" {
     try eq("install failed", sentBackCause("landed on main as abc · install failed"));
     try eq("", sentBackCause("something else"));
 }
+
+/// The ticket number a `babylon detail` text opens with (`#12 title`), null for any other text.
+pub fn detailTicket(text: []const u8) ?u32 {
+    if (text.len < 3 or text[0] != '#') return null;
+    const end = std.mem.indexOfScalar(u8, text, ' ') orelse return null;
+    return std.fmt.parseInt(u32, text[1..end], 10) catch null;
+}
+
+/// One link kind of a ticket and its ids, as `holds 25 · #1 #2`.
+const LinkGroup = struct { kind: []const u8, ids: std.ArrayList([]const u8) = .empty };
+
+/// What a card's body is made of babylon's `detail` of a ticket: its title and facts line left out
+/// (the card's head says both), the links of its first block grouped by kind with a count and
+/// each id once, a `##` heading a heading mark, no blank under a heading and one between
+/// paragraphs. `epic` leaves out the `holds` ids: its steps are the goal's rows.
+pub fn appendTicket(out: *std.ArrayList(u8), gpa: Allocator, text: []const u8, epic: bool) !void {
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    _ = lines.next();
+    _ = lines.next();
+    var headed = true;
+    var blank = true;
+    var block = true;
+    var groups: [8]LinkGroup = undefined;
+    var arena_state: std.heap.ArenaAllocator = .init(gpa);
+    defer arena_state.deinit();
+    const tmp = arena_state.allocator();
+    while (lines.next()) |raw| {
+        const line = std.mem.trimEnd(u8, raw, " \r");
+        if (line.len == 0) {
+            block = false;
+            if (!blank and !headed) try out.append(gpa, '\n');
+            blank = true;
+            continue;
+        }
+        if (block) if (try groupLinks(tmp, line, &groups)) |n| {
+            for (groups[0..n]) |group| {
+                if (epic and std.mem.eql(u8, group.kind, "holds")) continue;
+                try appendGroup(out, gpa, group);
+                blank = false;
+                headed = false;
+            }
+            continue;
+        };
+        block = false;
+        const hashes = std.mem.indexOfNone(u8, line, "#") orelse line.len;
+        if (hashes > 0 and hashes < 4 and line.len > hashes and line[hashes] == ' ') {
+            try out.append(gpa, heading_mark);
+            try out.appendSlice(gpa, line[hashes + 1 ..]);
+            try out.append(gpa, '\n');
+            headed = true;
+        } else {
+            try out.appendSlice(gpa, line);
+            try out.append(gpa, '\n');
+            headed = false;
+        }
+        blank = false;
+    }
+    while (std.mem.endsWith(u8, out.items, "\n\n")) _ = out.pop();
+}
+
+fn appendGroup(out: *std.ArrayList(u8), gpa: Allocator, group: LinkGroup) !void {
+    try out.appendSlice(gpa, group.kind);
+    if (group.ids.items.len > 1) {
+        var buf: [16]u8 = undefined;
+        try out.appendSlice(gpa, std.fmt.bufPrint(&buf, " {d} \u{b7}", .{group.ids.items.len}) catch "");
+    }
+    for (group.ids.items) |id| {
+        try out.append(gpa, ' ');
+        try out.appendSlice(gpa, id);
+    }
+    try out.append(gpa, '\n');
+}
+
+/// `line` as link groups when every `, `-joined item of it is `words #id`; how many, else null.
+fn groupLinks(tmp: Allocator, line: []const u8, groups: *[8]LinkGroup) !?usize {
+    var n: usize = 0;
+    var items = std.mem.splitSequence(u8, line, ", ");
+    while (items.next()) |item| {
+        const at = std.mem.lastIndexOf(u8, item, " #") orelse return null;
+        const id = item[at + 1 ..];
+        if (id.len < 2 or std.mem.indexOfNone(u8, id[1..], "0123456789") != null) return null;
+        var kind = item[0..at];
+        if (std.mem.endsWith(u8, kind, " to")) kind = kind[0 .. kind.len - 3];
+        const group = for (groups[0..n]) |*g| {
+            if (std.mem.eql(u8, g.kind, kind)) break g;
+        } else blk: {
+            if (n == groups.len) return null;
+            groups[n] = .{ .kind = kind };
+            n += 1;
+            break :blk &groups[n - 1];
+        };
+        try group.ids.append(tmp, id);
+    }
+    return if (n > 0) n else null;
+}
+
+test "a ticket's detail loses its title and facts, groups its links and tightens its markdown" {
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(std.testing.allocator);
+    const detail = "#9 A title\nrepo · doing · med\nholds #1, holds #2, relates to #3, in epic #7\n\nIntro words.\n\n\n## Part\n\nUnder it.\n\nMore.\n";
+    try appendTicket(&out, std.testing.allocator, detail, false);
+    try std.testing.expectEqualStrings("holds 2 \u{b7} #1 #2\nrelates #3\nin epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
+    out.clearRetainingCapacity();
+    try appendTicket(&out, std.testing.allocator, detail, true);
+    try std.testing.expectEqualStrings("relates #3\nin epic #7\n\nIntro words.\n\n\x01Part\nUnder it.\n\nMore.\n", out.items);
+    try std.testing.expectEqual(@as(?u32, 9), detailTicket(detail));
+    try std.testing.expectEqual(@as(?u32, null), detailTicket("the gate ran"));
+}

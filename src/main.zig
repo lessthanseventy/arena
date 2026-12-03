@@ -265,6 +265,17 @@ const BoardFile = struct {
             clean.deinit(app.gpa);
             return;
         };
+        if (app.home) |view| if (!view.gate and !view.item_open and !view.repos) if (view.detail) |id| {
+            const text_mod = @import("text.zig");
+            if (text_mod.detailTicket(clean.items) == id) {
+                var tight: std.ArrayList(u8) = .empty;
+                const epic = if (app.cardById(id)) |card| card.isEpic() else false;
+                if (text_mod.appendTicket(&tight, app.gpa, clean.items, epic)) {
+                    clean.deinit(app.gpa);
+                    clean = tight;
+                } else |_| tight.deinit(app.gpa);
+            }
+        };
         if (std.mem.eql(u8, clean.items, app.detail.items)) return clean.deinit(app.gpa);
         app.detail.deinit(app.gpa);
         app.detail = clean;
