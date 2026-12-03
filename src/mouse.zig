@@ -608,7 +608,6 @@ pub fn onMouse(app: *App, m: keys.Mouse) !void {
         app.hoverLook(m);
     } else if (m.leftPress() or m.rightPress()) {
         app.lookAway();
-        app.key_typed = false;
     }
     const over_dots = m.y == app.view_h and m.x >= app.term_w - app.view_w and overDots(app, m.x - (app.term_w - app.view_w));
     if (over_dots != app.over_dots) {

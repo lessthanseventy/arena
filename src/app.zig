@@ -238,8 +238,7 @@ pub const App = struct {
     hash_len: ?u8 = null,
 
     /// The peek open, what the pointer rests on and since when, what Esc put away, where the
-    /// pointer was as it opened (none: it follows the pick), when it was last drawn and when a
-    /// key was last typed.
+    /// pointer was as it opened, and when it was last drawn.
     look: ?Look = null,
     look_rest: ?Look = null,
     look_at: i64 = 0,
@@ -268,9 +267,7 @@ pub const App = struct {
     pic_shown: [@import("picture.zig").max]?@import("picture.zig").Place = @splat(null),
     /// The orchestrator's window while arena holds its size itself, tmux's `window-size` off it.
     orch_sized: ?u32 = null,
-    key_at: i64 = 0,
-    /// The last input was a key that moves the pick: only then does a peek follow the pick.
-    key_typed: bool = false,
+
     /// Set when the session's current window changed in tmux, so focus goes to it when listed.
     follow_active: bool = false,
     palette: color.Palette = .{},
@@ -1272,7 +1269,6 @@ pub const App = struct {
     /// The pointer moved with no button held: what it rests on starts its pause, and leaving
     /// what a peek is of closes it.
     pub fn hoverLook(app: *App, m: keys.Mouse) void {
-        app.key_typed = false;
         if (app.home) |view| if (view.repos) {
             const on = win_repos.hovered(app, m.x, m.y);
             if (on != app.repos_hover) {
@@ -1317,17 +1313,7 @@ pub const App = struct {
         } else if (app.look_rest) |rest| app.look_off = rest;
     }
 
-    /// What the pick is on, the board's card, which a peek follows after a pause with no key.
-    fn focusLook(app: *const App) ?Look {
-        const view = app.home orelse return null;
-        if (!app.key_typed or view.boxed() or view.focus != .plan or app.menu != null or app.prompt != null) return null;
-        const card = plan_ctl.pickedCard(app) orelse return null;
-        // with no Claude on it a peek holds only what the pane beside the list already says
-        if (card.holder() == null and plan_ctl.planSlot(app, .rail).w >= @import("draw_tabs.zig").rail_only_below) return null;
-        return .{ .ticket = card.id };
-    }
-
-    /// Opens the peek once the pointer or the pick has rested on something for `look_ms`, and
+    /// Opens the peek once the pointer has rested on something for `look_ms`, and
     /// redraws it while it is open, for its pane's lines. Returns how long until the next.
     pub fn lookStep(app: *App) i64 {
         const never = std.math.maxInt(i64);
@@ -1342,7 +1328,8 @@ pub const App = struct {
             app.dirty = true;
             return look_live_ms;
         }
-        const want: Look, const since: i64 = if (app.look_rest) |rest| .{ rest, app.look_at } else if (app.focusLook()) |pick| .{ pick, app.key_at } else return never;
+        const want = app.look_rest orelse return never;
+        const since = app.look_at;
         if (app.look_off) |off| {
             if (std.meta.eql(off, want)) return never;
             app.look_off = null;
@@ -1352,7 +1339,7 @@ pub const App = struct {
         app.look = want;
         if (want == .commit) win_repos.askFiles(app, want.commit.repo, want.commit.row) catch {};
         app.look_drawn = app.now;
-        app.look_here = if (app.look_rest != null) .{ .x = app.pointer.x, .y = app.pointer.y } else null;
+        app.look_here = .{ .x = app.pointer.x, .y = app.pointer.y };
         app.dirty = true;
         return look_live_ms;
     }
@@ -1399,10 +1386,6 @@ pub const App = struct {
     /// what it does. ⏎ goes to a Claude's pane, and on a card's peek picks the card and leaves
     /// the key to the board; space opens its card. Returns whether the key was the peek's.
     pub fn lookKey(app: *App, text: []const u8) !bool {
-        app.key_at = app.now;
-        app.key_typed = for ([_][]const u8{ "j", "k", "h", "l", "\x1b[A", "\x1b[B", "\x1b[C", "\x1b[D", "\x1bOA", "\x1bOB", "\x1bOC", "\x1bOD" }) |move| {
-            if (std.mem.eql(u8, text, move)) break true;
-        } else false;
         const look = app.look orelse {
             app.look_rest = null;
             return false;
