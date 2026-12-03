@@ -14,6 +14,19 @@ const Roles = theme.Roles;
 /// While a window's rows are drawn, where the text they say is recorded for the mouse to select.
 pub var tap: ?struct { grab: *grab_mod.Grab, gpa: std.mem.Allocator } = null;
 
+/// A line of sized text a frame draws: the terminal, not the cells, holds it, so a shadow screen
+/// cannot see it. `y` is its first row and `rows` how many it covers.
+pub const SizedRun = struct { y: u16, rows: u8, bytes: []const u8 };
+
+/// While a frame is drawn, where its sized text is recorded for `diff` to re-send.
+pub var sized_tap: ?*std.ArrayList(SizedRun) = null;
+pub var sized_gpa: std.mem.Allocator = undefined;
+
+fn tapSized(y: usize, rows: u8, bytes: []const u8) !void {
+    const list = sized_tap orelse return;
+    try list.append(sized_gpa, .{ .y = @intCast(y), .rows = rows, .bytes = try sized_gpa.dupe(u8, bytes) });
+}
+
 fn paint(w: *Writer, fg: RGB, bg: RGB, bold: bool) !void {
     try w.print("\x1b[0{s};38;2;{d};{d};{d};48;2;{d};{d};{d}m", .{ if (bold) ";1" else "", fg.r, fg.g, fg.b, bg.r, bg.g, bg.b });
 }
@@ -104,17 +117,26 @@ pub fn smallRoom(cells: usize) usize {
 /// `s` at (`x`, `y`) at one and a half times the size, on that row and the one under it. Only
 /// for a terminal that sizes text.
 pub fn sayBig(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB, at: Stacked) !void {
+    const start = w.end;
     try moveTo(w, x, y);
     try paint(w, fg, bg, true);
     try sized(w, s, at.meta(), big_text.letters);
+    try tapped(w, start, y, 2);
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
+}
+
+// A frame's writer is a buffer being filled (the frame's own), so what a call added is its tail.
+fn tapped(w: *Writer, start: usize, y: usize, rows: u8) !void {
+    if (sized_tap != null) try tapSized(y, rows, w.buffer[start..w.end]);
 }
 
 /// `s` at (`x`, `y`) at seven tenths of the size. Only for a terminal that sizes text.
 pub fn saySmall(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB) !void {
+    const start = w.end;
     try moveTo(w, x, y);
     try paint(w, fg, bg, false);
     try sized(w, s, small_text.meta, small_text.letters);
+    try tapped(w, start, y, 1);
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
 }
 

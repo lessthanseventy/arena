@@ -16,6 +16,8 @@ const App = @import("app.zig").App;
 const plan_ctl = @import("plan_ctl.zig");
 const posix = std.posix;
 const picture = @import("picture.zig");
+const Diff = @import("diff.zig").Diff;
+const parts = @import("parts.zig");
 const Writer = std.Io.Writer;
 
 const spin_frame_ms = 100;
@@ -992,6 +994,10 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     defer line.deinit(gpa);
     var frame: Writer.Allocating = .init(gpa);
     defer frame.deinit();
+    var cells: Writer.Allocating = .init(gpa);
+    defer cells.deinit();
+    var shadow: Diff = .{ .gpa = gpa, .io = io };
+    defer shadow.deinit();
     var buf: [65536]u8 = undefined;
     var last_spin: i64 = 0;
     var last_frame: i64 = 0;
@@ -1087,8 +1093,15 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             app.dirty = false;
             frame.clearRetainingCapacity();
             if (what == .all) app.pic_want = @splat(null);
-            try draw.frame(&app, &frame.writer, what);
+            cells.clearRetainingCapacity();
+            shadow.begin();
+            errdefer parts.sized_tap = null;
+            const cursor = try draw.screen(&app, &cells.writer, what);
+            try frame.writer.writeAll("\x1b[?2026h\x1b[?25l\x1b[0m");
+            try shadow.write(&frame.writer, cells.written(), app.term_w, app.view_h + 1);
             if (what == .all) try picture.sync(&app, &frame.writer);
+            try draw.trailer(&app, &frame.writer, cursor);
+            try frame.writer.writeAll("\x1b[?2026l");
             try tty.writeStreamingAll(io, frame.written());
             if (whole) app.flightsDrawn();
         }
@@ -1162,6 +1175,7 @@ test {
     _ = @import("control.zig");
     _ = @import("theme.zig");
     _ = @import("parts.zig");
+    _ = @import("diff.zig");
     _ = @import("board.zig");
     _ = @import("feed.zig");
     _ = @import("win_settings.zig");

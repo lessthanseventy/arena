@@ -674,9 +674,17 @@ fn grabOverlay(app: *App, w: *Writer) !void {
 /// One frame: the current session's strip (and, mid-slide, the one being left) or the
 /// overview in its place, the menu or prompt when open, and the cursor.
 pub fn frame(app: *App, w: *Writer, what: What) !void {
+    try w.writeAll("\x1b[?2026h\x1b[?25l\x1b[0m");
+    const cursor = try screen(app, w, what);
+    try trailer(app, w, cursor);
+    try w.writeAll("\x1b[?2026l");
+}
+
+/// The cells of a frame: all that the screen shows, as bytes a terminal draws, and where the
+/// cursor goes. What is not a cell (modes, shape, passthrough) is `trailer`.
+pub fn screen(app: *App, w: *Writer, what: What) !?Cursor {
     app.settleLit();
     app.grab.begin();
-    try w.writeAll("\x1b[?2026h\x1b[?25l\x1b[0m");
     if (what == .all) {
         // Not 2J: erasing the whole display takes the terminal's kitty pictures with it.
         try w.writeAll("\x1b[H\x1b[J");
@@ -725,6 +733,12 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
         try reportSaid(app, w, std.fmt.bufPrint(&said, "tmux not answering · {d}s            ", .{secs}) catch "tmux not answering");
     }
     if (app.start_refused) |text| if (plan_ctl.planShown(app)) try reportSaid(app, w, text);
+    return cursor;
+}
+
+/// What a frame says that is no cell: the keys mode, the cursor, the pointer shape and what is
+/// passed through to the terminal.
+pub fn trailer(app: *App, w: *Writer, cursor: ?Cursor) !void {
     const asking = if (app.prompt) |prompt| prompt.multiline() else app.typing();
     if (asking != app.words_keys) {
         // modifyOtherKeys 1: a terminal sends Shift+Enter and Ctrl+Enter as their own keys, not as
@@ -738,7 +752,6 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
     app.shape_due = false;
     try w.writeAll(app.out.items);
     app.out.clearRetainingCapacity();
-    try w.writeAll("\x1b[?2026l");
 }
 
 pub fn repeat(w: *Writer, x: usize, y: usize, cell_glyph: []const u8, n: usize, fg: color.RGB, bg: color.RGB) !void {
