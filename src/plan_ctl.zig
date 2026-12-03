@@ -688,9 +688,9 @@ pub fn orchLink(_: *const App) struct { x: u16, w: u16 } {
 }
 
 /// A key typed on the plan. The few that move are the plan's own: `j` `k` the pick, `h` `l` into
-/// a thing and back, ⏎ and space, tab, `1` `2` `3` to Needs you, what is being made and the
-/// tab's list, `/` and Escape. With the pick on a Needs-you item its own keys answer it, its
-/// digits before the panes'. Everything else is in the menu.
+/// a thing and back, ⏎ and space, tab, `/` and Escape. With the pick on a Needs-you item its own
+/// keys answer it. The panes (Needs you, Working, the list) are in the menu, `p`. Everything
+/// else is in the menu.
 pub const page_down = "\x1b[6~";
 pub const page_up = "\x1b[5~";
 
@@ -741,9 +741,6 @@ pub fn planKey(app: *App, key: []const u8) !void {
         if (sheet.pickRange(row.win)) |range| view.plan_pick = range.first + range.n - 1;
         return app.toSide();
     }
-    if (is(key, &.{"1"})) return planDo(app, "N");
-    if (is(key, &.{"2"})) return planDo(app, "M");
-    if (is(key, &.{"3"})) return planDo(app, "T");
     if (is(key, &.{"?"})) return planDo(app, "?");
     if (is(key, &.{"."})) return app.openSwitcher();
     if (moves or isOpen(key)) return planDo(app, key);

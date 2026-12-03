@@ -47,6 +47,10 @@ check "and Escape puts the words away" gone 'What went wrong\?'
 key -l ' '
 check "space closes the card" gone 'q close'
 check "the item's row still there" shows '#934  Foot'
+key j
+check "j moves the pick off the first Needs you item" gone '│▌ ▲ #934'
+menu p n
+check "menu p n lands the pick back on Needs you" see '│▌ ▲ #934'
 click ${(z)$(spot '#934  Foot')}
 check "and a click opens it again" await shows 'q close'
 click ${(z)$(spot '#934  Foot')}

@@ -2432,7 +2432,7 @@ test "lately has what the machine did among the orchestrator's moves, by time, a
     try std.testing.expect(anyRow(&shot.grid, "#7 to done") == null);
 }
 
-test "2 goes straight to what is being made and 3 back to the tab's things; 1 with nothing needing the human stays put" {
+test "the pane menu's Working goes straight to what is being made, its list back to the tab's things, and Needs you with nothing needing the human stays put" {
     var board = try tickets.Board.parse(std.testing.allocator, working_board);
     defer board.deinit();
     var app = homeApp(&board);
@@ -2447,11 +2447,11 @@ test "2 goes straight to what is being made and 3 back to the tab's things; 1 wi
     const rail = sheet.pickRange(.rail).?.first;
     const work = sheet.pickRange(.work).?.first;
 
-    try plan_ctl.planKey(&app, "2");
+    try plan_ctl.planDo(&app, "M");
     try std.testing.expectEqual(work, app.home.?.plan_pick);
-    try plan_ctl.planKey(&app, "1");
+    try plan_ctl.planDo(&app, "N");
     try std.testing.expectEqual(work, app.home.?.plan_pick);
-    try plan_ctl.planKey(&app, "3");
+    try plan_ctl.planDo(&app, "T");
     try std.testing.expectEqual(rail, app.home.?.plan_pick);
 }
 
