@@ -46,6 +46,10 @@ key Escape
 check "Escape in a group goes back to the menu's root" see '▸ +Ticket +t'
 key Escape
 check "and Escape there closes the menu" gone '▸ +Ticket +t'
+menu p
+check "the pane menu jumps by letter: needs you n, working w, the list l" see 'Needs you +n'
+key Escape Escape
+gone 'Needs you +n'
 menu t p
 check "priority from the menu asks which, on the plan's foot" see '\? priority of #600 .*, now med:  l low · m med · h high · n keep'
 key h

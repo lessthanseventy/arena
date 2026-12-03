@@ -118,7 +118,7 @@ const rule_two = ruleOf(menu.cell - 6);
 /// selected one a chip, and the keys that work the menu along the bottom.
 pub fn menuBox(app: *const App, w: *Writer, shown: menu.Menu) !void {
     const open = app.menuFit(shown);
-    const at = app.box(open.height());
+    const at = app.menuBox(open.height());
     var b: Box = .{ .app = app, .w = w, .x = at.x, .y = at.y, .width = open.boxWidth() };
     const dim = ink(app, "dim", 8);
     const session = app.cur();

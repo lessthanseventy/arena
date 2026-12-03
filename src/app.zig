@@ -4162,6 +4162,13 @@ pub const App = struct {
         };
     }
 
+    /// `box` for the open menu: its top a quarter of the way down the view, or higher where it
+    /// would run off the bottom.
+    pub fn menuBox(app: *const App, height: u16) struct { x: u16, y: u16 } {
+        const at = app.box(height);
+        return .{ .x = at.x, .y = @min(app.view_h / 4, app.view_h -| height) };
+    }
+
     /// The switcher's box, wide enough for a Claude's ticket, session and age on a row.
     pub fn switcherW(app: *const App) u16 {
         return @min(menu.switcher_w, app.view_w);

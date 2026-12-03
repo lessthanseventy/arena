@@ -175,9 +175,9 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.add(.{ .icon = "+", .label = "New goal", .key = 'n', .action = .new_goal, .group = true });
         },
         .pane => {
-            l.plan("▲", "Needs you", '1', "N", true);
-            l.plan("◐", "Working", '2', "M", true);
-            l.plan("≡", "The list", '3', "T", true);
+            l.plan("▲", "Needs you", 'n', "N", true);
+            l.plan("◐", "Working", 'w', "M", true);
+            l.plan("≡", "The list", 'l', "T", true);
             l.plan("◈", "The orchestrator", 'o', "o", true);
             l.plan("▲", "The drawer's feed", 'f', "feed", true);
             const terminal = if (app.home) |view| view.claude != null or app.sideFocused() else true;

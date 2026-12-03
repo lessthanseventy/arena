@@ -631,7 +631,7 @@ pub fn onMouse(app: *App, m: keys.Mouse) !void {
     if (app.menu) |picked| {
         if (!m.leftPress() and !m.rightPress()) return;
         const open = app.menuFit(picked);
-        const at = app.box(open.height());
+        const at = app.menuBox(open.height());
         const inside = m.x >= at.x and m.x < at.x + open.boxWidth() and m.y >= at.y and m.y < at.y + open.height();
         try app.menuResult(if (inside and m.leftPress()) open.click(m.x - at.x, m.y - at.y) else .close);
         return;
