@@ -87,7 +87,7 @@ fn onOff(on: bool) []const u8 {
     return if (on) "on" else "off";
 }
 
-const global_keys = [_][]const u8{ "auto", "cap", "gates", "queue_ahead", "runners", "hold", "pace", "lead", "model_orchestrator", "model_planner", "context_orchestrator", "context_planner", "context_builder", "compact_at_orchestrator" };
+const global_keys = [_][]const u8{ "auto", "cap", "queue_ahead", "runners", "hold", "pace", "lead", "model_orchestrator", "model_planner", "context_orchestrator", "context_planner", "context_builder", "compact_at_orchestrator" };
 
 fn known(name: []const u8) bool {
     for (global_keys) |k| if (std.mem.eql(u8, k, name)) return true;
@@ -111,7 +111,6 @@ pub fn meaning(name: []const u8) []const u8 {
         .{ "auto", "start a Claude on each free ticket, from the top of next" },
         .{ "cap", "Claudes building at once" },
         .{ "repo cap", "the most Claudes building in this one repo" },
-        .{ "gates", "checks run at once" },
         .{ "queue_ahead", "stop starting builds in a repo once this many wait for its gate" },
         .{ "runners", "nodes a gate may run on (a count here)" },
         .{ "hold", "keep the pipeline from landing anything" },
