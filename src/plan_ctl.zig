@@ -955,7 +955,6 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"W"})) if (pickedCard(app)) |card| {
         if (card.status == .todo) return toNext(app, card.id, true);
     };
-    if (is(key, &.{ "w", "b" })) if (pickedCard(app)) |card| if (card.status == .review) return modal_ctl.act(app, if (is(key, &.{"w"})) .pull else .bump);
     const keyed = [_]struct { []const u8, CardAction }{
         .{ "p", .priority }, .{ ">", .close },   .{ "<", .reopen },  .{ "t", .to_todo },
         .{ "G", .give },     .{ "w", .to_next }, .{ "H", .handoff },

@@ -3631,7 +3631,7 @@ pub const App = struct {
                 .land => "y",
                 .send_back => "s",
                 .pull => "w",
-                .bump => "b",
+                .bump => "u",
             };
         }
 

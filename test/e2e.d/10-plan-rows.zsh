@@ -124,10 +124,10 @@ key q
 check "the head says what holds the gate slot, and for how long" see 'gate #21 reviewing'
 plan_at 22
 key space
-check "a queued ticket's card has bump and withdraw in its foot" see 'w withdraw .* b bump'
+check "a queued ticket's card has bump and withdraw in its foot" see 'w withdraw .* u bump'
 : >$tmp/babylon
-key b
-check "b on a queued ticket bumps it, through babylon" await last 'bump 22'
+key u
+check "u on a queued ticket's card bumps it, through babylon" await last 'bump 22'
 key w
 check "w asks before it withdraws, and says what is lost" see 'withdraw #22 Waiting from the'
 key n
