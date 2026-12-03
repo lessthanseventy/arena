@@ -24,7 +24,8 @@ board_json <<'BOARD'
 "ideas":[{"epic":900,"title":"A dark mode","state":"idea"}],
 "made":[{"ticket":3,"repo":"arena","short":"Fresh lights","at":"2026-11-24T09:00:00Z","changed":"The lights are told.","live":true,"verdict":"untried"},
 {"ticket":4,"repo":"tlon","short":"Door chime","at":"2026-11-23T09:00:00Z","live":true,"verdict":"works"},
-{"ticket":5,"repo":"arena","short":"Slow redraw","at":"2026-11-22T09:00:00Z","live":false,"verdict":"not_right"}],
+{"ticket":5,"repo":"arena","short":"Slow redraw","at":"2026-11-22T09:00:00Z","live":false,"verdict":"not_right"},
+{"ticket":6,"repo":"arena","short":"Quiet fix","at":"2026-11-21T09:00:00Z","live":true,"verdict":"no check"}],
 "landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
 BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
@@ -70,6 +71,8 @@ key j
 check "j picks the next landed thing" see 'verdict +✔ works'
 key j
 check "and the next" see 'verdict +✗ not right'
+key j
+check "a landed thing with no check is marked landed and is no count of not tried" see 'verdict +✔ landed, nothing to try'
 key Tab
 check "Tab on Made shows Lately: what the machine did, newest first" see '▌ +Second landing passed the gate'
 check "among the orchestrator's moves, each by its why" see 'doors after lights'
@@ -103,7 +106,7 @@ check "and on the Making label shows Making" await shows '▌ Ship the lanes'
 
 mouse 35 118 1 M
 key Tab
-check "each tab keeps its own pick: Made has the thing it was left on" see '▌✗ Slow redraw'
+check "each tab keeps its own pick: Made has the thing it was left on" see '▌✔ Quiet fix'
 key Tab
 key Tab
 key j j

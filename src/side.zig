@@ -130,6 +130,7 @@ pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) v
             lines.field(0, "verdict", "{s}", .{switch (@import("tabs.zig").verdictOf(thing.verdict)) {
                 .works => "✔ works",
                 .not_right => "✗ not right",
+                .landed => "✔ landed, nothing to try",
                 else => "● not tried yet",
             }});
             if (card) |c| if (installFailed(c)) lines.field(0, "install", "✗ failed", .{});

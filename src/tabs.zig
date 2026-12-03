@@ -880,7 +880,7 @@ test "golden board: Made's rail is each project's goals with what landed of them
     try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[at + 1].kind);
     const goal = describe(&b, s.rows[at + 1], 0, &words);
     try std.testing.expectEqualStrings("Pasting works everywhere", goal.name);
-    try std.testing.expectEqual(Mark.to_try, goal.mark);
+    try std.testing.expectEqual(Mark.landed, goal.mark);
     try std.testing.expect(goal.bar and goal.done == 2 and goal.total == 2);
     try std.testing.expectEqualStrings("in no goal", s.rows[at + 2].text);
     const game = for (s.rows[at + 3 .. s.n]) |row| {
@@ -894,9 +894,9 @@ test "golden board: Made's rail is each project's goals with what landed of them
     try std.testing.expectEqualStrings("A project has a run command", tried.name);
     try std.testing.expectEqual(Mark.works, tried.mark);
     try std.testing.expectEqualStrings("works", tried.state);
-    const untried = describe(&b, steps.rows[1], 0, &words);
-    try std.testing.expectEqualStrings("", untried.state);
-    try std.testing.expectEqual(Mark.none, untried.mark);
+    const no_check = describe(&b, steps.rows[1], 0, &words);
+    try std.testing.expectEqualStrings("", no_check.state);
+    try std.testing.expectEqual(Mark.landed, no_check.mark);
 }
 
 test "a landed thing babylon's groups leave out is still listed, in no goal" {
