@@ -134,7 +134,19 @@ pub fn pickedLine(app: *const App, sheet: *const sheets.Sheet) ?struct { panel: 
 
 fn scopeOf(app: *const App) making.Scope {
     const see = plan_ctl.planSee(app);
-    return .{ .repos = see.repos, .find = see.find };
+    return .{ .repos = see.repos, .find = see.find, .goal = see.goal };
+}
+
+/// What the counts are narrowed to, `babylon` or `no goal` or `bus · babylon`; empty for all.
+fn narrowedTo(app: *const App, buf: []u8) []const u8 {
+    const scope = scopeOf(app);
+    var w: Writer = .fixed(buf);
+    if (scope.goal) |g| {
+        const given = app.board.?.plan() orelse return "";
+        w.writeAll(if (g == making.no_goal or g >= given.goals.len) "no goal" else given.goals[g].name()) catch {};
+    }
+    if (scope.repos.len == 1 and plan_ctl.planScope(app).len != 1) w.print("{s}{s}", .{ if (w.buffered().len > 0) " \u{b7} " else "", scope.repos[0] }) catch {};
+    return w.buffered();
 }
 
 /// The first row of a list of `n` that a body of `rows` shows with `at` in view.
@@ -143,14 +155,24 @@ pub fn topOf(at: usize, n: usize, rows: usize) usize {
 }
 
 /// A line of the list: the head of a goal's tickets, or a ticket's place in the found ones.
-const Disp = union(enum) { head: u16, row: usize };
+const Disp = union(enum) { head: u16, row: usize, gap };
 
-/// `found` as the lines of the list: a head where the goal changes, then its tickets.
-fn display(found: *const making.Found, out: []Disp) usize {
+/// `found` as the lines of the list: a head where the goal changes, then its tickets, a blank line
+/// before each head but the first while that fits `rows`.
+fn display(found: *const making.Found, rows: usize, out: []Disp) usize {
+    const spaced = displayWith(found, true, out);
+    return if (spaced <= rows) spaced else displayWith(found, false, out);
+}
+
+fn displayWith(found: *const making.Found, gaps: bool, out: []Disp) usize {
     var n: usize = 0;
     var last: ?u16 = null;
     for (found.slice(), 0..) |e, i| {
         if (last == null or last.? != e.goal) {
+            if (gaps and last != null) {
+                out[n] = .gap;
+                n += 1;
+            }
             out[n] = .{ .head = e.goal };
             n += 1;
             last = e.goal;
@@ -267,7 +289,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     } else 0;
     if (found.n == 0) return bench.say(w, pane.x + 2, pane.y + 1, "nothing", r.dim, r.panel, false);
     var disp_buf: [sheets.max_rows * 2]Disp = undefined;
-    const disp = disp_buf[0..display(&found, &disp_buf)];
+    const disp = disp_buf[0..display(&found, rows, &disp_buf)];
     var repo_w: usize = 0;
     for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(cellCount(e.repo orelse ""), 12));
     const top = listTop(disp, deep, pick_at, rows);
@@ -281,7 +303,8 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         const y: u16 = pane.y + 1 + @as(u16, @intCast(k));
         switch (disp[di]) {
             .head => |goal| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
-            .row => |i| try draw_tabs.rowLineWith(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 1, y, pane.w -| 2, deep and i == pick_at, repo_w),
+            .gap => {},
+            .row => |i| try draw_tabs.rowLineWith(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w),
         }
     }
     if (top + rows < disp.len) {
@@ -320,8 +343,13 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
     const focused = picked != null;
     const edge = if (focused and !deep) r.text else r.dim;
     try frameBox(w, r, rect, edge);
-    var title_buf: [48]u8 = undefined;
-    const title = std.fmt.bufPrint(&title_buf, " {s} ", .{panel.title()}) catch "";
+    var title_buf: [96]u8 = undefined;
+    var narrow_buf: [64]u8 = undefined;
+    const narrow = if (panel == .where or panel == .why or panel == .look) narrowedTo(app, &narrow_buf) else "";
+    const title = if (narrow.len > 0)
+        std.fmt.bufPrint(&title_buf, " {s} \u{b7} {s} ", .{ panel.title(), narrow }) catch ""
+    else
+        std.fmt.bufPrint(&title_buf, " {s} ", .{panel.title()}) catch "";
     try draw.sayCut(w, rect.x + 2, rect.y, title, rect.w -| 4, if (focused) r.accent else r.dim, r.panel, true);
     const head_rows: u16 = if (panel == .repos) 1 else 0;
     const rows: usize = rect.h - 2 - head_rows;
@@ -400,9 +428,9 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
         .goals => if (line.epic) |epic| (if (goalOfEpic(b.plan() orelse return r.text, epic)) |gi| draw.goalHue(b, r, b.plan().?.goals[gi]) else r.text) else if (i == 0) r.text else r.dim,
         .where => switch (i) {
             0 => r.building,
-            1 => r.failed,
-            2 => r.queued,
-            3, 4, 5 => r.checking,
+            1 => r.queued,
+            2, 3, 4 => r.checking,
+            5 => r.failed,
             else => r.you,
         },
         .why => switch (i) {
@@ -497,6 +525,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
             if (row.kind != .line or row.item != tabs.lineItem(panel, line)) continue;
             const again = view.plan_pick == row.pick.? and !view.deep;
             view.plan_pick = row.pick.?;
+            plan_ctl.keepGoal(app);
             app.dirty = true;
             if (again) _ = plan_ctl.goDeeper(app);
             return true;
@@ -512,11 +541,11 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         const first = (sheet.pickRange(.rail) orelse return true).first;
         const pick_at = if (view.deep) view.plan_pick -| first else 0;
         var disp_buf: [sheets.max_rows * 2]Disp = undefined;
-        const disp = disp_buf[0..display(&found, &disp_buf)];
+        const disp = disp_buf[0..display(&found, rows, &disp_buf)];
         const di = listTop(disp, view.deep, pick_at, rows) + (m.y - pane.y - 1);
         if (di >= disp.len) return true;
         const i = switch (disp[di]) {
-            .head => return true,
+            .head, .gap => return true,
             .row => |i| i,
         };
         if (!view.deep) {

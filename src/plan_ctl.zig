@@ -450,10 +450,27 @@ pub fn tabShown(app: *const App) tabs.Tab {
 pub fn planSee(app: *const App) tabs.See {
     const view = app.home orelse return .{ .find = app.findText() };
     const row = repoRow(app);
-    if (tabShown(app) == .making and view.making_repo > 0 and view.making_repo <= row.len) {
-        return .{ .repos = row[view.making_repo - 1 ..][0..1], .find = app.findText() };
+    if (tabShown(app) == .making) {
+        const repos = if (view.making_repo > 0 and view.making_repo <= row.len) row[view.making_repo - 1 ..][0..1] else planScope(app);
+        const goal = if (app.board) |*b| making.goalAt(b, repos, view.making_goal) else null;
+        return .{ .repos = repos, .find = app.findText(), .goal = goal };
     }
     return .{ .repos = planScope(app), .find = app.findText() };
+}
+
+/// The goal the pick is on in Making's goals panel becomes the goal its counts and list are
+/// narrowed to, and stays so while the pick moves to the other panels.
+pub fn keepGoal(app: *App) void {
+    const view = &app.home.?;
+    if (tabShown(app) != .making) return;
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return;
+    const at = if (view.deepThing()) |d| (if (d.kind == .line) tabs.lineOf(d) else return) else blk: {
+        const row = sheet.picked(view.plan_pick) orelse return;
+        if (row.kind != .line) return;
+        break :blk tabs.lineRow(row.*);
+    };
+    if (at.panel == .goals) view.making_goal = at.line;
 }
 
 /// The repos Making's repo row lists after "all": the scope's, else every repo of the board.
@@ -739,6 +756,11 @@ pub fn releaseKeys(app: *const App, picked: ?*const sheets.Row) ?tickets.Release
 }
 
 pub fn planKey(app: *App, key: []const u8) !void {
+    try planKeyIn(app, key);
+    if (app.home != null) keepGoal(app);
+}
+
+fn planKeyIn(app: *App, key: []const u8) !void {
     app.clearSentRefused();
     const view = &app.home.?;
     const is = anyKey;

@@ -284,7 +284,7 @@ click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a line picks it" see 'Ship the lanes · 2'
 click ${(z)$(spot 'no goal')}
 check "and on another picks that" see 'no goal · 3'
-click ${(z)$(spot 'no goal')}
+click ${(z)$(spot 'no goal  ')}
 check "a second click on the picked line is its Enter: it steps into the pane" see '▌. #702'
 key h
 key k

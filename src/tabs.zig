@@ -46,6 +46,8 @@ pub const Deep = struct { kind: sheets.Kind, ticket: ?u32 = null, item: usize = 
 pub const See = struct {
     repos: []const []const u8 = &.{},
     find: []const u8 = "",
+    /// Making's goal filter, as `making.Scope.goal` has it.
+    goal: ?u16 = null,
 
     fn inScope(see: See, repo: ?[]const u8) bool {
         if (see.repos.len == 0) return true;
@@ -214,7 +216,7 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
             for (found.slice(), 0..) |entry, i| s.add(.{ .kind = .machine, .pick = p, .ticket = entry.ticket, .item = i, .part = @intCast(d.item) });
         } else {
             var found: making.Found = .{};
-            making.collect(b, .{ .repos = see.repos, .find = see.find }, 0, lineOf(d).panel, lineOf(d).line, &found);
+            making.collect(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal }, 0, lineOf(d).panel, lineOf(d).line, &found);
             for (found.slice()) |entry| s.add(entryRow(given, entry.ticket, p));
         },
         .shelf => for (b.backlog()) |*card| {
@@ -532,7 +534,7 @@ pub fn machineEntry(b: *const tickets.Board, row: sheets.Row) ?machine.Entry {
 fn makingThings(s: *sheets.Sheet, _: *const tickets.Plan, b: *const tickets.Board, see: See) void {
     var ls: making.Lines = undefined;
     for (making.panels) |panel| {
-        making.lines(b, .{ .repos = see.repos, .find = see.find }, panel, &ls);
+        making.lines(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal }, panel, &ls);
         for (ls.slice(), 0..) |line, i| {
             s.add(.{ .kind = .line, .pick = 0, .item = lineItem(panel, i), .text = line.label, .count = line.count, .under = line.epic });
         }

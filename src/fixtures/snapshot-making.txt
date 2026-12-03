@@ -8,11 +8,11 @@
  │  all ·  arena ·  babylon                                                                                                     [ ] repo │
  │╭─ for what ──────────────────────────────────────╮╭─ where it is ───────────╮╭─ why next isn't starting ────╮╭─ needs a look ────────╮│
  ││▌ everything                                  17 ││  building             3 ││  slot full                 0 ││  parked             0 ││
- ││  The orchestrator's drawer has a foot…  1/3 0/2 ││  fixing a red gate    0 ││  waits on a ticket         1 ││  stuck              0 ││
- ││  Doing and Planning: Plan splits into… 5/10 0/5 ││  gate queue           1 ││  same files                0 ││  sent back          0 ││
+ ││  The orchestrator's drawer has a foot…  1/3 0/2 ││  gate queue           1 ││  waits on a ticket         1 ││  stuck              0 ││
+ ││  Doing and Planning: Plan splits into… 5/10 0/5 ││  review               0 ││  same files                0 ││  sent back          0 ││
  ││  stacks first-class                     0/3 2/3 ││  verifying            1 ││  load                      0 ││                       ││
- ││  no goal                                      7 ││  review               0 ││  you                       0 ││                       ││
- ││                                                 ││  installing           0 ││                              ││                       ││
+ ││  no goal                                      7 ││  installing           0 ││  you                       0 ││                       ││
+ ││                                                 ││  fixing a red gate    0 ││                              ││                       ││
  ││                                                 ││  held for you         1 ││                              ││                       ││
  │╰─────────────────────────────────────────────────╯╰─────────────────────────╯╰──────────────────────────────╯╰───────────────────────╯│
  │╭─ by repo ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮│
@@ -22,18 +22,18 @@
  │╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│
  │╭─ everything · 17 ─────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││ The orchestrator's drawer has a foot of 3–6 suggestions it writes…  ━──── 1/3 ││                                                    ││
- ││ ○ #1142                                                           not in next ││                                                    ││
- ││ ○ #1143                                                        waits on #1142 ││                                                    ││
+ ││   ○ #1142                                                         not in next ││                                                    ││
+ ││   ○ #1143                                                      waits on #1142 ││                                                    ││
  ││ Doing and Planning: Plan splits into a Doing screen (what's…       ━━─── 5/10 ││                                                    ││
- ││ ○ #1126                                                        waits on #1117 ││                                                    ││
- ││ ○ #1127                                                        waits on #1126 ││                                                    ││
- ││ ○ #1112                                                        waits on #1127 ││                                                    ││
- ││ ○ #1113                                                        waits on #1112 ││                                                    ││
- ││ ○ #1114                                                        waits on #1113 ││                                                    ││
+ ││   ○ #1126                                                      waits on #1117 ││                                                    ││
+ ││   ○ #1127                                                      waits on #1126 ││                                                    ││
+ ││   ○ #1112                                                      waits on #1127 ││                                                    ││
+ ││   ○ #1113                                                      waits on #1112 ││                                                    ││
+ ││   ○ #1114                                                      waits on #1113 ││                                                    ││
  ││ stacks first-class                                                  ───── 0/3 ││                                                    ││
- ││ ◆ #1434 doing row                              arena   ◐○○○ being made    now ││                                                    ││
- ││ ◆ #1443 planning block                             arena   ●◌○○ queued    now ││                                                    ││
- ││ ○ #1460 stack fix                                      arena   waits on #1443 ││                                                    ││
+ ││   ◆ #1434 doing row                            arena   ◐○○○ being made    now ││                                                    ││
+ ││   ◆ #1443 planning block                           arena   ●◌○○ queued    now ││                                                    ││
+ ││   ○ #1460 stack fix                                    arena   waits on #1443 ││                                                    ││
  ││ no goal                                                                       ││                                                    ││
  │╰──────────────────────────────────────────────────────────────────── ↓ 7 more ─╯╰────────────────────────────────────────────────────╯│
  ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo ─────────────────────────────────────────────────────────────────────────────────╯
