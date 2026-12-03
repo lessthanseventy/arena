@@ -4263,6 +4263,7 @@ pub const App = struct {
                     continue;
                 };
                 if (app.sideFocused() and app.drawerOpen() and anyKey(key, &.{"\x1b"})) {
+                    app.checkCancel();
                     try app.closeDrawer();
                     continue;
                 }
