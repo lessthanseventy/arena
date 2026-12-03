@@ -196,7 +196,6 @@ key Enter
 starting() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == orchestrator ]] }
 check "o on Plan opens the drawer, and ⏎ in it starts the orchestrator when it is not running" await starting
 key M-h
-inner kill-session -t '=orchestrator'
 inner kill-session -t '=babylon-gate'
 await in_session alpha
 leave "plan rows"
