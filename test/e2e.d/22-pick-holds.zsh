@@ -22,7 +22,7 @@ refreshed() {
   for n in 2 3 4; do
     pick_board queued $((700 + n)) 1
     board_read
-    local now=$(settled); [[ $now == "$card" ]] || { diff <(print -r -- "$card") <(print -r -- "$now") >>/tmp/claude-1000/-home-andrew-projects-arena--worktrees-t2721-making-s-right-pane-flips-between-the-fu/10e380d0-e37f-4f0a-916a-268a8b26752c/scratchpad/diff.txt; return 1 }
+    [[ $(settled) == "$card" ]] || return 1
   done
 }
 check "the open card holds still across three board refreshes with no key" refreshed
