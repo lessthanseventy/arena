@@ -24,6 +24,8 @@ pub const Diff = struct {
     sigs: []u64 = &.{},
     /// What each row's sized text was as last written.
     run_sigs: []u64 = &.{},
+    /// What each row's sized text is in the frame being written.
+    run_now: []u64 = &.{},
     /// The sized text of the frame being drawn.
     runs: std.ArrayList(parts.SizedRun) = .empty,
     dirty: []bool = &.{},
@@ -35,6 +37,7 @@ pub const Diff = struct {
         d.render.deinit(d.gpa);
         d.gpa.free(d.sigs);
         d.gpa.free(d.run_sigs);
+        d.gpa.free(d.run_now);
         d.gpa.free(d.dirty);
     }
 
@@ -91,17 +94,17 @@ pub const Diff = struct {
         }
 
         // a row whose sized text changed is written whole: the old text's cells are not known
-        var now: [256]u64 = @splat(0);
-        const seen = @min(@as(usize, rows), now.len);
+        const now = d.run_now;
+        @memset(now, 0);
         for (d.runs.items) |run| {
             const h = std.hash.Wyhash.hash(0, run.bytes);
-            for (run.y..@min(run.y + run.rows, seen)) |y| now[y] +%= h;
+            for (@min(run.y, rows)..@min(run.y + run.rows, rows)) |y| now[y] +%= h;
         }
-        for (0..seen) |y| if (now[y] != d.run_sigs[y]) {
+        for (0..rows) |y| if (now[y] != d.run_sigs[y]) {
             @memset(d.dirty[y * n_cols ..][0..n_cols], true);
             any = true;
         };
-        @memcpy(d.run_sigs[0..seen], now[0..seen]);
+        @memcpy(d.run_sigs, now);
 
         if (!any) return;
         var pen: draw.Pen = .{};
@@ -140,7 +143,7 @@ pub const Diff = struct {
     }
 
     fn dirtyRows(d: *Diff, run: parts.SizedRun, n_cols: usize, rows: u16) bool {
-        for (run.y..@min(run.y + run.rows, rows)) |y| {
+        for (@min(run.y, rows)..@min(run.y + run.rows, rows)) |y| {
             for (d.dirty[y * n_cols ..][0..n_cols]) |on| if (on) return true;
         }
         return false;
@@ -148,19 +151,26 @@ pub const Diff = struct {
 
     fn reset(d: *Diff, cols: u16, rows: u16) !void {
         d.drop();
-        d.term = try .init(d.io, d.gpa, .{ .cols = @max(1, cols), .rows = @max(1, rows), .max_scrollback_bytes = 0 });
-        d.stream = d.term.?.vtStream();
-        d.cols = cols;
-        d.rows = rows;
         const n = @as(usize, cols) * rows;
         d.gpa.free(d.sigs);
         d.gpa.free(d.dirty);
         d.gpa.free(d.run_sigs);
+        d.gpa.free(d.run_now);
+        d.sigs = &.{};
+        d.dirty = &.{};
+        d.run_sigs = &.{};
+        d.run_now = &.{};
         d.sigs = try d.gpa.alloc(u64, n);
         d.dirty = try d.gpa.alloc(bool, n);
-        d.run_sigs = try d.gpa.alloc(u64, @max(rows, 256));
+        d.run_sigs = try d.gpa.alloc(u64, rows);
+        d.run_now = try d.gpa.alloc(u64, rows);
         @memset(d.sigs, 0);
         @memset(d.run_sigs, 0);
+        // the shadow comes last: a failed allocation leaves it unknown, so the next write starts again
+        d.term = try .init(d.io, d.gpa, .{ .cols = @max(1, cols), .rows = @max(1, rows), .max_scrollback_bytes = 0 });
+        d.stream = d.term.?.vtStream();
+        d.cols = cols;
+        d.rows = rows;
     }
 };
 

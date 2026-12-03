@@ -1024,7 +1024,11 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             listed_at = now;
             app.want_list = true;
         }
-        if (winch.swap(false, .acq_rel)) if (winsize()) |ws| try app.resized(ws.col, ws.row, ws.xpixel / ws.col, ws.ypixel / ws.row);
+        if (winch.swap(false, .acq_rel)) {
+            // a resize can cut the terminal's screen and come back to the same size before a frame
+            shadow.forget();
+            if (winsize()) |ws| try app.resized(ws.col, ws.row, ws.xpixel / ws.col, ws.ypixel / ws.row);
+        }
         try plan_ctl.askSide(&app);
         picture.check(&app);
         BoardFile.checkSide(&app);
