@@ -613,7 +613,8 @@ fn gateBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     var row_at: usize = 0;
     var lines = std.mem.splitScalar(u8, output, '\n');
     while (lines.next()) |raw| {
-        const text = if (std.mem.startsWith(u8, raw, "    ")) raw[4..] else raw;
+        var plain: [256]u8 = undefined;
+        const text = app_mod.gatePlain(if (std.mem.startsWith(u8, raw, "    ")) raw[4..] else raw, &plain);
         var wrapped = app_mod.DetailLines.init(text, inner);
         var any = false;
         while (wrapped.next()) |line| : (row_at += 1) {

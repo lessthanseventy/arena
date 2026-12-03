@@ -5524,14 +5524,33 @@ test "the gate modal shows the running stage's lines: a running gate's live tail
         \\#5 T
         \\
         \\the gate's last lines (/x.log):
-        \\tests 12 ok
-        \\failed test/a_test.exs:3 "a"
+        \\[hooks] ok    one
+        \\{"progress":true,"unit":"compile","result":"ok","done":3,"elapsed_s":12}
         \\
     ;
+    const lines = "[hooks] ok    one\n{\"progress\":true,\"unit\":\"compile\",\"result\":\"ok\",\"done\":3,\"elapsed_s\":12}";
     try std.testing.expect(app_mod.gateRunning(text));
-    try std.testing.expectEqualStrings("tests 12 ok\nfailed test/a_test.exs:3 \"a\"", app_mod.gateShown(text, null));
+    try std.testing.expectEqualStrings(lines, app_mod.gateShown(text, null));
     try std.testing.expectEqualStrings("", app_mod.gateShown(text, 0));
-    try std.testing.expectEqualStrings("tests 12 ok\nfailed test/a_test.exs:3 \"a\"", app_mod.gateShown(text, 1));
+    try std.testing.expectEqualStrings(lines, app_mod.gateShown(text, 1));
+    var plain: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("compile ok 12s", app_mod.gatePlain("{\"progress\":true,\"unit\":\"compile\",\"result\":\"ok\",\"done\":3,\"elapsed_s\":12}", &plain));
+    try std.testing.expectEqualStrings("[hooks] ok    one", app_mod.gatePlain("[hooks] ok    one", &plain));
+    // the newest log is printed whether or not a gate runs: a rebase that failed has no live gate
+    const stale =
+        \\run submitted x
+        \\  rebase: failed (2026-11-24T05:00:01Z to 2026-11-24T05:00:05Z)
+        \\    conflict in a.zig
+        \\
+        \\--live
+        \\#5 T
+        \\
+        \\the gate's last lines (/x.log):
+        \\[hooks] ok    old
+        \\
+    ;
+    try std.testing.expect(!app_mod.gateRunning(stale));
+    try std.testing.expectEqualStrings("    conflict in a.zig", app_mod.gateShown(stale, null));
     const done =
         \\run submitted x
         \\  gate: failed (2026-11-24T05:00:05Z to 2026-11-24T05:02:03Z)

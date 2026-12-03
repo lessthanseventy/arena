@@ -5038,7 +5038,43 @@ pub fn gateLive(text: []const u8) []const u8 {
     const detail = text[at + gate_live_mark.len ..];
     const head = std.mem.indexOf(u8, detail, "the gate's last lines") orelse return "";
     const eol = std.mem.indexOfScalarPos(u8, detail, head, '\n') orelse return "";
+    if (!gateGoing(gateLastRun(text))) return "";
     return std.mem.trimEnd(u8, detail[eol + 1 ..], "\n");
+}
+
+/// Whether the gate of `run` is running now: its stage has no end, or it has none yet and every
+/// stage written has ended well. `babylon detail` prints the newest gate log whether or not one
+/// runs, so a leftover log must not read as live.
+fn gateGoing(run: []const u8) bool {
+    if (run.len == 0) return false;
+    if (gateStage(run, "gate")) |stage| return stage.end == null;
+    var any = false;
+    for (gate_stages) |name| {
+        const stage = gateStage(run, name) orelse continue;
+        const eql = std.mem.eql;
+        if (stage.end == null or eql(u8, name, "land") or eql(u8, name, "install")) return false;
+        if (eql(u8, stage.result, "failed") or eql(u8, stage.result, "error") or eql(u8, stage.result, "request_changes")) return false;
+        any = true;
+    }
+    return any;
+}
+
+/// A line of the gate's log as the modal says it: menard's progress JSON as `unit result time`,
+/// any other line as it is.
+pub fn gatePlain(raw: []const u8, buf: []u8) []const u8 {
+    if (!std.mem.startsWith(u8, raw, "{\"progress\"")) return raw;
+    const unit = jsonField(raw, "unit") orelse return raw;
+    const result = jsonField(raw, "result") orelse "";
+    const secs = jsonField(raw, "elapsed_s") orelse "";
+    return std.fmt.bufPrint(buf, "{s} {s}{s}{s}{s}", .{ unit, result, if (secs.len > 0) " " else "", secs, if (secs.len > 0) "s" else "" }) catch raw;
+}
+
+fn jsonField(raw: []const u8, comptime key: []const u8) ?[]const u8 {
+    const at = std.mem.indexOf(u8, raw, "\"" ++ key ++ "\":") orelse return null;
+    var rest = raw[at + key.len + 3 ..];
+    if (rest.len > 0 and rest[0] == '"') rest = rest[1..];
+    const end = std.mem.indexOfAny(u8, rest, "\",}") orelse return null;
+    return rest[0..end];
 }
 
 /// What stage `name` says: its own lines, or for a gate not ended the live ones.
@@ -5126,7 +5162,8 @@ pub fn gateOutputRows(output: []const u8, inner: usize) usize {
     var n: usize = 0;
     var lines = std.mem.splitScalar(u8, output, '\n');
     while (lines.next()) |raw| {
-        var wrapped = DetailLines.init(if (std.mem.startsWith(u8, raw, "    ")) raw[4..] else raw, inner);
+        var plain: [256]u8 = undefined;
+        var wrapped = DetailLines.init(gatePlain(if (std.mem.startsWith(u8, raw, "    ")) raw[4..] else raw, &plain), inner);
         var any = false;
         while (wrapped.next()) |_| {
             any = true;

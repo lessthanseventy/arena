@@ -121,12 +121,16 @@ key Tab
 key Tab
 key Tab
 check "Tab picks the next step, the review's verdict is what scrolls" see '│ needs a test for the empty case +│'
+r=$(rowof '✓ rebase'); click $(colof $r rebase) $r
+check "a click on a step's row picks it" await shows '▸✓ rebase'
+r=$(rowof '✓ review'); click $(colof $r review) $r
+check "and on the review's row picks the review" await shows '▸✓ review'
 key q
 : >$tmp/gate-running
 menu b g
-check "a gate running shows its live lines, a failure with its file and line" await shows 'failed test/foo_test.exs:12 "a" quarantined'
-print 'tests 40 ok' >$tmp/gate-live
-check "and asks again while it runs, so a later line shows" await shows 'tests 40 ok'
+check "a gate running shows its live lines, menard's progress as a plain line" await shows '│ compile ok 12s +│'
+print '{"progress":true,"unit":"test","result":"ok","done":4,"elapsed_s":40}' >$tmp/gate-live
+check "and asks again while it runs, so a later line shows" await shows '│ test ok 40s +│'
 rm -f $tmp/gate-running $tmp/gate-live
 key u
 check "u bumps it through babylon" await last 'bump 21'
