@@ -307,6 +307,7 @@ last() {
   if [[ $1 == detail\ * ]]; then grep -qxF -- "$1" $tmp/babylon; return; fi
   [[ $(grep -v '^detail ' $tmp/babylon | tail -1) == $1 ]]
 }
+first_is() { [[ $(screen | grep -oE "$1|$2" | head -1) =~ ^$1 ]] }
 plan_up='╭─ Want ─'
 plan_home() { lists; key b; see "$plan_up" }
 plan_at() { $bin -L $in plan $1; see "$plan_up" }

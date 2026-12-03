@@ -172,8 +172,8 @@ check "the menu's move down moves it down next, through babylon" await last 'nex
 check "and the menu stays, for the next place" see 'Move down +j'
 key Escape Escape
 sed -i '/^"next":\[{"ticket":7,/{N;s/^\("next":\[\)\({[^\n]*}\),\n\({.*}\)\],$/\1\3,\n\2],/}' $tmp/run/babylon/board.json
-check "babylon's reordered next puts the ticket where it was sent, the pick going with it" await shows '▌ +tlon +#7 +Lights'
-check "and #9 is above it now" see '#9 +Doors'
+check "babylon's reordered next puts #9 above the ticket" await first_is '#9 +Doors' '#7 +Lights'
+check "the pick going with the ticket" see '▌ +tlon +#7 +Lights'
 : >$tmp/babylon
 menu t k
 check "move up on that row moves it back up" await last 'next 7 --at 1'

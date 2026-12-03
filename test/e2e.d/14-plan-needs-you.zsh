@@ -76,17 +76,17 @@ planless='"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newes
 addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" | board_json }
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":null,"actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
 menu p f
-see '#307  asks: Which\?'
+see '▌ #307  asks: Which\?'
 key o
 zselect -t 100
 doc_window() { [[ $(inner list-windows -a -F '#{window_name}') == *doc* ]] }
 check "o on a row that names no doc opens nothing" await eval '! doc_window'
-key ']'
+menu p f
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":"docs/none-jkdufltb.md","actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
 check "a decision that names a doc keeps its place and wears a doc mark, with o to open it" see '#307  asks: Which\? ¶'
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"look","ticket":307,"repo":"tlon","text":"#307 tlon  look at: docs/none-jkdufltb.md","doc":"docs/none-jkdufltb.md","actions":[{"key":"y","label":"looks good","argv":["babylon","call","answer_ask","{\"id\":6}"]},{"key":"c","label":"change","argv":null,"needs":"words"}]}]}' | addplan
 check "a look at is an item with its doc named and o to open it" see 'o open   y looks good'
-key ']'
+menu p f
 see '▌ #307  look at'
 key o
 check "o opens its doc in the middle column, with no window of its own" await eval '! doc_window'
@@ -119,7 +119,7 @@ mouse 0 $((${#digest_prefix} + 2)) $digest_row m
 check "and a click on its seen in the drawer's feed does the same" await last 'digest ok'
 # a sent-back item's start and give carry no argv: arena builds them
 print -r -- '{"tickets":[{"id":12,"repo":"arena","title":"Free after a send-back","kind":"ticket","status":"todo","stage":"failed","priority":"med","blocked_by":[]}],"needs_you":[{"id":"sendback:12","kind":"sendback","ticket":12,"repo":"arena","text":"✗ #12 arena  sent back, free: red","actions":[{"key":"G","label":"give","argv":null,"needs":"pick"},{"key":"⏎","label":"start","argv":null,"needs":"surface"}]}]}' | addplan
-key ']'
+menu p f
 check "with no idle Claude a sent-back item offers start alone" see '▌ +⏎ start +│'
 key G
 check "and G says nobody can take it, and what starts one" see 'no idle Claude to give #12 to: ⏎ starts one'
@@ -147,7 +147,7 @@ trying() {
 trying
 check "a ticket to try is a tile in Your move, its checks a row each" see '── to try 1'
 see '2 it has buttons'
-key ']'
+menu p f
 : >$tmp/babylon
 key y
 check "y on its first check settles it, through babylon" await last 'tried 931 1 ok'
@@ -169,7 +169,7 @@ outer resize-window -t o -x 121 -y 40
 key o
 gone 'o close'
 both ask
-key ']'
+menu p f
 see 'asks: When to reboot'
 key Enter
 check "a ticket's ask row opens its question and options, not its try sheet" await shows '2 beta'
@@ -190,7 +190,7 @@ looking() {
 }
 looking
 see 'o open'
-key ']'
+menu p f
 : >$tmp/babylon
 key o
 see 'meatcheck-stub open'
@@ -204,7 +204,7 @@ print -r -- $'comments[2]{end_line,id,path,"side,omitempty",start_line,text}:\n 
 key b
 key b
 see 'o open'
-key ']'
+menu p f
 key o
 see 'meatcheck-stub open'
 touch $tmp/meatcheck-go
