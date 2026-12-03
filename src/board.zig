@@ -2043,7 +2043,7 @@ test "a board says its version: none reads as 1, 2 reads with memory for load, 3
     var v3 = try Board.parse(std.testing.allocator, "{\"v\":3,\"tickets\":[],\"settings\":{\"memory\":{\"value\":8,\"source\":\"default\"}}}");
     defer v3.deinit();
     try std.testing.expectEqual(@as(u32, 3), v3.parsed.value.v);
-    try std.testing.expect(!v3.globalSettings().?.map.contains("gates"));
+    try std.testing.expect(v3.globalSettings().?.map.contains("memory"));
     try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":4,\"tickets\":[]}"));
 }
 
