@@ -47,6 +47,7 @@ done
 STUB
 cat >$tmp/hist.sh <<'STUB'
 #!/bin/sh
+stty -echo
 i=0
 while [ $i -lt 400 ]; do i=$((i + 1)); echo "history line $i"; done
 exec sleep 3600
@@ -64,19 +65,22 @@ median() { print -l -- $@ | sort -n | sed -n "$(( ($# + 1) / 2 ))p" }
 worst() { print -l -- $@ | sort -n | tail -1 }
 ms() { printf '%.1f' $(( ($EPOCHREALTIME - $1) * 1000 )) }
 
-# send $1 (tmux send-keys args) to the client $2 and time how long until what it shows is not $3 any more
-# (or, with $4, until it holds $4): the poll is tmux's own capture, the same for arena and for a plain client
+# the number of the first history line on the screen: what moves when the pane scrolls, and
+# nothing else does (the pane has no echo)
+top() { print -r -- $1 | grep -o -m1 'history line [0-9]*' | head -1 }
+# send the tmux send-keys args after $3 to the client $1 and time how long until the screen holds $2
+# (when $3 is `want`) or its first history line is not $2 any more (when it is `top`): the poll is
+# tmux's own capture, the same for arena and for a plain client
 step() {
-  local client=$1 before=$2 want=$3; shift 3
-  local t=$EPOCHREALTIME now s
+  local client=$1 before=$2 how=$3; shift 3
+  local t=$EPOCHREALTIME s
   tmux -L $client -f /dev/null send-keys -t o "$@" 2>/dev/null
   while :; do
+    (( EPOCHREALTIME - t > 5 )) && { print -u2 "latency: no change in 5s after $*"; REPLY=-1; return 1 }
     s=$(tmux -L $client -f /dev/null display -p -t o '#{synchronized_output_flag}' \; capture-pane -p -t o)
     [[ $s == 1* ]] && continue
     s=${s#*$'\n'}
-    if [[ -n $want ]]; then [[ $s == *${~want}* ]] && break; else [[ $s != $before ]] && break; fi
-    now=$EPOCHREALTIME
-    (( now - t > 5 )) && { print -u2 "latency: no change in 5s after $*"; REPLY=-1; return 1 }
+    if [[ $how == want ]]; then [[ $s == *${~before}* ]] && break; else [[ $(top $s) != $before ]] && break; fi
   done
   REPLY=$(ms $t)
 }
@@ -89,7 +93,7 @@ measure_alt() {
   zselect -t 50
   for i in {1..$steps}; do
     n=$((n + 1))
-    step $client '' "COUNT=$n" -l $'\e[<64;110;25M' && out+=$REPLY
+    step $client "COUNT=$n" want -l $'\e[<64;110;25M' && out+=$REPLY
     zselect -t 30
   done
   report "$label: wheel step, alt screen" $out
@@ -98,21 +102,21 @@ measure_alt() {
 measure_hist() {
   local client=$1 label=$2 pgup=$3 pgdn=$4 i before up=() down=() wheel=() v
   for i in {1..$steps}; do
-    before=$(shot $client)
-    step $client "$before" '' $pgup && up+=$REPLY
+    before=$(top "$(shot $client)")
+    step $client "$before" top ${=pgup} && up+=$REPLY
     zselect -t 40
-    before=$(shot $client)
-    step $client "$before" '' $pgdn && down+=$REPLY
+    before=$(top "$(shot $client)")
+    step $client "$before" top ${=pgdn} && down+=$REPLY
     zselect -t 40
   done
   report "$label: PgUp, main screen" $up
   report "$label: PgDn, main screen" $down
   for i in {1..$steps}; do
-    before=$(shot $client)
-    step $client "$before" '' -l $'\e[<64;110;25M' && wheel+=$REPLY
+    before=$(top "$(shot $client)")
+    step $client "$before" top -l $'\e[<64;110;25M' && wheel+=$REPLY
     zselect -t 40
-    before=$(shot $client)
-    step $client "$before" '' -l $'\e[<65;110;25M' && wheel+=$REPLY
+    before=$(top "$(shot $client)")
+    step $client "$before" top -l $'\e[<65;110;25M' && wheel+=$REPLY
     zselect -t 40
   done
   report "$label: wheel step, main screen" $wheel
@@ -140,4 +144,4 @@ zselect -t 300
 measure_alt $plainn plain
 plain respawn-window -k -t o "env -u TMUX tmux -L $in -f /dev/null attach -t alpha:hist"
 zselect -t 300
-measure_hist $plainn plain PageUp PageDown
+measure_hist $plainn plain "C-b PageUp" PageDown
