@@ -67,6 +67,7 @@ check "and no reopen" gone 'r reopen'
 key r
 check "r runs babylon recheck, through babylon" await last 'recheck 934'
 check "and asks no reopen" gone 'reopen #934'
+key q
 cp $tmp/board.foot $tmp/run/babylon/board.json
 gone '#934'
 outer resize-window -t o -x 121 -y 24
