@@ -694,11 +694,28 @@ fn isBuilding(given: *const tickets.Plan, ticket: u32) bool {
     return false;
 }
 
-/// The mark of a landed thing's verdict: babylon's `works`, `not_right`, else not yet tried.
+/// The mark of a landed thing's verdict: babylon's `works`, `not_right` (or `wrong`), landed with
+/// no check to try (`no check`, `no_check`), else not yet tried.
 pub fn verdictOf(verdict: []const u8) Mark {
     if (std.mem.eql(u8, verdict, "works")) return .works;
-    if (std.mem.eql(u8, verdict, "not_right")) return .not_right;
+    if (std.mem.eql(u8, verdict, "not_right") or std.mem.eql(u8, verdict, "wrong")) return .not_right;
+    if (std.mem.eql(u8, verdict, "no check") or std.mem.eql(u8, verdict, "no_check")) return .landed;
     return .to_try;
+}
+
+test "a landed thing with no check, or judged wrong, is not counted as to try" {
+    try std.testing.expectEqual(Mark.to_try, verdictOf("untried"));
+    try std.testing.expectEqual(Mark.to_try, verdictOf("not_tried"));
+    try std.testing.expectEqual(Mark.landed, verdictOf("no check"));
+    try std.testing.expectEqual(Mark.landed, verdictOf("no_check"));
+    try std.testing.expectEqual(Mark.not_right, verdictOf("wrong"));
+    var steps = [_]tickets.MadeStep{
+        .{ .ticket = 1, .verdict = "no_check" },
+        .{ .ticket = 2, .verdict = "wrong" },
+        .{ .ticket = 3, .verdict = "not_tried" },
+    };
+    const goal: tickets.MadeGoal = .{ .id = 1, .steps = &steps };
+    try std.testing.expectEqual(@as(usize, 1), goal.toTry());
 }
 
 /// The glyph a mark is drawn as.

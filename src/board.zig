@@ -2,6 +2,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const text_mod = @import("text.zig");
+const tabs = @import("tabs.zig");
 
 /// How many times the cards have been walked; in tests only, where a frame's budget of walks is held.
 pub var passes: if (builtin.is_test) usize else void = if (builtin.is_test) 0 else {};
@@ -673,7 +674,7 @@ pub const MadeGoal = struct {
     /// How many of its landed steps the human has not judged.
     pub fn toTry(goal: MadeGoal) usize {
         var n: usize = 0;
-        for (goal.steps) |step| n += @intFromBool(!std.mem.eql(u8, step.verdict, "works") and !std.mem.eql(u8, step.verdict, "not_right"));
+        for (goal.steps) |step| n += @intFromBool(tabs.verdictOf(step.verdict) == .to_try);
         return n;
     }
 };
