@@ -255,11 +255,11 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
             if (line < n) {
                 for ([_]bool{ true, false }) |moving| for (given.goals[which[line]].steps) |step| {
                     if (!stepOpen(step) or inNow(given, step.ticket) != moving or !scope.has(repoOf(b, given, step.ticket))) continue;
-                    stepEntry(b, given, out, step.ticket, epoch);
+                    stepEntry(b, given, out, step.ticket, step.short orelse "", epoch);
                 };
             } else {
                 for (given.now) |item| if (!inGoals(given, item.ticket) and scope.has(item.repo)) nowEntry(out, item, epoch);
-                for (given.next) |item| if (!inGoals(given, item.ticket) and !inNow(given, item.ticket) and scope.has(item.repo)) stepEntry(b, given, out, item.ticket, epoch);
+                for (given.next) |item| if (!inGoals(given, item.ticket) and !inNow(given, item.ticket) and scope.has(item.repo)) stepEntry(b, given, out, item.ticket, "", epoch);
             }
         },
         .why => for (given.next) |item| {
@@ -312,9 +312,10 @@ fn nowEntry(out: *Found, item: tickets.NowItem, epoch: i64) void {
 }
 
 /// A step of a goal: where it is, or why it is not moving.
-fn stepEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, ticket: u32, epoch: i64) void {
+fn stepEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, ticket: u32, step_name: []const u8, epoch: i64) void {
     const repo = repoOf(b, given, ticket);
-    const name = nameOf(b, given, ticket);
+    const known = nameOf(b, given, ticket);
+    const name = if (known.len > 0) known else step_name;
     for (given.now) |item| if (item.ticket == ticket) return nowEntry(out, item, epoch);
     for (given.next, 1..) |item, place| if (item.ticket == ticket) {
         if (whyOf(item)) |kind| return whyEntry(b, given, out, item, kind);
@@ -429,6 +430,17 @@ test "the panels count the fixture board's work, and each line's tickets are as 
     try std.testing.expectEqual(@as(usize, 1), ls.items[2].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[6].count);
+}
+
+test "a goal's step that is no card still shows the name babylon gave it" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[],"ideas":[],"goals":[{"epic":1,"title":"g","total":1,"landed":0,"steps":[{"ticket":2563,"short":"retro filed work","state":"waiting"}]}]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .goals, 0, &found);
+    try std.testing.expectEqual(@as(usize, 1), found.total);
+    try std.testing.expectEqualStrings("retro filed work", found.items[0].name);
 }
 
 test "a repo narrows every panel to its tickets" {
