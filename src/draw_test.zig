@@ -55,9 +55,15 @@ const strip = draw_strip.strip;
 test "sized text goes out a few letters at a time, each run told its cells" {
     var buf: [256]u8 = undefined;
     var out: Writer = .fixed(&buf);
-    try bench.sayBig(&out, 0, 0, "a·cdef", .{ .r = 1, .g = 2, .b = 3 }, .{ .r = 0, .g = 0, .b = 0 });
+    try bench.sayBig(&out, 0, 0, "a·cdef", .{ .r = 1, .g = 2, .b = 3 }, .{ .r = 0, .g = 0, .b = 0 }, .alone);
     try std.testing.expect(std.mem.endsWith(u8, out.buffered(), "\x1b]66;s=2:n=3:d=4:w=3:v=2;a·cd\x07\x1b]66;s=2:n=3:d=4:w=3:v=2;ef\x07"));
     try std.testing.expectEqual(@as(usize, 40), bench.bigRoom(62));
+    out = .fixed(&buf);
+    try bench.sayBig(&out, 0, 0, "ab", .{ .r = 1, .g = 2, .b = 3 }, .{ .r = 0, .g = 0, .b = 0 }, .of(false, true));
+    try bench.sayBig(&out, 0, 2, "cd", .{ .r = 1, .g = 2, .b = 3 }, .{ .r = 0, .g = 0, .b = 0 }, .of(true, false));
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "v=1;ab") != null);
+    try std.testing.expect(std.mem.endsWith(u8, out.buffered(), "v=0;cd\x07"));
+    try std.testing.expectEqual(bench.Stacked.middle, bench.Stacked.of(true, true));
     try std.testing.expectEqual(@as(usize, 84), bench.smallRoom(63));
 }
 

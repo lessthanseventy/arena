@@ -378,7 +378,9 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
             continue;
         }
         if (line.size == .big and i - skip + 1 < body) {
-            try bench.sayBig(w, x, ly, line.text, r.text, r.panel);
+            const above = i >= 2 and lines.items[i - 2].size == .big;
+            const below = i + 2 < lines.n and lines.items[i + 2].size == .big;
+            try bench.sayBig(w, x, ly, line.text, r.text, r.panel, .of(above, below));
             continue;
         }
         const label = line.text[0..@min(line.label, line.text.len)];
@@ -606,8 +608,8 @@ fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.R
     const top = goalTop(goal.title, inner, big);
     if (f.body() < top + 2) return;
     var y: u16 = f.y + 1;
-    for (head.lines[0..head.n]) |line| {
-        if (big) try bench.sayBig(w, rx + 1, y, line, r.text, r.panel) else try draw.sayCut(w, rx + 1, y, line, inner, r.text, r.panel, true);
+    for (head.lines[0..head.n], 0..) |line, i| {
+        if (big) try bench.sayBig(w, rx + 1, y, line, r.text, r.panel, .of(i > 0, i + 1 < head.n)) else try draw.sayCut(w, rx + 1, y, line, inner, r.text, r.panel, true);
         y += if (big) 2 else 1;
     }
     var words: tabs.Words = .{};

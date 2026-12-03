@@ -62,7 +62,32 @@ pub fn say(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB, bold
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
 }
 
-const big_text = .{ .meta = "s=2:n=3:d=4:w=3:v=2", .letters = 4, .cells = 6 };
+const big_text = .{ .letters = 4, .cells = 6 };
+
+/// Where a big line sits among the big lines stacked with it. Its letters fill three quarters of
+/// its two rows, so a block's lines lean together: the first on the foot of its rows, the last
+/// from their top.
+pub const Stacked = enum {
+    alone,
+    first,
+    middle,
+    last,
+
+    pub fn of(above: bool, below: bool) Stacked {
+        if (above and below) return .middle;
+        if (below) return .first;
+        if (above) return .last;
+        return .alone;
+    }
+
+    fn meta(at: Stacked) []const u8 {
+        return switch (at) {
+            .alone, .middle => "s=2:n=3:d=4:w=3:v=2",
+            .first => "s=2:n=3:d=4:w=3:v=1",
+            .last => "s=2:n=3:d=4:w=3:v=0",
+        };
+    }
+};
 // at two thirds, three letters to two cells, kitty cuts the last letter of each run
 const small_text = .{ .meta = "n=7:d=10:w=3:v=2", .letters = 4, .cells = 3 };
 
@@ -78,10 +103,10 @@ pub fn smallRoom(cells: usize) usize {
 
 /// `s` at (`x`, `y`) at one and a half times the size, on that row and the one under it. Only
 /// for a terminal that sizes text.
-pub fn sayBig(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB) !void {
+pub fn sayBig(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB, at: Stacked) !void {
     try moveTo(w, x, y);
     try paint(w, fg, bg, true);
-    try sized(w, s, big_text.meta, big_text.letters);
+    try sized(w, s, at.meta(), big_text.letters);
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
 }
 

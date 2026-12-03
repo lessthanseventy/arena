@@ -334,7 +334,9 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .big => {
                 if (y + 1 < text_end) {
                     if (band) try bench.fill(w, rect.x + 1, y + 1, rect.w - 3, bg);
-                    try bench.sayBig(w, x0, y, line, r.text, bg);
+                    const above = at >= 2 and head.kinds[at - 2] == .big;
+                    const below = at + 2 < head.n and head.kinds[at + 2] == .big and y + 3 < text_end;
+                    try bench.sayBig(w, x0, y, line, r.text, bg, .of(above, below));
                 } else try bench.say(w, x0, y, cut(line, inner), r.text, bg, true);
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), head.joins[at]);
             },
