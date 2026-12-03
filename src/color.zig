@@ -25,6 +25,52 @@ pub const RGB = struct {
     }
 };
 
+/// `c`'s hue on the colour wheel, in degrees from 0 to 360; 0 for a grey.
+pub fn hue(c: RGB) f32 {
+    const r: f32 = @floatFromInt(c.r);
+    const g: f32 = @floatFromInt(c.g);
+    const b: f32 = @floatFromInt(c.b);
+    const hi = @max(r, @max(g, b));
+    const d = hi - @min(r, @min(g, b));
+    if (d == 0) return 0;
+    const sector = if (hi == r) @mod((g - b) / d, 6) else if (hi == g) (b - r) / d + 2 else (r - g) / d + 4;
+    return sector * 60;
+}
+
+/// The smallest angle between two hues, in degrees from 0 to 180.
+pub fn hueApart(a: f32, b: f32) f32 {
+    const d = @abs(a - b);
+    return @min(d, 360 - d);
+}
+
+/// `c` turned to `degrees` on the colour wheel, its saturation and lightness kept, so it keeps
+/// the polarity (bright on a dark palette, dark on a light one) of the colour it came from.
+pub fn withHue(c: RGB, degrees: f32) RGB {
+    const r: f32 = @as(f32, @floatFromInt(c.r)) / 255;
+    const g: f32 = @as(f32, @floatFromInt(c.g)) / 255;
+    const b: f32 = @as(f32, @floatFromInt(c.b)) / 255;
+    const hi = @max(r, @max(g, b));
+    const lo = @min(r, @min(g, b));
+    const l = (hi + lo) / 2;
+    const chroma = hi - lo;
+    const x = chroma * (1 - @abs(@mod(degrees / 60, 2) - 1));
+    const m = l - chroma / 2;
+    const s: u8 = @intFromFloat(@floor(@mod(degrees, 360) / 60));
+    const rgb: [3]f32 = switch (s) {
+        0 => .{ chroma, x, 0 },
+        1 => .{ x, chroma, 0 },
+        2 => .{ 0, chroma, x },
+        3 => .{ 0, x, chroma },
+        4 => .{ x, 0, chroma },
+        else => .{ chroma, 0, x },
+    };
+    return .{
+        .r = @intFromFloat(@round((rgb[0] + m) * 255)),
+        .g = @intFromFloat(@round((rgb[1] + m) * 255)),
+        .b = @intFromFloat(@round((rgb[2] + m) * 255)),
+    };
+}
+
 /// The WCAG contrast ratio of two colours, from 1 to 21.
 pub fn contrast(a: RGB, b: RGB) f32 {
     const la = a.luminance();

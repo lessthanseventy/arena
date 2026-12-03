@@ -17,7 +17,7 @@ Screens: [Home](workbench-home.png) · [board](workbench-board.png) · [popup](w
 | dim | `GREY` 40% toward the pick's face | meta, ages, labels (kept ≥ 4.5:1) |
 | accent | `AMBER` | the pick, the current tab, the primary button, the key to press |
 | you | `AMBER` | what waits on the human: asks, held, to try, `▲ N need you` |
-| per repo | arena `LILAC`, babylon `EMBER`, ficciones `CYAN`, menard `MOSS`, tlon `PINK` | a repo's glyph, number, chip lead and goal bar |
+| per repo | arena `LILAC`, babylon cyan turned to hue 155 (teal), ficciones `CYAN`, menard `MOSS`, tlon `PINK` | a repo's glyph, number, chip lead and goal bar |
 | per state | building `BLUE`, verifying/reviewing `CYAN`, queued dim, sent back/stalled `RED`, landed `MOSS` | state chips and glyphs |
 
 ## Surfaces and depth

@@ -76,8 +76,7 @@ pub const Roles = struct {
         const tile = Theme.find(text, "SURFACE3") orelse return null;
         const amber = Theme.find(text, "AMBER") orelse return null;
         const cyan = Theme.find(text, "CYAN") orelse return null;
-        const blue = Theme.find(text, "BLUE") orelse building_blue;
-        const ember = Theme.find(text, "EMBER") orelse babylon_ember;
+        const blue = Theme.find(text, "BLUE") orelse babylon_blue;
         const raised = Theme.find(text, "SURFACE4") orelse return null;
         const dim = dimmed(grey, raised.mix(grey, pick_lift));
         return .{
@@ -91,7 +90,7 @@ pub const Roles = struct {
             .accent = amber,
             .on_accent = Theme.find(text, "INK") orelse return null,
             .you = amber,
-            .repo = .{ Theme.find(text, "LILAC") orelse amber, ember, cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
+            .repo = .{ Theme.find(text, "LILAC") orelse amber, babylon(cyan, grey, .{ raised, tile, Theme.find(text, "SURFACE2") orelse return null, Theme.find(text, "SURFACE0") orelse return null }), cyan, Theme.find(text, "MOSS") orelse return null, Theme.find(text, "PINK") orelse return null },
             .building = blue,
             .checking = cyan,
             .queued = dim,
@@ -102,10 +101,29 @@ pub const Roles = struct {
 
     /// The "being made" blue when the palette has no BLUE: between cyan and violet, clear of both
     /// and of the amber, and over the contrast floor on every surface.
-    pub const building_blue: RGB = .{ .r = 0x5F, .g = 0x8F, .b = 0xFF };
+    pub const babylon_blue: RGB = .{ .r = 0x5F, .g = 0x8F, .b = 0xFF };
 
-    /// babylon's hue when the palette has no EMBER: orange, a hue no state uses.
-    pub const babylon_ember: RGB = .{ .r = 0xFF, .g = 0x8A, .b = 0x3D };
+    /// babylon's hue, in degrees: the widest gap on the palettes' wheel, between the greens (moss,
+    /// landed) and cyan (reviewing). babylon is cyan turned to it, so it keeps cyan's brightness on
+    /// a dark palette and a light one.
+    pub const babylon_hue: f32 = 155;
+
+    /// `cyan` turned to babylon's hue, then moved toward the text until it clears the contrast
+    /// floor on every face: turning toward green brightens it, which a light palette cannot take.
+    fn babylon(cyan: RGB, grey: RGB, faces: [4]RGB) RGB {
+        const turned = color.withHue(cyan, babylon_hue);
+        var t: f32 = 0;
+        while (t < 1) : (t += 0.05) {
+            const c = turned.mix(grey, t);
+            if (readableOn(c, faces)) return c;
+        }
+        return grey;
+    }
+
+    fn readableOn(c: RGB, faces: [4]RGB) bool {
+        for (faces) |face| if (color.contrast(c, face) < color.floor) return false;
+        return true;
+    }
 
     /// How far the picked card's face is lifted from `raised` toward the text.
     pub const pick_lift = 0.15;
@@ -157,6 +175,30 @@ test "parse needs every colour" {
     try std.testing.expectEqual(RGB{ .r = 0xFF, .g = 0xB0, .b = 0x00 }, theme.amber);
     try std.testing.expectEqual(RGB{ .r = 0x7A, .g = 0x55, .b = 0x00 }, theme.amberdim);
     try std.testing.expectEqual(@as(?Theme, null), Theme.parse("PALETTE_AMBER=#FFB000\n"));
+}
+
+const palettes = [_][]const u8{
+    // uqbar
+    "PALETTE_AMBER=#FFB000\nPALETTE_BG=#000000\nPALETTE_CYAN=#33C7FF\nPALETTE_GREY=#C7C7C7\nPALETTE_INK=#0A0A0A\nPALETTE_LILAC=#B4A5D6\nPALETTE_MOSS=#62A562\nPALETTE_PINK=#F06FB6\nPALETTE_RED=#FF7575\nPALETTE_SURFACE0=#0D0D0D\nPALETTE_SURFACE2=#141414\nPALETTE_SURFACE3=#1A1A1A\nPALETTE_SURFACE4=#2A2A2A\n",
+    // hronir
+    "PALETTE_AMBER=#EDE3CC\nPALETTE_BG=#23211D\nPALETTE_CYAN=#94C6F2\nPALETTE_GREY=#D0CBC1\nPALETTE_INK=#1C1A17\nPALETTE_LILAC=#CEC5E0\nPALETTE_MOSS=#98B991\nPALETTE_PINK=#F2A7C8\nPALETTE_RED=#FFA9A2\nPALETTE_SURFACE0=#292722\nPALETTE_SURFACE2=#34312B\nPALETTE_SURFACE3=#3B3831\nPALETTE_SURFACE4=#4A463D\n",
+    // babel
+    "PALETTE_AMBER=#2C2A33\nPALETTE_BG=#F4ECDC\nPALETTE_CYAN=#1A3F7C\nPALETTE_GREY=#4A4A4A\nPALETTE_INK=#FFF9EC\nPALETTE_LILAC=#3C364F\nPALETTE_MOSS=#36502F\nPALETTE_PINK=#801F4D\nPALETTE_RED=#801818\nPALETTE_SURFACE0=#EEE5D2\nPALETTE_SURFACE2=#E2D6BD\nPALETTE_SURFACE3=#D8CAAD\nPALETTE_SURFACE4=#CAB994\n",
+    // zahir
+    "PALETTE_AMBER=#4E3300\nPALETTE_BG=#F5EFE0\nPALETTE_CYAN=#09465A\nPALETTE_GREY=#4A4A4A\nPALETTE_INK=#FFF7DD\nPALETTE_LILAC=#3D354F\nPALETTE_MOSS=#365636\nPALETTE_PINK=#831252\nPALETTE_RED=#7D1A15\nPALETTE_SURFACE0=#EDE5D2\nPALETTE_SURFACE2=#E1D5BB\nPALETTE_SURFACE3=#D6C9AD\nPALETTE_SURFACE4=#C9B996\n",
+};
+
+test "on every palette babylon's hue is far on the wheel from each state and from the amber, and readable" {
+    for (palettes) |text| {
+        const r = Roles.parse(text).?;
+        const babylon = r.repo[1];
+        for ([_]RGB{ r.you, r.building, r.checking, r.failed, r.landed }) |other| {
+            try std.testing.expect(color.hueApart(color.hue(babylon), color.hue(other)) >= 30);
+        }
+        for ([_]RGB{ r.ground, r.panel, r.tile, r.raised }) |face| {
+            try std.testing.expect(color.contrast(babylon, face) >= color.floor);
+        }
+    }
 }
 
 test "the gradient is seamless and reaches both colours" {
