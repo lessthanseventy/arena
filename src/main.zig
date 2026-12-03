@@ -88,7 +88,8 @@ const ThemeFile = struct {
     text: []u8 = &.{},
     /// The terminal may take the new theme after the file changes: it is asked once more.
     ask_again: bool = false,
-    /// The file as last read: a file with the same stamp is not read again.
+    /// The file as last read, none when it changed while being read: a file with the same
+    /// stamp is not read again.
     stamp: ?update.Stamp = null,
 
     fn check(file: *ThemeFile, app: *App, tty: std.Io.File) !void {
@@ -98,7 +99,7 @@ const ThemeFile = struct {
         const stamp = update.Stamp.of(app.io, path);
         if (stamp) |now| if (file.stamp) |was| if (now.eql(was)) return;
         const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 16)) catch return;
-        file.stamp = stamp;
+        file.stamp = update.Stamp.settled(stamp, update.Stamp.of(app.io, path));
         if (std.mem.eql(u8, text, file.text)) return app.gpa.free(text);
         app.gpa.free(file.text);
         file.text = text;
