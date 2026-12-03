@@ -167,7 +167,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
         if (y >= text_end) break;
         const style: vt.Style = switch (kind) {
             .plain, .options, .big, .under => .{},
-            .sheet, .fold => .{},
+            .sheet, .fold, .page => .{},
             .heading => heading(app),
             .mark => if (card.?.checks[head.of[at] - 1].tried()) (if (std.mem.eql(u8, card.?.checks[head.of[at] - 1].result.?, "ok")) .{} else ink(app, "emberdim", 1)) else dim,
             .dim, .check, .shell => dim,
@@ -176,7 +176,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
             .step => if (win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]))) ink(app, "amber", 4) else .{},
         };
         try boxLine(w, &pen, edge, style, x, y, line, inner);
-        if (kind != .options and kind != .fold) try app.grab.row(app.gpa, x + 2, y - 1, cut(line, inner), head.joins[at]);
+        if (kind != .options and kind != .fold and kind != .page) try app.grab.row(app.gpa, x + 2, y - 1, cut(line, inner), head.joins[at]);
         y += 1;
     }
     const hidden = if (card) |it| modal_ctl.bodyHidden(app, it) else false;
@@ -391,6 +391,11 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
                 const ink_of = if (!card.?.checks[head.of[at] - 1].tried()) r.dim else if (std.mem.eql(u8, card.?.checks[head.of[at] - 1].result.?, "ok")) r.landed else r.failed;
                 try bench.say(w, x0, y, cut(line, inner), ink_of, bg, false);
             },
+            .page => for (modal) |button| if (button.action == .try_page) {
+                const next = try bench.button(w, r, button.x, y, button.key, button.label, false, r.tile);
+                var url: [64]u8 = undefined;
+                try bench.say(w, next + 1, y, modal_ctl.tryUrl(&url, card.?.id), r.dim, bg, false);
+            },
             .fold => for (modal) |button| if (button.action == .details) {
                 _ = try bench.button(w, r, button.x, y, button.key, button.label, modal_ctl.onFold(app, card.?), r.tile);
             },
@@ -449,7 +454,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     var end = x0;
     var primary = true;
     for (modal) |button| {
-        if ((button.action == .option or button.action == .words or button.action == .sub or button.action == .details) and button.y != foot) continue;
+        if ((button.action == .option or button.action == .words or button.action == .sub or button.action == .details or button.action == .try_page) and button.y != foot) continue;
         if (button.action == .step or button.action == .pick or button.action == .row_ok or button.action == .row_no) continue;
         _ = try bench.button(w, r, button.x, button.y, button.key, button.label, primary and button.action != .close, r.ground);
         if (button.action != .close) primary = false;

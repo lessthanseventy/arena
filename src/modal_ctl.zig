@@ -196,6 +196,11 @@ pub fn cardHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool
     cardHeadOpen(card, inner, epoch, words, true, false, null, false, head);
 }
 
+/// Where babylon serves ticket `id`'s page to try it, on its own port.
+pub fn tryUrl(buf: []u8, id: u32) []const u8 {
+    return std.fmt.bufPrint(buf, "http://localhost:4050/try/{d}", .{id}) catch "";
+}
+
 /// Whether `card` shows its try sheet and checks: it is to try, and its ask was not the item
 /// picked.
 pub fn sheetShown(card: *const tickets.Card, ask_first: bool) bool {
@@ -240,6 +245,8 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
     for (sheet.steps, 1..) |step, n| head.wrapped(.sheet, inner, 3, "{d}. {s}", .{ n, step });
     if (sheet.right.len > 0) head.wrapped(.sheet, inner, 3, "\u{2713} right: {s}", .{sheet.right});
     if (sheet.wrong.len > 0) head.wrapped(.sheet, inner, 3, "\u{2717} wrong: {s}", .{sheet.wrong});
+    head.page = head.n;
+    head.add(.page, "", .{});
 }
 
 fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, big: bool, head: *CardHead) void {
@@ -434,6 +441,13 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
                     out[n] = .{ .action = .words, .key = w.action.key, .label = w.action.label, .x = x, .y = y };
                     n += 1;
                 }
+            }
+        };
+        if (head.page) |line| if (n < out.len) {
+            const y = rect.y + 1 + @as(u16, @intCast(line));
+            if (y < foot) {
+                out[n] = .{ .action = .try_page, .key = "w", .label = "try page", .x = rect.x + 2, .y = y };
+                n += 1;
             }
         };
         if (head.fold) |line| if (n < out.len) {
@@ -712,6 +726,11 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             _ = app.openWords(w.need);
         },
         .details => view.details = !view.details,
+        .try_page => {
+            const card = modalCard(app) orelse return;
+            var url: [64]u8 = undefined;
+            _ = try app.runMarked("sent", &.{ "xdg-open", tryUrl(&url, card.id) }, false, null);
+        },
         .open_check => {
             const card = modalCard(app) orelse return;
             const check = pickedCheck(card, view.check_pick) orelse return;
@@ -835,6 +854,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
             if (is(key, &.{"o"})) return pressModal(app, .open_check);
             if (is(key, &.{"d"})) if (pickedCheck(card, view.check_pick)) |check| if (stepOf(app, card.id, check.n)) |found| if (feed.isLook(found.step)) return pressModal(app, .diff_check);
         }
+        if (is(key, &.{"w"})) return pressModal(app, .try_page);
         if (is(key, &.{"y"})) return pressModal(app, .tried_ok);
         if (is(key, &.{"n"})) return pressModal(app, .tried_no);
         if (is(key, &.{"Y"})) return pressModal(app, .copy_check);

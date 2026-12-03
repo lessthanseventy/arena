@@ -2837,9 +2837,18 @@ test "a to-try card with a sheet draws it first and the facts only under details
     try eql("1. Press it", head.lines[3]);
     try eql("\u{2713} right: they glow", head.lines[5]);
     try eql("\u{2717} wrong: dark", head.lines[6]);
-    try eq(@as(usize, 7), head.checks.? - 1);
+    try eq(@as(usize, 7), head.page.?);
+    try eq(@as(usize, 8), head.checks.? - 1);
     try eq(head.n - 1, head.fold.?);
     try eq(@as(usize, 0), App.detailRows(&app) -| 0);
+    var url: [64]u8 = undefined;
+    try eql("http://localhost:4050/try/7", modal_ctl.tryUrl(&url, 7));
+    var buttons: [48]App.ModalButton = undefined;
+    var link: ?App.ModalButton = null;
+    for (modal_ctl.modalButtons(&app, &buttons)) |button| {
+        if (button.action == .try_page) link = button;
+    }
+    try eql("w", link.?.key);
 
     // ⏎ on the details row opens it: the facts come in under it and the body is shown
     try modal_ctl.modalKey(&app, "j");
