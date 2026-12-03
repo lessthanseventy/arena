@@ -49,7 +49,8 @@ other_there() { [[ $(inner list-clients -F '#{client_control_mode}') == 1 ]] }
 check "a control-mode client that is no arena is on the server" await other_there
 outer new-window -t o \
   "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in plan 7; echo EXIT \$?; cat"
-check "with no arena running, arena plan and an id starts one with the plan's pick on that ticket, gone into the line holding it" see '▌ +tlon +#7 +Lights'
+check "with no arena running, arena plan and an id starts one with the plan's pick on that ticket, gone into the line holding it" see '▌. #7 +Lights'
+check "and its card is beside the list" see 'todo · '
 untold() { ! grep -q 'arena plan' $tmp/other-out }
 check "and a control-mode client that is no arena is told nothing" untold
 key h
@@ -64,8 +65,7 @@ outer new-window -t o \
 check "arena with no session named opens home: the plan alone, its head saying the orchestrator's state" see '◆ +babylon'
 check "and no column beside it" gone '╭─ ○ orchestrator'
 check "the orchestrator in the plan's head" see '◆ orch idle'
-check "on Making, panels of counts, the first saying where the tickets are" see 'where it is'
-check "and a panel of what each goal is for" see 'for what'
+check "on Making, the pick named in its frame: for what, the goals first" see 'for what › '
 menu p o
 check "o opens the orchestrator's drawer over the plan" see '╭─ ○ orchestrator · idle '
 check "with the keys, in insert" await orch_lit
@@ -115,9 +115,8 @@ key M-h
 check "and Alt+h closes it" gone '╭─ ○ orchestrator'
 outer resize-window -t o -x 121
 check "at more width the plan is as it was" see '◆ +babylon'
-key l
 key Enter
-check "⏎ on the no-goal line steps into its tickets, next's first" see '▌ +tlon +#7 +Lights'
+check "⏎ on the first line (everything) steps into the list, the first row picked" see '▌. #7 +Lights'
 menu t e
 check "e on a next row opens its why, to edit" see '❯ the light switch'
 key -l ' now'

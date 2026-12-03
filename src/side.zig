@@ -110,13 +110,17 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
             const stage = lines.print("{s}", .{std.mem.trim(u8, step.state, " ")});
             win_detail.fill(app, lines, .{ .ticket = step.ticket, .title = if (card) |c| c.name() else step.short orelse "", .wait = win_detail.waitWords(lines, step.waits_on), .stage = stage }, ww, 0);
         },
-        .todo, .backlog => {
+        .todo, .backlog, .entry => {
             const id = row.ticket orelse return;
             const card = app.cardById(id) orelse return;
             const filed = sheets.ago(&age, card.inserted_at, app.epoch);
             var place: [16]u8 = undefined;
             const queued = if (sheets.nextPlace(given, id)) |at| std.fmt.bufPrint(&place, " · next {d}", .{at}) catch "" else "";
-            const where: []const u8 = if (row.kind == .todo) "todo" else "backlog";
+            const where: []const u8 = switch (row.kind) {
+                .todo => "todo",
+                .backlog => "backlog",
+                else => @tagName(card.status),
+            };
             const stage = lines.print("{s} · {s}{s}{s}{s}", .{ where, card.priority, queued, if (filed.len > 0) " · filed " else "", filed });
             const wait = if (card.blocked_by.len > 0) lines.print("waits #{d}", .{card.blocked_by[0]}) else "";
             win_detail.fill(app, lines, .{ .ticket = id, .title = card.title, .wait = wait, .stage = stage }, ww, 0);

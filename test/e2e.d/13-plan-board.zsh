@@ -29,16 +29,19 @@ board_json <<'BOARD'
 "landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
 BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
+outer resize-window -t o -x 200 -y 40
 check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want ─ Making ─ Made '
-check "the first panel says where the tickets are, each a count" see 'where it is'
-check "and the bottom pane lists the picked line's tickets" see '#701 +First building'
-key l
-check "l moves to the next panel, for what: each open goal, its landed of total" see '▌ Ship the lanes +1/2'
-check "then what is in no goal, with its count" see 'no goal +3'
-check "the bottom pane follows the pick: the goal's tickets" see '#704 +Wire the lanes'
+check "the first panel says for what, each open goal and what is in no goal" see 'for what'
+check "the second says where the tickets are" see 'where it is'
+check "the strip has four tabs and no tab for the list of what is being made" gone '◆ being made  '
+check "the list under the panels is of what is being made, a goal's name over its rows" see '#701 +First building +[◐●○]+ being made'
+check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
+check "and what is in no goal comes last" see 'no goal'
 check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
+key j
+check "j picks the goal's line, the list narrowing to its tickets" see '#704 +Wire the lanes'
 key C-Space
-check "m opens the menu on the picked goal, its card first" see '◆ #600 Ship the lanes'
+check "the menu opens on the picked goal, its card first" see '◆ #600 Ship the lanes'
 see 'Its card +␣'
 key g
 check "g holds what is done to a goal" see 'Drive +d'
@@ -47,7 +50,7 @@ check "Escape in a group goes back to the menu's root" see '▸ +Ticket +t'
 key Escape
 check "and Escape there closes the menu" gone '▸ +Ticket +t'
 menu p
-check "the pane menu jumps by letter: needs you n, working w, the list l" see 'Needs you +n'
+check "the pane menu jumps by letter: needs you n, the list l" see 'Needs you +n'
 key Escape Escape
 gone 'Needs you +n'
 menu t p
@@ -55,14 +58,23 @@ check "priority from the menu asks which, on the plan's foot" see '\? priority o
 key h
 check "and the one chosen is asked of babylon" await last 'update 600 --priority high'
 key j
-check "j picks the next line down the panel, the pane showing its tickets" see 'no goal · '
-check "its rows, each by repo and its why" see 'arena +#9 +Doors'
+check "j picks the next line down the panel: what is in no goal" see 'no goal'
+check "its rows in the list" see '#9 +Doors'
 key k
-check "k picks the one above" see 'Ship the lanes · '
-key Enter j
-check "inside a goal's line, its last open ticket is picked" see '▌ +arena +#704 '
-check "and its ⏎ is said to open its card, not to start it" see '← back   ⏎ its card   space card'
+check "k picks the one above" see 'Ship the lanes'
+key Enter
+check "⏎ on a line goes into the list on the same tab, the strip still four tabs" see '╭─ Want ─ Making ─ Made ─ Lately'
+check "and the list's own keys are said" see '← back   ⏎ go   space card'
+check "the picked row's card is beside the list" see 'goal +◆ #600 Ship the lanes'
 key h
+key l
+check "l moves to the next panel, where it is: the list narrows to what is being built" gone '#704 +Wire the lanes'
+key h
+
+outer resize-window -t o -x 200 -y 24
+check "on a short screen the panels fold to the head line and the list keeps its rows" gone '╭─ where it is'
+see '#701 +First building'
+outer resize-window -t o -x 121 -y 24
 
 key Tab
 check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'
@@ -123,16 +135,18 @@ check "and back on Want it is where it was left" see '▌▪ z'
 key Tab
 
 : >$tmp/babylon
-click ${(z)$(spot 'Ship the lanes')}
+outer resize-window -t o -x 200 -y 40
+click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a goal's line picks it, the pane below holding its tickets" see 'Ship the lanes · 2'
+outer resize-window -t o -x 121 -y 24
 key Enter
-check "⏎ steps into the pane: its first ticket is picked" see '▌ +arena +#701 +First building'
+check "⏎ steps into the pane: its first ticket is picked" see '▌◆ #701 +First building'
 key j
-check "j picks the next ticket, waiting on the first" see '▌ +arena +#704 +Wire the lanes +waits on #701'
+check "j picks the next ticket, waiting on the first" see '▌○ #704 +Wire the lanes +waits on #701'
 key h
 check "h comes back out to the panels, the pick on the goal" see '▌ Ship the lanes'
 key Right
-check "→ moves to the next panel" see '▌ +slot full'
+check "→ moves to the next panel" see 'where it is › '
 key Left
 check "and ← comes back" see '▌ Ship the lanes'
 menu g d
@@ -166,13 +180,13 @@ key h
 key j
 check "j to the no-goal line, the pane listing what is in no goal" see 'no goal · 3'
 key Enter
-check "⏎ steps into it, the pick on the first ticket" see '▌ +arena +#702 +Second landing'
+check "⏎ steps into it, the pick on the first ticket" see '▌. #702 +Second landing'
 menu b g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
 gone '✗ gate +failed'
 key j
-check "j to a next ticket" see '▌ +tlon +#7 +Lights'
+check "j to a next ticket" see '▌. #7 +Lights'
 : >$tmp/babylon
 menu t j
 check "the menu's move down moves it down next, through babylon" await last 'next 7 --at 2'
@@ -180,12 +194,12 @@ check "and the menu stays, for the next place" see 'Move down +j'
 key Escape Escape
 sed -i '/^"next":\[{"ticket":7,/{N;s/^\("next":\[\)\({[^\n]*}\),\n\({.*}\)\],$/\1\3,\n\2],/}' $tmp/run/babylon/board.json
 check "babylon's reordered next puts #9 above the ticket" await first_is '#9 +Doors' '#7 +Lights'
-check "the pick going with the ticket" see '▌ +tlon +#7 +Lights'
+check "the pick going with the ticket" see '▌. #7 +Lights'
 : >$tmp/babylon
 menu t k
 check "move up on that row moves it back up" await last 'next 7 --at 1'
 key Escape Escape
-check "the pick still on the ticket" see '▌ +tlon +#7 +Lights'
+check "the pick still on the ticket" see '▌. #7 +Lights'
 : >$tmp/babylon
 menu t u
 # both moves were of #7 in a row, so put back sends it to where the first began: first in next
@@ -255,17 +269,19 @@ check "shift-Tab twice from Want goes to Made" see '✗ Slow redraw'
 key Tab
 key Tab
 key Tab
-check "and Tab three times is Making again, its pick where it was left" see '▌ no goal'
-click ${(z)$(spot 'Ship the lanes')}
+check "and Tab three times is Making again, its pick where it was left" see 'for what › no goal'
+outer resize-window -t o -x 200 -y 40
+click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a line picks it" see 'Ship the lanes · 2'
 click ${(z)$(spot 'no goal')}
 check "and on another picks that" see 'no goal · 3'
 click ${(z)$(spot 'no goal')}
-check "a second click on the picked line is its Enter: it steps into the pane" see '▌ +arena +#702'
+check "a second click on the picked line is its Enter: it steps into the pane" see '▌. #702'
 key h
 key k
 click ${(z)$(spot 'Wire the lanes')}
-check "a click on a ticket of the pane steps into it with the pick on that ticket" see '▌ +arena +#704'
+check "a click on a ticket of the pane steps into it with the pick on that ticket" see '▌. #704'
+outer resize-window -t o -x 121 -y 24
 key h
 mouse 35 118 1 M
 key Tab
@@ -318,16 +334,17 @@ check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claud
 key /
 key -l Light
 key Enter
-check "/ with part of a title keeps the things that hold it: the no-goal line, with the one ticket" await shows 'no goal +1'
+check "/ with part of a title keeps the things that hold it: the no-goal line, with the one ticket" await shows '#7 +Lights'
+gone '#9 +Doors'
 key Escape
-check "Escape clears it, the goal back" see 'Ship the lanes +1/2'
+check "Escape clears it, the goal back" see '#701 +First building'
 menu v r
 check "r opens the scope dropdown, a row for each repo" see 'tlon'
 key j
 key Enter
 check "j and ⏎ narrow the plan to one repo: the chip names it" await shows '◆ arena ▾'
 check "its goal stays" see 'Ship the lanes'
-check "and what stands alone is what is in that repo" see 'no goal +2'
+check "and what stands alone is what is in that repo" see '#9 +Doors'
 key Tab
 key Tab
 key Tab
@@ -337,7 +354,7 @@ menu v r
 key k
 key Enter
 check "and the dropdown's all shows every one again" await shows '◆ all ▾'
-check "so that the repos are back" see 'no goal +3'
+check "so that the repos are back" see '#7 +Lights'
 
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
 menu v r
@@ -345,7 +362,7 @@ check "with projects r opens the scope dropdown, a row to all and each project" 
 key j
 key Enter
 check "j and ⏎ narrow to the project: the chip names it" await shows '◆ Shop ▾'
-check "and what stands alone is its repos'" see 'no goal +2'
+check "and what stands alone is its repos'" see '#9 +Doors'
 menu v r
 key k
 key Enter
