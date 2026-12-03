@@ -82,7 +82,7 @@ key '['
 
 outer resize-window -t o -x 200 -y 24
 check "on a short screen the panels fold to the head line and the list keeps its rows" gone '╭─ where it is'
-see '#701 +First building'
+see '#7 +Lights'
 outer resize-window -t o -x 121 -y 24
 
 key Tab
@@ -151,7 +151,7 @@ outer resize-window -t o -x 121 -y 24
 key Enter
 check "⏎ steps into the pane: its first ticket is picked" see '▌◆ #701 +First building'
 key j
-check "j picks the next ticket, waiting on the first" see '▌○ #704 +Wire the lanes +waits on #701'
+check "j picks the next ticket, waiting on the first" see '▌○ #704 +Wire the lanes +arena +waits on #701'
 key h
 check "h comes back out to the panels, the pick on the goal" see 'for what › '
 key Right
