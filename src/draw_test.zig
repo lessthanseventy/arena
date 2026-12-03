@@ -6,6 +6,7 @@ const bench = @import("parts.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
 const sheets = @import("plan.zig");
+const win_decided = @import("win_decided.zig");
 const win_scope = @import("win_scope.zig");
 const win_move = @import("win_move.zig");
 const tabs = @import("tabs.zig");
@@ -2568,4 +2569,24 @@ test "Plan's head counts what was decided for the human only when there is some,
     for ([_][]const u8{ "decided for you", "#2256", "Ship it?: yes", "#2300", "Which repo?: arena" }) |want| {
         try std.testing.expect(std.mem.indexOf(u8, out.buffered(), want) != null);
     }
+}
+
+test "the decided list picks a row on a click, and a click on its foot's esc closes it" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"decided_for":[{"ask":3,"ticket":256,"text":"A: yes"},{"ask":4,"ticket":2300,"text":"B: no"}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan, .decided = true };
+    app.side_folded = true;
+    const rect = app.columnRect().?;
+    try win_decided.click(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + 2, .release = false });
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.decided_pick);
+    try std.testing.expect(app.home.?.decided);
+    try win_decided.click(&app, .{ .code = 0, .x = rect.x + 2 + 14, .y = rect.y + rect.h - 1, .release = false });
+    try std.testing.expect(!app.home.?.decided);
 }

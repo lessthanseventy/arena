@@ -47,7 +47,8 @@ const plan_ctl = @import("plan_ctl.zig");
 const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
 
 /// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
-/// the machine, the Claudes, today, Your move, the orchestrator and the menu.
+/// the machine, the Claudes, today, Your move, what was decided for the human, the orchestrator
+/// and the menu.
 const head_chip_restart = 0;
 const head_chip_unpushed = 1;
 const head_auto = 2;

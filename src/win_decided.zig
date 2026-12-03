@@ -6,6 +6,7 @@ const app_mod = @import("app.zig");
 const draw = @import("draw.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const keys = @import("keys.zig");
+const tickets = @import("board.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const isOpen = app_mod.isOpen;
@@ -69,15 +70,39 @@ fn top(app: *const App, body: usize) usize {
     return @min((app.home.?.decided_pick + 1) -| body, n -| body);
 }
 
-/// A click on a row picks it and opens its ticket's card.
+const foot_text = " ⏎ its card   esc back ";
+const foot_open = .{ .from = 1, .to = 11 };
+const foot_back = .{ .from = 14, .to = 22 };
+
+/// The cells every row's `#N` takes: the widest one's.
+fn idWidth(list: []const tickets.Decided) usize {
+    var wide: usize = 0;
+    for (list) |done| {
+        var idb: [16]u8 = undefined;
+        const id = std.fmt.bufPrint(&idb, "#{d}", .{done.ticket}) catch idb[0..0];
+        wide = @max(wide, id.len);
+    }
+    return wide;
+}
+
+/// A click on a row picks it, and on the picked one opens its ticket's card; a click on a key
+/// of the foot presses it.
 pub fn click(app: *App, m: keys.Mouse) !void {
     const rect = app.columnRect() orelse return;
     const foot = rect.y + rect.h - 1;
-    if (m.y <= rect.y or m.y >= foot) return;
+    if (m.x <= rect.x or m.x + 1 >= rect.x + rect.w) return;
+    if (m.y == foot) {
+        const at = m.x -| (rect.x + 2);
+        if (at >= foot_open.from and at < foot_open.to) try key(app, "\r");
+        if (at >= foot_back.from and at < foot_back.to) try key(app, "\x1b");
+        return;
+    }
+    if (m.y <= rect.y or m.y > foot) return;
     const at = top(app, @as(usize, foot -| rect.y -| 1)) + (m.y - rect.y - 1);
     if (at >= total(app)) return;
-    app.home.?.decided_pick = at;
-    try openTicket(app, at);
+    const view = &app.home.?;
+    if (view.decided_pick == at) return openTicket(app, at);
+    view.decided_pick = at;
 }
 
 pub fn paint(app: *App, w: *Writer) !void {
@@ -90,6 +115,7 @@ pub fn paint(app: *App, w: *Writer) !void {
     const foot = rect.y + rect.h - 1;
     app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
     try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, "decided for you", list.len, true);
+    const id_w = idWidth(list);
     const first = top(app, @as(usize, foot -| rect.y -| 1));
     var y = rect.y + 1;
     for (list[first..], first..) |done, i| {
@@ -100,10 +126,10 @@ pub fn paint(app: *App, w: *Writer) !void {
         if (picked) try bench.say(w, rect.x + 1, y, "▌", r.accent, bg, true);
         var idb: [16]u8 = undefined;
         const id = std.fmt.bufPrint(&idb, "#{d}", .{done.ticket}) catch "";
-        try bench.say(w, x0, y, id, r.dim, bg, true);
-        const text_x = x0 + cellCount(id) + 1;
+        try bench.say(w, x0, y, id, r.accent, bg, true);
+        const text_x = x0 + id_w + 1;
         try draw.sayCut(w, text_x, y, done.text, (x0 + inner) -| text_x, r.text, bg, false);
         y += 1;
     }
-    try bench.say(w, x0, foot, " ⏎ its card   esc back ", r.dim, r.panel, false);
+    try bench.say(w, x0, foot, foot_text, r.dim, r.panel, false);
 }
