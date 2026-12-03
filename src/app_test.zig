@@ -5930,3 +5930,49 @@ test "an r the item's action does not draw, as one nobody can take, is reopen's"
     try modal_ctl.modalKey(&app, "r");
     try std.testing.expect(app.home.?.reopening);
 }
+
+test "esc typed into a working Claude is held for a second esc within a second, an idle one passes" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var win: Window = .{ .id = 1 };
+    var wins = [_]*Window{&win};
+    var session: Session = .{ .id = 3, .name = @constCast("work") };
+    session.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&session};
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent, .current = 3, .epoch = 100 };
+    defer app.pending.deinit(app.gpa);
+    defer app.clearReportSaid();
+    const pane = try Pane.create(app.gpa, app.io, 7, 20, 5);
+    defer pane.destroy(app.gpa);
+    var panes = [_]*Pane{pane};
+    win.panes = .fromOwnedSlice(&panes);
+    app.sessions = .fromOwnedSlice(&sessions);
+    var buf: [4096]u8 = undefined;
+    const esc = "send-keys -H -t %7 1b\n";
+
+    try app.forward("\x1b");
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &buf), esc));
+
+    win.claude = .working;
+    app.now = 5000;
+    try app.forward("\x1b");
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &buf), esc));
+    try std.testing.expectEqualStrings("esc again to interrupt", app.report_said.?);
+
+    app.now = 5600;
+    try app.forward("\x1b");
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), esc));
+
+    app.now = 6000;
+    try app.forward("\x1b");
+    try app.forward("a");
+    app.now = 6100;
+    try app.forward("\x1b");
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), esc));
+
+    app.now = 9000;
+    try app.forward("\x1b");
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), esc));
+}

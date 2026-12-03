@@ -379,6 +379,8 @@ pub const App = struct {
     /// The pane `@arena_insert` is set on, and the second it was last set, while the human types into it.
     insert_pane: ?u32 = null,
     insert_at: i64 = 0,
+    /// When a lone esc was held for a working Claude; a second within `esc_again_ms` sends it.
+    esc_held_at: ?i64 = null,
 
     /// babylon's refusals of what the feed ran for its items, said in their place.
     refusals: std.ArrayList(feed.Refusal) = .empty,
@@ -4850,9 +4852,31 @@ pub const App = struct {
         return (if (peeked) app.paneById(app.home.?.claude.?) else null) orelse win.activePane();
     }
 
+    /// How long after a held esc a second one still interrupts the Claude.
+    const esc_again_ms = 1000;
+
+    /// Whether a lone esc typed into `pane` is held: only a working Claude interrupts on esc, and
+    /// it is easily hit by accident. The second esc within `esc_again_ms` is let through.
+    fn escHeld(app: *App, pane: *const Pane, bytes: []const u8) bool {
+        const held = app.esc_held_at;
+        app.esc_held_at = null;
+        if (!std.mem.eql(u8, bytes, "\x1b")) return false;
+        const at = app.paneWindow(pane.id) orelse return false;
+        if (at.session.wins.items[at.index].claude != .working) return false;
+        if (held) |was| if (app.now - was <= esc_again_ms) return false;
+        app.esc_held_at = app.now;
+        app.clearReportSaid();
+        app.report_said = app.gpa.dupe(u8, "esc again to interrupt") catch return true;
+        app.report_failed = false;
+        app.report_until = app.now + esc_again_ms;
+        app.dirty = true;
+        return true;
+    }
+
     pub fn forward(app: *App, bytes: []const u8) !void {
         const pane = app.typedPane() orelse return;
         if (bytes.len == 0) return;
+        if (app.escHeld(pane, bytes)) return;
         const screen = pane.term.screens.active;
         // a key the pane echoes is drawn when its echo comes: a frame now would only hold that one back
         if (screen.selection != null or !screen.viewportIsBottom()) app.dirty = true;
