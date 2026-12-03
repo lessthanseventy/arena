@@ -2015,6 +2015,11 @@ const sendback_board =
     \\ "actions":[{"key":"G","label":"give","argv":null,"needs":"pick"},{"key":"⏎","label":"start","argv":null,"needs":"surface"}]}]
 ;
 
+/// `sendback_board` once babylon has taken its start: the card is held.
+const sendback_board_taken =
+    \\{"tickets":[{"id":12,"repo":"arena","title":"Free after a send-back","status":"doing","claimed_by":"%3"}],
+++ sendback_board[std.mem.indexOf(u8, sendback_board, "\"needs_you\"").?..] ++ "}";
+
 /// An app on `sendback_board`, its Your move in the feed, or with `plan`, as rows of the plan.
 fn sendbackApp(sent: std.Io.File, plan: bool) !App {
     var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
@@ -2103,7 +2108,7 @@ test "give with no idle Claude says so and is left off the item; with one it ope
     try std.testing.expectEqual(@as(u32, 12), app.home.?.giving_ticket);
 }
 
-test "an action pressed twice runs once: its place says it until babylon refuses it, the board is read after babylon took it, or ten seconds pass" {
+test "an action pressed twice runs once: its place says it until babylon refuses it, the board shows it taken, or ten seconds pass" {
     const io = std.testing.io;
     const dir = "arena-test-flight";
     const cwd = std.Io.Dir.cwd();
@@ -2138,17 +2143,32 @@ test "an action pressed twice runs once: its place says it until babylon refuses
     try std.testing.expectEqualStrings("starting…", app.buttonLabel("sendback:12", 12, "start"));
     _ = try win_feed.press(&app, "\r");
     try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), start));
-    app.boardRead();
+    // a board built before babylon took it: the item and its card as at the press
+    try plan_ctl.setBoard(&app, sendback_board ++ ",\"hold\":true}");
+    try std.testing.expect(app.board.?.parsed.value.hold);
+    try std.testing.expectEqual(@as(usize, 1), app.flights_n);
+    try plan_ctl.setBoard(&app, sendback_board_taken);
     try std.testing.expectEqual(@as(usize, 0), app.flights_n);
 
+    // the board that shows it taken is read before the done file is seen
+    try plan_ctl.setBoard(&app, sendback_board ++ "}");
+    _ = try win_feed.press(&app, "\r");
+    try std.testing.expectEqual(@as(usize, 1), app.flights_n);
+    try plan_ctl.setBoard(&app, sendback_board_taken);
+    try std.testing.expectEqual(@as(usize, 1), app.flights_n);
+    try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "0\n" });
+    app.landFlights();
+    try std.testing.expectEqual(@as(usize, 0), app.flights_n);
+    try plan_ctl.setBoard(&app, sendback_board ++ "}");
+
     try std.testing.expect(try win_feed.press(&app, "\r"));
-    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &got), start));
+    try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
     try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "1\n" });
     app.landFlights();
     try std.testing.expectEqual(@as(usize, 0), app.flights_n);
     try std.testing.expect(app.refusalOf("sendback:12") == null);
     try std.testing.expect(try win_feed.press(&app, "\r"));
-    try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &got), start));
+    try std.testing.expectEqual(@as(usize, 4), std.mem.count(u8, try sentText(sent, &got), start));
     try cwd.writeFile(io, .{ .sub_path = dir ++ "/done-sendback:12", .data = "0\n" });
     app.landFlights();
     app.now += App.flight_ms;
@@ -2161,7 +2181,7 @@ test "an action pressed twice runs once: its place says it until babylon refuses
     app.landFlights();
     try std.testing.expectEqualStrings("no answer from babylon", app.refusalOf("sendback:12").?);
     try std.testing.expect(try win_feed.press(&app, "\r"));
-    try std.testing.expectEqual(@as(usize, 5), std.mem.count(u8, try sentText(sent, &got), start));
+    try std.testing.expectEqual(@as(usize, 6), std.mem.count(u8, try sentText(sent, &got), start));
     try std.testing.expect(app.refusalOf("sendback:12") == null);
 }
 

@@ -188,7 +188,6 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         return boardKept(app, "lists no projects", error.NoProjects);
     };
     boardBack(app);
-    app.boardRead();
     var old = app.board;
     if (old) |*ob| if (app.home) |view| keepScope(app, ob, view.plan_repo);
     const held = hold(app);
@@ -196,6 +195,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
     app.board = fresh;
     if (app.home) |*view| view.plan_repo = if (app.board) |*nb| scopeAgain(app, nb) else 0;
     if (old) |*b| b.deinit();
+    app.boardRead();
     // home stays, to say why there is no board, with nothing open over the one that was
     if (app.board == null) if (app.home) |view| {
         app.home = .{ .back = view.back };

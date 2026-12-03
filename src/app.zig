@@ -2079,6 +2079,7 @@ pub const App = struct {
         flight.pressed = std.Io.Timestamp.now(app.io, .awake).toMilliseconds();
         flight.until = app.now + flight_ms;
         flight.by_mouse = app.by_mouse;
+        flight.view = app.flightView(id, ticket);
         var buf: [std.fs.max_path_bytes]u8 = undefined;
         if (app.donePath(id, &buf)) |path| std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
         app.flights[app.flights_n] = flight;
@@ -2088,8 +2089,8 @@ pub const App = struct {
     }
 
     /// Ends the actions babylon has refused, and those it has not answered for `flight_ms`. One
-    /// it took holds its place until the board is read again, as the board then shows what it did,
-    /// or for `flight_ms` more.
+    /// it took holds its place until the board shows its item otherwise than at the press, or for
+    /// `flight_ms` more.
     pub fn landFlights(app: *App) void {
         var i = app.flights_n;
         while (i > 0) {
@@ -2105,7 +2106,7 @@ pub const App = struct {
             if (status == true) {
                 flight.answered = true;
                 flight.until = app.now + flight_ms;
-                continue;
+                if (app.flightView(flight.key(), flight.ticket) == flight.view) continue;
             }
             if (status == null and app.now < flight.until) continue;
             if (status == null and !flight.answered) {
@@ -2125,16 +2126,35 @@ pub const App = struct {
         }
     }
 
-    /// A new board was read: the actions babylon took are shown by it, and end.
+    /// A new board was read: the actions babylon took whose item it shows otherwise than at the
+    /// press end. A board built before babylon took one shows it as it was, and keeps it.
     pub fn boardRead(app: *App) void {
         var i = app.flights_n;
         while (i > 0) {
             i -= 1;
-            if (!app.flights[i].answered) continue;
+            const flight = &app.flights[i];
+            if (!flight.answered or app.flightView(flight.key(), flight.ticket) == flight.view) continue;
             app.flights_n -= 1;
             app.flights[i] = app.flights[app.flights_n];
             app.dirty = true;
         }
+    }
+
+    /// What the board shows of Your move item `id` and of ticket `ticket`, as one number: it
+    /// differs when the item comes or goes or its words change, or the card's status or holder.
+    fn flightView(app: *const App, id: []const u8, ticket: ?u32) u64 {
+        var h = std.hash.Wyhash.init(0);
+        if (app.board) |*b| for (b.needsYou()) |need| if (std.mem.eql(u8, need.id, id)) {
+            h.update("+");
+            h.update(need.text);
+            h.update(need.about);
+            h.update(need.machine);
+        };
+        if (ticket) |t| if (app.ticketCard(t)) |card| {
+            const state = cardState(card);
+            h.update(std.mem.asBytes(&state));
+        };
+        return h.final();
     }
 
     /// What a card's status and holder are, as one number: it differs when either changes.
