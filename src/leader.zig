@@ -156,7 +156,9 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.planOr("✎", "Comment", 'c', "C", p.ticket, "only a ticket");
             l.planOr("?", "Comment, must answer", 'q', "Q", p.ticket, "only a ticket");
             l.planOr("!", "Comment, must change", 'f', "F", p.ticket, "only a ticket");
-            for ([_]usize{ 7, 9, 14, 16 }) |first| out[first].group = true;
+            // a Made pick has "It works" and "It is not right" where the others have "To next"
+            const made: usize = if (p.is(&.{.made})) 1 else 0;
+            for ([_]usize{ 7, 9, 14, 16 }) |first| out[first + made].group = true;
         },
         .session => {
             l.planOr("→", "Go to its pane", 'g', "\r", p.is(&.{.now}), "no Claude is on it");

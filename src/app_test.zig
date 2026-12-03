@@ -21,6 +21,7 @@ const tmux_sync = @import("tmux_sync.zig");
 const win_session = @import("win_session.zig");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const leader = @import("leader.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
@@ -5844,4 +5845,25 @@ test "a ticket in flight has one right pane whether the pick is its in-flight ro
     side.fill(&app, step, 60, &b);
     try std.testing.expect(a.n > 0 and a.n == b.n);
     for (0..a.n) |i| try std.testing.expectEqualStrings(a.items[i].text, b.items[i].text);
+}
+
+test "the ticket menu's group lines fall before the same items on a made row as on a to-do" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .made);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    try pickTicket(&app, .made, 77);
+    var out: [leader.max]menu.Item = undefined;
+    const labels = [_][]const u8{ "Move down", "Close", "Put it back", "Comment" };
+    var found: usize = 0;
+    for (leader.items(&app, .ticket, &out)) |item| {
+        if (!item.group) continue;
+        try std.testing.expectEqualStrings(labels[found], item.label);
+        found += 1;
+    }
+    try std.testing.expectEqual(labels.len, found);
 }
