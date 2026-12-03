@@ -875,7 +875,7 @@ test "Plan's head always holds the machine chip once the load is read, in words 
     try std.testing.expectEqual(@as(?@TypeOf(planHeadHit(&app, x).?), .machine), planHeadHit(&app, x));
 }
 
-test "Plan's head drops the machine and restart chips under a project that is not this computer, and keeps every other piece where it was" {
+test "Plan's head drops the machine and restart chips under a project that is not this computer, and keeps the pieces after them where they were" {
     const json =
         \\{"tickets":[],"projects":[{"name":"Ficciones","computer":true,"repos":["arena"]},{"name":"Shop","repos":["babylon"]}],
         \\"needs_you":[{"id":"restart-pending","kind":"human","repo":"babylon","text":"↻ restart pending: holding new gates","status":true,"actions":[]}],
@@ -892,6 +892,7 @@ test "Plan's head drops the machine and restart chips under a project that is no
     app.load = .{ .busy = 4, .cores = 20 };
     var buf: [1 << 17]u8 = undefined;
     // projects lead with the computer: 1 is Ficciones, 2 is Shop; 0 is all
+    var menu_at: ?u16 = null;
     for ([_]struct { scope: usize, chips: bool }{ .{ .scope = 0, .chips = true }, .{ .scope = 1, .chips = true }, .{ .scope = 2, .chips = false } }) |case| {
         app.home = .{ .alone = false, .focus = .plan, .plan_repo = case.scope };
         var out: Writer = .fixed(&buf);
@@ -902,8 +903,16 @@ test "Plan's head drops the machine and restart chips under a project that is no
         try std.testing.expect(std.mem.indexOf(u8, text, "◐ auto 1/6") != null);
         var x: u16 = 0;
         var hit = false;
-        while (x < 160) : (x += 1) hit = hit or planHeadHit(&app, x) == .machine;
+        var menu_x: ?u16 = null;
+        while (x < 160) : (x += 1) {
+            hit = hit or planHeadHit(&app, x) == .machine;
+            if (menu_x == null and planHeadHit(&app, x) == .menu) menu_x = x;
+        }
         try std.testing.expectEqual(case.chips, hit);
+        // the pieces right of the machine's place hold their cells whichever scope
+        if (menu_at == null) menu_at = menu_x;
+        try std.testing.expect(menu_x != null);
+        try std.testing.expectEqual(menu_at, menu_x);
     }
 }
 
