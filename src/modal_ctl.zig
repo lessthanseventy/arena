@@ -596,7 +596,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
         n += 1;
         x += close.width() + 1;
     }
-    if (modalCard(app)) |card| if (card.status == .done and n < out.len) {
+    if (modalCard(app)) |card| if (card.status == .done and n < out.len and !keyTaken(out[0..n], "r")) {
         const button: ModalButton = .{ .action = .{ .card = .reopen }, .key = "r", .label = "reopen", .x = x, .y = foot };
         if (x + button.width() <= right) {
             out[n] = button;
@@ -943,10 +943,24 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     };
     if (askWords(app, card)) |w| if (is(key, &.{w.action.key})) return pressModal(app, .words);
     const claude_key = claudeKey(app, card);
-    const action: ?ModalAction = if (isOpen(key)) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{"x"})) .{ .card = .close } else if (is(key, &.{"r"})) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{"w"}) and inPipeline(card)) .{ .card = .pull } else if (is(key, &.{"u"}) and queued(card)) .{ .card = .bump } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
+    const action: ?ModalAction = if (isOpen(key)) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{"x"})) .{ .card = .close } else if (is(key, &.{"r"}) and !needHasKey(app, card, "r")) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{"w"}) and inPipeline(card)) .{ .card = .pull } else if (is(key, &.{"u"}) and queued(card)) .{ .card = .bump } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
     if (action) |pressed| return pressModal(app, pressed);
     var buttons: [48]ModalButton = undefined;
     for (modalButtons(app, &buttons)) |button| if (button.action == .need and is(key, &.{button.key})) return pressModal(app, button.action);
+}
+
+/// Whether the card's Your move item has an action on `key`.
+fn needHasKey(app: *const App, card: *const tickets.Card, key: []const u8) bool {
+    const at = win_move.needOf(app, card.id) orelse return false;
+    for (app.board.?.needsYou()[at].actions) |action| if (std.mem.eql(u8, action.key, key)) return true;
+    return false;
+}
+
+/// Whether one of `buttons` already has `key`: an action of the card's Your move item keeps
+/// its key over reopen's `r`.
+fn keyTaken(buttons: []const ModalButton, key: []const u8) bool {
+    for (buttons) |button| if (std.mem.eql(u8, button.key, key)) return true;
+    return false;
 }
 
 /// A command over a ticket that wants the terminal, as $EDITOR does: in a window by the
