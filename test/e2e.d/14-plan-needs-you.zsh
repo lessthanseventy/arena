@@ -87,7 +87,7 @@ print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,
 menu p f
 see '▌ #307  asks: Which\?'
 key o
-zselect -t 100
+gone '╭─ ○ orchestrator'
 doc_window() { [[ $(inner list-windows -a -F '#{window_name}') == *doc* ]] }
 check "o on a row that names no doc opens nothing" await eval '! doc_window'
 menu p f
