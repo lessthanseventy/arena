@@ -455,7 +455,8 @@ test "pace is a switch with its meaning, drawn among the known keys" {
     const card = build(&b, null);
     try std.testing.expectEqualStrings("pace", card.rows[0].name);
     try std.testing.expect(card.rows[0].switch_);
-    try std.testing.expect(meaning("pace").len > 0);
+    try std.testing.expectEqualStrings("hold back new work when the week's usage runs ahead of the clock; the 90% stop holds either way", meaning("pace"));
+    try std.testing.expectEqualStrings("zeta", card.rows[1].name);
 }
 
 test "the global card draws every key babylon sends, the ones arena has no word for after the others" {
