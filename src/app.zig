@@ -1523,6 +1523,7 @@ pub const App = struct {
     /// column stays beside the plan: the orchestrator is always there, and only folding hides it.
     pub fn closeDrawer(app: *App) !void {
         const view = &app.home.?;
+        app.checkCancel();
         view.alone = false;
         view.focus = .plan;
         app.normal = false;

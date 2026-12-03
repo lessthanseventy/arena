@@ -231,6 +231,12 @@ check "esc puts it away" gone 'run check 1\?'
 menu p f
 key r
 see 'run check 1\?'
+key Tab
+key Escape
+menu p f
+check "esc with the drawer open puts it away too, as it closes the drawer" gone 'run check 1\?'
+key r
+see 'run check 1\?'
 sessions_before=$(inner list-sessions -F '#{session_id}')
 key Enter
 check "⏎ runs it in the middle column: the strip gets no window of its own" await shows 'check 1: exit 0'
