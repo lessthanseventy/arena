@@ -493,6 +493,7 @@ const plan_marks = [_][2][]const u8{
     .{ "200 not tried", "a thing that landed is on Made until you say it works (y) or is not right (n)" },
     .{ "●●◐○ ●✗○○", "a ticket's four stages: build, review, gate, land. Filled is done, turning is now, ✗ was sent back" },
     .{ "waits: load", "nothing new starts while the machine is busier than its limit" },
+    .{ "waits: memory", "no new Claude starts while the machine's free memory is under its limit" },
     .{ "held %868", "the Claude working it, by its pane's number" },
     .{ "next 19", "its place in the line of what auto starts next" },
     .{ "ready · next", "ready: nothing blocks it. next: it is in the line auto starts from" },

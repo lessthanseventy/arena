@@ -776,8 +776,9 @@ pub const Project = struct {
     }
 };
 
-/// The major version of the board's shape this arena reads; a board above it is kept from.
-pub const version = 1;
+/// The newest major version of the board's shape this arena reads; a board above it is kept from.
+/// Version 2 only swaps `settings.load` for `settings.memory`, which arena reads as any setting.
+pub const version = 2;
 
 const File = struct {
     v: u32 = 1,
@@ -1876,11 +1877,19 @@ test "a null where babylon meant a text, or a status arena does not know, does n
     try std.testing.expectEqual(@as(usize, 1), drawn);
 }
 
-test "a board says its version: none reads as 1, and one above this arena's is refused" {
+test "a board says its version: none reads as 1, 2 reads with memory for load, and one above this arena's is refused" {
     var old = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
     defer old.deinit();
     try std.testing.expectEqual(@as(u32, 1), old.parsed.value.v);
-    try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":2,\"tickets\":[]}"));
+    var v1 = try Board.parse(std.testing.allocator, "{\"v\":1,\"tickets\":[],\"settings\":{\"load\":{\"value\":8,\"source\":\"default\"}}}");
+    defer v1.deinit();
+    try std.testing.expect(v1.globalSettings().?.map.contains("load"));
+    var v2 = try Board.parse(std.testing.allocator, "{\"v\":2,\"tickets\":[],\"settings\":{\"memory\":{\"value\":8,\"source\":\"default\"}}}");
+    defer v2.deinit();
+    try std.testing.expectEqual(@as(u32, 2), v2.parsed.value.v);
+    try std.testing.expect(v2.globalSettings().?.map.contains("memory"));
+    try std.testing.expect(!v2.globalSettings().?.map.contains("load"));
+    try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":3,\"tickets\":[]}"));
 }
 
 /// babylon's golden board, which its own suite builds and holds to, in babylon's checkout.
