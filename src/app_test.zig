@@ -1299,7 +1299,7 @@ test "a board whose v is above the one arena knows keeps the last good board and
     defer app.deinit();
     var buf: [128]u8 = undefined;
     try plan_ctl.setBoard(&app,
-        \\{"v":3,"tickets":[]}
+        \\{"v":4,"tickets":[]}
     );
     try std.testing.expectEqualStrings("babylon's board is newer than this arena", app.boardWhy(&buf));
     try plan_ctl.setBoard(&app,
@@ -1307,7 +1307,7 @@ test "a board whose v is above the one arena knows keeps the last good board and
     );
     app.home = .{ .plan_pick = 1 };
     try plan_ctl.setBoard(&app,
-        \\{"v":3,"tickets":[],"plan":{"now":[{"ticket":2,"repo":null}]}}
+        \\{"v":4,"tickets":[],"plan":{"now":[{"ticket":2,"repo":null}]}}
     );
     try std.testing.expectEqual(@as(u32, 1), app.board.?.plan().?.now[0].ticket);
     try std.testing.expectEqual(@as(usize, 1), app.home.?.plan_pick);
