@@ -181,7 +181,8 @@ key Escape Escape
 check "the pick still on the ticket" see '▌ +tlon +#7 +Lights'
 : >$tmp/babylon
 menu t u
-check "put it back undoes the move" await last 'next 7 --at 1'
+# both moves were of #7 in a row, so put back sends it to where the first began: first in next
+check "put it back undoes #7's moves, back where the first began" await last 'next 7 --at 1'
 : >$tmp/babylon
 menu t o
 check "out of next takes it out, through babylon" await last 'next 7 --drop'
