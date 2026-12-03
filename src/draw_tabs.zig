@@ -379,7 +379,8 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         }
         if (line.size == .big and i - skip + 1 < body) {
             const above = i >= 2 and lines.items[i - 2].size == .big;
-            const below = i + 2 < lines.n and lines.items[i + 2].size == .big;
+            // the next big line leans up only when it is drawn big, as the card head's does
+            const below = i + 2 < lines.n and lines.items[i + 2].size == .big and i + 3 - skip < body;
             try bench.sayBig(w, x, ly, line.text, r.text, r.panel, .of(above, below));
             continue;
         }
