@@ -176,6 +176,12 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
                 return true;
             }
         };
+        // a press outside the embedded session leaves it and acts on what it hit
+        if (open.claude != null) if (app.columnRect()) |rect| if (!rect.contains(m.x, m.y)) {
+            app.closeClaude();
+            if (!open.boxed()) try plan_ctl.planClick(app, m);
+            return true;
+        };
         if ((open.repos and open.detail == null) or open.claudes or open.decided or open.landing) if (app.columnRect()) |rect| {
             if (rect.contains(m.x, m.y)) {
                 if (open.repos) try win_repos.click(app, m);

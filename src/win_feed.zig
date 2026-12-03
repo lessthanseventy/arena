@@ -160,7 +160,9 @@ pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
     };
     const found = for (need.actions) |action| {
         if (std.mem.eql(u8, action.key, named)) break action;
-    } else null;
+    } else if (std.mem.eql(u8, named, "⏎")) for (need.actions) |action| { // babylon's keyless action is ⏎'s
+        if (action.key.len == 0) break action;
+    } else null else null;
     if (std.mem.eql(u8, need.kind, "drive") and found == null and std.mem.eql(u8, named, "⏎")) {
         plan_ctl.openMaking(app);
         return true;
@@ -174,8 +176,8 @@ pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
         if (argv.len > 0 and std.mem.eql(u8, argv[0], "babylon") and !app.takeOff(need.id, need.ticket, action.label)) return true;
         return app.runNeed(need.id, argv);
     }
-    const ticket = need.ticket orelse return true;
-    const needs = action.needs orelse return true;
+    const ticket = need.ticket orelse return goPane(app, need);
+    const needs = action.needs orelse return goPane(app, need);
     if (std.mem.eql(u8, needs, "surface")) {
         if (!app.takeOff(need.id, need.ticket, action.label)) return true;
         var id_buf: [12]u8 = undefined;
@@ -185,6 +187,23 @@ pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
         app.pickPlan(ticket);
         try app.openGive(ticket);
     }
+    return true;
+}
+
+/// An action with no command goes to its item's pane, the one holding its ticket, opened as a
+/// session row opens it; with none to go to, the plan's foot says so. Always true: the key is spent.
+fn goPane(app: *App, need: tickets.Need) !bool {
+    if (need.ticket) |id| {
+        if (app.ticketCard(id)) |card| if (card.holder()) |pane| if (app.paneWindow(pane) != null) {
+            try app.openClaude(pane);
+            return true;
+        };
+        if (app.board.?.plan()) |given| for (given.now) |row| if (row.ticket == id) if (row.holder()) |pane| if (app.paneWindow(pane) != null) {
+            try app.openClaude(pane);
+            return true;
+        };
+    }
+    try app.sentRefused("this item has no command and no pane to go to");
     return true;
 }
 

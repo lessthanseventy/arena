@@ -5283,6 +5283,46 @@ test "a Claude opened from an in-flight row has its ticket: its line, its ask, i
     // `esc back` leads the foot's text, which starts at rect.x + 3
     try mouse.onMouse(&app, .{ .code = 0, .x = rect.x + 3, .y = foot, .release = false });
     try eq(@as(?u32, null), app.home.?.claude);
+
+    // a press on the board's head, outside the session, leaves it
+    try app.openClaude(7);
+    try mouse.onMouse(&app, .{ .code = 0, .x = 1, .y = 0, .release = false });
+    try eq(@as(?u32, null), app.home.?.claude);
+}
+
+test "⏎ on an item whose action has no command goes to its ticket's pane, and with none says so" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const gpa = std.testing.allocator;
+    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(gpa);
+    defer app.clearSentRefused();
+    app.board = try tickets.Board.parse(gpa,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"a","status":"doing","claimed_by":"%5"},{"id":8,"repo":"arena","title":"b","status":"doing"}],"plan":{},"needs_you":[
+        \\{"id":"left:7","kind":"left","ticket":7,"repo":"arena","text":"left","actions":[{"label":"go to pane","argv":null}]},
+        \\{"id":"left:8","kind":"left","ticket":8,"repo":"arena","text":"left","actions":[{"key":"⏎","label":"go to pane","argv":null}]}]}
+    );
+    defer app.board.?.deinit();
+    var win: Window = .{ .id = 3, .name = @constCast("w"), .claude = .working, .agent_pane = 5, .info = @constCast("") };
+    const pane = try Pane.create(gpa, std.testing.io, 5, 10, 5);
+    defer pane.destroy(gpa);
+    try win.panes.append(gpa, pane);
+    defer win.panes.deinit(gpa);
+    var slots = [_]*Window{&win};
+    var s: Session = .{ .id = 1, .name = @constCast("arena"), .wins = .fromOwnedSlice(&slots) };
+    var list = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&list);
+    app.current = 1;
+    app.home = .{ .focus = .orchestrator };
+
+    try std.testing.expect(try win_feed.act(&app, .{ .line = 0, .ticket = 8, .need = 1 }, "\r"));
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.claude);
+    try std.testing.expect(app.sent_refused != null);
+    try std.testing.expect(try win_feed.act(&app, .{ .line = 0, .ticket = 7, .need = 0 }, "\r"));
+    try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
+    try std.testing.expect(app.home.?.focus == .plan);
 }
 
 test "a list's pick moves one row with j, k and the arrows and stops at both ends" {
