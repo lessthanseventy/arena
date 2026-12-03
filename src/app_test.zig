@@ -5856,14 +5856,17 @@ test "the ticket menu's group lines fall before the same items on a made row as 
     try movesApp(&app, sent, .made);
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
-    try pickTicket(&app, .made, 77);
-    var out: [leader.max]menu.Item = undefined;
     const labels = [_][]const u8{ "Move down", "Close", "Put it back", "Comment" };
-    var found: usize = 0;
-    for (leader.items(&app, .ticket, &out)) |item| {
-        if (!item.group) continue;
-        try std.testing.expectEqualStrings(labels[found], item.label);
-        found += 1;
+    for ([_]struct { sheets.Kind, u32 }{ .{ .made, 77 }, .{ .todo, 2 } }) |pick| {
+        try pickTicket(&app, pick[0], pick[1]);
+        var out: [leader.max]menu.Item = undefined;
+        var found: usize = 0;
+        for (leader.items(&app, .ticket, &out)) |item| {
+            if (!item.group) continue;
+            try std.testing.expect(found < labels.len);
+            try std.testing.expectEqualStrings(labels[found], item.label);
+            found += 1;
+        }
+        try std.testing.expectEqual(labels.len, found);
     }
-    try std.testing.expectEqual(labels.len, found);
 }
