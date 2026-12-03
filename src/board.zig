@@ -900,6 +900,10 @@ test "a release's progress is what landed of all, with its share, and says nothi
 pub const Machine = struct {
     temp: ?u32 = null,
     slots: Slots = .{},
+    /// job-slot's 1-minute load and the target it admits work under, and the runs waiting on it.
+    load: ?u32 = null,
+    target: ?u32 = null,
+    waiting: ?u32 = null,
     units: []Unit = &.{},
 
     pub const Slots = struct { allowed: ?u32 = null, of: ?u32 = null, cut_for: ?[]const u8 = null };
@@ -2139,8 +2143,9 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // proposal is set at parse, not read; babylon's board may carry no submitted_at; the rest are
     // kinds of thing the golden board's seed may have none of (a backlog card is never in line, handed, tried
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
-    // carries no short, plan ticket, pane, asks or steps)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
+    // babylon #2760)
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

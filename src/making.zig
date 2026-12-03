@@ -410,6 +410,7 @@ fn waitTicket(item: tickets.Next) ?u32 {
 pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) []const u8 {
     const given = b.plan() orelse return "";
     var w: std.Io.Writer = .fixed(buf);
+    cpuWords(&w, b, given);
     for (repoNames(b, scope)) |repo| {
         var working: usize = 0;
         for (given.now) |item| working += @intFromBool(std.mem.eql(u8, item.repo orelse "", repo) and building(item));
@@ -422,6 +423,24 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
     return w.buffered();
 }
 
+/// The CPU as the head starts: `CPU: 11/12 · 3 gates, 4 builds waiting on CPU`, from job-slot's
+/// load and target on the board; nothing while the board does not carry them.
+fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board, given: *const tickets.Plan) void {
+    const m = b.machine() orelse return;
+    const load = m.load orelse return;
+    const target = m.target orelse return;
+    var gates: usize = 0;
+    for (given.now) |item| gates += @intFromBool(isGate(item.stage orelse ""));
+    const waiting = m.waiting orelse 0;
+    w.print("CPU: {d}/{d}", .{ load, target }) catch return;
+    if (gates > 0) w.print(" · {d} gate{s}", .{ gates, if (gates == 1) "" else "s" }) catch return;
+    if (waiting > 0) w.print("{s}{d} build{s} waiting on CPU", .{ if (gates > 0) ", " else " · ", waiting, if (waiting == 1) "" else "s" }) catch return;
+}
+
+fn isGate(stage: []const u8) bool {
+    return std.mem.eql(u8, stage, "verifying") or std.mem.eql(u8, stage, "reviewing") or std.mem.eql(u8, stage, "landing");
+}
+
 /// The gate's slots as the head ends: `gate #2427 verifying 12m · #2539 reviewing 3m`, one per ticket
 /// the pipeline has a stage running on; nothing when none is.
 fn gateSlots(w: *std.Io.Writer, given: *const tickets.Plan, scope: Scope, epoch: i64) void {
@@ -429,7 +448,7 @@ fn gateSlots(w: *std.Io.Writer, given: *const tickets.Plan, scope: Scope, epoch:
     for (given.now) |item| {
         const stage = item.stage orelse continue;
         if (!scope.has(item.repo)) continue;
-        if (!(std.mem.eql(u8, stage, "verifying") or std.mem.eql(u8, stage, "reviewing") or std.mem.eql(u8, stage, "landing"))) continue;
+        if (!isGate(stage)) continue;
         var age: [16]u8 = undefined;
         w.print("{s}#{d} {s} {s}", .{ if (first) (if (w.buffered().len > 0) " · gate " else "gate ") else " · ", item.ticket, stage, sheets.ago(&age, item.since, epoch) }) catch return;
         first = false;
@@ -444,6 +463,24 @@ test "the head names each ticket holding a gate slot, its stage and how long" {
     var buf: [200]u8 = undefined;
     const at = tickets.epochOf("2026-12-03T10:12:00Z").?;
     try std.testing.expectEqualStrings("gate #7 verifying 12m", headWords(&b, .{}, at, &buf));
+}
+
+test "the head starts with the CPU: load of target, the gates running and the builds waiting on it" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"machine":{"load":11,"target":12,"waiting":4},"plan":{"now":[{"ticket":7,"repo":"arena","state":"landing","stage":"verifying"},{"ticket":8,"repo":"arena","state":"landing","stage":"reviewing"},{"ticket":9,"repo":"arena","state":"landing","stage":"landing"}],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "CPU: 11/12 · 3 gates, 4 builds waiting on CPU"));
+}
+
+test "the head has no CPU line while the board carries no load and target" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"machine":{"temp":90},"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("", headWords(&b, .{}, 0, &buf));
 }
 
 /// `auto started 2 of 3 · 6 in flight`.
