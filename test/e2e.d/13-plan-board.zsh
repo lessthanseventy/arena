@@ -223,6 +223,7 @@ check "x again takes it out, through babylon" await last 'next 7 --drop'
 check "and the foot says what it did, with u to undo" see 'dropped #7 from next — u to undo'
 : >$tmp/babylon
 key u
+sleep 1; print "DIAG babylon: $(cat $tmp/babylon | tr '\n' '|')"; screen | tail -2
 check "u puts it back at the place it had, second under #9" await last 'next 7 --at 2'
 key h
 
