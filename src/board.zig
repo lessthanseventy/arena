@@ -98,6 +98,8 @@ pub const OpenComments = struct {
     }
 };
 
+pub const Parked = struct { why: []const u8 = "" };
+
 pub const Card = struct {
     id: u32,
     repo: ?[]const u8 = null,
@@ -162,6 +164,8 @@ pub const Card = struct {
     overlaps: []Overlap = &.{},
     /// For a todo card whose body names a path an open ticket edits: `waiting for #N: src/a.zig`.
     clash: ?[]const u8 = null,
+    /// For a todo card nobody holds that is kept out of next on purpose, and why.
+    parked: ?Parked = null,
     /// The ticket's body, when babylon sends it: a fix step's says what the last ride found wrong.
     body: []const u8 = "",
 
@@ -522,6 +526,8 @@ pub const Goal = struct {
     steps: []Step = &.{},
     /// `one_session` or `per_step` when the goal is a stack, null when it is not.
     stack: ?[]const u8 = null,
+    /// Open steps, none of them in next or moving.
+    paused: bool = false,
 
     /// What a row shows: its short name, else its title.
     pub fn name(goal: Goal) []const u8 {
@@ -1970,7 +1976,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // kinds of thing the golden board's seed may have none of (a backlog card is never in line, handed, tried
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps)
-    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

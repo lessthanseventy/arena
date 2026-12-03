@@ -1491,14 +1491,21 @@ fn pickTicket(app: *App, kind: sheets.Kind, id: u32) !void {
 fn pickOn(app: *App, kind: sheets.Kind, id: u32) bool {
     var sheet: sheets.Sheet = undefined;
     if (!plan_ctl.planSheet(app, &sheet)) return false;
-    for (sheet.rows[0..sheet.n]) |row| if (row.kind == kind and row.ticket == id) {
+    for (sheet.rows[0..sheet.n]) |row| {
+        // Making's rows: a goal is its line in the panel of goals, a ticket an entry of a line
+        const same = switch (kind) {
+            .goal => row.kind == .line and row.under == id,
+            .now, .next, .step, .todo => (row.kind == .entry or row.kind == kind) and row.ticket == id,
+            else => row.kind == kind and row.ticket == id,
+        };
+        if (!same) continue;
         app.home.?.plan_pick = row.pick orelse continue;
         return true;
-    };
+    }
     return false;
 }
 
-test "on Making ⏎ on a ticket of next starts it, and on a reviewing one opens its card; g on it opens its gate" {
+test "on Making ⏎ on a ticket of a line opens its card, whether it is in next or reviewing; g on a reviewing one opens its gate" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -1519,8 +1526,9 @@ test "on Making ⏎ on a ticket of next starts it, and on a reviewing one opens 
     var got: [2048]u8 = undefined;
     try pickTicket(&app, .next, 2);
     try plan_ctl.planKey(&app, "\r");
-    try expectSent(sent, &got, "babylon start 2");
-    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+    try std.testing.expectEqual(@as(?u32, 2), app.home.?.detail);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "babylon start") == null);
+    app.home.?.detail = null;
 
     try pickTicket(&app, .now, 21);
     try plan_ctl.planKey(&app, "\r");
@@ -1670,11 +1678,6 @@ test "+ on a goal or one of its steps asks babylon for a ticket in it, on a tick
     try expectSent(sent, &got, "babylon new --epic 326");
     app.home = .{ .focus = .plan, .tab = .making };
 
-    try pickTicket(&app, .todo, 2);
-    try plan_ctl.planDo(&app, "+");
-    try expectSent(sent, &got, "babylon new || read _");
-    app.home = .{ .focus = .plan, .tab = .making };
-
     try pickTicket(&app, .next, 2);
     try plan_ctl.planDo(&app, "+");
     try std.testing.expect(app.home.?.goal_open);
@@ -1744,7 +1747,9 @@ test "⏎ on the landed goal's item in Needs you opens Making with the pick on i
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqual(sheets.Kind.goal, sheet.picked(app.home.?.plan_pick).?.kind);
+    const picked = sheet.picked(app.home.?.plan_pick).?;
+    try std.testing.expectEqual(sheets.Kind.line, picked.kind);
+    try std.testing.expectEqual(@as(?u32, 326), picked.under);
 }
 
 test "a goal's card has drive and a new ticket, a ticket's card has goal…, each by its key" {
@@ -3066,11 +3071,12 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
     try app.homeKey("\r");
     try std.testing.expect(!view.scope_open);
     try eq(@as(usize, 1), view.plan_repo);
-    try plan_ctl.planKey(&app, "j");
-    try plan_ctl.planKey(&app, "l");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.rail).?.first;
+    try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(@as(usize, 1), sheet.span(.rail).len);
-    try eq(@as(?u32, 11), sheet.rows[sheet.span(.rail).start].ticket);
+    try eq(@as(?u32, 1), sheet.rows[sheet.span(.rail).start].ticket);
     try plan_ctl.planKey(&app, "h");
     try plan_ctl.planDo(&app, "r");
     try app.homeKey("k");
@@ -3084,11 +3090,12 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
     app.find_len = 4;
     app.refind();
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(sheets.Kind.alone, sheet.rows[sheet.span(.rail).start].kind);
-    view.plan_pick = 0;
-    try plan_ctl.planKey(&app, "l");
+    try eq(sheets.Kind.line, sheet.rows[sheet.span(.rail).start].kind);
+    view.plan_pick = sheet.pickRange(.rail).?.first;
+    try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 2), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(usize, 1), sheet.span(.rail).len);
+    try eq(@as(?u32, 2), sheet.rows[sheet.span(.rail).start].ticket);
     try plan_ctl.planKey(&app, "\x1b");
     try eq(@as(usize, 0), app.find_len);
     try plan_ctl.planKey(&app, "h");
@@ -3133,8 +3140,8 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
 
     try eq(tabs.Tab.making, view.tab);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(sheets.Kind.goal, sheet.picked(0).?.kind);
-    try eq(sheets.Kind.alone, sheet.picked(1).?.kind);
+    try eq(sheets.Kind.line, sheet.picked(0).?.kind);
+    try eq(sheets.Kind.line, sheet.picked(1).?.kind);
     try plan_ctl.planKey(&app, "j");
     try eq(@as(usize, 1), view.plan_pick);
 
@@ -3175,35 +3182,40 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
     try std.testing.expect(lately.x >= made.x + made.w and lately.x + lately.w < f.x + f.rail);
 }
 
-test "j and k move between a tab's things, l goes into the one picked, its rows the rail, and h comes back to it" {
+test "on Making j and k move between lines, h and l between panels, ⏎ goes into a line whose tickets are the rail, and h comes back to it" {
     var app = try tabsApp();
     defer app.board.?.deinit();
     const eq = std.testing.expectEqual;
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
 
-    try plan_ctl.planKey(&app, "l");
+    try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(view.deep);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(usize, 1), sheet.span(.rail).len);
-    try eq(sheets.Kind.step, sheet.picked(view.plan_pick).?.kind);
-    try eq(@as(?u32, 4), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(usize, 2), sheet.span(.rail).len);
+    try eq(sheets.Kind.entry, sheet.picked(view.plan_pick).?.kind);
+    try eq(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "l");
     try std.testing.expect(view.deep);
+    try plan_ctl.planKey(&app, "j");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(?u32, 2), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "h");
     try std.testing.expect(!view.deep);
     try eq(@as(usize, 0), view.plan_pick);
 
-    try plan_ctl.planKey(&app, "j");
+    // right from the first panel's line: the same place in the goals panel, the goal's line
     try plan_ctl.planKey(&app, "\x1b[C");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
-    try plan_ctl.planKey(&app, "j");
+    try eq(@as(?u32, 9), sheet.picked(view.plan_pick).?.under);
+    try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 2), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(?u32, 4), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "\x1b[D");
-    try eq(@as(usize, 1), view.plan_pick);
-    try plan_ctl.planKey(&app, "l");
+    try std.testing.expect(!view.deep);
+    try plan_ctl.planKey(&app, "h");
+    try eq(@as(usize, 0), view.plan_pick);
+    try plan_ctl.planKey(&app, "\r");
     try plan_ctl.planKey(&app, "q");
     try std.testing.expect(app.home != null and !view.deep);
 
@@ -3212,7 +3224,7 @@ test "j and k move between a tab's things, l goes into the one picked, its rows 
     try std.testing.expect(!view.deep);
 }
 
-test "a click on a tab in the frame's top border shows it, on a rail row picks it, and on the picked one goes into it" {
+test "a click on a tab in the frame's top border shows it, on a line of a panel picks it, and on the picked one goes into it" {
     var app = try tabsApp();
     defer app.board.?.deinit();
     const view = &app.home.?;
@@ -3224,10 +3236,11 @@ test "a click on a tab in the frame's top border shows it, on a rail row picks i
     try std.testing.expectEqual(tabs.Tab.made, view.tab);
     const making = draw_tabs.tabAt(f, .making);
     try plan_ctl.planClick(&app, .{ .code = 0, .x = making.x + 1, .y = f.y, .release = false });
-    try plan_ctl.planClick(&app, .{ .code = 0, .x = f.x + 4, .y = f.y + 2, .release = false });
+    const box = draw_tabs.makingLayout(&app, &fs).?.boxes[0];
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = box.x + 4, .y = box.y + 2, .release = false });
     try std.testing.expectEqual(@as(usize, 1), view.plan_pick);
     try std.testing.expect(!view.deep);
-    try plan_ctl.planClick(&app, .{ .code = 0, .x = f.x + 4, .y = f.y + 2, .release = false });
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = box.x + 4, .y = box.y + 2, .release = false });
     try std.testing.expect(view.deep);
 }
 

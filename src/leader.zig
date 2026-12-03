@@ -21,6 +21,8 @@ const Picked = struct {
     idea: bool = false,
     /// A ticket, not a goal, which the human can comment on.
     ticket: bool = false,
+    /// An entry of Making's pane whose ticket is in next.
+    in_next: bool = false,
 
     fn has(p: Picked, action: CardAction) bool {
         return std.mem.indexOfScalar(CardAction, p.have, action) != null;
@@ -43,7 +45,8 @@ fn pickedOf(app: *const App, have: *[12]CardAction) Picked {
     var sheet: sheets.Sheet = undefined;
     if (!plan_ctl.planSheet(app, &sheet)) return .{};
     const row = sheet.picked(view.plan_pick) orelse return .{};
-    var p: Picked = .{ .kind = row.kind, .goal = row.kind == .goal or (view.deep and view.deep_kind == .goal) };
+    var p: Picked = .{ .kind = if (row.kind == .line and row.under != null) .goal else row.kind, .goal = row.kind == .goal or (row.kind == .line and row.under != null) or (view.deep and (view.deep_kind == .goal or (view.deep_kind == .line and view.deep_ticket != null))) };
+    p.in_next = row.kind == .entry and sheets.nextPlace(app.board.?.plan().?, row.ticket.?) != null;
     if (row.kind == .idea) p.idea = sheets.Sheet.ideaState(app.board.?.plan().?.ideas[row.item]) == .idea;
     if (plan_ctl.pickedCard(app)) |card| {
         p.have = modal_ctl.cardActions(card, have);
@@ -66,7 +69,7 @@ pub fn title(app: *const App, group: menu.Group, buf: []u8) []const u8 {
         var sheet: sheets.Sheet = undefined;
         if (plan_ctl.planSheet(app, &sheet)) if (sheet.picked(view.plan_pick)) |row| {
             if (row.kind == .need) return std.fmt.bufPrint(buf, "needs you: {s}", .{app.board.?.needsYou()[row.item].text}) catch buf;
-            if (row.ticket) |id| return std.fmt.bufPrint(buf, "#{d} {s}", .{ id, if (app.cardById(id)) |card| card.title else "" }) catch buf;
+            if (row.ticket orelse row.under) |id| return std.fmt.bufPrint(buf, "#{d} {s}", .{ id, if (app.cardById(id)) |card| card.title else "" }) catch buf;
             return std.fmt.bufPrint(buf, "{s}", .{row.text}) catch buf;
         };
         return "the plan";
@@ -107,15 +110,15 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
     var l: List = .{ .out = out };
     switch (group) {
         .root => {
-            if (p.is(&.{ .now, .next, .todo, .step, .idea, .need })) {
+            if (p.is(&.{ .now, .next, .todo, .step, .idea, .need, .entry })) {
                 l.plan("⏎", switch (p.kind.?) {
                     .now => "Go to it",
                     .idea => "Plan it",
-                    .need => "Open it",
+                    .need, .entry => "Open it",
                     else => "Start it",
                 }, '\r', "\r", true);
             }
-            if (p.is(&.{ .now, .next, .todo, .step, .goal, .backlog, .made })) l.plan("▢", "Its card", ' ', " ", true);
+            if (p.is(&.{ .now, .next, .todo, .step, .goal, .backlog, .made, .entry })) l.plan("▢", "Its card", ' ', " ", true);
             const first = l.n;
             l.sub("Ticket", 't', .ticket);
             l.sub("Session", 's', .session);
@@ -130,17 +133,17 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             out[first + 4].column = true;
         },
         .ticket => {
-            const moves = p.is(&.{ .next, .todo });
+            const moves = p.is(&.{ .next, .todo }) or p.in_next;
             l.planOr("!", "Priority", 'p', "p", p.has(.priority), "only a ticket still open");
             l.planOr("✎", "Edit", 'e', "e", p.has(.edit) or p.idea, "only a ticket not yet done");
-            l.planOr("→", "Into a goal", 'a', "a", p.has(.goal) and p.is(&.{ .step, .todo, .next }), "only a ticket to do");
+            l.planOr("→", "Into a goal", 'a', "a", p.has(.goal) and p.is(&.{ .step, .todo, .next, .entry }), "only a ticket to do");
             l.planOr("○", "To to-do", 't', "t", p.has(.to_todo), "only from the backlog");
             if (p.is(&.{.made})) {
                 l.planOr("✔", "It works", 'y', "y", true, "");
                 l.planOr("✗", "It is not right", 'n', "n", true, "");
             } else l.planOr("◇", "To next", 'n', "w", p.has(.to_next), "only a ticket to do");
             l.planOr("◆", "To the top of next", 'N', "W", p.has(.to_next), "only a ticket to do");
-            l.planOr("−", "Out of next", 'o', "x", p.is(&.{.next}), "it is not in next");
+            l.planOr("−", "Out of next", 'o', "x", p.is(&.{.next}) or p.in_next, "it is not in next");
             l.planOr("↓", "Move down", 'j', "J", moves, "only a row in next or to do");
             l.planOr("↑", "Move up", 'k', "K", moves, "only a row in next or to do");
             l.planOr("×", "Close", 'x', ">", p.has(.close), "only a ticket to do");

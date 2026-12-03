@@ -65,7 +65,7 @@ key Enter
 check "a sentence typed to a pane in a mode takes it out and reaches the pane whole" await eval 'inner capture-pane -p -t orchestrator:orch | grep -qx after-mode-jkdufltb && ! in_mode'
 : >$tmp/babylon
 check "and none of it Plan, which stays open" eval '[[ ! -s $tmp/babylon ]] && shows "$plan_up"'
-check "beside the column the border is short: the name of the thing gone into takes the later tabs' place" shows 'Making ─ › standing'
+check "beside the column the border is short: the name of the thing gone into takes the later tabs' place" shows 'Making ─ › where it is'
 print -rn -- $'\e[?1000h\e[?1006h' >$tmp/clicks
 # keys sent to a pane left in a mode by a failed step above are the mode's, and tmux never returns
 in_mode && inner send-keys -X -t orchestrator:orch cancel

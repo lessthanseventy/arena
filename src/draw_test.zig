@@ -733,8 +733,8 @@ test "a selection is dropped when a redraw puts other text under it" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],
         \\"plan":{"now":[],"next":[
-        \\{"ticket":1,"repo":"arena","title":"one thing","why":"why one"},
-        \\{"ticket":2,"repo":"arena","title":"two things","why":"why two"}],
+        \\{"ticket":1,"repo":"arena","title":"one thing","why":"why one","held":{"why":"cap"}},
+        \\{"ticket":2,"repo":"arena","title":"two things","why":"why two","held":{"why":"cap"}}],
         \\"goals":[],"landed_today":{"count":0,"newest":[]},
         \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
@@ -747,7 +747,7 @@ test "a selection is dropped when a redraw puts other text under it" {
     app.term_w = 100;
     app.view_h = 31;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1, .deep = true, .deep_kind = .alone };
+    app.home = .{ .alone = false, .focus = .plan, .plan_pick = 1, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.why, 0) };
     app.side_folded = true;
     var shot: Writer.Allocating = .init(std.testing.allocator);
     defer shot.deinit();
@@ -762,8 +762,8 @@ test "a selection is dropped when a redraw puts other text under it" {
     var swapped = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],
         \\"plan":{"now":[],"next":[
-        \\{"ticket":2,"repo":"arena","title":"two things","why":"why two"},
-        \\{"ticket":1,"repo":"arena","title":"one thing","why":"why one"}],
+        \\{"ticket":2,"repo":"arena","title":"two things","why":"why two","held":{"why":"cap"}},
+        \\{"ticket":1,"repo":"arena","title":"one thing","why":"why one","held":{"why":"cap"}}],
         \\"goals":[],"landed_today":{"count":0,"newest":[]},
         \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
@@ -1288,7 +1288,7 @@ test "beside an open card the frame stays as the rail alone: its tabs, its thing
     var named = false;
     for (slot.y + 1..slot.y + slot.h) |y| {
         const row = try screenRow(out.buffered(), app.term_w, y, &line);
-        named = named or std.mem.indexOf(u8, row, "standing alone") != null;
+        named = named or std.mem.indexOf(u8, row, "building") != null;
     }
     try std.testing.expect(named);
 }
@@ -2077,26 +2077,6 @@ test "the working line says how many are being made and each one's name, state a
     try std.testing.expect(narrow.find(cut, 0, 52, "second") == null);
 }
 
-test "a picked goal's right side is that goal alone: its title and bar, then its steps in groups, a waiting step in from the one it waits on" {
-    var board = try tickets.Board.parse(std.testing.allocator, working_board);
-    defer board.deinit();
-    var shot = try planGridOn(&board, 120, .making);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const title = anyRow(&shot.grid, "0 of 4 made").?;
-    try std.testing.expect(shot.grid.find(title - 1, 40, 120, "a goal with a chain") != null);
-    const making = anyRow(&shot.grid, "being made 1").?;
-    const ready = anyRow(&shot.grid, "ready 1").?;
-    const waiting = anyRow(&shot.grid, "waiting 2").?;
-    try std.testing.expect(title < making and making < ready and ready < waiting);
-    try std.testing.expect(shot.grid.find(making + 1, 40, 120, "#81") != null);
-    const blocker = shot.grid.find(ready + 1, 40, 120, "#83").?;
-    try std.testing.expectEqual(blocker, shot.grid.find(waiting + 1, 40, 120, "#84").?);
-    try std.testing.expectEqual(blocker + 2, shot.grid.find(waiting + 2, 40, 120, "#85").?);
-    // what another goal holds, or no goal does, is not this goal's to say
-    for (title..38) |y| try std.testing.expect(shot.grid.find(y, 40, 120, "#82") == null);
-    try std.testing.expect(anyRow(&shot.grid, "everything being made") == null);
-}
-
 test "a landed thing's pane lists its evidence: a picture and a note, each by its line, or its file's name with none" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"made":[{"ticket":6,"repo":"arena","short":"The clipboard holds",
@@ -2172,7 +2152,7 @@ test "a decision's pane says the option recommended and the risks above its opti
     try std.testing.expect(at[0].? < at[1].? and at[1].? < at[2].? and at[2].? < at[3].?);
 }
 
-test "a ticket's open comments are counted on its row and in its pane, and a to-try item says the reviewer's advice" {
+test "a ticket's open comments are counted on its row in Making's pane, and a to-try item says the reviewer's advice" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":81,"repo":"arena","title":"first in flight","kind":"ticket","status":"doing",
         \\"open_comments":{"note":1,"must_answer":0,"must_change":2}}],
@@ -2196,32 +2176,16 @@ test "a ticket's open comments are counted on its row and in its pane, and a to-
     var grid = try bench.Grid.init(out.buffered());
     try std.testing.expect(anyRow(&grid, "reviewer Small and safe; I would try it once.") != null);
 
-    // past the working line, onto Making's first row
-    try plan_ctl.planKey(&app, "j");
-    try plan_ctl.planKey(&app, "j");
-    app.side_of = 81;
-    try app.side.appendSlice(std.testing.allocator,
-        \\#81 first in flight
-        \\arena · doing · med
-        \\
-        \\What it is for.
-        \\
-        \\comments:
-        \\  [must_change, open, reviewer] src/a.zig:3
-        \\    This cannot land as it is.
-        \\
-        \\stages (newest first):
-        \\  1 gate ok 3s
-    );
+    // past the working line, onto Making's first line, and into it
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    app.home.?.plan_pick = sheet.pickRange(.rail).?.first;
+    try plan_ctl.planKey(&app, "\r");
+    app.home.?.detail = null;
     out = .fixed(&buf);
     try planView(&app, &out, app.home.?);
     grid = try bench.Grid.init(out.buffered());
     try std.testing.expect(anyRow(&grid, "#81 !2 first in flight") != null);
-
-    try std.testing.expect(anyRow(&grid, "comments 2 must change · 1 note") != null);
-    const head = anyRow(&grid, "COMMENTS").?;
-    try std.testing.expectEqual(head + 1, anyRow(&grid, "[must_change, open, reviewer] src/a.zig:3").?);
-    try std.testing.expectEqual(head + 2, anyRow(&grid, "This cannot land as it is.").?);
 }
 
 test "a ticket's comments are moved from after its words to before them" {

@@ -1,0 +1,411 @@
+//! Making's panels: counts of what is being made, each a short list of lines, and for one line the
+//! tickets it counts with why each is where it is. Everything is read off the board babylon gave;
+//! `scope` is the repos the plan is narrowed to (none for all).
+const std = @import("std");
+const tickets = @import("board.zig");
+const sheets = @import("plan.zig");
+
+pub const Panel = enum(u8) {
+    where,
+    goals,
+    why,
+    parked,
+    look,
+    repos,
+
+    pub fn title(p: Panel) []const u8 {
+        return switch (p) {
+            .where => "where it is",
+            .goals => "for what",
+            .why => "why next isn't starting",
+            .parked => "parked",
+            .look => "needs a look",
+            .repos => "by repo",
+        };
+    }
+};
+
+pub const panels = std.enums.values(Panel);
+
+/// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
+/// them are moving, a repo's its slots and what it has next and parked.
+pub const Line = struct {
+    label: []const u8,
+    count: usize = 0,
+    moving: ?usize = null,
+    epic: ?u32 = null,
+    repo: ?[]const u8 = null,
+    paused: bool = false,
+    cap: ?u32 = null,
+    next: usize = 0,
+    parked: usize = 0,
+};
+
+pub const max_lines = 96;
+
+pub const Lines = struct {
+    items: [max_lines]Line = undefined,
+    n: usize = 0,
+
+    fn add(l: *Lines, line: Line) void {
+        if (l.n == l.items.len) return;
+        l.items[l.n] = line;
+        l.n += 1;
+    }
+
+    pub fn slice(l: *const Lines) []const Line {
+        return l.items[0..l.n];
+    }
+};
+
+/// A ticket of a line and why it is there.
+pub const Entry = struct { ticket: u32, repo: ?[]const u8, name: []const u8, why: []const u8 };
+
+pub const Found = struct {
+    items: [sheets.max_rows]Entry = undefined,
+    n: usize = 0,
+    /// How many there are, past the room for them.
+    total: usize = 0,
+    buf: [16 * 1024]u8 = undefined,
+    used: usize = 0,
+    find: []const u8 = "",
+
+    fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
+        if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
+        f.total += 1;
+        if (f.n == f.items.len) return;
+        const why = std.fmt.bufPrint(f.buf[f.used..], fmt, args) catch "";
+        const start = f.used;
+        f.used += why.len;
+        f.items[f.n] = .{ .ticket = ticket, .repo = repo, .name = name, .why = f.buf[start..f.used] };
+        f.n += 1;
+    }
+
+    pub fn slice(f: *const Found) []const Entry {
+        return f.items[0..f.n];
+    }
+};
+
+/// What the panels are narrowed to: the repos (none for all) and the find line.
+pub const Scope = struct {
+    repos: []const []const u8 = &.{},
+    find: []const u8 = "",
+
+    fn has(scope: Scope, repo: ?[]const u8) bool {
+        if (scope.repos.len == 0) return true;
+        for (scope.repos) |r| if (std.mem.eql(u8, r, repo orelse "")) return true;
+        return false;
+    }
+};
+
+const where_labels = [_][]const u8{ "building", "fixing a red gate", "gate queue", "verifying", "review", "installing", "held for you" };
+
+/// Whether a Claude is at it: it holds one of its repo's slots.
+fn building(item: tickets.NowItem) bool {
+    return std.mem.eql(u8, item.state, "building");
+}
+
+fn whereOf(item: tickets.NowItem) usize {
+    const eql = std.mem.eql;
+    const stage = item.stage orelse "";
+    if (item.waiting_on != null) return 6;
+    if (eql(u8, stage, "failed")) return 1;
+    if (eql(u8, stage, "queued")) return 2;
+    if (eql(u8, stage, "verifying")) return 3;
+    if (eql(u8, stage, "reviewing")) return 4;
+    if (eql(u8, stage, "landing") or eql(u8, stage, "landed") or eql(u8, item.state, "landing")) return 5;
+    return 0;
+}
+
+const why_labels = [_][]const u8{ "slot full", "waits on a ticket", "same files", "load", "you" };
+
+/// Which of `why_labels` holds `item` of next back; none when nothing does (it will start).
+fn whyOf(item: tickets.Next) ?usize {
+    const eql = std.mem.eql;
+    if (item.held) |held| {
+        if (eql(u8, held.why, "blocked")) return 1;
+        if (eql(u8, held.why, "overlap")) return 2;
+        for ([_][]const u8{ "cap", "repo cap", "project cap", "gate queue" }) |cap| if (eql(u8, held.why, cap)) return 0;
+        if (std.mem.indexOf(u8, held.why, "load") != null) return 3;
+        if (eql(u8, held.why, "asked") or eql(u8, held.why, "sent back")) return 4;
+    }
+    if (tickets.Wait.first(item.waits_on)) |on| if (on.ticket != null) return 1;
+    return null;
+}
+
+fn inNow(given: *const tickets.Plan, ticket: u32) bool {
+    for (given.now) |item| if (item.ticket == ticket) return true;
+    return false;
+}
+
+fn cardOf(b: *const tickets.Board, id: u32) ?*const tickets.Card {
+    for (b.cards()) |*card| if (card.id == id) return card;
+    return null;
+}
+
+fn repoOf(b: *const tickets.Board, given: *const tickets.Plan, id: u32) ?[]const u8 {
+    if (cardOf(b, id)) |card| return card.repo;
+    for (given.now) |item| if (item.ticket == id) return item.repo;
+    for (given.next) |item| if (item.ticket == id) return item.repo;
+    return null;
+}
+
+fn nameOf(b: *const tickets.Board, given: *const tickets.Plan, id: u32) []const u8 {
+    if (cardOf(b, id)) |card| return card.name();
+    for (given.now) |item| if (item.ticket == id) return item.name();
+    for (given.next) |item| if (item.ticket == id) return item.name();
+    return "";
+}
+
+fn isOpen(goal: tickets.Goal) bool {
+    return goal.total == 0 or goal.landed < goal.total;
+}
+
+fn stepOpen(step: tickets.Step) bool {
+    return !std.mem.eql(u8, step.state, "landed") and !std.mem.eql(u8, step.state, "closed");
+}
+
+fn goalIn(b: *const tickets.Board, given: *const tickets.Plan, goal: tickets.Goal, scope: Scope) bool {
+    if (scope.repos.len == 0) return true;
+    for (goal.steps) |step| if (scope.has(repoOf(b, given, step.ticket))) return true;
+    return false;
+}
+
+/// The open goals in scope, by their place among the plan's; the line after them is for what
+/// is in no goal.
+fn openGoals(b: *const tickets.Board, scope: Scope, out: *[max_lines]usize) usize {
+    const given = b.plan() orelse return 0;
+    var n: usize = 0;
+    for (given.goals, 0..) |goal, i| {
+        if (!isOpen(goal) or !goalIn(b, given, goal, scope) or n == out.len) continue;
+        out[n] = i;
+        n += 1;
+    }
+    return n;
+}
+
+fn inGoals(given: *const tickets.Plan, ticket: u32) bool {
+    for (given.goals) |goal| for (goal.steps) |step| if (step.ticket == ticket) return true;
+    return false;
+}
+
+fn repoNames(b: *const tickets.Board, scope: Scope) []const []const u8 {
+    return if (scope.repos.len > 0) scope.repos else b.names;
+}
+
+/// The lines of `panel`, each with how many tickets it holds.
+pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) void {
+    out.n = 0;
+    const given = b.plan() orelse return;
+    var found: Found = undefined;
+    switch (panel) {
+        .where => for (where_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
+        .why => for (why_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
+        .parked => out.add(.{ .label = "parked", .count = countOf(b, scope, panel, 0, &found) }),
+        .look => for ([_][]const u8{ "stuck", "sent back" }, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
+        .goals => {
+            var which: [max_lines]usize = undefined;
+            const n = openGoals(b, scope, &which);
+            for (which[0..n], 0..) |gi, i| {
+                const goal = given.goals[gi];
+                var moving: usize = 0;
+                for (goal.steps) |step| moving += @intFromBool(inNow(given, step.ticket));
+                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused });
+            }
+            out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n, &found) });
+        },
+        .repos => for (repoNames(b, scope), 0..) |repo, i| {
+            var line: Line = .{ .label = repo, .repo = repo, .count = countOf(b, scope, panel, i, &found) };
+            for (given.now) |item| line.moving = (line.moving orelse 0) + @intFromBool(std.mem.eql(u8, item.repo orelse "", repo) and building(item));
+            line.moving = line.moving orelse 0;
+            for (given.next) |item| line.next += @intFromBool(!inNow(given, item.ticket) and std.mem.eql(u8, item.repo orelse "", repo));
+            for (b.cards()) |*card| line.parked += @intFromBool(card.parked != null and !card.isEpic() and std.mem.eql(u8, card.repo orelse "", repo));
+            if (b.autoState()) |auto| line.cap = auto.repo_caps.map.get(repo);
+            out.add(line);
+        },
+    }
+}
+
+fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, found: *Found) usize {
+    found.n = 0;
+    found.total = 0;
+    found.used = 0;
+    collect(b, scope, 0, panel, line, found);
+    return found.total;
+}
+
+/// The tickets line `line` of `panel` counts, `epoch` the second their ages are counted from.
+pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, line: usize, out: *Found) void {
+    const given = b.plan() orelse return;
+    out.find = scope.find;
+    switch (panel) {
+        .where => for (given.now) |item| {
+            if (!scope.has(item.repo) or whereOf(item) != line) continue;
+            nowEntry(out, item, epoch);
+        },
+        .goals => {
+            var which: [max_lines]usize = undefined;
+            const n = openGoals(b, scope, &which);
+            if (line < n) {
+                for ([_]bool{ true, false }) |moving| for (given.goals[which[line]].steps) |step| {
+                    if (!stepOpen(step) or inNow(given, step.ticket) != moving or !scope.has(repoOf(b, given, step.ticket))) continue;
+                    stepEntry(b, given, out, step.ticket, epoch);
+                };
+            } else {
+                for (given.now) |item| if (!inGoals(given, item.ticket) and scope.has(item.repo)) nowEntry(out, item, epoch);
+                for (given.next) |item| if (!inGoals(given, item.ticket) and !inNow(given, item.ticket) and scope.has(item.repo)) stepEntry(b, given, out, item.ticket, epoch);
+            }
+        },
+        .why => for (given.next) |item| {
+            if (inNow(given, item.ticket) or !scope.has(item.repo) or whyOf(item) != line) continue;
+            whyEntry(b, given, out, item, line);
+        },
+        .parked => for (b.cards()) |*card| {
+            if (card.parked == null or card.isEpic() or !scope.has(card.repo)) continue;
+            out.add(card.id, card.repo, card.name(), "{s}", .{card.parked.?.why});
+        },
+        .look => {
+            for (given.now) |item| {
+                if (!scope.has(item.repo)) continue;
+                const failed = std.mem.eql(u8, item.stage orelse "", "failed");
+                if (line == 0 and item.stalled != null) out.add(item.ticket, item.repo, item.name(), "{s}", .{item.stalled.?});
+                if (line == 1 and failed) out.add(item.ticket, item.repo, item.name(), "gate red", .{});
+            }
+            if (line == 1) for (given.next) |item| {
+                if (inNow(given, item.ticket) or !scope.has(item.repo)) continue;
+                if (item.held) |held| if (std.mem.eql(u8, held.why, "sent back")) out.add(item.ticket, item.repo, item.name(), "sent back, needs you", .{});
+            };
+        },
+        .repos => {
+            const names = repoNames(b, scope);
+            if (line >= names.len) return;
+            const repo = names[line];
+            for (given.now) |item| if (std.mem.eql(u8, item.repo orelse "", repo)) nowEntry(out, item, epoch);
+            for (given.next, 1..) |item, place| {
+                if (inNow(given, item.ticket) or !std.mem.eql(u8, item.repo orelse "", repo)) continue;
+                out.add(item.ticket, item.repo, item.name(), "next {d}", .{place});
+            }
+            for (b.cards()) |*card| {
+                if (card.parked == null or card.isEpic() or !std.mem.eql(u8, card.repo orelse "", repo)) continue;
+                out.add(card.id, card.repo, card.name(), "parked: {s}", .{card.parked.?.why});
+            }
+        },
+    }
+}
+
+fn nowEntry(out: *Found, item: tickets.NowItem, epoch: i64) void {
+    var age: [16]u8 = undefined;
+    const how = sheets.ago(&age, item.since, epoch);
+    if (item.waiting_on) |on| {
+        var said: [96]u8 = undefined;
+        return out.add(item.ticket, item.repo, item.name(), "{s}", .{on.say(&said)});
+    }
+    if (item.stalled) |why| return out.add(item.ticket, item.repo, item.name(), "stuck: {s}", .{why});
+    out.add(item.ticket, item.repo, item.name(), "{s} {s}", .{ where_labels[whereOf(item)], how });
+}
+
+/// A step of a goal: where it is, or why it is not moving.
+fn stepEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, ticket: u32, epoch: i64) void {
+    const repo = repoOf(b, given, ticket);
+    const name = nameOf(b, given, ticket);
+    for (given.now) |item| if (item.ticket == ticket) return nowEntry(out, item, epoch);
+    for (given.next, 1..) |item, place| if (item.ticket == ticket) {
+        if (whyOf(item)) |kind| return whyEntry(b, given, out, item, kind);
+        return out.add(ticket, repo, name, "next {d}", .{place});
+    };
+    if (cardOf(b, ticket)) |card| {
+        if (card.parked) |p| return out.add(ticket, repo, name, "parked: {s}", .{p.why});
+        if (card.blocked_by.len > 0) return out.add(ticket, repo, name, "waits on #{d}", .{card.blocked_by[0]});
+    }
+    out.add(ticket, repo, name, "", .{});
+}
+
+/// A ticket of next that is not starting, with what holds it.
+fn whyEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, item: tickets.Next, kind: usize) void {
+    switch (kind) {
+        0 => {
+            var holders: [120]u8 = undefined;
+            var w: std.Io.Writer = .fixed(&holders);
+            var held: usize = 0;
+            for (given.now) |now| if (building(now) and std.mem.eql(u8, now.repo orelse "", item.repo orelse "")) {
+                w.print("{s}#{d}", .{ if (held > 0) " " else "", now.ticket }) catch {};
+                held += 1;
+            };
+            const cap = if (b.autoState()) |auto| auto.repo_caps.map.get(item.repo orelse "") else null;
+            if (cap) |c| {
+                out.add(item.ticket, item.repo, item.name(), "{s} {d}/{d}: {s}", .{ item.repo orelse "", held, c, w.buffered() });
+            } else out.add(item.ticket, item.repo, item.name(), "{s}: {s}", .{ item.repo orelse "", w.buffered() });
+        },
+        1 => {
+            const on: ?u32 = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item);
+            if (on) |t| out.add(item.ticket, item.repo, item.name(), "waits on #{d}", .{t}) else out.add(item.ticket, item.repo, item.name(), "waits on a ticket", .{});
+        },
+        2 => if (item.held) |held| if (held.by) |t| out.add(item.ticket, item.repo, item.name(), "same files as #{d}", .{t}) else out.add(item.ticket, item.repo, item.name(), "same files", .{}) else out.add(item.ticket, item.repo, item.name(), "same files", .{}),
+        3 => out.add(item.ticket, item.repo, item.name(), "{s}", .{item.held.?.why}),
+        else => {
+            var buf: [64]u8 = undefined;
+            out.add(item.ticket, item.repo, item.name(), "{s}", .{item.held.?.word(&buf)});
+        },
+    }
+}
+
+fn waitTicket(item: tickets.Next) ?u32 {
+    return if (tickets.Wait.first(item.waits_on)) |on| on.ticket else null;
+}
+
+/// What the head says: each repo's slots, `arena 1/1 · babylon 2/2`, then what auto started.
+pub fn headWords(b: *const tickets.Board, scope: Scope, buf: []u8) []const u8 {
+    const given = b.plan() orelse return "";
+    var w: std.Io.Writer = .fixed(buf);
+    for (repoNames(b, scope)) |repo| {
+        var working: usize = 0;
+        for (given.now) |item| working += @intFromBool(std.mem.eql(u8, item.repo orelse "", repo) and building(item));
+        const cap = if (b.autoState()) |auto| auto.repo_caps.map.get(repo) else null;
+        if (working == 0 and cap == null) continue;
+        if (w.buffered().len > 0) w.writeAll(" · ") catch break;
+        if (cap) |c| w.print("{s} {d}/{d}", .{ repo, working, c }) catch break else w.print("{s} {d}", .{ repo, working }) catch break;
+    }
+    return w.buffered();
+}
+
+/// `auto started 2 of 3 · 6 in flight`.
+pub fn autoWords(b: *const tickets.Board, buf: []u8) []const u8 {
+    const given = b.plan() orelse return "";
+    if (b.autoState()) |auto| if (auto.on) return std.fmt.bufPrint(buf, "auto started {d} of {d} · {d} in flight", .{ auto.working, auto.cap, given.now.len }) catch "";
+    return std.fmt.bufPrint(buf, "{d} in flight", .{given.now.len}) catch "";
+}
+
+test "the panels count the fixture board's work, and each line's tickets are as many as its count" {
+    const gpa = std.testing.allocator;
+    var b = try tickets.Board.parse(gpa, @embedFile("fixtures/snapshot-board.json"));
+    defer b.deinit();
+    var ls: Lines = undefined;
+    var found: Found = undefined;
+    for (panels) |panel| {
+        lines(&b, .{}, panel, &ls);
+        try std.testing.expect(ls.n > 0);
+        for (ls.slice(), 0..) |line, i| {
+            found = .{};
+            collect(&b, .{}, 0, panel, i, &found);
+            try std.testing.expectEqual(line.count, found.total);
+        }
+    }
+    lines(&b, .{}, .where, &ls);
+    // two building, one gate queue, one verifying, 1436 held on the human: the 6 in flight
+    try std.testing.expectEqualStrings("building", ls.items[0].label);
+    try std.testing.expectEqual(@as(usize, 3), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[2].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[6].count);
+}
+
+test "a repo narrows every panel to its tickets" {
+    const gpa = std.testing.allocator;
+    var b = try tickets.Board.parse(gpa, @embedFile("fixtures/snapshot-board.json"));
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{ .repos = &.{"babylon"} }, .where, &ls);
+    var all: usize = 0;
+    for (ls.slice()) |line| all += line.count;
+    try std.testing.expectEqual(@as(usize, 1), all);
+}

@@ -28,11 +28,14 @@ board_json <<'BOARD'
 "landed_today":{"count":0,"newest":[]},"not_planned":{"count":2,"follow_ups":0,"by_repo":{"q":1,"z":1}}}}
 BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
-check "the plan opens on Making: the tabs in the border of one frame, what the picked thing is over its right" await shows '╭─ Want ─ Making ─ Made .*┬─ goal #600 '
-check "its rail lists each open goal, a bar and its landed of total" see '▌◆ Ship the lanes +━──── 1/3'
-check "then what stands alone, in no goal, with its count" see '▪ standing alone +3'
-check "the right holds the picked goal's steps" see '#704 +Wire the lanes +waits on #701'
-check "the bottom border has the menu's key and the picked row's own" see '╰ ⌃space menu   → open   space card ─'
+check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want ─ Making ─ Made '
+check "the first panel says where the tickets are, each a count" see 'where it is'
+check "and the bottom pane lists the picked line's tickets" see '#701 +First building'
+key l
+check "l moves to the next panel, for what: each open goal, its landed of total" see '▌ Ship the lanes +1/2'
+check "then what is in no goal, with its count" see 'no goal +3'
+check "the bottom pane follows the pick: the goal's tickets" see '#704 +Wire the lanes'
+check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
 key C-Space
 check "m opens the menu on the picked goal, its card first" see '◆ #600 Ship the lanes'
 see 'Its card +␣'
@@ -47,13 +50,12 @@ check "priority from the menu asks which, on the plan's foot" see '\? priority o
 key h
 check "and the one chosen is asked of babylon" await last 'update 600 --priority high'
 key j
-check "j picks the next thing down the rail, the right showing its tickets" see '┬─ standing alone: in no goal'
-check "its rows, each with its state" see '#702 +Second landing +●●◐○ verifying'
-check "and next ones, with no word for being next" see '○ #7 +Lights +│'
+check "j picks the next line down the panel, the pane showing its tickets" see 'no goal · '
+check "its rows, each by repo and its why" see 'arena +#9 +Doors'
 key k
-check "k picks the one above" see '┬─ goal #600 '
-key l j j
-check "inside a goal, a step already made is picked" see '▌✔ #705 '
+check "k picks the one above" see 'Ship the lanes · '
+key Enter j
+check "inside a goal's line, its last open ticket is picked" see '▌ +arena +#704 '
 check "and its ⏎ is said to open its card, not to start it" see '← back   ⏎ its card   space card'
 key h
 
@@ -82,7 +84,7 @@ check "what is planned and waits its turn, a row for each repo" see '▪ q +1'
 check "the follow-ups to triage" see 'follow-ups to triage 0'
 check "and the backlog" see '▪ backlog +1'
 key Tab
-check "Tab on Want goes round to Making" see '▌◆ Ship the lanes'
+check "Tab on Want goes round to Making" see '▌ Ship the lanes'
 key BTab
 check "shift-Tab goes back to Want" see 'ideas, not yet steps'
 key BTab
@@ -90,14 +92,14 @@ check "and again to Lately" see 'doors after lights'
 key BTab
 check "and to Made" see 'landed · 1 not tried yet'
 key BTab
-check "and to Making" see '▌◆ Ship the lanes'
+check "and to Making" see '▌ Ship the lanes'
 mouse_tab() { local at=$(spot "$1"); click ${(z)at} }
 mouse_tab ' Made '
 check "a click on the Made label shows Made" await shows 'landed · 1 not tried yet'
 mouse_tab ' Want '
 check "a click on the Want label shows Want" await shows 'ideas, not yet steps'
 mouse_tab ' Making '
-check "and on the Making label shows Making" await shows '▌◆ Ship the lanes'
+check "and on the Making label shows Making" await shows '▌ Ship the lanes'
 
 mouse 35 118 1 M
 key Tab
@@ -114,19 +116,18 @@ check "and back on Want it is where it was left" see '▌▪ z'
 key Tab
 
 : >$tmp/babylon
-key l
-check "l goes into the picked goal: the border says which, its steps are the rail" see 'Lately ─ › #600'
-check "the pick on its first step, the right showing that step's ticket" see '▌◆ #701 First'
-check "its stage" see 'stage +building'
+click ${(z)$(spot 'Ship the lanes')}
+check "a click on a goal's line picks it, the pane below holding its tickets" see 'Ship the lanes · 2'
+key Enter
+check "⏎ steps into the pane: its first ticket is picked" see '▌ +arena +#701 +First building'
 key j
-check "j picks the next step, waiting on the first" see 'stage +waiting'
+check "j picks the next ticket, waiting on the first" see '▌ +arena +#704 +Wire the lanes +waits on #701'
 key h
-check "h comes back out to the tab's things, the pick on the goal" see '▌◆ Ship the lanes'
-check "the border no longer names it" hides 'Lately ─ ›'
+check "h comes back out to the panels, the pick on the goal" see '▌ Ship the lanes'
 key Right
-check "→ goes into it too" see 'Lately ─ › #600'
+check "→ moves to the next panel" see '▌ +slot full'
 key Left
-check "and ← comes out" see '▌◆ Ship the lanes'
+check "and ← comes back" see '▌ Ship the lanes'
 menu g d
 check "d on a goal drives towards it, through babylon" await last 'drive 600'
 menu g N
@@ -135,12 +136,12 @@ menu g t
 check "to to-do" await last 'move-goal 600 --to todo'
 menu g b
 check "and to the backlog" await last 'move-goal 600 --to backlog'
-check "the pick stays on the goal" see '▌◆ Ship the lanes'
+check "the pick stays on the goal" see '▌ Ship the lanes'
 menu g s
 check "+ on a goal opens a new step for it in the middle column" see 'editing: new'
 key Escape
 gone 'editing: new'
-key l
+key Enter
 menu t p
 key h
 check "p on a step in flight, then h, raises its priority through babylon" await last 'update 701 --priority high'
@@ -156,29 +157,24 @@ key Enter
 check "a on a step asks which goal it goes into: j to no goal and ⏎ takes it out of its goal, through babylon" await last 'update 704 --epic none'
 key h
 key j
-check "j to standing alone, the right listing what stands alone" see '#702 +Second landing +●●◐○ verifying'
-key l
-check "l goes into it, the pick on the first ticket" see '▌◆ #702 Second'
+check "j to the no-goal line, the pane listing what is in no goal" see 'no goal · 3'
+key Enter
+check "⏎ steps into it, the pick on the first ticket" see '▌ +arena +#702 +Second landing'
 menu b g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
 gone '✗ gate +failed'
 key j
-check "j to a next ticket" see '▌○ #7 Lights +│'
+check "j to a next ticket" see '▌ +tlon +#7 +Lights'
 : >$tmp/babylon
 menu t j
 check "the menu's move down moves it down next, through babylon" await last 'next 7 --at 2'
 check "and the menu stays, for the next place" see 'Move down +j'
 key Escape Escape
-check "the pick going with it" see '▌○ #9 Doors'
-: >$tmp/babylon
-menu t k
-check "move up on that row moves it back up" await last 'next 9 --at 1'
-key Escape Escape
-check "the pick going with it" see '▌○ #7 Lights'
+check "the pick stays on the ticket in the pane" see '▌ +tlon +#7 +Lights'
 : >$tmp/babylon
 menu t u
-check "put it back undoes the move" await last 'next 9 --at 2'
+check "put it back undoes the move" await last 'next 7 --at 1'
 : >$tmp/babylon
 menu t o
 check "out of next takes it out, through babylon" await last 'next 7 --drop'
@@ -244,17 +240,17 @@ check "shift-Tab twice from Want goes to Made" see '✗ Slow redraw'
 key Tab
 key Tab
 key Tab
-check "and Tab three times is Making again, its pick where it was left" see '▌▪ standing alone'
-click ${(z)$(spot '◆ Ship the lanes')}
-check "a click on a rail row picks it" see '┬─ goal #600 '
-click ${(z)$(spot '▪ standing alone')}
-check "and on another picks that" see '┬─ standing alone: in no goal'
-click ${(z)$(spot '▪ standing alone')}
-check "a second click on the picked row is its Enter: it goes into the thing" see 'Lately ─ ›'
+check "and Tab three times is Making again, its pick where it was left" see '▌ no goal'
+click ${(z)$(spot 'Ship the lanes')}
+check "a click on a line picks it" see 'Ship the lanes · 2'
+click ${(z)$(spot 'no goal')}
+check "and on another picks that" see 'no goal · 3'
+click ${(z)$(spot 'no goal')}
+check "a second click on the picked line is its Enter: it steps into the pane" see '▌ +arena +#702'
 key h
 key k
 click ${(z)$(spot 'Wire the lanes')}
-check "a click on a row of the picked thing, on the right, goes into it with the pick on that row" see '▌○ #704'
+check "a click on a ticket of the pane steps into it with the pick on that ticket" see '▌ +arena +#704'
 key h
 mouse 35 118 1 M
 key Tab
@@ -307,17 +303,16 @@ check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claud
 key /
 key -l Light
 key Enter
-check "/ with part of a title keeps the things that hold it: what stands alone, with the one ticket" await shows '▪ standing alone +1'
-check "and the goals that hold nothing of it go" hides '◆ Ship the lanes'
+check "/ with part of a title keeps the things that hold it: the no-goal line, with the one ticket" await shows 'no goal +1'
 key Escape
-check "Escape clears it, the goal back" see '◆ Ship the lanes'
+check "Escape clears it, the goal back" see 'Ship the lanes +1/2'
 menu v r
 check "r opens the scope dropdown, a row for each repo" see 'tlon'
 key j
 key Enter
 check "j and ⏎ narrow the plan to one repo: the chip names it" await shows '◆ arena ▾'
-check "its goal stays" see '◆ Ship the lanes'
-check "and what stands alone is what is in that repo" see '▪ standing alone +2'
+check "its goal stays" see 'Ship the lanes'
+check "and what stands alone is what is in that repo" see 'no goal +2'
 key Tab
 key Tab
 key Tab
@@ -327,7 +322,7 @@ menu v r
 key k
 key Enter
 check "and the dropdown's all shows every one again" await shows '◆ all ▾'
-check "so that the repos are back" see '▪ standing alone +3'
+check "so that the repos are back" see 'no goal +3'
 
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
 menu v r
@@ -335,7 +330,7 @@ check "with projects r opens the scope dropdown, a row to all and each project" 
 key j
 key Enter
 check "j and ⏎ narrow to the project: the chip names it" await shows '◆ Shop ▾'
-check "and what stands alone is its repos'" see '▪ standing alone +2'
+check "and what stands alone is its repos'" see 'no goal +2'
 menu v r
 key k
 key Enter

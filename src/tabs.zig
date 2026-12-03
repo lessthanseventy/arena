@@ -5,6 +5,7 @@ const std = @import("std");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const text_mod = @import("text.zig");
+const making = @import("making.zig");
 
 pub const Tab = enum {
     want,
@@ -51,7 +52,7 @@ pub const See = struct {
 /// Whether a thing of `kind` has rows to go right into.
 pub fn opens(kind: sheets.Kind) bool {
     return switch (kind) {
-        .goal, .alone, .repo, .shelf, .made_goal => true,
+        .goal, .alone, .repo, .shelf, .made_goal, .line => true,
         else => false,
     };
 }
@@ -182,6 +183,11 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
                 if (!std.mem.eql(u8, card.repo orelse "", repo) or inGoals(given, card.id) or !see.finds(card.id, card.name(), card.repo)) continue;
                 s.add(.{ .kind = .todo, .pick = p, .ticket = card.id });
             };
+        },
+        .line => {
+            var found: making.Found = .{};
+            making.collect(b, .{ .repos = see.repos, .find = see.find }, 0, lineOf(d).panel, lineOf(d).line, &found);
+            for (found.slice()) |entry| s.add(.{ .kind = .entry, .pick = p, .ticket = entry.ticket });
         },
         .shelf => for (b.backlog()) |*card| {
             if (card.isEpic() or !see.inScope(card.repo) or !see.finds(card.id, card.name(), card.repo)) continue;
@@ -320,7 +326,7 @@ fn settled(given: *const tickets.Plan, d: Deep) ?Deep {
     switch (d.kind) {
         .goal => there.item = goalAt(given, d) orelse return null,
         .repo => there.item = repoAt(given, d) orelse return null,
-        .alone, .shelf => {},
+        .alone, .shelf, .line => {},
         .made_goal => if (given.madeGoal(d.ticket orelse 0) == null) return null,
         else => return null,
     }
@@ -358,17 +364,31 @@ fn open(goal: tickets.Goal) bool {
     return goal.total == 0 or goal.landed < goal.total;
 }
 
-/// Making's things: each open goal in babylon's order, then what stands alone, in no goal.
-fn makingThings(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Board, see: See) void {
-    for (given.goals, 0..) |goal, i| {
-        if (!open(goal) or !goalIn(given, b, goal, see)) continue;
-        s.add(.{ .kind = .goal, .pick = 0, .ticket = goal.epic, .item = i });
+/// A line of Making's panels as a thing gone into: its panel and its place in it, in `item`.
+pub fn lineItem(panel: making.Panel, line: usize) usize {
+    return @as(usize, @backingInt(panel)) << 8 | line;
+}
+
+pub const LineAt = struct { panel: making.Panel, line: usize };
+
+pub fn lineOf(d: Deep) LineAt {
+    return .{ .panel = @fromBackingInt(@intCast(@as(u8, @truncate(d.item >> 8)))), .line = d.item & 0xff };
+}
+
+/// The line the row picked is, of Making's panels.
+pub fn lineRow(row: sheets.Row) LineAt {
+    return lineOf(.{ .kind = .line, .item = row.item });
+}
+
+/// Making's things: every line of every panel, the first panel's first.
+fn makingThings(s: *sheets.Sheet, _: *const tickets.Plan, b: *const tickets.Board, see: See) void {
+    var ls: making.Lines = undefined;
+    for (making.panels) |panel| {
+        making.lines(b, .{ .repos = see.repos, .find = see.find }, panel, &ls);
+        for (ls.slice(), 0..) |line, i| {
+            s.add(.{ .kind = .line, .pick = 0, .item = lineItem(panel, i), .text = line.label, .count = line.count, .under = line.epic });
+        }
     }
-    var alone: sheets.Sheet = undefined;
-    alone.reset();
-    items(&alone, b, .{ .kind = .alone }, see, false);
-    const n = if (alone.n == 1 and alone.rows[0].kind == .note) 0 else alone.n;
-    s.add(.{ .kind = .alone, .pick = 0, .count = n });
 }
 
 /// Whether `goal` shows with the scope and the find line: a step of it in scope, and it or a step
@@ -564,6 +584,11 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
             return .{ .mark = if (moving) .moving else .waiting, .repo = repo, .name = goal.name(), .done = goal.landed, .total = goal.total, .bar = true };
         },
         .alone => return .{ .mark = .group, .name = "standing alone", .count = row.count },
+        .line => return .{ .mark = .group, .name = row.text, .count = row.count },
+        .entry => {
+            const card = cardOf(b, row.ticket orelse 0) orelse return .{ .name = "" };
+            return .{ .mark = .none, .repo = card.repo, .name = card.name() };
+        },
         .repo => return .{ .mark = .group, .repo = row.text, .name = row.text, .count = row.count },
         .shelf => return .{ .mark = .group, .name = row.text, .count = row.count },
         .note => return .{ .name = row.text, .count = if (row.text.len > 0 and std.mem.eql(u8, row.text, "follow-ups to triage")) row.count else null },
@@ -706,6 +731,7 @@ pub fn title(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 {
             break :blk idName(buf, goal.epic, goal.title, std.fmt.bufPrint(&count, " · {d} of {d}", .{ goal.landed, goal.total }) catch "");
         },
         .alone => "standing alone: in no goal",
+        .line => lineRow(row).panel.title(),
         .repo => std.fmt.bufPrint(buf, "{s}: to do, in no goal", .{row.text}) catch row.text,
         .shelf => "the backlog: kept for later",
         .idea => idName(buf, given.ideas[row.item].epic, given.ideas[row.item].title, ""),

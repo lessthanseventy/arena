@@ -1145,6 +1145,8 @@ test {
     _ = @import("win_foot.zig");
     _ = @import("win_detail.zig");
     _ = @import("draw_tabs.zig");
+    _ = @import("draw_making.zig");
+    _ = @import("making.zig");
     _ = @import("keybar.zig");
     _ = @import("goal.zig");
     _ = @import("queues.zig");

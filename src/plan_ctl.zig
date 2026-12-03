@@ -12,6 +12,7 @@ const win_repos = @import("win_repos.zig");
 const win_settings = @import("win_settings.zig");
 const win_into = @import("win_into.zig");
 const tabs = @import("tabs.zig");
+const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const side = @import("side.zig");
 const win_move = @import("win_move.zig");
@@ -418,7 +419,50 @@ pub fn planSheet(app: *const App, sheet: *sheets.Sheet) bool {
 
 /// What the rail is narrowed to: the scope picked and the find line.
 pub fn planSee(app: *const App) tabs.See {
+    const view = app.home orelse return .{ .find = app.findText() };
+    const row = repoRow(app);
+    if (view.tab == .making and view.making_repo > 0 and view.making_repo <= row.len) {
+        return .{ .repos = row[view.making_repo - 1 ..][0..1], .find = app.findText() };
+    }
     return .{ .repos = planScope(app), .find = app.findText() };
+}
+
+/// The repos Making's repo row lists after "all": the scope's, else every repo of the board.
+pub fn repoRow(app: *const App) []const []const u8 {
+    const scope = planScope(app);
+    if (scope.len > 0) return scope;
+    return if (app.board) |*b| b.names else &.{};
+}
+
+/// The repo row stepped on, round "all" and the repos; the panels of the new repo, the pick kept
+/// on the line it was on.
+fn stepRepo(app: *App, forward: bool) void {
+    const view = &app.home.?;
+    const n = repoRow(app).len + 1;
+    view.making_repo = (view.making_repo + (if (forward) 1 else n - 1)) % n;
+    app.dirty = true;
+    var sheet: sheets.Sheet = undefined;
+    if (planSheet(app, &sheet)) view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
+}
+
+/// Left or right from a line of Making's panels: the same place in the next panel, or its last
+/// line. Whether there was a panel that way.
+fn movePanel(app: *App, sheet: *const sheets.Sheet, forward: bool) bool {
+    const view = &app.home.?;
+    const row = sheet.picked(view.plan_pick) orelse return false;
+    const at = tabs.lineRow(row.*);
+    const to: usize = @as(usize, @backingInt(at.panel)) +% (if (forward) @as(usize, 1) else std.math.maxInt(usize));
+    if (to >= making.panels.len) return false;
+    var best: ?usize = null;
+    for (sheet.rows[0..sheet.n]) |r| {
+        if (r.kind != .line) continue;
+        const there = tabs.lineRow(r);
+        if (@as(usize, @backingInt(there.panel)) != to or there.line > at.line) continue;
+        best = r.pick;
+    }
+    view.plan_pick = best orelse return false;
+    app.dirty = true;
+    return true;
 }
 
 /// The plan shown on tab `to`: each tab keeps its own pick among its things, and a box in the
@@ -446,6 +490,10 @@ pub fn openMaking(app: *App) void {
     var sheet: sheets.Sheet = undefined;
     if (planSheet(app, &sheet)) if (sheet.pickRange(.rail)) |range| {
         view.plan_pick = range.first;
+        for (sheet.rows[0..sheet.n]) |row| if (row.kind == .line and row.under != null) {
+            view.plan_pick = row.pick.?;
+            break;
+        };
     };
     app.dirty = true;
 }
@@ -455,7 +503,7 @@ fn needCount(sheet: *const sheets.Sheet) usize {
 }
 
 pub fn deepOf(row: sheets.Row) tabs.Deep {
-    return .{ .kind = row.kind, .ticket = if (row.kind == .repo) tabs.repoKey(row.text) else row.ticket, .item = row.item };
+    return .{ .kind = row.kind, .ticket = if (row.kind == .repo) tabs.repoKey(row.text) else if (row.kind == .line) row.under else row.ticket, .item = row.item };
 }
 
 /// The rail made the rows of `thing`, the pick on its first.
@@ -568,7 +616,7 @@ pub fn pickedCard(app: *const App) ?*const tickets.Card {
     if (!planSheet(app, &sheet)) return null;
     const row = sheet.picked(view.plan_pick) orelse return null;
     if (row.kind == .need) return null;
-    return app.cardById(row.ticket orelse return null);
+    return app.cardById(row.ticket orelse row.under orelse return null);
 }
 
 /// Whether `item` is in the pipeline: landing, reviewing, verifying or queued.
@@ -579,7 +627,7 @@ fn isPipeline(item: tickets.NowItem) bool {
 /// Whether `row` is one ticket, whose peek a hover shows.
 pub fn opensInPlace(row: *const sheets.Row) bool {
     return row.ticket != null and switch (row.kind) {
-        .need, .now, .next, .step, .todo, .backlog, .made, .event => true,
+        .need, .now, .next, .step, .todo, .backlog, .made, .event, .entry => true,
         else => false,
     };
 }
@@ -801,10 +849,19 @@ pub fn planDo(app: *App, key: []const u8) !void {
         if (row.kind != .made) return;
         return verdict(app, row.ticket orelse return, is(key, &.{"y"}));
     }
-    if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and goDeeper(app)) return;
+    const on_panels = view.tab == .making and !view.deep and if (picked) |row| row.kind == .line else false;
+    if (is(key, &.{ "l", "\x1b[C", "\x1bOC" })) {
+        if (on_panels) {
+            if (movePanel(app, &sheet, true)) return;
+        } else if (goDeeper(app)) return;
+    }
     if (is(key, &.{ "h", "\x1b[D", "\x1bOD" })) {
-        _ = comeBack(app);
+        if (on_panels) _ = movePanel(app, &sheet, false) else _ = comeBack(app);
         return;
+    }
+    if (view.tab == .making and is(key, &.{ "]", "[" }) and if (picked) |row| row.win == .rail else false) {
+        leaveDeep(view);
+        return stepRepo(app, is(key, &.{"]"}));
     }
     if (is(key, &.{"+"})) {
         if (deepEpic(view, picked)) |epic| return newTicketIn(app, epic);
@@ -812,33 +869,38 @@ pub fn planDo(app: *App, key: []const u8) !void {
         return openGoal(app);
     }
     if (is(key, &.{"a"})) if (picked) |row| {
-        if (row.kind == .step or row.kind == .todo or row.kind == .next) if (row.ticket) |id| return win_into.open(app, id);
+        if (row.kind == .step or row.kind == .todo or row.kind == .next or row.kind == .entry) if (row.ticket) |id| return win_into.open(app, id);
     };
     if (is(key, &.{"/"})) return app.openFind();
     if (is(key, &.{"\x1b"}) and app.find_len > 0) return app.clearFind();
     if (is(key, &.{"r"})) return win_scope.open(app);
     if (is(key, &.{"d"})) if (picked) |row| {
         if (row.kind == .goal) return drive(app, row.ticket.?);
+        if (row.kind == .line) if (row.under) |epic| return drive(app, epic);
     };
     if (is(key, &.{ "C", "Q", "F" })) if (pickedCard(app)) |card| {
         if (!card.isEpic()) return openComment(app, card.id, if (is(key, &.{"Q"})) "--must-answer" else if (is(key, &.{"F"})) "--must-change" else "");
     };
     if (is(key, &.{ "w", "t", "b" })) if (picked) |row| {
-        if (row.kind == .goal or row.kind == .idea) return moveGoal(app, row.ticket.?, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog");
+        const epic = if (row.kind == .line) row.under else row.ticket;
+        if (row.kind == .goal or row.kind == .idea or (row.kind == .line and epic != null)) return moveGoal(app, epic.?, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog");
     };
     if (is(key, &.{ "J", "K", "x", "e" })) {
         const row = picked orelse return;
         if (row.kind == .idea) return ideaKey(app, row, key);
         if (row.kind == .todo and is(key, &.{ "J", "K" })) return moveTodo(app, &sheet, row, is(key, &.{"J"}));
         if (row.kind == .backlog and is(key, &.{"x"})) return openClose(app, row.ticket orelse return);
-        if (row.kind != .next) {
+        const b = &app.board.?;
+        // a ticket of next listed in Making's pane is moved in next, the pick staying on its line
+        const listed = row.kind == .entry and sheets.nextPlace(b.plan().?, row.ticket.?) != null;
+        if (row.kind != .next and !listed) {
             if (is(key, &.{"e"})) try modal_ctl.act(app, .edit);
             return;
         }
-        const b = &app.board.?;
+        var kept = view.plan_pick;
         for (b.next(), 0..) |item, at| {
             if (item.ticket != row.ticket.?) continue;
-            if (is(key, &.{"e"})) _ = app.openWhy(item.ticket, item.why) else _ = try nextKey(app, at, &view.plan_pick, key);
+            if (is(key, &.{"e"})) _ = app.openWhy(item.ticket, item.why) else _ = try nextKey(app, at, if (listed) &kept else &view.plan_pick, key);
             break;
         }
         return;
@@ -863,9 +925,12 @@ pub fn planDo(app: *App, key: []const u8) !void {
     }
     if (is(key, &.{"`"})) return app.foldSide();
     if (is(key, &.{"g"})) {
-        if (picked) |row| if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) {
-            return app.openGate(row.ticket.?);
-        };
+        if (picked) |row| {
+            if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) return app.openGate(row.ticket.?);
+            if (row.kind == .entry) for (app.board.?.plan().?.now) |item| {
+                if (item.ticket == row.ticket.? and isPipeline(item)) return app.openGate(item.ticket);
+            };
+        }
         return app.gateModal();
     }
     if (is(key, &.{"u"})) return win_repos.open(app);
@@ -884,8 +949,8 @@ pub fn planDo(app: *App, key: []const u8) !void {
 
 /// The goal a new ticket goes into from the pick: the picked goal, or the one gone into.
 fn deepEpic(view: *const model.HomeView, picked: ?*const sheets.Row) ?u32 {
-    if (picked) |row| if (row.kind == .goal) return row.ticket;
-    if (view.deep and view.deep_kind == .goal) return view.deep_ticket;
+    if (picked) |row| if (row.kind == .goal) return row.ticket else if (row.kind == .line) return row.under;
+    if (view.deep and (view.deep_kind == .goal or view.deep_kind == .line)) return view.deep_ticket;
     return null;
 }
 
@@ -918,6 +983,11 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
         .now => try goNow(app, given.now[row.item]),
         .next => try app.tellBabylon("babylon start {d}", .{row.ticket.?}),
         .todo => try modal_ctl.act(app, .go),
+        .entry => for (given.now) |item| {
+            if (item.ticket == row.ticket.?) return goNow(app, item);
+        } else {
+            _ = try app.openDetail(row.ticket.?);
+        },
         else => if (row.ticket) |id| {
             _ = try app.openDetail(id);
         },

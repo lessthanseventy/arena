@@ -3,38 +3,38 @@
   2 need you ·   ▲ #1136  asks: fold the stack or keep it open?                                                            1 fold    · +1
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
 
- ╭─ Want ─ Making ─ Made ─ Lately ──────────────────┬─ goal #1135 ───────────────────────────────────────────────────────────────────────╮
- │▌○ The orchestrator's drawer has a…     ━──── 1/3 │  The orchestrator's drawer has a foot of 3–6 suggestions it writes after each      │
- │ ○ Doing and Planning: Plan splits…    ━━─── 5/10 │  turn, which stay while you type: tick several, commands run at once, text lands…  │
- │ ◆ stacks first-class                   ───── 0/3 │  ━━━─────── 1 of 3 made · no one is on it                                          │
- │ ▪ standing alone                               7 │                                                                                    │
- │                                                  │  ready 1                                                                           │
- │                                                  │  ○ #1142                                                                           │
- │                                                  │                                                                                    │
- │                                                  │  waiting 1                                                                         │
- │                                                  │  ○ #1143                                                            waits on #1142 │
- │                                                  │                                                                                    │
- │                                                  │  made 1                                                                            │
- │                                                  │  ✔ #1141 The orchestrator's suggest tool: 1–6 suggestions it writes after…    made │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- ╰ ⌃space menu   → open   space card ───────────────┴────────────────────────────────────────────────────────────────────────────────────╯
+ ╭─ Want ─ Making ─ Made ─ Lately ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ │ arena 3/3 · babylon 0/3                                                                             auto started 2 of 6 · 6 in flight │
+ │  all ·  arena ·  babylon                                                                                                     [ ] repo │
+ │╭─ where it is ─────────────────╮╭─ for what ────────────────────╮╭─ why next isn't starting ─────╮╭─ parked ─────────────────────────╮│
+ ││▌ building                   3 ││  The orchestrator's…      0/2 ││  slot full                  0 ││  parked                        0 ││
+ ││  fixing a red gate          0 ││  Doing and Planning:…     0/5 ││  waits on a ticket          1 ││                                  ││
+ ││  gate queue                 1 ││  stacks first-class       2/3 ││  same files                 0 ││                                  ││
+ ││  verifying                  1 ││  no goal                    7 ││  load                       0 ││                                  ││
+ ││  review                     0 ││                               ││  you                        0 ││                                  ││
+ ││  installing                 0 ││                               ││                               ││                                  ││
+ ││  held for you               1 ││                               ││                               ││                                  ││
+ ││                               ││                               ││                               ││                                  ││
+ │╰───────────────────────────────╯╰───────────────────────────────╯╰───────────────────────────────╯╰──────────────────────────────────╯│
+ │╭─ needs a look ──────────────────────────────────────────────────╮╭─ by repo ────────────────────────────────────────────────────────╮│
+ ││  stuck                                                        0 ││                                        slots moving  next parked ││
+ ││  sent back                                                    0 ││ ▌ arena                                  3/3      3     4      0 ││
+ ││                                                                 ││ ▌ babylon                                0/3      0     0      0 ││
+ ││                                                                 ││                                                                  ││
+ ││                                                                 ││                                                                  ││
+ ││                                                                 ││                                                                  ││
+ ││                                                                 ││                                                                  ││
+ ││                                                                 ││                                                                  ││
+ │╰─────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────────────╯│
+ │╭─ building · 3 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮│
+ ││  arena      #1117 A check row in Your move opens what it asks you to see: `o open` for its doc, its landed diff for…   building now ││
+ ││  arena      #1138 Urgent: arena can't get back to Plan: `Ctrl+Space b` and `arena plan N` do nothing, and the human…   building now ││
+ ││  arena      #1434 doing row                                                                                            building now ││
+ ││                                                                                                                                     ││
+ ││                                                                                                                                     ││
+ │╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│
+ │                                                                                                                                       │
+ │                                                                                                                                       │
+ │                                                                                                                                       │
+ ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo ─────────────────────────────────────────────────────────────────────────────────╯
 

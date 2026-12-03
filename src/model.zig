@@ -383,6 +383,9 @@ pub const HomeView = struct {
     /// What every window of the plan is narrowed to: 0 for all, else its place from 1 in the
     /// board's projects, or in its repos when it has no project.
     plan_repo: usize = 0,
+    /// Making's repo row: 0 for all of the scope, else the place from 1 of the repo its panels
+    /// are narrowed to.
+    making_repo: usize = 0,
     /// The scope chip's dropdown is open, its keys on row `scope_row` (0 all, then the picker's).
     scope_open: bool = false,
     scope_row: usize = 0,

@@ -16,6 +16,7 @@ const win_move = @import("win_move.zig");
 const win_now = @import("win_now.zig");
 const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const draw_making = @import("draw_making.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -205,10 +206,21 @@ fn footSay(w: *Writer, f: anytype, why: []const u8, mark: []const u8, fg: @Field
     }
 }
 
+/// Making's panels, where the frame is wide and tall enough to hold them: the tab is Making and
+/// the frame lists its things, not Needs you's or what is being made.
+pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.Layout {
+    const view = app.home orelse return null;
+    if (view.tab != .making or listed(app, sheet) != .rail) return null;
+    const f = frame(app, sheet);
+    if (f.h < 4 or f.w < 24) return null;
+    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 });
+}
+
 fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView) !void {
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return;
-    const whole = !f.railOnly();
+    const panels = makingLayout(app, sheet);
+    const whole = !f.railOnly() and panels == null;
     const picked = sheet.picked(view.plan_pick);
     const focused = !app.columnFocused() and picked != null;
     const edge = if (focused) r.text else r.dim;
@@ -244,7 +256,8 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const said = std.fmt.bufPrint(&crumb, " › {s} ", .{tabs.title(b, tabs.deepRow(b, d), &head_buf)}) catch "";
         try draw.sayCut(w, from, f.y, said, @as(usize, f.rule()) -| from -| 1, r.text, r.panel, true);
     }
-    if (picked) |row| {
+    if (picked) |row| title: {
+        if (panels != null) break :title;
         var title_buf: [160]u8 = undefined;
         const title = tabs.paneHead(b, row.*, &title_buf);
         if (title.len > 0) {
@@ -274,6 +287,8 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         const cut = text_mod.clip(told, room);
         if (cut.len == told.len) try bench.say(w, (end - 2) -| cellCount(told), f.y + f.h - 1, told, r.text, r.panel, false);
     }
+
+    if (panels) |lay| return draw_making.paint(app, w, r, lay, sheet);
 
     // the rail
     const body = f.body();
@@ -825,7 +840,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
 
     if (view.deep) add(out, &n, "←", "back", "h");
     if (picked) |row| {
-        if (row.win == .rail and tabs.opens(row.kind) and !view.deep) add(out, &n, "→", "open", "l");
+        if (row.win == .rail and tabs.opens(row.kind) and !view.deep and row.kind != .line) add(out, &n, "→", "open", "l");
         switch (row.kind) {
             .now, .next, .todo => {
                 add(out, &n, "⏎", if (row.kind == .now) "go" else "start", "\r");
@@ -844,6 +859,15 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 if (plan_ctl.madePicture(app, row.*) != null) add(out, &n, "v", "picture", "v");
             },
             .goal, .backlog, .made_goal => add(out, &n, "space", "card", " "),
+            .line => if (!view.deep) {
+                add(out, &n, "⏎", "into the list", "\r");
+                add(out, &n, "h l", "panel", "l");
+                add(out, &n, "[ ]", "repo", "]");
+            },
+            .entry => {
+                add(out, &n, "⏎", "its card", "\r");
+                add(out, &n, "space", "card", " ");
+            },
             .event => if (row.ticket != null) add(out, &n, "⏎", "its card", "\r"),
             .need => add(out, &n, "⏎", "open", "\r"),
             else => {},
@@ -873,6 +897,7 @@ pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize
         return if (at < sheet.n and sheet.rows[at].kind == .need) at else null;
     }
     const f = frame(app, sheet);
+    if (makingLayout(app, sheet) != null) return null;
     if (y <= f.y or y + 1 >= f.y + f.h or x <= f.x or x > f.x + f.rail) return null;
     const win = listed(app, sheet);
     const mine = sheet.span(win);
@@ -934,6 +959,10 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         const press = keybar.pressAt("", keysOf(app, sheet.picked(view.plan_pick), view.*, &key_list), m.x - f.x - 2) orelse return;
         if (std.mem.eql(u8, press, leader_key)) return app.openLeader(.root);
         return plan_ctl.planKey(app, press);
+    }
+    if (makingLayout(app, sheet)) |lay| {
+        _ = try draw_making.click(app, sheet, lay, m);
+        return;
     }
     const line = m.y - f.y - 1;
     if (m.x <= f.rule()) return;
