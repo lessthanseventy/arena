@@ -31,8 +31,8 @@
  ││ ○ #1113                                                        waits on #1112 ││                                                    ││
  ││ ○ #1114                                                        waits on #1113 ││                                                    ││
  ││ stacks first-class                                                  ───── 0/3 ││                                                    ││
- ││ ◆ #1434 doing row                                arena   ◐○○○ being made  now ││                                                    ││
- ││ ◆ #1443 planning block                               arena   ●◌○○ queued  now ││                                                    ││
+ ││ ◆ #1434 doing row                              arena   ◐○○○ being made    now ││                                                    ││
+ ││ ◆ #1443 planning block                             arena   ●◌○○ queued    now ││                                                    ││
  ││ ○ #1460 stack fix                                      arena   waits on #1443 ││                                                    ││
  ││ no goal                                                                       ││                                                    ││
  │╰──────────────────────────────────────────────────────────────────── ↓ 7 more ─╯╰────────────────────────────────────────────────────╯│
