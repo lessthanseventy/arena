@@ -223,7 +223,7 @@ check "x again takes it out, through babylon" await last 'next 7 --drop'
 check "and the foot says what it did, with u to undo" see 'dropped #7 from next — u to undo'
 : >$tmp/babylon
 key u
-check "u puts it back at its place" await last 'next 7 --at 1'
+check "u puts it back at the place it had, second under #9" await last 'next 7 --at 2'
 key h
 
 key Tab
