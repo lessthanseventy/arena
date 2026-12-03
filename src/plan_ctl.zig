@@ -16,6 +16,7 @@ const draw_tabs = @import("draw_tabs.zig");
 const side = @import("side.zig");
 const win_move = @import("win_move.zig");
 const win_now = @import("win_now.zig");
+const win_decided = @import("win_decided.zig");
 const win_scope = @import("win_scope.zig");
 const app_mod = @import("app.zig");
 const modal_ctl = @import("modal_ctl.zig");
@@ -868,6 +869,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     }
     if (is(key, &.{"u"})) return win_repos.open(app);
     if (is(key, &.{"c"})) return win_now.open(app);
+    if (is(key, &.{"D"})) return win_decided.open(app);
     if (is(key, &.{"o"})) return app.openDrawer();
     if (is(key, &.{"O"})) return app.openOverview();
     if (is(key, &.{","})) return openSettings(app);
@@ -1042,6 +1044,7 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
             .menu => app.openLeader(.root),
             .unpushed => try win_repos.open(app),
             .claudes => try win_now.open(app),
+            .decided => try win_decided.open(app),
             .machine => {},
         };
         return;

@@ -784,11 +784,16 @@ const File = struct {
     orchestrator: ?Orchestrator = null,
     proposals: []Proposal = &.{},
     needs_you: []Need = &.{},
+    decided_for: []Decided = &.{},
     suggestions: []Suggestion = &.{},
     pulse: []PulseEvent = &.{},
     events: []Event = &.{},
     plan: ?Plan = null,
 };
+
+/// One ask the orchestrator answered as lead on the human's word, for them to overrule: `text` is
+/// its one line, `ticket` the ticket it was about.
+pub const Decided = struct { ask: u32 = 0, ticket: u32 = 0, text: []const u8 = "" };
 
 /// The tests babylon holds out of its gate in one repo: `text` says how many and which, as one line.
 pub const Quarantined = struct { repo: []const u8 = "", text: []const u8 = "" };
@@ -959,6 +964,7 @@ pub const Board = struct {
                 for (step.actions) |*action| action.label = try cleanLine(arena, action.label);
             }
         }
+        for (parsed.value.decided_for) |*done| done.text = try cleanLine(arena, done.text);
         for (parsed.value.quarantined) |*held| held.text = try cleanLine(arena, held.text);
         var restart: ?[]const u8 = null;
         var states: std.ArrayList(RepoState) = .empty;
@@ -1259,6 +1265,11 @@ pub const Board = struct {
     /// What is the human's move, in the order babylon gives it.
     pub fn needsYou(b: *const Board) []const Need {
         return b.parsed.value.needs_you;
+    }
+
+    /// The asks the orchestrator answered for the human, oldest first, as babylon sends them.
+    pub fn decidedFor(b: *const Board) []const Decided {
+        return b.parsed.value.decided_for;
     }
 
     /// What the orchestrators did, newest first, as babylon keeps it.
@@ -1958,6 +1969,21 @@ test "babylon's golden board parses, with every field arena reads in it but thos
             return error.TestExpectedEqual;
         }
     }
+}
+
+test "a board's decided_for is read with its text cleaned, and is empty when babylon sends none" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"decided_for":[{"ask":7,"ticket":2256,"text":"Ship it?\u001b[31m: yes\nmore"}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqual(@as(usize, 1), b.decidedFor().len);
+    try std.testing.expectEqual(@as(u32, 2256), b.decidedFor()[0].ticket);
+    try std.testing.expectEqualStrings("Ship it?: yes more", b.decidedFor()[0].text);
+    var none = try Board.parse(std.testing.allocator,
+        \\{"tickets":[]}
+    );
+    defer none.deinit();
+    try std.testing.expectEqual(@as(usize, 0), none.decidedFor().len);
 }
 
 test "a board's quarantined list is read per repo with its text cleaned, and is empty when babylon sends none" {

@@ -1,0 +1,109 @@
+//! What the orchestrator decided for the human, in the middle column: one row per ask it answered
+//! as lead on their word, oldest first, each with its ticket. A row opens its ticket's card.
+const std = @import("std");
+const bench = @import("parts.zig");
+const app_mod = @import("app.zig");
+const draw = @import("draw.zig");
+const plan_ctl = @import("plan_ctl.zig");
+const keys = @import("keys.zig");
+const App = app_mod.App;
+const Writer = std.Io.Writer;
+const isOpen = app_mod.isOpen;
+const isBack = app_mod.isBack;
+const isDown = app_mod.isDown;
+const isUp = app_mod.isUp;
+const movedPick = app_mod.movedPick;
+const cellCount = draw.cellCount;
+
+fn total(app: *const App) usize {
+    return (app.board orelse return 0).decidedFor().len;
+}
+
+/// The list opened in the middle column, with its first row picked. Nothing opens when there is
+/// nothing decided.
+pub fn open(app: *App) !void {
+    if (app.home == null) try app.goHome();
+    if (!plan_ctl.hasPlan(app) or total(app) == 0) return;
+    app.dropOwned();
+    const view = &app.home.?;
+    view.detail = null;
+    view.item_open = false;
+    view.giving = null;
+    view.into = null;
+    view.repos = false;
+    view.claude = null;
+    view.claudes = false;
+    view.decided = true;
+    view.decided_pick = 0;
+    view.focus = .plan;
+    app.normal = false;
+    app.dirty = true;
+}
+
+fn openTicket(app: *App, at: usize) !void {
+    const view = &app.home.?;
+    view.decided = false;
+    _ = try app.openDetail(app.board.?.decidedFor()[at].ticket);
+}
+
+/// A key with the list open: `j` `k` pick, `⏎` or space the ticket's card, `esc` back.
+pub fn key(app: *App, pressed: []const u8) !void {
+    const view = &app.home.?;
+    app.dirty = true;
+    const n = total(app);
+    view.decided_pick = @min(view.decided_pick, n -| 1);
+    if (isBack(pressed) or n == 0) {
+        view.decided = false;
+        return;
+    }
+    if (isDown(pressed) or isUp(pressed)) {
+        view.decided_pick = movedPick(view.decided_pick, n, pressed);
+        return;
+    }
+    if (isOpen(pressed) or app_mod.anyKey(pressed, &.{" "})) try openTicket(app, view.decided_pick);
+}
+
+/// The first row shown, so the picked one is in view.
+fn top(app: *const App, body: usize) usize {
+    const n = total(app);
+    return @min((app.home.?.decided_pick + 1) -| body, n -| body);
+}
+
+/// A click on a row picks it and opens its ticket's card.
+pub fn click(app: *App, m: keys.Mouse) !void {
+    const rect = app.columnRect() orelse return;
+    const foot = rect.y + rect.h - 1;
+    if (m.y <= rect.y or m.y >= foot) return;
+    const at = top(app, @as(usize, foot -| rect.y -| 1)) + (m.y - rect.y - 1);
+    if (at >= total(app)) return;
+    app.home.?.decided_pick = at;
+    try openTicket(app, at);
+}
+
+pub fn paint(app: *App, w: *Writer) !void {
+    const r = app.roles orelse bench.roles();
+    const rect = app.columnRect() orelse return;
+    const view = app.home.?;
+    const list = app.board.?.decidedFor();
+    const inner = app_mod.detailWidth(app.columnRoom()).inner;
+    const x0 = rect.x + 2;
+    const foot = rect.y + rect.h - 1;
+    app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
+    try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, "decided for you", list.len, true);
+    const first = top(app, @as(usize, foot -| rect.y -| 1));
+    var y = rect.y + 1;
+    for (list[first..], first..) |done, i| {
+        if (y >= foot) break;
+        const picked = i == view.decided_pick;
+        const bg = if (picked) r.raised else r.panel;
+        try bench.fill(w, rect.x + 1, y, inner + 2, bg);
+        if (picked) try bench.say(w, rect.x + 1, y, "▌", r.accent, bg, true);
+        var idb: [16]u8 = undefined;
+        const id = std.fmt.bufPrint(&idb, "#{d}", .{done.ticket}) catch "";
+        try bench.say(w, x0, y, id, r.dim, bg, true);
+        const text_x = x0 + cellCount(id) + 1;
+        try draw.sayCut(w, text_x, y, done.text, (x0 + inner) -| text_x, r.text, bg, false);
+        y += 1;
+    }
+    try bench.say(w, x0, foot, " ⏎ its card   esc back ", r.dim, r.panel, false);
+}

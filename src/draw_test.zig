@@ -2533,3 +2533,39 @@ test "a doing ticket held by a session with no pane shows its name, not 'no Clau
     try std.testing.expect(std.mem.indexOf(u8, w.buffered(), "held by projects 56be4d61") != null);
     try std.testing.expect(std.mem.indexOf(u8, w.buffered(), "no Claude holds it") == null);
 }
+
+test "Plan's head counts what was decided for the human only when there is some, and its list shows each line with its ticket" {
+    const plan = "\"plan\":{\"now\":[],\"next\":[]}}";
+    var none = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"needs_you\":[]," ++ plan);
+    defer none.deinit();
+    var app = homeApp(&none);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "decided") == null);
+
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"decided_for":[{"ask":3,"ticket":2256,"text":"Ship it?: yes"},{"ask":4,"ticket":2300,"text":"Which repo?: arena"}],
+    ++ plan);
+    defer board.deinit();
+    app.board = board;
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◇ 2 decided") != null);
+    var x: u16 = 0;
+    while (x < 160 and planHeadHit(&app, x) != .decided) x += 1;
+    try std.testing.expect(x < 160);
+
+    app.home.?.decided = true;
+    var open: [1 << 17]u8 = undefined;
+    out = .fixed(&open);
+    try planView(&app, &out, app.home.?);
+    for ([_][]const u8{ "decided for you", "#2256", "Ship it?: yes", "#2300", "Which repo?: arena" }) |want| {
+        try std.testing.expect(std.mem.indexOf(u8, out.buffered(), want) != null);
+    }
+}

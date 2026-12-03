@@ -249,6 +249,7 @@ fn takeStatus(app: *App) void {
 pub fn open(app: *App) !void {
     const view = &app.home.?;
     view.repos = true;
+    view.decided = false;
     view.repos_pick = 0;
     view.repos_in = false;
     view.repos_section = 0;

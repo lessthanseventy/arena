@@ -12,6 +12,7 @@ const Window = model.Window;
 const Session = model.Session;
 const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
+const win_decided = @import("win_decided.zig");
 const win_session = @import("win_session.zig");
 const keybar = @import("keybar.zig");
 const win_into = @import("win_into.zig");
@@ -153,9 +154,10 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
                 return true;
             }
         };
-        if ((open.repos and open.detail == null) or open.claudes) if (app.columnRect()) |rect| {
+        if ((open.repos and open.detail == null) or open.claudes or open.decided) if (app.columnRect()) |rect| {
             if (rect.contains(m.x, m.y)) {
                 if (open.repos) try win_repos.click(app, m);
+                if (open.decided) try win_decided.click(app, m);
                 return true;
             }
         };
@@ -191,6 +193,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         open.item_open = false;
         open.repos = false;
         open.claudes = false;
+        open.decided = false;
         if (open.claude != null) app.dropOwned();
         open.claude = null;
         open.giving = null;

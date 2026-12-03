@@ -38,12 +38,13 @@ const win_settings = @import("win_settings.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const win_repos = @import("win_repos.zig");
 const win_now = @import("win_now.zig");
+const win_decided = @import("win_decided.zig");
 const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const win_into = @import("win_into.zig");
 const plan_ctl = @import("plan_ctl.zig");
 
-const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
 
 /// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
 /// the machine, the Claudes, today, Your move, the orchestrator and the menu.
@@ -52,8 +53,9 @@ const head_chip_unpushed = 1;
 const head_auto = 2;
 const head_machine = 3;
 const head_claudes = 4;
-const head_orch = 7;
-const head_menu = 8;
+const head_decided = 7;
+const head_orch = 8;
+const head_menu = 9;
 
 /// The machine in words, both of one width so nothing beside it moves as its load crosses its
 /// cores; empty until the load is read. The numbers and what drives it are its peek's.
@@ -90,7 +92,7 @@ fn pausePiece(buf: []u8, pause: tickets.Pause) []const u8 {
 /// words taking `left_w`; with less room it keeps auto and what needs the human, then auto alone.
 /// Auto says its tools slots when babylon gives them and the room is there.
 const PlanHead = struct {
-    pieces: [9]struct { text: []const u8, style: vt.Style },
+    pieces: [10]struct { text: []const u8, style: vt.Style },
     keep: u16,
     start: usize,
     left_w: usize,
@@ -118,13 +120,13 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const dim = ink(app, "dim", 8);
     const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
     const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
-    var head: PlanHead = .{ .pieces = undefined, .keep = 0b1_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
+    var head: PlanHead = .{ .pieces = undefined, .keep = 0b11_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
     const tries = [_]struct { tools: bool, keep: u16 }{
-        .{ .tools = true, .keep = if (app.oneColumn()) 0b1_0101_1111 else 0b1_1111_1111 },
-        .{ .tools = false, .keep = if (app.oneColumn()) 0b1_0101_1111 else 0b1_1111_1111 },
-        .{ .tools = false, .keep = 0b1_0100_0111 },
-        .{ .tools = false, .keep = 0b1_0100_0100 },
-        .{ .tools = false, .keep = 0b1_0000_0100 },
+        .{ .tools = true, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .keep = 0b10_0100_0111 },
+        .{ .tools = false, .keep = 0b10_0100_0100 },
+        .{ .tools = false, .keep = 0b10_0000_0100 },
     };
     var agents: [64]App.Agent = undefined;
     const claudes_text: []const u8 = if (app.agents(&agents) > 0)
@@ -141,6 +143,10 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         std.fmt.bufPrint(&bufs.unpushed, "↑ {d} unpushed{s}", .{ b.unpushed(), if (stray) " · ● dirty" else "" }) catch "↑"
     else if (stray)
         "● dirty"
+    else
+        "";
+    const decided_text: []const u8 = if (b.decidedFor().len > 0)
+        std.fmt.bufPrint(&bufs.decided, "◇ {d} decided", .{b.decidedFor().len}) catch "◇"
     else
         "";
     for (tries) |try_| {
@@ -165,6 +171,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = claudes_text, .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
+            .{ .text = decided_text, .style = dim },
             .{ .text = orchPiece(app, &bufs.orch), .style = dim },
             .{ .text = "≡", .style = dim },
         };
@@ -195,7 +202,7 @@ fn orchPiece(app: *const App, buf: []u8) []const u8 {
 }
 
 /// What Plan's head holds at column `x`: its orchestrator state or its `≡`.
-pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claudes, machine } {
+pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claudes, machine, decided } {
     var bufs: PlanHeadBufs = undefined;
     const head = planHead(app, &bufs);
     if (head.start <= head.left_w) return null;
@@ -207,6 +214,7 @@ pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claude
             head_chip_unpushed => .unpushed,
             head_claudes => .claudes,
             head_machine => .machine,
+            head_decided => .decided,
             head_orch => .orch,
             head_menu => .menu,
             else => null,
@@ -313,7 +321,7 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
 /// Whether a box is open that is drawn in the middle column.
 fn columnOpen(app: *const App, view: model.HomeView) bool {
     const words = if (app.prompt) |prompt| prompt.multiline() else false;
-    return words or view.claudes or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
+    return words or view.claudes or view.decided or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
         plan_ctl.settingsRect(app) != null or plan_ctl.draftRect(app) != null;
 }
 
@@ -331,6 +339,7 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
     if (view.detail) |id| try win_modal.detailBox(app, w, id, view.detail_scroll);
     if (view.item_open) try win_modal.itemBox(app, w, view.detail_scroll);
     if (view.claudes) try win_now.paint(app, w);
+    if (view.decided) try win_decided.paint(app, w);
     if (view.claude != null) try claudeBox(app, w, view);
     if (plan_ctl.settingsRect(app) != null) {
         app.grab.cover();
