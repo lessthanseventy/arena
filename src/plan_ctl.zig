@@ -859,7 +859,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
         if (on_panels) _ = movePanel(app, &sheet, false) else _ = comeBack(app);
         return;
     }
-    if (view.tab == .making and is(key, &.{ "]", "[" }) and if (picked) |row| row.win == .rail else false) {
+    if (view.tab == .making and is(key, &.{ "]", "[" }) and if (picked) |row| row.win == .rail and row.kind != .need else false) {
         leaveDeep(view);
         return stepRepo(app, is(key, &.{"]"}));
     }
