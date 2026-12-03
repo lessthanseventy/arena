@@ -262,4 +262,20 @@ check "and y is still the human's to press" shows 'y ✓'
 for s in $(inner list-sessions -F '#{session_id}'); [[ $sessions_before == *$s* ]] || inner kill-session -t $s
 key M-b
 cp $tmp/board.nolook $tmp/run/babylon/board.json
+nopane=$(inner display -p -t alpha:one '#{pane_id}')
+board_json <<BOARD
+{"tickets":[{"id":2608,"repo":"arena","title":"Left behind","kind":"ticket","status":"doing","priority":"med","claimed_by":"$nopane","blocked_by":[]}],
+"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}},
+"needs_you":[{"id":"left:2608","kind":"left","ticket":2608,"repo":"arena","text":"#2608 arena  left","actions":[{"label":"go to pane","argv":null}]}]}
+BOARD
+outer resize-window -t o -x 200 -y 40
+key M-b
+see 'go to pane'
+orch_before=$(inner capture-pane -p -t orchestrator:orch)
+key z
+key Enter
+check "⏎ on an item whose action has no command opens its ticket's pane" await shows 'esc back'
+check "and the orchestrator's input got no key of it, nor of an unbound z" eval '[[ $(inner capture-pane -p -t orchestrator:orch) == $orch_before ]]'
+key Escape
+cp $tmp/board.nolook $tmp/run/babylon/board.json
 leave "plan needs you"
