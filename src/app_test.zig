@@ -5975,4 +5975,11 @@ test "esc typed into a working Claude is held for a second esc within a second, 
     app.now = 9000;
     try app.forward("\x1b");
     try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &buf), esc));
+
+    // a working Claude in another pane of the window: this pane is no Claude's, its esc goes at once
+    win.agent_pane = 99;
+    app.clearReportSaid();
+    try app.forward("\x1b");
+    try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &buf), esc));
+    try std.testing.expect(app.report_said == null);
 }

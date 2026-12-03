@@ -4862,7 +4862,9 @@ pub const App = struct {
         app.esc_held_at = null;
         if (!std.mem.eql(u8, bytes, "\x1b")) return false;
         const at = app.paneWindow(pane.id) orelse return false;
-        if (at.session.wins.items[at.index].claude != .working) return false;
+        const win = at.session.wins.items[at.index];
+        if (win.claude != .working) return false;
+        if (if (win.agent_pane != 0) win.agent_pane != pane.id else win.panes.items.len != 1) return false;
         if (held) |was| if (app.now - was <= esc_again_ms) return false;
         app.esc_held_at = app.now;
         app.clearReportSaid();
