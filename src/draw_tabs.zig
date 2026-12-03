@@ -60,15 +60,21 @@ pub const Frame = struct {
 /// a right pane, and the card is the picked thing's detail.
 pub const rail_only_below = 60;
 
-/// The frame where it sits. The rail's width goes by the frame's alone, never by what is in
-/// it, so the rule between the two stays put from tab to tab: 60 cells in a frame of 200, 54
-/// of 150, 50 of 110, 40 of 90, and half of a narrower one; under `rail_only_below` cells the
-/// rail is the whole of it.
+/// The frame where it sits. The rail's width goes by the frame's with no card open, never by
+/// what is in it, so the rule between the two stays put from tab to tab and as a card opens: 60
+/// cells in a frame of 200, 54 of 150, 50 of 110, 40 of 90, and half of a narrower one; under
+/// `rail_only_below` cells the rail is the whole of it. Beside an open card the frame is the rail
+/// alone, no wider than with no card, narrower only where the card leaves it less.
 pub fn frame(app: *const App, _: *const sheets.Sheet) Frame {
     const at = plan_ctl.planSlot(app, .rail);
-    if (at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = at.w -| 3 };
-    const rail: u16 = if (at.w >= 200) 60 else if (at.w >= 150) 54 else if (at.w >= 110) 50 else if (at.w >= 90) 40 else at.w / 2;
+    const rail = @min(railOf(app.columnRoom() -| 2), at.w -| 3);
+    if (at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = rail + 3, .h = at.h, .rail = rail };
     return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = rail };
+}
+
+fn railOf(w: u16) u16 {
+    if (w < rail_only_below) return w -| 3;
+    return if (w >= 200) 60 else if (w >= 150) 54 else if (w >= 110) 50 else if (w >= 90) 40 else w / 2;
 }
 
 /// Where tab `tab`'s label is in the top border: its first cell and its width.
@@ -134,6 +140,8 @@ fn working(app: *App, w: *Writer, r: theme.Roles, _: *const sheets.Sheet) !void 
         var line = tabs.describe(b, .{ .kind = .now, .item = at }, app.epoch, &words);
         var state_buf: [64]u8 = undefined;
         line.state = draw.clipMark(&state_buf, line.state, 14);
+        var time_buf: [16]u8 = undefined;
+        if (line.time.len > 0) line.time = std.fmt.bufPrint(&time_buf, "{s:>5}", .{line.time}) catch line.time;
         var more_buf: [16]u8 = undefined;
         const left = now.len - at - 1;
         const more = if (left > 0) std.fmt.bufPrint(&more_buf, " · +{d}", .{left}) catch "" else "";
@@ -898,13 +906,14 @@ fn showsId(row: sheets.Row) bool {
     return row.kind != .goal and row.kind != .made_goal and row.kind != .idea and row.kind != .event and !row.named;
 }
 
-/// What a row says at its right end: its bar's landed of total, its count, or its state and how long.
-fn rightOf(line: tabs.Line, buf: []u8) []const u8 {
+/// What a row says at its right end: its bar's landed of total, its count, or its state and how long,
+/// the age in five cells so a growing one never moves the state.
+pub fn rightOf(line: tabs.Line, buf: []u8) []const u8 {
     if (line.bar and line.state.len > 0) return std.fmt.bufPrint(buf, "{s}  {d}/{d}", .{ line.state, line.done, line.total }) catch "";
     if (line.bar) return std.fmt.bufPrint(buf, "{d}/{d}", .{ line.done, line.total }) catch "";
     if (line.count) |n| return std.fmt.bufPrint(buf, "{d}", .{n}) catch "";
-    if (line.time.len > 0 and line.state.len > 0) return std.fmt.bufPrint(buf, "{s}  {s}", .{ line.state, line.time }) catch line.state;
-    if (line.time.len > 0) return line.time;
+    if (line.time.len > 0 and line.state.len > 0) return std.fmt.bufPrint(buf, "{s}  {s:>5}", .{ line.state, line.time }) catch line.state;
+    if (line.time.len > 0) return std.fmt.bufPrint(buf, "{s:>5}", .{line.time}) catch line.time;
     return line.state;
 }
 

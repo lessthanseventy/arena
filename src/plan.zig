@@ -311,13 +311,14 @@ pub fn place(n: u32, buf: []u8) []const u8 {
     return std.fmt.bufPrint(buf, "{d}{s}", .{ n, word }) catch "";
 }
 
-/// How long ago `since` was, as `6m` or `1h05`; nothing when babylon does not say.
+/// How long ago `since` was, as `6m`, `1h05` or `9d`; nothing when babylon does not say.
 pub fn ago(buf: []u8, since: ?[]const u8, epoch: i64) []const u8 {
     const then = tickets.epochOf(since) orelse return "";
     const mins = @divFloor(@max(epoch - then, 0), 60);
     if (mins < 1) return "now";
     if (mins < 60) return std.fmt.bufPrint(buf, "{d}m", .{mins}) catch "";
-    return std.fmt.bufPrint(buf, "{d}h{d:0>2}", .{ @divFloor(mins, 60), @mod(mins, 60) }) catch "";
+    if (mins < 24 * 60) return std.fmt.bufPrint(buf, "{d}h{d:0>2}", .{ @divFloor(mins, 60), @mod(mins, 60) }) catch "";
+    return std.fmt.bufPrint(buf, "{d}d", .{@divFloor(mins, 24 * 60)}) catch "";
 }
 
 test "Needs you's rows are its items, picked first, or one line saying there is none" {

@@ -2052,6 +2052,43 @@ test "the rail's width goes by the frame's, the same on every tab whatever its r
     for (widths[1..]) |w| try std.testing.expectEqual(widths[0], w);
 }
 
+test "an age of a day or more reads in days, and a row's age keeps one width as it grows" {
+    const since = "2026-11-24T10:00:00Z";
+    const at = tickets.epochOf(since).?;
+    var buf: [16]u8 = undefined;
+    try std.testing.expectEqualStrings("23h59", sheets.ago(&buf, since, at + 86399));
+    try std.testing.expectEqualStrings("9d", sheets.ago(&buf, since, at + 9 * 86400 + 3600));
+    var widths: [4]usize = undefined;
+    for ([_][]const u8{ "6m", "1h05", "23h59", "9d" }, 0..) |time, i| {
+        var right: [64]u8 = undefined;
+        widths[i] = draw_tabs.rightOf(.{ .state = "queued", .time = time }, &right).len;
+    }
+    try std.testing.expectEqualSlices(usize, &.{ widths[0], widths[0], widths[0], widths[0] }, &widths);
+}
+
+test "a card opened beside Plan never makes the rail wider, and where the rail fits its edge stays put" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.view_h = 50;
+    app.side_folded = false;
+    var sheet: sheets.Sheet = undefined;
+    var w: u16 = 120;
+    while (w <= 260) : (w += 1) {
+        app.term_w = w;
+        app.fit();
+        app.home = .{};
+        const bare = draw_tabs.frame(&app, &sheet);
+        app.home = .{ .detail = 7 };
+        const open = draw_tabs.frame(&app, &sheet);
+        try std.testing.expect(open.rail <= bare.rail);
+        if (open.rail == bare.rail and open.rail + 3 == open.w)
+            try std.testing.expectEqual(bare.x + bare.rail + 1, open.x + open.w - 2);
+    }
+    app.term_w = 220;
+    app.fit();
+    app.home = .{ .detail = 7 };
+    try std.testing.expectEqual(@as(u16, 54), draw_tabs.frame(&app, &sheet).rail);
+}
+
 test "a word every row would say is left out: a plain idea's, an untried thing's, a ready step's, auto off" {
     var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
     defer board.deinit();
@@ -2115,8 +2152,8 @@ test "the working line says how many are being made and each one's name, state a
 
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 52;
-    app.view_w = 52;
+    app.term_w = 53;
+    app.view_w = 53;
     app.view_h = 38;
     app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
     app.roles = bench.roles();
@@ -2127,9 +2164,9 @@ test "the working line says how many are being made and each one's name, state a
     try planView(&app, &out, app.home.?);
     const narrow = try bench.Grid.init(out.buffered());
     const cut = anyRow(&narrow, "2 working").?;
-    try std.testing.expect(narrow.find(cut, 0, 52, "first in") != null);
-    try std.testing.expect(narrow.find(cut, 0, 52, "· +1") != null);
-    try std.testing.expect(narrow.find(cut, 0, 52, "second") == null);
+    try std.testing.expect(narrow.find(cut, 0, 53, "first in") != null);
+    try std.testing.expect(narrow.find(cut, 0, 53, "· +1") != null);
+    try std.testing.expect(narrow.find(cut, 0, 53, "second") == null);
 }
 
 test "a landed thing's pane lists its evidence: a picture and a note, each by its line, or its file's name with none" {
