@@ -3389,7 +3389,7 @@ test "on Making j and k move between lines, h and l between panels, ⏎ goes int
     try std.testing.expect(!view.deep);
     try eq(@as(usize, 0), view.plan_pick);
 
-    // right from the first panel's line: the same place in the next panel, where it is, building
+    // right from the first panel's line: the same place in the next panel, where it is, its first line up next
     try plan_ctl.planKey(&app, "\x1b[C");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(@import("making.zig").Panel.where, tabs.lineRow(sheet.picked(view.plan_pick).?.*).panel);

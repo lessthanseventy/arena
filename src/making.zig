@@ -392,10 +392,19 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
     if (out.n > before_n) out.items[before_n].order = detail.place orelse std.math.maxInt(u32);
 }
 
+fn span(s: u32) std.fmt.Alt(u32, formatSpan) {
+    return .{ .data = s };
+}
+
+/// Seconds as minutes, or as seconds under a minute, so a short stage is not "0m".
+fn formatSpan(s: u32, w: *std.Io.Writer) std.Io.Writer.Error!void {
+    if (s < 60) try w.print("{d}s", .{s}) else try w.print("{d}m", .{s / 60});
+}
+
 /// A running gate in words: `check 4m of ~6m, 12 done, with #2601`.
 fn gateWords(w: *std.Io.Writer, run: tickets.GateRun) void {
-    w.print("{s} {d}m", .{ run.stage, run.elapsed_s.stage / 60 }) catch return;
-    if (run.usual_s) |usual| w.print(" of ~{d}m", .{usual / 60}) catch return;
+    w.print("{s} {f}", .{ run.stage, span(run.elapsed_s.stage) }) catch return;
+    if (run.usual_s) |usual| w.print(" of ~{f}", .{span(usual)}) catch return;
     if (run.progress) |p| if (p.done) |done| {
         if (p.total) |total| w.print(", {d}/{d}", .{ done, total }) catch return else w.print(", {d} done", .{done}) catch return;
     };
@@ -595,6 +604,10 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     found = .{};
     collect(&b, .{}, 0, .where, 4, &found);
     try std.testing.expectEqualStrings("check 4m of ~6m, 7 done, with #9", found.items[0].why);
+    var quick: [64]u8 = undefined;
+    var qw: std.Io.Writer = .fixed(&quick);
+    gateWords(&qw, .{ .stage = "smoke", .elapsed_s = .{ .stage = 20 }, .usual_s = 45 });
+    try std.testing.expectEqualStrings("smoke 20s of ~45s", qw.buffered());
     found = .{};
     collect(&b, .{}, 0, .where, 8, &found);
     try std.testing.expectEqualStrings("on you: ask", found.items[0].why);
@@ -632,10 +645,8 @@ test "a repo narrows every panel to its tickets" {
     var ls: Lines = undefined;
     lines(&b, .{ .repos = &.{"babylon"} }, .where, &ls);
     var all: usize = 0;
-    for (ls.slice(), 0..) |line, i| {
-        if (i != where_installed) all += line.count;
-    }
-    try std.testing.expectEqual(@as(usize, 1), all);
+    for (ls.slice()) |line| all += line.count;
+    try std.testing.expectEqual(@as(usize, 2), all);
 }
 
 test "where it is lists the steps in the order a ticket passes them, the two off the line last" {
