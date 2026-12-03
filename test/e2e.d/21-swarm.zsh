@@ -21,6 +21,7 @@ swarm_board() {
 swarm_board true
 outer resize-window -t o -x 121 -y 40
 menu v r
+check "the dropdown lists the project" await shows "bounty"
 key j
 key Enter
 check "the scope chip names the project" await shows '◆ bounty ▾'
@@ -41,6 +42,7 @@ check "space reads the file picked, read-only" await shows 'an oracle in the sea
 key Escape
 check "esc closes the text" gone 'an oracle in the search'
 key Escape
+sleep 0.3
 : >$tmp/babylon
 key L
 check "L goes to the lead through babylon" await last 'session open lead0001'
