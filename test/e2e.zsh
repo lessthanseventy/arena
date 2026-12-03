@@ -53,7 +53,10 @@ if [[ -z $E2E_ONLY ]]; then
     done_rc=($logs/*.rc(N))
     while ((launched < $#names && launched - $#done_rc < width)); do
       launched=$((launched + 1))
-      { E2E_ONLY="^${names[launched]}\$" zsh $0 >$logs/$launched.log 2>&1; print $? >$logs/$launched.rc } &
+      { E2E_ONLY="^${names[launched]}\$" timeout -k 10 ${E2E_SECTION_LIMIT:-600} zsh $0 >$logs/$launched.log 2>&1
+        rc=$?
+        ((rc == 124)) && print "FAIL  section ${names[launched]} ran past ${E2E_SECTION_LIMIT:-600}s" >>$logs/$launched.log
+        print $rc >$logs/$launched.rc } &
       pids+=($!)
     done
     if [[ -e $logs/$((shown + 1)).rc ]]; then

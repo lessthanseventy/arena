@@ -44,7 +44,7 @@ next_board
 # a control-mode client that is no arena, as iTerm is
 mkfifo $tmp/other
 inner -C attach <$tmp/other >$tmp/other-out 2>&1 &
-exec {other}>$tmp/other
+exec {other}<>$tmp/other
 other_there() { [[ $(inner list-clients -F '#{client_control_mode}') == 1 ]] }
 check "a control-mode client that is no arena is on the server" await other_there
 outer new-window -t o \
@@ -55,7 +55,7 @@ check "and a control-mode client that is no arena is told nothing" untold
 key h
 key M-b M-q
 check "which leaves as any other" see 'EXIT 0'
-none() { $bin -L $in "$@" 2>/dev/null; [[ $? == 3 ]] }
+none() { timeout 30 $bin -L $in "$@" 2>/dev/null; [[ $? == 3 ]] }
 check "with no arena running, arena show exits 3" none show %0
 check "and arena inbox does too" none inbox
 check "arena --help lists the doors" test -n "$($bin --help | grep -F 'arena [-L socket] show')"
