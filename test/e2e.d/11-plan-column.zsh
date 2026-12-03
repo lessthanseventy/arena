@@ -112,7 +112,16 @@ click ${(z)$(spot 'after-mode-jkdufltb')}
 key -l 'typed-again'
 check "a click on the column again gives it the keys again" await in_orch typed-again
 click ${(z)$(spot ' × ')}
-check "the peek's × closes it, the column having had the keys" gone "$card"
+check "the peek's × closes it, the column having had the keys" gone 'Which colour|built in'
+plan_at 8
+key Enter
+check "Enter on the session's row opens its view, in normal mode" see 'esc back +i type'
+key i
+key -l 'typed-before-back'
+check "typing in the peeked session" await in_peek typed-before-back
+key C-Space
+key Escape
+check "one Ctrl+Space then Esc closes the session's view from typing" gone 'esc back +i type'
 key M-b
 await in_session alpha
 plan_at 7

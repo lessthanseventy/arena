@@ -4202,6 +4202,10 @@ pub const App = struct {
             app.overview = null;
             return;
         }
+        if (!app.normal) if (app.home) |view| if (view.claude != null and !view.aside) {
+            app.normal = true;
+            return;
+        };
         app.openLeader(.root);
     }
 

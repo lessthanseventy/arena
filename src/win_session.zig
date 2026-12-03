@@ -32,7 +32,7 @@ pub const FootBar = struct {
 pub fn foot(app: *const App, card: ?*const tickets.Card, out: *[6]keybar.Key) FootBar {
     const view = app.home.?;
     if (!app.normal) {
-        out[0] = .{ .key = "⌃space", .label = "menu", .press = "\x00" };
+        out[0] = .{ .key = "⌃space", .label = "back to arena", .press = "\x00" };
         return .{ .lead = "", .keys = out[0..1] };
     }
     const panel = panelOf(card);
