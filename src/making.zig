@@ -10,7 +10,6 @@ pub const Panel = enum(u8) {
     where,
     why,
     look,
-    repos,
     units,
     waiting,
 
@@ -20,7 +19,6 @@ pub const Panel = enum(u8) {
             .goals => "for what",
             .why => "why next isn't starting",
             .look => "needs a look",
-            .repos => "by repo",
             .units => "units",
             .waiting => "waiting on you",
         };
@@ -28,7 +26,7 @@ pub const Panel = enum(u8) {
 };
 
 /// Making's panels; the Machine tab's are `machine.panels`.
-pub const panels = [_]Panel{ .goals, .where, .why, .look, .repos };
+pub const panels = [_]Panel{ .goals, .where, .why, .look };
 
 /// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
 /// them are moving, a repo's its slots and what it has next and parked.
@@ -39,9 +37,6 @@ pub const Line = struct {
     epic: ?u32 = null,
     repo: ?[]const u8 = null,
     paused: bool = false,
-    cap: ?u32 = null,
-    next: usize = 0,
-    parked: usize = 0,
     landed: u32 = 0,
     total: u32 = 0,
 };
@@ -120,7 +115,13 @@ pub const Scope = struct {
 
 /// A ticket's stages in the order it passes them (babylon's run: queued, then review, gate, land),
 /// then the two off the path.
-const where_labels = [_][]const u8{ "building", "gate queue", "review", "verifying", "installing", "fixing a red gate", "held for you" };
+const where_labels = [_][]const u8{ "building", "gate queue", "verifying", "review", "installing", "installed", "fixing a red gate", "held for you" };
+
+/// The place of the first of the lines off the path, which the where-it-is panel sets apart.
+pub const where_off_path = 6;
+
+/// The line of tickets that have landed and finished installing: made things, not ones in `now`.
+const where_installed = 5;
 
 /// Whether `ticket` is in the goal `scope` is narrowed to; every ticket when it is narrowed to none.
 fn inGoal(scope: Scope, given: *const tickets.Plan, ticket: u32) bool {
@@ -168,11 +169,11 @@ fn building(item: tickets.NowItem) bool {
 fn whereOf(item: tickets.NowItem) usize {
     const eql = std.mem.eql;
     const stage = item.stage orelse "";
-    if (item.waiting_on != null) return 6;
-    if (eql(u8, stage, "failed")) return 5;
+    if (item.waiting_on != null) return 7;
+    if (eql(u8, stage, "failed")) return 6;
     if (eql(u8, stage, "queued")) return 1;
-    if (eql(u8, stage, "reviewing")) return 2;
-    if (eql(u8, stage, "verifying")) return 3;
+    if (eql(u8, stage, "verifying")) return 2;
+    if (eql(u8, stage, "reviewing")) return 3;
     if (eql(u8, stage, "landing") or eql(u8, stage, "landed") or eql(u8, item.state, "landing")) return 4;
     return 0;
 }
@@ -274,15 +275,6 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
             }
             out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n + 1, &found) });
         },
-        .repos => for (repoNames(b, scope), 0..) |repo, i| {
-            var line: Line = .{ .label = repo, .repo = repo, .count = countOf(b, scope, panel, i, &found) };
-            for (given.now) |item| line.moving = (line.moving orelse 0) + @intFromBool(std.mem.eql(u8, item.repo orelse "", repo) and building(item) and inGoal(scope, given, item.ticket));
-            line.moving = line.moving orelse 0;
-            for (given.next) |item| line.next += @intFromBool(!inNow(given, item.ticket) and std.mem.eql(u8, item.repo orelse "", repo) and inGoal(scope, given, item.ticket));
-            for (b.cards()) |*card| line.parked += @intFromBool(card.parked != null and !card.isEpic() and std.mem.eql(u8, card.repo orelse "", repo) and inGoal(scope, given, card.id));
-            if (b.autoState()) |auto| line.cap = auto.repo_caps.map.get(repo);
-            out.add(line);
-        },
         .units, .waiting => {},
     }
 }
@@ -334,6 +326,9 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         .where => for (given.now) |item| {
             if (!scope.has(item.repo) or !inGoal(scope, given, item.ticket) or whereOf(item) != line) continue;
             nowEntry(out, item, epoch);
+        } else if (line == where_installed) for (given.made) |thing| {
+            if (!thing.live or !scope.has(thing.repo) or !inGoal(scope, given, thing.ticket)) continue;
+            out.add(thing.ticket, thing.repo, thing.short, "installed", .{});
         },
         .goals => {
             var which: [max_lines]usize = undefined;
@@ -369,20 +364,6 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
                 if (inNow(given, item.ticket) or !scope.has(item.repo) or !inGoal(scope, given, item.ticket)) continue;
                 if (item.held) |held| if (std.mem.eql(u8, held.why, "sent back")) out.add(item.ticket, item.repo, item.name(), "sent back, needs you", .{});
             };
-        },
-        .repos => {
-            const names = repoNames(b, scope);
-            if (line >= names.len) return;
-            const repo = names[line];
-            for (given.now) |item| if (std.mem.eql(u8, item.repo orelse "", repo) and inGoal(scope, given, item.ticket)) nowEntry(out, item, epoch);
-            for (given.next, 1..) |item, place| {
-                if (inNow(given, item.ticket) or !std.mem.eql(u8, item.repo orelse "", repo) or !inGoal(scope, given, item.ticket)) continue;
-                out.add(item.ticket, item.repo, item.name(), "next {d}", .{place});
-            }
-            for (b.cards()) |*card| {
-                if (card.parked == null or card.isEpic() or !std.mem.eql(u8, card.repo orelse "", repo) or !inGoal(scope, given, card.id)) continue;
-                out.add(card.id, card.repo, card.name(), "parked: {s}", .{card.parked.?.why});
-            }
         },
         .units, .waiting => {},
     }
@@ -553,8 +534,22 @@ test "the panels count the fixture board's work, and each line's tickets are as 
     try std.testing.expectEqualStrings("building", ls.items[0].label);
     try std.testing.expectEqual(@as(usize, 3), ls.items[0].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[6].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[2].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[7].count);
+}
+
+test "installed counts the landed things that are live, and not the ones still installing" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":5,"repo":"arena","title":"Landing","state":"landing","stage":"installing"}],"next":[],"goals":[],"ideas":[],"made":[{"ticket":5,"repo":"arena","short":"Landing","live":false},{"ticket":6,"repo":"arena","short":"Done","live":true}]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[4].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[5].count);
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, 5, &found);
+    try std.testing.expectEqual(@as(u32, 6), found.items[0].ticket);
 }
 
 test "a goal's step that is no card still shows the name babylon gave it" {
@@ -575,7 +570,9 @@ test "a repo narrows every panel to its tickets" {
     var ls: Lines = undefined;
     lines(&b, .{ .repos = &.{"babylon"} }, .where, &ls);
     var all: usize = 0;
-    for (ls.slice()) |line| all += line.count;
+    for (ls.slice(), 0..) |line, i| {
+        if (i != where_installed) all += line.count;
+    }
     try std.testing.expectEqual(@as(usize, 1), all);
 }
 
@@ -586,7 +583,7 @@ test "where it is lists the stages in the order a ticket passes them, the two of
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_][]const u8{ "building", "gate queue", "review", "verifying", "installing", "fixing a red gate", "held for you" };
+    const want = [_][]const u8{ "building", "gate queue", "verifying", "review", "installing", "installed", "fixing a red gate", "held for you" };
     try std.testing.expectEqual(want.len, ls.n);
     for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
 }

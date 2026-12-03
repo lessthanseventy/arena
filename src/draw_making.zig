@@ -99,6 +99,12 @@ pub fn layout(inner: Rect, need: [making.panels.len]Need) ?Layout {
     return out;
 }
 
+/// The row of the divider that sets the where-it-is lines off the path apart: there when the panel
+/// has the room for it on top of its lines.
+fn dividerAt(panel: making.Panel, lines_n: usize, rows: usize) ?usize {
+    return if (panel == .where and lines_n > making.where_off_path and rows > lines_n) making.where_off_path else null;
+}
+
 /// What each of Making's panels needs, by its longest line and how many it has.
 pub fn needs(app: *const App) [making.panels.len]Need {
     var out: [making.panels.len]Need = undefined;
@@ -108,13 +114,11 @@ pub fn needs(app: *const App) [making.panels.len]Need {
         making.lines(&app.board.?, scope, panel, &ls);
         var wide: usize = cellCount(panel.title()) + 6;
         const extra: usize = switch (panel) {
-            .repos => col_w[0] + col_w[1] + col_w[2] + col_w[3] + 4,
             .goals => 18,
             else => 7,
         };
         for (ls.slice()) |line| wide = @max(wide, cellCount(line.label) + extra);
-        const head_rows: usize = if (panel == .repos) 1 else 0;
-        out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2 + head_rows) };
+        out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2 + @intFromBool(dividerAt(panel, ls.n, ls.n + 1) != null)) };
     }
     return out;
 }
@@ -336,9 +340,6 @@ pub fn frameBox(w: *Writer, r: theme.Roles, rect: Rect, edge: anytype) !void {
     try bench.say(w, rect.x + rect.w - 1, rect.y + rect.h - 1, "╯", edge, r.panel, false);
 }
 
-/// The cells of a repos panel's columns, right to left: parked, next, moving, slots.
-const col_w = [_]u16{ 7, 6, 7, 7 };
-
 pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Panel, ls: *const making.Lines, picked: ?usize, deep: bool) !void {
     const focused = picked != null;
     const edge = if (focused and !deep) r.text else r.dim;
@@ -351,51 +352,26 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
     else
         std.fmt.bufPrint(&title_buf, " {s} ", .{panel.title()}) catch "";
     try draw.sayCut(w, rect.x + 2, rect.y, title, rect.w -| 4, if (focused) r.accent else r.dim, r.panel, true);
-    const head_rows: u16 = if (panel == .repos) 1 else 0;
-    const rows: usize = rect.h - 2 - head_rows;
+    const rows: usize = rect.h - 2;
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;
-    if (panel == .repos and rect.h > 2) {
-        var x: usize = inner_x + inner_w;
-        const names = [_][]const u8{ "parked", "next", "moving", "slots" };
-        for (col_w, names) |cw, name| {
-            x -|= cw;
-            try bench.say(w, x + cw - cellCount(name) - 1, rect.y + 1, name, r.dim, r.panel, false);
-        }
-    }
     if (ls.n == 0) return;
-    const top = topOf(picked orelse 0, ls.n, rows);
+    const div = dividerAt(panel, ls.n, rows);
+    const top = if (div != null) 0 else topOf(picked orelse 0, ls.n, rows);
     for (0..rows) |k| {
-        const i = top + k;
+        const y: u16 = rect.y + 1 + @as(u16, @intCast(k));
+        if (div == k) {
+            try draw.repeat(w, inner_x + 1, y, "─", inner_w -| 2, r.dim, r.panel);
+            continue;
+        }
+        const i = if (div) |d| (if (k > d) k - 1 else k) else top + k;
         if (i >= ls.n) break;
-        const y: u16 = rect.y + 1 + head_rows + @as(u16, @intCast(k));
         const line = ls.items[i];
         const lit = picked == i;
         const bg = if (lit) r.raised else r.panel;
         try bench.fill(w, inner_x, y, inner_w, bg);
         if (lit) try bench.say(w, inner_x, y, "▌", if (deep) r.dim else r.accent, bg, true);
         var right_w: usize = 0;
-        if (panel == .repos) {
-            var x: usize = inner_x + inner_w;
-            var buf: [4][16]u8 = undefined;
-            const cap = line.cap;
-            const cells = [_][]const u8{
-                std.fmt.bufPrint(&buf[0], "{d}", .{line.parked}) catch "",
-                std.fmt.bufPrint(&buf[1], "{d}", .{line.next}) catch "",
-                std.fmt.bufPrint(&buf[2], "{d}", .{line.moving orelse 0}) catch "",
-                if (cap) |c| std.fmt.bufPrint(&buf[3], "{d}/{d}", .{ line.moving orelse 0, c }) catch "" else "-",
-            };
-            const nums = [_]usize{ line.parked, line.next, line.moving orelse 0, line.moving orelse 0 };
-            for (col_w, cells, nums) |cw, text, n| {
-                x -|= cw;
-                try bench.say(w, x + cw - cellCount(text) - 1, y, text, if (n == 0) r.dim else r.text, bg, false);
-                right_w += cw;
-            }
-            const hue = draw.repoHue(r, line.repo).hue;
-            try bench.say(w, inner_x + 1, y, "▌", hue, bg, true);
-            try draw.sayCut(w, inner_x + 3, y, line.label, inner_w -| (right_w + 4), hue, bg, false);
-            continue;
-        }
         var count_buf: [24]u8 = undefined;
         const count = if (line.moving) |m| std.fmt.bufPrint(&count_buf, "{d}/{d}", .{ m, line.count }) catch "" else std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";
         const hue = lineHue(app, r, panel, i, line);
@@ -430,7 +406,8 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
             0 => r.building,
             1 => r.queued,
             2, 3, 4 => r.checking,
-            5 => r.failed,
+            5 => r.landed,
+            6 => r.failed,
             else => r.you,
         },
         .why => switch (i) {
@@ -512,11 +489,14 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         if (m.x < rect.x or m.x >= rect.x + rect.w or m.y <= rect.y or m.y + 1 >= rect.y + rect.h) continue;
         var ls: making.Lines = undefined;
         making.lines(&app.board.?, scope, panel, &ls);
-        const head_rows: u16 = if (panel == .repos) 1 else 0;
-        if (m.y < rect.y + 1 + head_rows) return true;
+        if (m.y < rect.y + 1) return true;
         const picked: ?usize = if (at) |a| (if (a.panel == panel) a.line else null) else null;
-        const top = topOf(picked orelse 0, ls.n, rect.h - 2 - head_rows);
-        const line = top + (m.y - rect.y - 1 - head_rows);
+        const rows: usize = rect.h - 2;
+        const div = dividerAt(panel, ls.n, rows);
+        const top = if (div != null) 0 else topOf(picked orelse 0, ls.n, rows);
+        const at_row = m.y - rect.y - 1;
+        if (div == at_row) return true;
+        const line = if (div) |d| (if (at_row > d) at_row - 1 else at_row) else top + at_row;
         if (line >= ls.n) return true;
         _ = plan_ctl.comeBack(app);
         var fresh: sheets.Sheet = undefined;
@@ -570,6 +550,6 @@ test "the panels fold to the head line when the list would get under its least r
     const need: [making.panels.len]Need = @splat(.{ .w = 30, .h = 8 });
     const tall = layout(.{ .x = 0, .y = 0, .w = 120, .h = 40 }, need).?;
     try std.testing.expect(!tall.folded);
-    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 16 }, need).?;
+    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 15 }, need).?;
     try std.testing.expect(short.folded);
 }

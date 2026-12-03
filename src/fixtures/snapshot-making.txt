@@ -9,17 +9,13 @@
  │╭─ for what ──────────────────────────────────────╮╭─ where it is ───────────╮╭─ why next isn't starting ────╮╭─ needs a look ────────╮│
  ││▌ everything                                  17 ││  building             3 ││  slot full                 0 ││  parked             0 ││
  ││  The orchestrator's drawer has a foot…  1/3 0/2 ││  gate queue           1 ││  waits on a ticket         1 ││  stuck              0 ││
- ││  Doing and Planning: Plan splits into… 5/10 0/5 ││  review               0 ││  same files                0 ││  sent back          0 ││
- ││  stacks first-class                     0/3 2/3 ││  verifying            1 ││  load                      0 ││                       ││
+ ││  Doing and Planning: Plan splits into… 5/10 0/5 ││  verifying            1 ││  same files                0 ││  sent back          0 ││
+ ││  stacks first-class                     0/3 2/3 ││  review               0 ││  load                      0 ││                       ││
  ││  no goal                                      7 ││  installing           0 ││  you                       0 ││                       ││
+ ││                                                 ││  installed            2 ││                              ││                       ││
  ││                                                 ││  fixing a red gate    0 ││                              ││                       ││
  ││                                                 ││  held for you         1 ││                              ││                       ││
  │╰─────────────────────────────────────────────────╯╰─────────────────────────╯╰──────────────────────────────╯╰───────────────────────╯│
- │╭─ by repo ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮│
- ││                                                                                                           slots moving  next parked ││
- ││ ▌ arena                                                                                                     3/3      3     4      0 ││
- ││ ▌ babylon                                                                                                   0/3      0     0      0 ││
- │╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│
  │╭─ everything · 17 ─────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││ The orchestrator's drawer has a foot of 3–6 suggestions it writes…  ━──── 1/3 ││                                                    ││
  ││   ○ #1142                                                         not in next ││                                                    ││
@@ -35,6 +31,10 @@
  ││   ◆ #1443 planning block                           arena   ●◌○○ queued    now ││                                                    ││
  ││   ○ #1460 stack fix                                    arena   waits on #1443 ││                                                    ││
  ││ no goal                                                                       ││                                                    ││
- │╰──────────────────────────────────────────────────────────────────── ↓ 7 more ─╯╰────────────────────────────────────────────────────╯│
+ ││   ◆ #1117 A check row in Your move opens what… arena   ◐○○○ being made    now ││                                                    ││
+ ││   ◆ #1138 Urgent: arena can't get back to…     arena   ◐○○○ being made    now ││                                                    ││
+ ││   ◆ #1139 zsh completion for `babylon`: verbs,… babylon ●●◐○ verifying    now ││                                                    ││
+ ││   ◆ #1136 Plan #1135: Idea: a small…           ◌○○○ ◷ waiting for the…    now ││                                                    ││
+ │╰──────────────────────────────────────────────────────────────────── ↓ 3 more ─╯╰────────────────────────────────────────────────────╯│
  ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo ─────────────────────────────────────────────────────────────────────────────────╯
 
