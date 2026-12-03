@@ -41,6 +41,7 @@ const win_top = @import("win_top.zig");
 const runcheck = @import("runcheck.zig");
 const win_now = @import("win_now.zig");
 const win_decided = @import("win_decided.zig");
+const win_landing = @import("win_landing.zig");
 const win_scope = @import("win_scope.zig");
 const build_options = @import("build_options");
 const mouse = @import("mouse.zig");
@@ -3186,6 +3187,7 @@ pub const App = struct {
         view.claude = id;
         view.claudes = false;
         view.decided = false;
+        view.landing = false;
         view.claude_diff = false;
         view.detail_scroll = 0;
         view.focus = .plan;
@@ -3445,6 +3447,7 @@ pub const App = struct {
         }
         if (view.claudes) return win_now.key(app, key);
         if (view.decided) return win_decided.key(app, key);
+        if (view.landing) return win_landing.key(app, key);
         if (view.repos and view.detail == null) return win_repos.key(app, key);
         if (view.item_open) return app.itemKey(key);
         if (view.detail != null) return modal_ctl.modalKey(app, key);
@@ -4253,6 +4256,10 @@ pub const App = struct {
                 };
                 if (app.sideFocused()) if (app.home) |view| if (view.decided) {
                     try win_decided.key(app, key);
+                    continue;
+                };
+                if (app.sideFocused()) if (app.home) |view| if (view.landing) {
+                    try win_landing.key(app, key);
                     continue;
                 };
                 if (app.sideFocused() and app.drawerOpen() and anyKey(key, &.{"\x1b"})) {

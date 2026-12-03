@@ -7,6 +7,7 @@ const tickets = @import("board.zig");
 const feed = @import("feed.zig");
 const sheets = @import("plan.zig");
 const win_decided = @import("win_decided.zig");
+const win_landing = @import("win_landing.zig");
 const win_scope = @import("win_scope.zig");
 const win_move = @import("win_move.zig");
 const tabs = @import("tabs.zig");
@@ -2589,4 +2590,42 @@ test "the decided list picks a row on a click, and a click on its foot's esc clo
     try std.testing.expect(app.home.?.decided);
     try win_decided.click(&app, .{ .code = 0, .x = rect.x + 2 + 14, .y = rect.y + rect.h - 1, .release = false });
     try std.testing.expect(!app.home.?.decided);
+}
+
+test "the landing queue lists each repo's line in its order, a fixing ticket's why under its row and a held one in words, and picks on a click" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":2390,"repo":"arena","title":"Queue view","status":"review","stage":"verifying","land_place":1},
+        \\{"id":2382,"repo":"babylon","title":"One queue","status":"review","stage":"verifying","land_place":1},
+        \\{"id":2397,"repo":"babylon","title":"Rebase notes","status":"review","stage":"fixing","stage_note":"review: 2 must_change\nmore","land_place":2},
+        \\{"id":2401,"repo":"babylon","title":"Hold counts once","status":"review","stage":"queued","stage_note":"held for you: 400 lines","land_place":3},
+        \\{"id":2500,"repo":"babylon","title":"Not in line","status":"doing"}],
+        \\"release":{"name":"R7"},"needs_you":[],"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan, .landing = true };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const text = out.buffered();
+    var at: usize = 0;
+    for ([_][]const u8{ "landing · R7", "arena", "#2390", "babylon", "#2382", "gating", "#2397", "fixing", "review: 2 must_change", "#2401", "held ⚑" }) |want| {
+        const found = std.mem.indexOfPos(u8, text, at, want) orelse return error.TestExpectedEqual;
+        at = found + want.len;
+    }
+    try std.testing.expect(std.mem.indexOf(u8, text, "#2500") == null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "more") == null);
+
+    const rect = app.columnRect().?;
+    try win_landing.click(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + 4, .release = false });
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.landing_pick);
+    try win_landing.key(&app, "j");
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.landing_pick);
+    try win_landing.key(&app, "\x1b");
+    try std.testing.expect(!app.home.?.landing);
 }

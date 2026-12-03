@@ -19,6 +19,7 @@ const max_share = app_mod.max_share;
 const history_lines = app_mod.history_lines;
 const stir_s = app_mod.stir_s;
 const win_now = @import("win_now.zig");
+const win_landing = @import("win_landing.zig");
 const plan_ctl = @import("plan_ctl.zig");
 
 /// tmux has no order of sessions to change, so arena keeps each one's place in an option on it.
@@ -108,6 +109,7 @@ pub fn onLine(app: *App, line: []u8) !void {
         .holder => |id| try app.showHolder(id),
         .inbox => try app.showInbox(),
         .claudes => try win_now.open(app),
+        .landing => try win_landing.open(app),
         .project => |name| try plan_ctl.showProject(app, name),
         .exit => {
             app.ended = true;

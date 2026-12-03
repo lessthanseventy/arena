@@ -137,6 +137,8 @@ pub const Card = struct {
     labels: []const []const u8 = &.{},
     /// Where it is on its way to main: queued, verifying, reviewing, landing, landed or failed.
     stage: ?[]const u8 = null,
+    /// Its place from 1 in its repo's landing queue, 0 when it is not in line.
+    land_place: u32 = 0,
     /// The question about it waiting on an answer, if there is one.
     ask: ?Ask = null,
     /// Why babylon left its Claude running once it landed, empty when there is nothing to say:
@@ -785,6 +787,7 @@ const File = struct {
     proposals: []Proposal = &.{},
     needs_you: []Need = &.{},
     decided_for: []Decided = &.{},
+    release: ?Release = null,
     suggestions: []Suggestion = &.{},
     pulse: []PulseEvent = &.{},
     events: []Event = &.{},
@@ -794,6 +797,9 @@ const File = struct {
 /// One ask the orchestrator answered as lead on the human's word, for them to overrule: `text` is
 /// its one line, `ticket` the ticket it was about.
 pub const Decided = struct { ask: u32 = 0, ticket: u32 = 0, text: []const u8 = "" };
+
+/// The release being landed, which the landing queue's title names.
+pub const Release = struct { name: []const u8 = "" };
 
 /// The tests babylon holds out of its gate in one repo: `text` says how many and which, as one line.
 pub const Quarantined = struct { repo: []const u8 = "", text: []const u8 = "" };
@@ -965,6 +971,7 @@ pub const Board = struct {
             }
         }
         for (parsed.value.decided_for) |*done| done.text = try cleanLine(arena, done.text);
+        if (parsed.value.release) |*rel| rel.name = try cleanLine(arena, rel.name);
         for (parsed.value.quarantined) |*held| held.text = try cleanLine(arena, held.text);
         var restart: ?[]const u8 = null;
         var states: std.ArrayList(RepoState) = .empty;
@@ -1265,6 +1272,11 @@ pub const Board = struct {
     /// What is the human's move, in the order babylon gives it.
     pub fn needsYou(b: *const Board) []const Need {
         return b.parsed.value.needs_you;
+    }
+
+    /// The release being landed, when babylon names one.
+    pub fn release(b: *const Board) ?Release {
+        return b.parsed.value.release;
     }
 
     /// The asks the orchestrator answered for the human, oldest first, as babylon sends them.
@@ -1955,10 +1967,10 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     defer said.deinit();
     try fields.missing(&said.writer);
     // proposal is set at parse, not read; babylon's board may carry no submitted_at; the rest are
-    // kinds of thing the golden board's seed may have none of (a backlog card is never handed, tried
+    // kinds of thing the golden board's seed may have none of (a backlog card is never in line, handed, tried
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps)
-    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.handed_to board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
+    const may_lack = "board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

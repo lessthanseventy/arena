@@ -195,6 +195,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("↑", "The repos", 'u', "u", true);
             l.plan("◈", "The Claudes", 'c', "c", true);
             l.plan("◇", "What was decided for you", 'D', "D", true);
+            l.plan("⇉", "The landing queue", 'L', "L", true);
             l.plan("⚙", "Settings", ',', ",", true);
             l.plan("▏", "Fold the side", '`', "`", true);
         },

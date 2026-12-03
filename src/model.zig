@@ -323,6 +323,9 @@ pub const HomeView = struct {
     /// The list of what the orchestrator decided for the human fills the middle column, and the one picked.
     decided: bool = false,
     decided_pick: usize = 0,
+    /// The landing queue fills the middle column, and the ticket picked in it.
+    landing: bool = false,
+    landing_pick: usize = 0,
     /// A landed ticket's body is unfolded: it is one `space` away behind its checks.
     body_open: bool = false,
 
@@ -389,12 +392,12 @@ pub const HomeView = struct {
 
     /// Whether a box sits in the middle column, beside Plan rather than over it.
     pub fn columnOpen(view: HomeView) bool {
-        return view.claudes or view.decided or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
+        return view.claudes or view.decided or view.landing or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
     }
 
     /// Whether a box lies over the board, the keys its own.
     pub fn boxed(view: HomeView) bool {
-        return view.help or view.legend or view.claudes or view.decided or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
+        return view.help or view.legend or view.claudes or view.decided or view.landing or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
     }
 
     /// The thing gone right into, while the rail is its rows.

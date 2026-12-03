@@ -419,6 +419,7 @@ if section "plan in flight" fresh; then source $root/test/e2e.d/15-plan-in-fligh
 if section update; then source $root/test/e2e.d/16-update.zsh; fi
 if section crash; then source $root/test/e2e.d/17-crash.zsh; fi
 if section inflight; then source $root/test/e2e.d/18-inflight.zsh; fi
+if section "plan landing" fresh; then source $root/test/e2e.d/19-plan-landing.zsh; fi
 
 if ((sections_run == 0)); then
   print "FAIL  E2E_ONLY=$E2E_ONLY matched no section"

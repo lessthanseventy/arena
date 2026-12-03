@@ -39,6 +39,7 @@ const draw_tabs = @import("draw_tabs.zig");
 const win_repos = @import("win_repos.zig");
 const win_now = @import("win_now.zig");
 const win_decided = @import("win_decided.zig");
+const win_landing = @import("win_landing.zig");
 const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const win_into = @import("win_into.zig");
@@ -322,7 +323,7 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
 /// Whether a box is open that is drawn in the middle column.
 fn columnOpen(app: *const App, view: model.HomeView) bool {
     const words = if (app.prompt) |prompt| prompt.multiline() else false;
-    return words or view.claudes or view.decided or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
+    return words or view.claudes or view.decided or view.landing or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.goal_open or
         plan_ctl.settingsRect(app) != null or plan_ctl.draftRect(app) != null;
 }
 
@@ -341,6 +342,7 @@ fn planBoxes(app: *App, w: *Writer, view: model.HomeView) !void {
     if (view.item_open) try win_modal.itemBox(app, w, view.detail_scroll);
     if (view.claudes) try win_now.paint(app, w);
     if (view.decided) try win_decided.paint(app, w);
+    if (view.landing) try win_landing.paint(app, w);
     if (view.claude != null) try claudeBox(app, w, view);
     if (plan_ctl.settingsRect(app) != null) {
         app.grab.cover();

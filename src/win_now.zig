@@ -55,6 +55,7 @@ pub fn open(app: *App) !void {
     view.claude = null;
     view.claudes = true;
     view.decided = false;
+    view.landing = false;
     view.claudes_pick = 0;
     view.focus = .plan;
     app.normal = false;

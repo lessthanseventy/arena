@@ -401,11 +401,12 @@ const usage =
     \\       arena [-L socket] show --project <name>  the plan narrowed to that project
     \\       arena [-L socket] inbox                  home, with what needs you
     \\       arena [-L socket] claudes                home, with every Claude listed
+    \\       arena [-L socket] landing                home, with each repo's landing queue
     \\       arena snapshot want|making|made|needs [--width N] [--height M]
     \\                                                that screen as text, from babylon's board
     \\
-    \\plan, board, planning, show, inbox and claudes tell the arena that is running; with none, plan
-    \\and planning start one, and show, inbox and claudes exit 3.
+    \\plan, board, planning, show, inbox, claudes and landing tell the arena that is running; with none,
+    \\plan and planning start one, and show, inbox, claudes and landing exit 3.
     \\
 ;
 
@@ -419,12 +420,12 @@ fn showTarget(target: []const u8) bool {
 
 /// Whether `arg` is one of arena's verbs, which are reserved: never a session's name.
 fn isVerb(arg: []const u8) bool {
-    return std.mem.eql(u8, arg, "plan") or std.mem.eql(u8, arg, "board") or std.mem.eql(u8, arg, "planning") or std.mem.eql(u8, arg, "show") or std.mem.eql(u8, arg, "inbox") or std.mem.eql(u8, arg, "claudes");
+    return std.mem.eql(u8, arg, "plan") or std.mem.eql(u8, arg, "board") or std.mem.eql(u8, arg, "planning") or std.mem.eql(u8, arg, "show") or std.mem.eql(u8, arg, "inbox") or std.mem.eql(u8, arg, "claudes") or std.mem.eql(u8, arg, "landing");
 }
 
 /// Whether `verb` is given what it takes as its next argument, `next` (null at the end).
 fn verbArgOk(verb: []const u8, next: ?[]const u8) bool {
-    if (std.mem.eql(u8, verb, "inbox") or std.mem.eql(u8, verb, "claudes")) return next == null;
+    if (std.mem.eql(u8, verb, "inbox") or std.mem.eql(u8, verb, "claudes") or std.mem.eql(u8, verb, "landing")) return next == null;
     if (std.mem.eql(u8, verb, "planning")) return next == null or ticketId(next.?) != null;
     const arg = next orelse return false;
     if (std.mem.eql(u8, verb, "plan") or std.mem.eql(u8, verb, "board")) return ticketId(arg) != null;
@@ -744,6 +745,8 @@ fn run(init: std.process.Init, exe: ?[]const u8) !Ended {
                 i += 1;
             } else if (std.mem.eql(u8, args[i], "claudes")) {
                 door = control.claudes_message;
+            } else if (std.mem.eql(u8, args[i], "landing")) {
+                door = control.landing_message;
             } else door = control.inbox_message;
         } else session = args[i];
     }
@@ -1145,6 +1148,7 @@ test {
     _ = @import("keybar.zig");
     _ = @import("goal.zig");
     _ = @import("queues.zig");
+    _ = @import("win_landing.zig");
     _ = @import("runcheck.zig");
     _ = color;
     _ = layout;

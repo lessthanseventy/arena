@@ -29,6 +29,8 @@ pub const Event = union(enum) {
     inbox,
     /// `arena claudes` asks for the Claudes list in the middle column.
     claudes,
+    /// `arena landing` asks for the landing queue in the middle column.
+    landing,
     /// `arena show --project <name>` asks for the plan narrowed to that project.
     project: []const u8,
     exit,
@@ -42,12 +44,13 @@ pub const planning_message = "arena planning";
 pub const show_message = "arena show ";
 pub const inbox_message = "arena inbox";
 pub const claudes_message = "arena claudes";
+pub const landing_message = "arena landing";
 pub const project_message = "arena project ";
 
 /// Whether `line` is what `arena plan`, `show`, `inbox` or `claudes` had tmux say to a running arena.
 pub fn told(line: []const u8) bool {
     return switch (parse(line, null)) {
-        .card, .planning, .pane, .holder, .inbox, .claudes, .project => true,
+        .card, .planning, .pane, .holder, .inbox, .claudes, .landing, .project => true,
         else => false,
     };
 }
@@ -102,6 +105,7 @@ pub fn parse(line: []const u8, open: ?[]const u8) Event {
     }
     if (std.mem.eql(u8, line, "%message " ++ inbox_message)) return .inbox;
     if (std.mem.eql(u8, line, "%message " ++ claudes_message)) return .claudes;
+    if (std.mem.eql(u8, line, "%message " ++ landing_message)) return .landing;
     if (std.mem.eql(u8, line, "%message " ++ planning_message)) return .{ .planning = null };
     if (std.mem.startsWith(u8, line, "%message " ++ planning_message ++ " ")) {
         const id = std.fmt.parseInt(u32, line["%message ".len + planning_message.len + 1 ..], 10) catch return .other;
@@ -188,6 +192,8 @@ test "a message to show says which pane or whose ticket's, and the inbox is aske
     try std.testing.expectEqual(Event.inbox, parse("%message arena inbox", null));
     try std.testing.expectEqual(Event.claudes, parse("%message arena claudes", null));
     try std.testing.expect(told("%message arena claudes"));
+    try std.testing.expectEqual(Event.landing, parse("%message arena landing", null));
+    try std.testing.expect(told("%message arena landing"));
 }
 
 test "a message for Planning says which ticket, or none" {

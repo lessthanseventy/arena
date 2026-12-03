@@ -34,6 +34,7 @@ pub fn open(app: *App) !void {
     view.repos = false;
     view.claude = null;
     view.claudes = false;
+    view.landing = false;
     view.decided = true;
     view.decided_pick = 0;
     view.focus = .plan;
