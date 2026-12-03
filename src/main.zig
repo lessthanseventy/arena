@@ -9,6 +9,7 @@ const tmux_sync = @import("tmux_sync.zig");
 const update = @import("update.zig");
 const snap = @import("snapshot.zig");
 const queues = @import("queues.zig");
+const menard_feed = @import("menard_feed.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
 const App = @import("app.zig").App;
@@ -932,6 +933,9 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     const reports_dir = try reportsPath(gpa, init.environ_map);
     defer if (reports_dir) |dir| gpa.free(dir);
     app.reports_dir = reports_dir;
+    const sessions_dir = if (init.environ_map.get("XDG_RUNTIME_DIR")) |dir| try std.fs.path.join(gpa, &.{ dir, "sessions" }) else null;
+    defer if (sessions_dir) |dir| gpa.free(dir);
+    app.sessions_dir = sessions_dir;
     winch.store(true, .release);
     try tty.writeStreamingAll(io, color.Palette.query);
     app.probe_seen = 0;
@@ -986,6 +990,9 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             board_file.checkDetail(&app);
             try checkRefusals(&app);
             readLoad(&app);
+            if (app.sessions_dir) |dir| if (menard_feed.refresh(gpa, io, dir, &app.menard)) {
+                app.dirty = true;
+            };
             if (watch) |w| if (w.changed(io) and app.quiet() and typed.items.len == 0 and now - typed_at >= update.settle_ms) {
                 kept.* = app.kept();
                 return .update;
@@ -1109,6 +1116,7 @@ test {
     _ = @import("snapshot.zig");
     _ = @import("picture.zig");
     _ = @import("draw.zig");
+    _ = @import("menard_feed.zig");
     _ = @import("app_test.zig");
     _ = @import("draw_test.zig");
     _ = @import("control.zig");

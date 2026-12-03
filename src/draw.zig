@@ -9,6 +9,7 @@ const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
+const menard_feed = @import("menard_feed.zig");
 
 const win_top = @import("win_top.zig");
 const draw_strip = @import("draw_strip.zig");
@@ -812,6 +813,23 @@ pub fn repoHue(r: theme.Roles, repo: ?[]const u8) struct { glyph: []const u8, hu
     return .{ .glyph = "\u{f10c}", .hue = r.dim };
 }
 
+/// What menard last said of the work of the Claude holding `card` and how long ago, in the
+/// colour of what it was; null when it has said nothing.
+fn menardSay(app: *const App, card: *const tickets.Card, r: theme.Roles, buf: []u8) ?struct { label: []const u8, ink: color.RGB } {
+    const last = menard_feed.of(app.menard.items, card.holder() orelse return null) orelse return null;
+    var cut_buf: [128]u8 = undefined;
+    var age_buf: [8]u8 = undefined;
+    const age = ago(&age_buf, app.epoch, @intCast(@max(0, last.at)));
+    const label = std.fmt.bufPrint(buf, "\u{f013} {s}{s}{s}", .{ clipMark(&cut_buf, last.say(), 44), if (age.len > 0) " " else "", age }) catch return null;
+    const tint = switch (last.kind) {
+        .red => r.failed,
+        .green => r.landed,
+        .edit => r.text,
+        .refused => r.you,
+    };
+    return .{ .label = label, .ink = tint };
+}
+
 /// What a card says of where it is, as a chip: a question open, sent back, proposed, where the
 /// pipeline has it, what it waits on, who holds it.
 pub fn benchState(app: *const App, card: *const tickets.Card, r: theme.Roles, buf: []u8) ?struct { label: []const u8, lead: color.RGB, words: color.RGB, filled: bool } {
@@ -837,7 +855,7 @@ pub fn benchState(app: *const App, card: *const tickets.Card, r: theme.Roles, bu
     if (card.blocked_by.len > 0) return .{ .label = std.fmt.bufPrint(buf, "\u{f0c1} waits #{d}", .{card.blocked_by[0]}) catch "waits", .lead = r.dim, .words = r.dim, .filled = false };
     if (card.waiting_on) |on| return .{ .label = on.say(buf), .lead = r.dim, .words = r.dim, .filled = false };
     if (card.status == .doing) return if (card.holder() != null or card.held_outside_by != null)
-        .{ .label = "\u{f013} building", .lead = r.building, .words = r.text, .filled = false }
+        if (menardSay(app, card, r, buf)) |m| .{ .label = m.label, .lead = m.ink, .words = m.ink, .filled = false } else .{ .label = "\u{f013} building", .lead = r.building, .words = r.text, .filled = false }
     else
         .{ .label = "\u{f10c} no Claude", .lead = r.failed, .words = r.text, .filled = false };
     return null;

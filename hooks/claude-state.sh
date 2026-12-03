@@ -195,7 +195,7 @@ EOF
 		id=${id%.json}
 		(
 			exec 9>"$sessions/.$id.lock" && flock -w 2 9 2>/dev/null
-			rm -f "$f" "$sessions/$id.meter" "$sessions/$id.nudged" "$sessions/$id.checkpoint" "$sessions/.$id.lock"
+			rm -f "$f" "$sessions/$id.meter" "$sessions/$id.menard" "$sessions/$id.nudged" "$sessions/$id.checkpoint" "$sessions/.$id.lock"
 		)
 	done
 	# a hook killed mid-write leaves its temp file; one this old is no longer being written
@@ -287,7 +287,7 @@ stop)
 	branch
 	;;
 end)
-	[ -z "$sid" ] || rm -f "$sessions/$sid.json" "$sessions/$sid.meter" "$sessions/$sid.nudged" "$sessions/$sid.checkpoint" "$sessions/.$sid.lock" "$sessions/.pane${pane#%}.retitle.lock"
+	[ -z "$sid" ] || rm -f "$sessions/$sid.json" "$sessions/$sid.meter" "$sessions/$sid.menard" "$sessions/$sid.nudged" "$sessions/$sid.checkpoint" "$sessions/.$sid.lock" "$sessions/.pane${pane#%}.retitle.lock"
 	rm -f "$sessions/.pane${pane#%}.running.lock"
 	for o in @arena_claude @arena_claude_since @arena_claude_prompt @arena_claude_doing @arena_claude_title \
 		@arena_claude_topic @arena_claude_prompts @arena_claude_said @arena_claude_tokens @arena_claude_agents @arena_claude_background \

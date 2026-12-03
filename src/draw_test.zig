@@ -34,6 +34,7 @@ const PeekRows = draw_popup.PeekRows;
 const auto_ask = draw_plan.auto_ask;
 const autoPiece = draw_plan.autoPiece;
 const benchState = draw_mod.benchState;
+const menard_feed = @import("menard_feed.zig");
 const cellCount = draw_mod.cellCount;
 const clipMark = draw_mod.clipMark;
 const dots = draw_strip.dots;
@@ -2486,6 +2487,27 @@ test "2 goes straight to what is being made and 3 back to the tab's things; 1 wi
     try std.testing.expectEqual(work, app.home.?.plan_pick);
     try plan_ctl.planKey(&app, "3");
     try std.testing.expectEqual(rail, app.home.?.plan_pick);
+}
+
+test "a doing ticket shows what menard last said of its holder's work, in the colour of what it was" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"Held","kind":"ticket","status":"doing","claimed_by":"%7"},
+        \\{"id":2,"repo":"arena","title":"Quiet","kind":"ticket","status":"doing","claimed_by":"%8"}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = wrapApp(&board, 40);
+    defer app.menard.deinit(std.testing.allocator);
+    app.epoch = 1000;
+    const say = "tests red, 3 of 210: hooks_test.exs:40";
+    var entry: menard_feed.Entry = .{ .pane = 7, .at = 880, .kind = .red, .len = say.len, .text = undefined };
+    @memcpy(entry.text[0..say.len], say);
+    try app.menard.append(std.testing.allocator, entry);
+    var buf: [96]u8 = undefined;
+    const state = benchState(&app, &board.cards()[0], app.roles.?, &buf).?;
+    try std.testing.expectEqualStrings("\u{f013} " ++ say ++ " 2m", state.label);
+    try std.testing.expectEqual(app.roles.?.failed, state.lead);
+    try std.testing.expectEqualStrings("\u{f013} building", benchState(&app, &board.cards()[1], app.roles.?, &buf).?.label);
 }
 
 test "a doing ticket held by a session with no pane shows its name, not 'no Claude'" {

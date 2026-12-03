@@ -18,6 +18,7 @@ const sheets = @import("plan.zig");
 const grab_mod = @import("grab.zig");
 const capture = @import("report.zig");
 const model = @import("model.zig");
+const menard_feed = @import("menard_feed.zig");
 const Pane = model.Pane;
 const Window = model.Window;
 const Session = model.Session;
@@ -257,6 +258,9 @@ pub const App = struct {
     detail: std.ArrayList(u8) = .empty,
     /// Where babylon keeps its board file, and where a card's detail is written to be read.
     board_dir: ?[]const u8 = null,
+    /// Where the hooks keep each session's record, and the last of what menard said of its work.
+    sessions_dir: ?[]const u8 = null,
+    menard: std.ArrayList(menard_feed.Entry) = .empty,
     /// The directory that holds each repo's checkout, where a doc named by a repo is read from.
     projects_dir: ?[]const u8 = null,
     /// The tickets whose detail babylon was asked to write and arena has yet to take in.
@@ -431,6 +435,7 @@ pub const App = struct {
         app.pending.deinit(app.gpa);
         app.block.deinit(app.gpa);
         app.detail.deinit(app.gpa);
+        app.menard.deinit(app.gpa);
         app.side.deinit(app.gpa);
         app.to_tmux.deinit(app.gpa);
         app.grab.deinit(app.gpa);
