@@ -875,6 +875,38 @@ test "Plan's head always holds the machine chip once the load is read, in words 
     try std.testing.expectEqual(@as(?@TypeOf(planHeadHit(&app, x).?), .machine), planHeadHit(&app, x));
 }
 
+test "Plan's head drops the machine and restart chips under a project that is not this computer, and keeps every other piece where it was" {
+    const json =
+        \\{"tickets":[],"projects":[{"name":"Ficciones","computer":true,"repos":["arena"]},{"name":"Shop","repos":["babylon"]}],
+        \\"needs_you":[{"id":"restart-pending","kind":"human","repo":"babylon","text":"↻ restart pending: holding new gates","status":true,"actions":[]}],
+        \\"auto":{"on":true,"cap":6,"working":1},
+        \\"plan":{"now":[],"next":[],"landed_today":{"count":0,"newest":[]}}}
+    ;
+    var board = try tickets.Board.parse(std.testing.allocator, json);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.side_folded = true;
+    app.load = .{ .busy = 4, .cores = 20 };
+    var buf: [1 << 17]u8 = undefined;
+    // projects lead with the computer: 1 is Ficciones, 2 is Shop; 0 is all
+    for ([_]struct { scope: usize, chips: bool }{ .{ .scope = 0, .chips = true }, .{ .scope = 1, .chips = true }, .{ .scope = 2, .chips = false } }) |case| {
+        app.home = .{ .alone = false, .focus = .plan, .plan_repo = case.scope };
+        var out: Writer = .fixed(&buf);
+        try planView(&app, &out, app.home.?);
+        const text = out.buffered();
+        try std.testing.expectEqual(case.chips, std.mem.indexOf(u8, text, "↻ restarting") != null);
+        try std.testing.expectEqual(case.chips, std.mem.indexOf(u8, text, "◔ machine ok") != null);
+        try std.testing.expect(std.mem.indexOf(u8, text, "◐ auto 1/6") != null);
+        var x: u16 = 0;
+        var hit = false;
+        while (x < 160) : (x += 1) hit = hit or planHeadHit(&app, x) == .machine;
+        try std.testing.expectEqual(case.chips, hit);
+    }
+}
+
 test "paused, Plan's head says the pause in auto's place: what it waits on, then safe to stop" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[],"auto":{"on":false,"cap":6,"working":0},

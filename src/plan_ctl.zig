@@ -431,6 +431,14 @@ pub fn machineShown(app: *const App) bool {
     return b.projects()[i].computer;
 }
 
+/// Whether the head holds the machine and restart chips: on all, with no projects on the board,
+/// or under the project that is this computer.
+pub fn machineChips(app: *const App) bool {
+    const b = if (app.board) |*b| b else return true;
+    const i = planProject(app) orelse return true;
+    return b.projects()[i].computer;
+}
+
 /// The tab drawn: the one picked, but Making for Machine where the scope has none.
 pub fn tabShown(app: *const App) tabs.Tab {
     const view = app.home orelse return .making;

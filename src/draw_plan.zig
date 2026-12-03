@@ -137,7 +137,8 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     else
         "";
     const restart_after = b.restartAfter();
-    const restart_text: []const u8 = if (b.restart == null) "" else (if (restart_after.len > 0)
+    const chips = plan_ctl.machineChips(app);
+    const restart_text: []const u8 = if (b.restart == null or !chips) "" else (if (restart_after.len > 0)
         std.fmt.bufPrint(&bufs.restart, "↻ restarting after {s}", .{restart_after}) catch "↻ restarting"
     else
         "↻ restarting");
@@ -170,7 +171,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = restart_text, .style = dim },
             .{ .text = unpushed_text, .style = dim },
             .{ .text = auto, .style = if (pause != null) yours(app) else if (app.auto() != null) autoOn(app) else dim },
-            .{ .text = machinePiece(app), .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim },
+            .{ .text = if (chips) machinePiece(app) else "", .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim },
             .{ .text = claudes_text, .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
