@@ -725,9 +725,10 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
         try reportSaid(app, w, std.fmt.bufPrint(&said, "tmux not answering · {d}s            ", .{secs}) catch "tmux not answering");
     }
     if (app.start_refused) |text| if (plan_ctl.planShown(app)) try reportSaid(app, w, text);
-    const asking = if (app.prompt) |prompt| prompt.multiline() else false;
+    const asking = if (app.prompt) |prompt| prompt.multiline() else app.typing();
     if (asking != app.words_keys) {
-        // modifyOtherKeys 1: a terminal sends Shift+Enter as its own key, not as Enter
+        // modifyOtherKeys 1: a terminal sends Shift+Enter and Ctrl+Enter as their own keys, not as
+        // Enter: a words modal reads the first, and Claude Code in a pane both
         try w.writeAll(if (asking) "\x1b[>4;1m" else "\x1b[>4;0m");
         app.words_keys = asking;
     }

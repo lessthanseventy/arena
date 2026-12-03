@@ -130,6 +130,11 @@ key M-p
 key Enter
 check "in insert, Alt+p reaches the pane: Claude Code's model picker is its own" see '\^\[p'
 key C-c
+key 'stty -echo -icanon; cat -v' Enter
+key C-Enter S-Enter
+check "in insert, Ctrl+Enter and Shift+Enter reach the pane as their own keys, so Claude Code sends a queued message now and adds a line" see '\^\[\[27;5;13~\^\[\[27;2;13~'
+key C-c
+key 'stty sane' Enter
 lists; key /
 check "in the session list / opens the jump prompt" see '→ Go to'
 key 'sol'

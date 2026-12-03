@@ -429,8 +429,8 @@ pub const App = struct {
     /// The pointer's shape, and whether the next frame is to tell the terminal of it.
     shape: []const u8 = "default",
     shape_due: bool = false,
-    /// Whether the terminal has been asked to send Shift+Enter as its own key, which an open
-    /// words modal reads as a new line.
+    /// Whether the terminal has been asked to send Shift+Enter and Ctrl+Enter as their own keys:
+    /// an open words modal reads the first as a new line, and a pane typed into gets both.
     words_keys: bool = false,
     /// The text of the window drawn over the rest, and what the mouse has picked of it.
     grab: grab_mod.Grab = .{},

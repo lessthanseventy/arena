@@ -275,6 +275,7 @@ start_world() {
   outer new-session -d -s o -x 121 -y 24 \
     "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 ARENA_LOOK_MS=2000 $bin -L $in alpha 2>$tmp/err; echo EXIT \$?; cat"
   outer set -s set-clipboard on
+  outer set -s extended-keys on
   # o is restarted below: with o its only session, the server would exit, and a new-session close
   # behind can land on it as it goes and be lost with it
   outer set -s exit-empty off
