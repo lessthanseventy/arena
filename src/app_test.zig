@@ -5810,7 +5810,7 @@ test "the right pane of a picked ticket is the same frame after each board refre
     app.term_w = 120;
     app.view_w = 120;
     app.view_h = 38;
-    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.goals, 0) };
     app.side_folded = true;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
