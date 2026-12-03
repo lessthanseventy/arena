@@ -60,7 +60,7 @@ gone '#934'
 outer resize-window -t o -x 121 -y 24
 print -r -- '' >$tmp/.config/ficciones/theme/palette.sh
 cp $tmp/board.slots $tmp/run/babylon/board.json
-check "without a palette the plan is the plain one again" see 'no goal +1'
+check "without a palette the plan is the plain one again" see '○ #7 +Lights'
 menu g n
 check "+ on the plan opens the goal modal under its prompt" see "what should be true when it's done"
 key -l 'money on the bar'
