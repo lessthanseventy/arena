@@ -174,7 +174,7 @@ fn whereOf(item: tickets.NowItem) usize {
     if (eql(u8, stage, "queued")) return 1;
     if (eql(u8, stage, "verifying")) return 2;
     if (eql(u8, stage, "reviewing")) return 3;
-    if (eql(u8, stage, "landing") or eql(u8, stage, "landed") or eql(u8, item.state, "landing")) return 4;
+    if (item.installing() or eql(u8, stage, "landing") or eql(u8, stage, "landed") or eql(u8, item.state, "landing")) return 4;
     return 0;
 }
 
@@ -638,4 +638,15 @@ test "the list is ordered by goal, what is in no goal last" {
     try std.testing.expectEqual(@as(usize, 2), found.n);
     try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
     try std.testing.expectEqual(no_goal, found.items[1].goal);
+}
+
+test "a ticket installing while its state still says building counts under installing only" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":5,"repo":"arena","title":"A","state":"building","stage":"installing"},{"ticket":6,"repo":"arena","title":"B","state":"building"}],"next":[],"goals":[],"ideas":[],"made":[]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[4].count);
 }
