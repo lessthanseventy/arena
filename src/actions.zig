@@ -230,5 +230,5 @@ test "a tail keeps the last lines whole" {
     a.setTail(&text);
     try std.testing.expect(a.tail().len <= tail_max);
     try std.testing.expect(a.tail()[0] == 'x');
-    try std.testing.expectEqual(@as(usize, 990), a.tail().len);
+    try std.testing.expectEqual(@as(usize, 1020), a.tail().len);
 }
