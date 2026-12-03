@@ -78,6 +78,16 @@ test "a big title's every line has the row under it" {
     try std.testing.expectEqual(app_mod.App.CardHead.Kind.under, head.kinds[4]);
 }
 
+test "a card's title over two big lines is drawn plain" {
+    var card: tickets.Card = .{ .id = 1, .title = "one two three four five six seven eight nine ten", .status = .todo };
+    var head: app_mod.App.CardHead = .{};
+    modal_ctl.cardHeadOpen(&card, 30, 0, false, false, false, null, true, null, &head);
+    try std.testing.expectEqual(app_mod.App.CardHead.Kind.plain, head.kinds[0]);
+    card.title = "one two three four";
+    modal_ctl.cardHeadOpen(&card, 30, 0, false, false, false, null, true, null, &head);
+    try std.testing.expectEqual(app_mod.App.CardHead.Kind.big, head.kinds[0]);
+}
+
 test "a pane's name is big only where the terminal sizes text, and keeps the row under each line" {
     var plain: sheets.Lines = .{};
     plain.name("one two three four", 15, 0, false);

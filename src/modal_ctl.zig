@@ -8,6 +8,7 @@ const model = @import("model.zig");
 const Window = model.Window;
 const draw = @import("draw.zig");
 const bench = @import("parts.zig");
+const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const app_mod = @import("app.zig");
 const App = app_mod.App;
@@ -235,7 +236,7 @@ pub fn showsAsk(app: *const App, id: u32) bool {
 
 /// `cardHead`; a to-try card with a try sheet leads with it and its checks, and `details` says
 /// whether the facts it folds under its `details` row are in.
-fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
+pub fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     head.* = .{};
     if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
         if (moved) |other| movedLine(head, other);
@@ -271,7 +272,9 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
 }
 
 fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
-    if (big) head.wrapBig(card.title, bench.bigRoom(inner)) else head.wrap(.plain, card.title, inner, head.lines.len);
+    const letters = bench.bigRoom(inner);
+    // kitty cannot even out the middle lines of a block of three or more big lines
+    if (big and text_mod.cells(card.title) <= 2 * letters) head.wrapBig(card.title, letters) else head.wrap(.plain, card.title, inner, head.lines.len);
     var meta: [256]u8 = undefined;
     var wr: Writer = .fixed(&meta);
     wr.print("{s} · {s} · {s}", .{ card.repo orelse "no repo", card.priority, @tagName(card.status) }) catch {};

@@ -583,17 +583,21 @@ fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, name: []const u8, small
     if (small) try bench.saySmall(w, x, y, caps, r.dim, r.panel) else try bench.say(w, x, y, caps, r.dim, r.panel, false);
 }
 
-/// A goal's title on the right, whole, on as many of two lines as it takes.
-fn goalTitle(title: []const u8, width: usize, big: bool) struct { lines: [2][]const u8, n: usize } {
-    const room = if (big) bench.bigRoom(width) else width;
+/// A goal's title on the right, on as many of two lines as it takes: big when `big` and it fits
+/// two big lines, else plain.
+fn goalTitle(title: []const u8, width: usize, want_big: bool) struct { lines: [2][]const u8, n: usize, big: bool } {
+    const letters = bench.bigRoom(width);
+    const big = want_big and text_mod.cells(title) <= 2 * letters;
+    const room = if (big) letters else width;
     const first = text_mod.breakLine(title, room);
-    return .{ .lines = .{ first.line, if (big) text_mod.clip(first.rest, room) else first.rest }, .n = if (first.rest.len > 0) 2 else 1 };
+    return .{ .lines = .{ first.line, if (big) text_mod.clip(first.rest, room) else first.rest }, .n = if (first.rest.len > 0) 2 else 1, .big = big };
 }
 
 /// The rows a goal's pane has above its steps: its title, its bar and a blank one. A `big`
 /// title's lines are two rows each.
-fn goalTop(title: []const u8, width: usize, big: bool) usize {
-    return goalTitle(title, width, big).n * (1 + @as(usize, @intFromBool(big))) + 2;
+fn goalTop(title: []const u8, width: usize, want_big: bool) usize {
+    const head = goalTitle(title, width, want_big);
+    return head.n * (1 + @as(usize, @intFromBool(head.big))) + 2;
 }
 
 /// The right side of a picked goal, and nothing but that goal: its title whole, how far it has
@@ -605,9 +609,9 @@ fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.R
     const rx = f.rightX();
     const rw = f.rightW();
     const inner = rw -| 2;
-    const big = app.sized_text;
-    const head = goalTitle(goal.title, inner, big);
-    const top = goalTop(goal.title, inner, big);
+    const head = goalTitle(goal.title, inner, app.sized_text);
+    const big = head.big;
+    const top = goalTop(goal.title, inner, app.sized_text);
     if (f.body() < top + 2) return;
     var y: u16 = f.y + 1;
     for (head.lines[0..head.n], 0..) |line, i| {
