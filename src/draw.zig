@@ -471,6 +471,7 @@ const plan_keys = [_][2][]const u8{
     .{ "l h, → ←", "into the picked thing, its rows the rail and the right its ticket; and back out to the tab's things" },
     .{ "⏎, click it", "go: building or stuck, its Claude; next, start it; in the pipeline, its card; an idea, plan it; a group, into it" },
     .{ "space", "the picked ticket's whole card" },
+    .{ "menu, t, d  b", "a picked ticket in the pipeline: withdraw it (asks first); bump it to the front while queued" },
     .{ "its own keys", "with the pick on a needs-you item, the keys written on it answer it" },
     .{ "/", "find" },
     .{ "esc, q", "out of a thing; the plan itself stays" },

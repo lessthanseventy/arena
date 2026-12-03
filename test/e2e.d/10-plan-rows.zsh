@@ -144,6 +144,13 @@ key q
 key q
 check "the head says what holds the gate slot, and for how long" see 'gate #21 reviewing'
 plan_at 22
+: >$tmp/babylon
+menu t b
+check "the Ticket menu's bump on the plan's pick of a queued ticket bumps it, without opening its card" await last 'bump 22'
+menu t d
+check "its withdraw asks before it withdraws" see 'withdraw #22 Waiting from the'
+key n
+plan_at 22
 key space
 check "a queued ticket's card has bump and withdraw in its foot" see 'w withdraw .* u bump'
 : >$tmp/babylon
