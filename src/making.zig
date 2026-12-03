@@ -215,7 +215,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
                 const goal = given.goals[gi];
                 var moving: usize = 0;
                 for (goal.steps) |step| moving += @intFromBool(inNow(given, step.ticket));
-                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused });
+                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused or @import("tabs.zig").pausedWhy(given, b, goal) != null });
             }
             out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n, &found) });
         },

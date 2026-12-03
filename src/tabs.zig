@@ -1155,7 +1155,7 @@ test "a goal's card sorts steps by what holds them: held next rows wait with why
         \\{"id":7,"repo":"arena","title":"G","status":"todo","parked":{"why":"paused until pipeline"}}],
         \\"plan":{"now":[{"ticket":1,"repo":"babylon","title":"A","state":"landing"}],
         \\"next":[{"ticket":3,"repo":"babylon","title":"C","held":{"why":"overlap","by":1,"detail":""}},
-        \\{"ticket":4,"repo":"arena","title":"D","held":{"why":"repo cap","by":null,"detail":"held by #8, #9"}},
+        \\{"ticket":4,"repo":"arena","title":"D","held":{"why":"repo cap","by":8,"detail":"held by #8, #9"}},
         \\{"ticket":6,"repo":"arena","title":"F"}],
         \\"goals":[{"epic":10,"title":"landing queue","total":1,"landed":0,"steps":[{"ticket":1,"state":"landing"}]},
         \\{"epic":20,"title":"loose ends","total":3,"landed":0,"steps":[{"ticket":3,"state":"next"},{"ticket":4,"state":"next"},{"ticket":5,"state":"next"},{"ticket":6,"state":"next"}]},
