@@ -180,7 +180,6 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
         },
         .pane => {
             l.plan("▲", "Needs you", 'n', "N", true);
-
             l.plan("≡", "The list", 'l', "T", true);
             l.plan("◈", "The orchestrator", 'o', "o", true);
             l.plan("▲", "The drawer's feed", 'f', "feed", true);

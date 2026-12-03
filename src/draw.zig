@@ -489,7 +489,7 @@ const plan_marks = [_][2][]const u8{
     .{ "▲ 2", "what is your move: questions, proposals, things sent back or held, and notices. The line under the head lists them, and menu, p, n goes to it" },
     .{ "◆ orch idle", "the orchestrator, the Claude that runs the others, and what it is doing. Open it: o" },
     .{ "≡", "the menu: ctrl+space" },
-    .{ "working · +1", "what is being made now, and how many more did not fit on the line. See them all: menu, p, w" },
+    .{ "working · +1", "what is being made now, and how many more did not fit on the line. See them all on Making's list" },
     .{ "200 not tried", "a thing that landed is on Made until you say it works (y) or is not right (n)" },
     .{ "●●◐○ ●✗○○", "a ticket's four stages: build, review, gate, land. Filled is done, turning is now, ✗ was sent back" },
     .{ "waits: load", "nothing new starts while the machine is busier than its limit" },
