@@ -96,8 +96,24 @@ export E2E_TMP=$tmp
 # test/stubs/babylon is babylon's command line: it records what it was asked, then hands the verb to its script in babylon.d
 export PATH=$root/test/stubs:$tmp/bin:$PATH
 
-inner() { tmux -L $in -f /dev/null "$@" }
-outer() { tmux -L $out -f /dev/null "$@" }
+# A tmux call that does not answer in 30 seconds ends the run, saying which: a server wedged under
+# load would otherwise hold the run silent until babylon's 30-minute kill. An attach lives as long
+# as its client does, so it is not bounded.
+exec {loud}>&1
+bounded() {
+  local sock=$1 rc
+  shift
+  if [[ $1 == -C || " $* " == *" attach "* ]]; then
+    tmux -L $sock -f /dev/null "$@"
+    return
+  fi
+  timeout 30 tmux -L $sock -f /dev/null "$@"
+  rc=$?
+  ((rc == 124)) && { print -u $loud -r -- "FAIL  tmux -L $sock $* did not answer in 30s"; kill -TERM $$ }
+  return $rc
+}
+inner() { bounded $in "$@" }
+outer() { bounded $out "$@" }
 # kill-server leaves the socket file behind
 cleanup() {
   # a group kill that repeats its TERM would end this, or its kill-server client, half done
