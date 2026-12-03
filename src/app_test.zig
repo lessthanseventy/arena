@@ -871,13 +871,13 @@ test "a card's modal says its session is now on another ticket and a ticket whos
     try std.testing.expectEqual(@as(?u32, 11), app.home.?.detail);
 }
 
-test "a menu's top is a quarter of the way down the view, higher where it would run off the bottom" {
+test "a menu's centre is 15% of the view's height above dead centre, its top kept inside the view" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 100;
     app.view_w = 100;
     app.view_h = 40;
-    try std.testing.expectEqual(@as(u16, 10), app.menuBox(12).y);
-    try std.testing.expectEqual(@as(u16, 8), app.menuBox(32).y);
+    try std.testing.expectEqual(@as(u16, 8), app.menuBox(12).y);
+    try std.testing.expectEqual(@as(u16, 0), app.menuBox(32).y);
     try std.testing.expectEqual(@as(u16, 0), app.menuBox(60).y);
 }
 

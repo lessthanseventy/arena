@@ -4162,11 +4162,11 @@ pub const App = struct {
         };
     }
 
-    /// `box` for the open menu: its top a quarter of the way down the view, or higher where it
-    /// would run off the bottom.
+    /// `box` for the open menu: its centre 15% of the view's height above dead centre, its top
+    /// kept inside the view.
     pub fn menuBox(app: *const App, height: u16) struct { x: u16, y: u16 } {
         const at = app.box(height);
-        return .{ .x = at.x, .y = @min(app.view_h / 4, app.view_h -| height) };
+        return .{ .x = at.x, .y = at.y -| app.view_h * 15 / 100 };
     }
 
     /// The switcher's box, wide enough for a Claude's ticket, session and age on a row.
