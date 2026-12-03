@@ -4371,6 +4371,33 @@ test "a stalled ticket is a stuck item in Needs you with ⏎ open pane, and it g
     try std.testing.expectEqual(@as(usize, 0), app.board.?.needsYou().len);
 }
 
+test "a stalled ticket whose Claude ended its turn with a task still running is not stuck, and is once the task has ended" {
+    const gpa = std.testing.allocator;
+    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = undefined };
+    const json =
+        \\{"tickets":[],"plan":{"now":[{"ticket":510,"repo":"tlon","title":"Money","state":"building","pane":"%575","stalled":"idle 6m"}],
+        \\"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    app.board = try tickets.Board.parse(gpa, json);
+    defer app.board.?.deinit();
+    var win: Window = .{ .id = 1, .index = 1, .name = @constCast("w"), .claude = .background };
+    var wins = [_]*Window{&win};
+    var session: Session = .{ .id = 3, .name = @constCast("tlon") };
+    session.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&session};
+    const pane = try Pane.create(gpa, std.testing.io, 575, 20, 5);
+    defer pane.destroy(gpa);
+    var panes = [_]*Pane{pane};
+    win.panes = .fromOwnedSlice(&panes);
+    app.sessions = .fromOwnedSlice(&sessions);
+    try plan_ctl.syncWaiting(&app);
+    try std.testing.expectEqual(@as(usize, 0), app.board.?.needsYou().len);
+    win.claude = .done;
+    try plan_ctl.syncWaiting(&app);
+    try std.testing.expectEqual(@as(usize, 1), app.board.?.needsYou().len);
+    try std.testing.expectEqualStrings("stuck", app.board.?.needsYou()[0].kind);
+}
+
 test "a stalled ticket babylon lists as stopped is one Needs you item, and none while babylon's pause holds it" {
     const gpa = std.testing.allocator;
     var app: App = .{ .gpa = gpa, .io = undefined, .tmux_in = undefined };

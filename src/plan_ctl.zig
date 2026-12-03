@@ -266,6 +266,7 @@ pub fn syncWaiting(app: *App) !void {
         });
     };
     if (b.plan()) |given| for (given.now) |row| {
+        if (side.onItsRun(app, row)) continue;
         const idle_back = if (side.sentBack(app, row)) |back| back.idle and back.waits == null and !row.paused else false;
         if (row.stalled == null and !idle_back) continue;
         const said = for (b.needsYou()) |need| {

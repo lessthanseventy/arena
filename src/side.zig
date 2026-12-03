@@ -36,6 +36,14 @@ pub fn sentBack(app: *const App, item: tickets.NowItem) ?Back {
     };
 }
 
+/// Whether the Claude holding `item` ended its turn with a background task still running: it is
+/// waiting on that run, which is not stuck.
+pub fn onItsRun(app: *const App, item: tickets.NowItem) bool {
+    const held = item.holder() orelse return false;
+    const at = app.paneWindow(held) orelse return false;
+    return at.session.wins.items[at.index].claude == .background;
+}
+
 fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []const u8 {
     const held = item.holder() orelse return "";
     const at = app.paneWindow(held) orelse return "";
@@ -77,7 +85,7 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
                 break :blk lines.print("sent back{s}{s}{s}{s}{s}", .{ if (when.len > 0) " " else "", when, ago_word, if (back.cause.len > 0) " · " else "", back.cause });
             } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " for " else "", since });
             var said: [64]u8 = undefined;
-            const wait = if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
+            const wait = if (onItsRun(app, item)) "waiting on its run" else if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
             const doing = if (item.session) |at| blk: {
                 const tool = at.doing orelse "";
                 const words = at.said orelse "";
