@@ -164,7 +164,8 @@ const BoardFile = struct {
     text: ?[]u8 = null,
     /// The file could not be read when last looked at.
     unread: bool = false,
-    /// The file as last read: a file with the same stamp is not read again.
+    /// The file as last read, none when it changed while being read: a file with the same
+    /// stamp is not read again.
     stamp: ?update.Stamp = null,
 
     fn check(file: *BoardFile, app: *App) !void {
