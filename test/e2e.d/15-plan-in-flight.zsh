@@ -27,7 +27,7 @@ plan_at 920
 key -l jkj
 zselect -t 300
 check "moving the pick by key opens no peek, however long it rests" eval '! screen | grep -q "space open card"'
-mouse 35 ${(z)$(spot 'Peek me')} M
+mouse 35 ${(z)$(spot '#920 Peek')} M
 check "the pointer resting on the row opens its peek" await shows 'space open card'
 key -l j
 check "and a key move closes it" gone 'space open card'
