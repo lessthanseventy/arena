@@ -5814,7 +5814,7 @@ test "the right pane of a picked ticket is the same frame after each board refre
     app.side_folded = true;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    app.home.?.plan_pick = sheet.pickRange(.work).?.first;
+    app.home.?.plan_pick = sheet.pickRange(.rail).?.first;
     var first: [262144]u8 = undefined;
     var out: Writer = .fixed(&first);
     app.grab.begin();
