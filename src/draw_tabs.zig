@@ -1023,10 +1023,12 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
     return out[0..n];
 }
 
-/// Whether (`x`, `y`) is in the plan's right pane.
+/// Whether (`x`, `y`) is in the plan's right pane: not where the tab draws its panels in its
+/// place, whose own wheel is the pick's.
 pub fn overPane(app: *App, x: u16, y: u16) bool {
     var sheet: sheets.Sheet = undefined;
     if (!plan_ctl.planShown(app) or !plan_ctl.planSheet(app, &sheet)) return false;
+    if (makingLayout(app, &sheet) != null or machineLayout(app, &sheet) != null) return false;
     const f = frame(app, &sheet);
     return x >= f.rightX() and x < f.rightX() + f.rightW() and y > f.y and y < f.y + f.h - 1;
 }

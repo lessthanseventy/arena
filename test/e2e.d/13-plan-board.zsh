@@ -289,6 +289,9 @@ check "and Tab three times is Making again, its pick where it was left" see 'for
 outer resize-window -t o -x 200 -y 40
 click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a line picks it" see 'Ship the lanes · 2'
+mouse 65 100 ${${(z)$(spot 'Ship the lanes  ')}[2]} M
+check "the wheel over a box, off the list, moves the pick" see 'no goal · 3'
+click ${(z)$(spot 'Ship the lanes  ')}
 click ${(z)$(spot 'no goal')}
 check "and on another picks that" see 'no goal · 3'
 click ${(z)$(spot 'no goal  ')}

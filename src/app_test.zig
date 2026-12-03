@@ -3429,6 +3429,23 @@ test "a click on a tab in the frame's top border shows it, on a line of a panel 
     try std.testing.expect(view.deep);
 }
 
+test "the wheel over a box of Making moves the pick, as it does beside the frame" {
+    var app = try tabsApp();
+    defer app.board.?.deinit();
+    app.side_folded = true;
+    app.now = 1000;
+    const view = &app.home.?;
+    var fs: sheets.Sheet = undefined;
+    _ = plan_ctl.planSheet(&app, &fs);
+    const f = draw_tabs.frame(&app, &fs);
+    const y = draw_tabs.makingLayout(&app, &fs).?.boxes[0].y + 2;
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = f.x + f.rail + 6, .y = y, .release = false }));
+    try std.testing.expectEqual(@as(usize, 1), view.plan_pick);
+    app.now += 1000;
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 64, .x = f.x + f.rail + 6, .y = y, .release = false }));
+    try std.testing.expectEqual(@as(usize, 0), view.plan_pick);
+}
+
 test "only a Claude come to wait is a notice" {
     try std.testing.expect(!tmux_sync.notifies(.working, .done));
     try std.testing.expect(!tmux_sync.notifies(.done, .working));
