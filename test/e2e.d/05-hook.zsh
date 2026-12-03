@@ -29,6 +29,20 @@ claude alpha:one waiting '{"message": "Claude needs your permission to use Bash"
 check "waiting, what it waits for, in short" is_opt doing 'allow Bash'
 stamped() { [[ -n $(opt since) && $(opt since) -le $(date +%s) ]] }
 check "and when it began waiting" stamped
+# no hook says a permission prompt was answered: the pane's dialog going away does
+claude alpha:one tool '{"tool_name": "Bash", "tool_input": {"command": "sleep 30"}}'
+inner send-keys -t alpha:one 'clear; printf "Do you want to proceed?\n  Esc to cancel\n"' Enter
+footer() { inner capture-pane -p -t alpha:one | grep -q 'Esc to cancel$' }
+await footer
+claude alpha:one waiting '{"notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash"}'
+sleep 1
+check "a permission prompt on the screen is still waiting" is_opt doing 'allow Bash'
+inner send-keys -t alpha:one 'clear' Enter
+answered() { [[ $(inner show -pqv -t alpha:one @arena_claude) == working && $(opt doing) == 'Bash sleep 30' ]] }
+check "answered, it is working on the tool at once, not when the tool ends" await answered
+claude alpha:one waiting '{"message": "Claude needs your permission to use Bash"}'
+claude alpha:one answered '{}'
+check "an elicitation's answer is working too" await answered
 claude alpha:one tool "{\"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"$(printf 'x%.0s' {1..100})\"}}"
 check "the text is at most 80 characters" is_opt doing "Bash $(printf 'x%.0s' {1..75})"
 claude alpha:one stop

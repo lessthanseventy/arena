@@ -257,9 +257,42 @@ tool)
 			$list + [{id: .tool_response.agentId, type: "subagent", description: (.tool_response.description // "")}]
 		else empty end' >/dev/null
 	;;
+# Claude Code has no hook for a permission prompt's answer (the next event is the tool's end), so
+# a watcher reads the pane: once the dialog's footer has shown and is gone, it was answered.
+# ElicitationResult is the hook for the other dialog.
 waiting)
 	mark=waiting
+	[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = waiting ] ||
+		opt @arena_claude_before "$(tmux show -pqv -t "$pane" @arena_claude_doing 2>/dev/null)"
 	opt @arena_claude_doing "$(text '.message // "" | sub("^Claude needs your permission to use "; "allow ") | sub("^Claude "; "")')"
+	if [ -n "$pane" ] && [ "$(text '.notification_type // ""')" = permission_prompt ]; then
+		[ -d "$sessions" ] || mkdir -m 700 "$sessions" 2>/dev/null
+		(
+			# one watcher a pane: a repeated notice does not start a second
+			{ exec 6>"$sessions/.pane${pane#%}.watch.lock" && flock -n 6; } 2>/dev/null || exit 0
+			shown=
+			n=0
+			# the case's end marks the pane waiting: the first look comes after it
+			while sleep 0.3 && [ $n -lt 12000 ]; do
+				[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = waiting ] || exit 0
+				if tmux capture-pane -p -t "$pane" 2>/dev/null | grep -q 'Esc to cancel'; then
+					shown=1
+				elif [ -n "$shown" ]; then
+					printf '%s' "$json" | sh "$0" answered
+					exit 0
+				elif [ $n -ge 20 ]; then
+					exit 0
+				fi
+				n=$((n + 1))
+			done
+		) </dev/null >/dev/null 2>&1 &
+	fi
+	;;
+# The human answered: Claude carries on, on the tool it was at, or on what comes next.
+answered)
+	[ "$(tmux show -pqv -t "$pane" @arena_claude 2>/dev/null)" = waiting ] || exit 0
+	mark=working
+	opt @arena_claude_doing "$(tmux show -pqv -t "$pane" @arena_claude_before 2>/dev/null)"
 	;;
 # Quotes inside the JSON's strings are escaped, so only a field of its own matches. A task not
 # yet finished is still there whatever else it is doing: pending, paused, waiting on its own.
@@ -293,7 +326,7 @@ end)
 		@arena_claude_topic @arena_claude_prompts @arena_claude_said @arena_claude_tokens @arena_claude_agents @arena_claude_background \
 		@arena_claude_running \
 		@arena_claude_branch @arena_claude_at @arena_claude_began @arena_claude_took @arena_claude_ctx \
-		@arena_claude_stirred; do
+		@arena_claude_stirred @arena_claude_before; do
 		tmux set -pu -t "$pane" $o 2>/dev/null
 	done
 	exit 0
