@@ -65,6 +65,8 @@ pub const Entry = struct {
     /// How far along it is, what a goal's tickets are ordered by, then their place in the goal.
     rank: u8 = 0,
     step: u16 = 0,
+    /// Its place in the gate line, 0 when it has none; what the reviewed list is ordered by.
+    order: u32 = 0,
 };
 
 pub const no_goal = std.math.maxInt(u16);
@@ -77,6 +79,8 @@ pub const Found = struct {
     buf: [16 * 1024]u8 = undefined,
     used: usize = 0,
     find: []const u8 = "",
+    /// The list is in an order of its own, not grouped by goal: the gate line's.
+    flat: bool = false,
 
     fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
@@ -109,15 +113,35 @@ pub const Scope = struct {
     }
 };
 
-/// A ticket's stages in the order the human chose (#2763: verifying before review, over babylon's
-/// run of queued, review, gate, land), then installed, then the two off the path.
-const where_labels = [_][]const u8{ "building", "gate queue", "verifying", "review", "installing", "installed", "fixing a red gate", "held for you" };
+/// The steps of a ticket's way to main in the order the human chose, then the two off the path.
+const where_labels = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed", "fixing a red gate", "held" };
 
 /// The place of the first of the lines off the path, which the where-it-is panel sets apart.
-pub const where_off_path = 6;
+pub const where_off_path = 7;
+
+const where_up_next = 0;
+
+const where_reviewed = 3;
 
 /// The line of tickets that have landed and finished installing: made things, not ones in `now`.
-const where_installed = 5;
+const where_installed = 6;
+
+/// The line of `where_labels` a card's `phase` puts it on; none for a ticket outside the process.
+/// A ticket waiting on another stays in the step it is in, and says whom in its row.
+fn rowOf(card: *const tickets.Card) ?usize {
+    const eql = std.mem.eql;
+    const phase = card.phase orelse return null;
+    if (eql(u8, phase, "up_next")) return where_up_next;
+    if (eql(u8, phase, "building") or eql(u8, phase, "held_ticket")) return 1;
+    if (eql(u8, phase, "reviewing")) return 2;
+    if (eql(u8, phase, "gate_queue")) return 3;
+    if (eql(u8, phase, "verifying")) return 4;
+    if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return 5;
+    if (eql(u8, phase, "installed")) return where_installed;
+    if (eql(u8, phase, "fixing")) return 7;
+    if (eql(u8, phase, "held_human")) return 8;
+    return null;
+}
 
 /// Whether `ticket` is in the goal `scope` is narrowed to; every ticket when it is narrowed to none.
 fn inGoal(scope: Scope, given: *const tickets.Plan, ticket: u32) bool {
@@ -160,18 +184,6 @@ fn goalAt(b: *const tickets.Board, repos: []const []const u8, line: usize) ?u16 
 /// Whether a Claude is at it: it holds one of its repo's slots.
 fn building(item: tickets.NowItem) bool {
     return std.mem.eql(u8, item.state, "building");
-}
-
-fn whereOf(item: tickets.NowItem) usize {
-    const eql = std.mem.eql;
-    const stage = item.stage orelse "";
-    if (item.waiting_on != null) return 7;
-    if (eql(u8, stage, "failed")) return 6;
-    if (eql(u8, stage, "queued")) return 1;
-    if (eql(u8, stage, "verifying")) return 2;
-    if (eql(u8, stage, "reviewing")) return 3;
-    if (item.installing() or eql(u8, stage, "landing") or eql(u8, stage, "landed") or eql(u8, item.state, "landing")) return 4;
-    return 0;
 }
 
 /// Which of `why_labels` holds `item` of next back; none when nothing does (it will start).
@@ -285,8 +297,13 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const given = b.plan() orelse return;
     const from = out.n;
     collectLine(b, scope, epoch, panel, line, out);
-    for (out.items[from..out.n]) |*entry| settle(given, entry);
-    std.sort.insertion(Entry, out.items[from..out.n], {}, before);
+    for (out.items[from..out.n]) |*entry| settle(b, given, entry);
+    out.flat = panel == .where and line == where_reviewed;
+    if (out.flat) std.sort.insertion(Entry, out.items[from..out.n], {}, inLine) else std.sort.insertion(Entry, out.items[from..out.n], {}, before);
+}
+
+fn inLine(_: void, a: Entry, c: Entry) bool {
+    return a.order < c.order;
 }
 
 fn before(_: void, a: Entry, c: Entry) bool {
@@ -296,17 +313,17 @@ fn before(_: void, a: Entry, c: Entry) bool {
 }
 
 /// Entry `e`'s goal and how far along it is: in flight by its stage, then next, then the rest.
-fn settle(given: *const tickets.Plan, e: *Entry) void {
+fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
     for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == e.ticket) {
         e.goal = @intCast(gi);
         e.step = @intCast(si);
     };
-    e.rank = 8;
-    for (given.now) |item| if (item.ticket == e.ticket) {
-        e.rank = @intCast(whereOf(item));
+    e.rank = 10;
+    for (given.next) |item| if (item.ticket == e.ticket) {
+        e.rank = 9;
     };
-    if (e.rank == 8) for (given.next) |item| if (item.ticket == e.ticket) {
-        e.rank = 7;
+    if (cardOf(b, e.ticket)) |card| if (rowOf(card)) |row| {
+        e.rank = if (row == where_up_next) 9 else @intCast(row);
     };
     if (e.goal != no_goal and given.goals[e.goal].stack != null) e.rank = 0;
 }
@@ -315,9 +332,10 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const given = b.plan() orelse return;
     out.find = scope.find;
     switch (panel) {
-        .where => for (given.now) |item| {
-            if (!scope.has(item.repo) or !inGoal(scope, given, item.ticket) or whereOf(item) != line) continue;
-            nowEntry(out, item, epoch);
+        .where => for (b.cards()) |*card| {
+            const row = rowOf(card) orelse continue;
+            if (row != line or row == where_installed or card.isEpic() or !scope.has(card.repo) or !inGoal(scope, given, card.id)) continue;
+            cardEntry(out, card, epoch);
         } else if (line == where_installed) for (given.made) |thing| {
             if (!thing.live or !scope.has(thing.repo) or !inGoal(scope, given, thing.ticket)) continue;
             out.add(thing.ticket, thing.repo, thing.short, "installed", .{});
@@ -333,7 +351,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
                 }
             }
             if (line == 0 or line == n + 1) {
-                for (given.now) |item| if (!inGoals(given, item.ticket) and scope.has(item.repo)) nowEntry(out, item, epoch);
+                for (given.now) |item| if (!inGoals(given, item.ticket) and scope.has(item.repo)) nowEntry(b, out, item, epoch);
                 for (given.next) |item| if (!inGoals(given, item.ticket) and !inNow(given, item.ticket) and scope.has(item.repo)) stepEntry(b, given, out, item.ticket, "", epoch);
             }
         },
@@ -341,7 +359,50 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     }
 }
 
-fn nowEntry(out: *Found, item: tickets.NowItem, epoch: i64) void {
+/// A ticket of the process in the row of its phase, with the tag of what it waits on or how far its
+/// gate has got.
+fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
+    var age: [16]u8 = undefined;
+    const how = sheets.ago(&age, card.stage_at orelse card.claimed_at, epoch);
+    var tag: [160]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&tag);
+    const detail = card.phase_detail orelse tickets.PhaseDetail{};
+    const phase = card.phase orelse "";
+    const eql = std.mem.eql;
+    if (eql(u8, phase, "held_ticket")) {
+        if (detail.ticket) |t| w.print("on #{d}", .{t}) catch {} else w.writeAll("on a ticket") catch {};
+    } else if (eql(u8, phase, "held_human")) {
+        w.print("on you: {s}", .{detail.why orelse ""}) catch {};
+    } else if (eql(u8, phase, "gate_queue")) {
+        if (detail.place) |p| w.print("{d}", .{p}) catch {};
+        if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
+    } else if (eql(u8, phase, "verifying")) {
+        if (card.gate_run) |run| gateWords(&w, run);
+    } else if (eql(u8, phase, "install_queue")) {
+        w.print("waits on {d} gate{s}", .{ detail.gates orelse 0, if ((detail.gates orelse 0) == 1) "" else "s" }) catch {};
+    } else if (eql(u8, phase, "landing")) {
+        w.writeAll("landing") catch {};
+    } else if (eql(u8, phase, "fixing")) {
+        w.writeAll("sent back") catch {};
+    }
+    if (card.stops > 0 and !eql(u8, phase, "installed")) w.print("{s}stopped {d}\u{d7}", .{ if (w.buffered().len > 0) " \u{b7} " else "", card.stops }) catch {};
+    const before_n = out.n;
+    out.add(card.id, card.repo, card.name(), "{s}{s}{s}", .{ w.buffered(), if (w.buffered().len > 0 and how.len > 0) " \u{b7} " else "", how });
+    if (out.n > before_n) out.items[before_n].order = detail.place orelse std.math.maxInt(u32);
+}
+
+/// A running gate in words: `check 4m of ~6m, 12 done, with #2601`.
+fn gateWords(w: *std.Io.Writer, run: tickets.GateRun) void {
+    w.print("{s} {d}m", .{ run.stage, run.elapsed_s.stage / 60 }) catch return;
+    if (run.usual_s) |usual| w.print(" of ~{d}m", .{usual / 60}) catch return;
+    if (run.progress) |p| if (p.done) |done| {
+        if (p.total) |total| w.print(", {d}/{d}", .{ done, total }) catch return else w.print(", {d} done", .{done}) catch return;
+    };
+    for (run.train, 0..) |t, i| w.print("{s}#{d}", .{ if (i == 0) ", with " else " ", t }) catch return;
+}
+
+fn nowEntry(b: *const tickets.Board, out: *Found, item: tickets.NowItem, epoch: i64) void {
+    if (cardOf(b, item.ticket)) |card| if (card.phase != null) return cardEntry(out, card, epoch);
     var age: [16]u8 = undefined;
     const how = sheets.ago(&age, item.since, epoch);
     if (item.waiting_on) |on| {
@@ -349,7 +410,7 @@ fn nowEntry(out: *Found, item: tickets.NowItem, epoch: i64) void {
         return out.add(item.ticket, item.repo, item.name(), "{s}", .{on.say(&said)});
     }
     if (item.stalled) |why| return out.add(item.ticket, item.repo, item.name(), "stuck: {s}", .{why});
-    out.add(item.ticket, item.repo, item.name(), "{s} {s}", .{ where_labels[whereOf(item)], how });
+    out.add(item.ticket, item.repo, item.name(), "{s} {s}", .{ item.stage orelse item.state, how });
 }
 
 /// A step of a goal: where it is, or why it is not moving.
@@ -357,7 +418,7 @@ fn stepEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, t
     const repo = repoOf(b, given, ticket);
     const known = nameOf(b, given, ticket);
     const name = if (known.len > 0) known else step_name;
-    for (given.now) |item| if (item.ticket == ticket) return nowEntry(out, item, epoch);
+    for (given.now) |item| if (item.ticket == ticket) return nowEntry(b, out, item, epoch);
     for (given.next, 1..) |item, place| if (item.ticket == ticket) {
         if (whyOf(item)) |kind| return whyEntry(b, given, out, item, kind);
         return out.add(ticket, repo, name, "next {d}", .{place});
@@ -502,25 +563,53 @@ test "the panels count the fixture board's work, and each line's tickets are as 
         }
     }
     lines(&b, .{}, .where, &ls);
-    // two building, one gate queue, one verifying, 1436 held on the human: the 6 in flight
-    try std.testing.expectEqualStrings("building", ls.items[0].label);
-    try std.testing.expectEqual(@as(usize, 3), ls.items[0].count);
+    try std.testing.expectEqualStrings("up next", ls.items[0].label);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[2].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[7].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
 }
 
-test "installed counts the landed things that are live, and not the ones still installing" {
+test "where it is reads each ticket's row off its phase, and a stale stage moves none" {
     var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"now":[{"ticket":5,"repo":"arena","title":"Landing","state":"landing","stage":"installing"}],"next":[],"goals":[],"ideas":[],"made":[{"ticket":5,"repo":"arena","short":"Landing","live":false},{"ticket":6,"repo":"arena","short":"Done","live":true}]}}
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"doing","phase":"building"},
+        \\{"id":2,"repo":"arena","title":"B","status":"doing","phase":"held_ticket","phase_detail":{"ticket":1},"stops":2},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","phase_detail":{"place":2,"batch":1}},
+        \\{"id":4,"repo":"arena","title":"D","status":"review","stage":"verifying","phase":"landing"},
+        \\{"id":5,"repo":"arena","title":"E","status":"done","phase":"install_queue","phase_detail":{"gates":2}},
+        \\{"id":6,"repo":"arena","title":"F","status":"doing","phase":"held_human","phase_detail":{"why":"ask"}},
+        \\{"id":7,"repo":"arena","title":"G","status":"doing","phase":"fixing"},
+        \\{"id":8,"repo":"arena","title":"H","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":240,"run":300},"progress":{"done":7,"total":null,"unit":"credo"},"usual_s":360,"train":[9]}},
+        \\{"id":9,"repo":"arena","title":"I","status":"done","stage":"verifying"}
+        \\],"plan":{"now":[{"ticket":9,"repo":"arena","title":"I","state":"landing","stage":"verifying"}],"next":[],"goals":[],"ideas":[],"made":[]}}
     );
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[4].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[5].count);
+    const want = [_]usize{ 0, 2, 0, 1, 1, 2, 0, 1, 1 };
+    for (want, ls.slice()) |n, line| try std.testing.expectEqual(n, line.count);
     var found: Found = .{};
-    collect(&b, .{}, 0, .where, 5, &found);
+    collect(&b, .{}, 0, .where, 1, &found);
+    try std.testing.expectEqualStrings("on #1 \u{b7} stopped 2\u{d7}", found.items[1].why);
+    found = .{};
+    collect(&b, .{}, 0, .where, 4, &found);
+    try std.testing.expectEqualStrings("check 4m of ~6m, 7 done, with #9", found.items[0].why);
+    found = .{};
+    collect(&b, .{}, 0, .where, 8, &found);
+    try std.testing.expectEqualStrings("on you: ask", found.items[0].why);
+}
+
+test "installed counts the landed things that are live" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":5,"repo":"arena","title":"Landing","status":"done","phase":"installing"}],"plan":{"now":[],"next":[],"goals":[],"ideas":[],"made":[{"ticket":5,"repo":"arena","short":"Landing","live":false},{"ticket":6,"repo":"arena","short":"Done","live":true}]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[5].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_installed].count);
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_installed, &found);
     try std.testing.expectEqual(@as(u32, 6), found.items[0].ticket);
 }
 
@@ -548,34 +637,34 @@ test "a repo narrows every panel to its tickets" {
     try std.testing.expectEqual(@as(usize, 1), all);
 }
 
-test "where it is lists the stages in the order a ticket passes them, the two off the path last" {
+test "where it is lists the steps in the order a ticket passes them, the two off the line last" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
     );
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_][]const u8{ "building", "gate queue", "verifying", "review", "installing", "installed", "fixing a red gate", "held for you" };
+    const want = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed", "fixing a red gate", "held" };
     try std.testing.expectEqual(want.len, ls.n);
     for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
 }
 
 test "a goal picked narrows the counts and the list to its tickets, no goal to the ones in none" {
     var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"now":[{"ticket":2,"repo":"arena","title":"Loose","state":"building"},{"ticket":3,"repo":"arena","title":"Stepped","state":"building"},{"ticket":4,"repo":"arena","title":"Queued","state":"landing","stage":"queued"}],"next":[],"goals":[{"epic":9,"title":"Ship","total":2,"landed":0,"steps":[{"ticket":3,"state":"building"},{"ticket":4,"state":"landing"}]}],"ideas":[]}}
+        \\{"tickets":[{"id":2,"repo":"arena","title":"Loose","status":"doing","phase":"building"},{"id":3,"repo":"arena","title":"Stepped","status":"doing","phase":"building"},{"id":4,"repo":"arena","title":"Queued","status":"review","phase":"gate_queue"}],"plan":{"now":[],"next":[],"goals":[{"epic":9,"title":"Ship","total":2,"landed":0,"steps":[{"ticket":3,"state":"building"},{"ticket":4,"state":"landing"}]}],"ideas":[]}}
     );
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 2), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[1].count);
     lines(&b, .{ .goal = 0 }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
     lines(&b, .{ .goal = no_goal }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
-    try std.testing.expectEqual(@as(usize, 0), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 0), ls.items[3].count);
     var found: Found = .{};
-    collect(&b, .{ .goal = 0 }, 0, .where, 0, &found);
+    collect(&b, .{ .goal = 0 }, 0, .where, 1, &found);
     try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
     try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, &.{}, 1));
     try std.testing.expectEqual(goal_none, goalEpic(&b, &.{}, 2));
@@ -587,7 +676,7 @@ test "a goal picked narrows the counts and the list to its tickets, no goal to t
 
 test "the goal picked stays that goal when the repo changes the goals panel's lines" {
     var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"now":[{"ticket":2,"repo":"arena","state":"building"},{"ticket":3,"repo":"babylon","state":"building"}],"next":[],"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":2,"state":"building"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":3,"state":"building"}]}],"ideas":[]}}
+        \\{"tickets":[{"id":2,"repo":"arena","title":"A","status":"doing","phase":"building"},{"id":3,"repo":"babylon","title":"B","status":"doing","phase":"building"}],"plan":{"now":[],"next":[],"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":2,"state":"building"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":3,"state":"building"}]}],"ideas":[]}}
     );
     defer b.deinit();
     // B is line 2 of all repos, and line 1 of babylon's goals: its epic is what is kept
@@ -595,9 +684,9 @@ test "the goal picked stays that goal when the repo changes the goals panel's li
     try std.testing.expectEqual(@as(?u16, 1), goalOfEpic(&b, 9));
     var ls: Lines = undefined;
     lines(&b, .{ .repos = &.{"babylon"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
     lines(&b, .{ .repos = &.{"arena"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 0), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 0), ls.items[1].count);
 }
 
 test "the list is ordered by goal, what is in no goal last" {
@@ -612,13 +701,20 @@ test "the list is ordered by goal, what is in no goal last" {
     try std.testing.expectEqual(no_goal, found.items[1].goal);
 }
 
-test "a ticket installing while its state still says building counts under installing only" {
+test "the reviewed list is in the gate line's order, not grouped by goal" {
     var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"now":[{"ticket":5,"repo":"arena","title":"A","state":"building","stage":"installing"},{"ticket":6,"repo":"arena","title":"B","state":"building"}],"next":[],"goals":[],"ideas":[],"made":[]}}
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","phase_detail":{"place":2,"batch":1}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"gate_queue","phase_detail":{"place":3,"batch":2}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","phase_detail":{"place":1,"batch":1}}
+        \\],"plan":{"now":[],"next":[],"goals":[{"epic":9,"title":"G","total":2,"landed":0,"steps":[{"ticket":1,"state":"x"},{"ticket":2,"state":"x"}]}],"ideas":[]}}
     );
     defer b.deinit();
-    var ls: Lines = undefined;
-    lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[4].count);
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expect(found.flat);
+    try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
+    try std.testing.expectEqual(@as(u32, 1), found.items[1].ticket);
+    try std.testing.expectEqual(@as(u32, 2), found.items[2].ticket);
+    try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
 }

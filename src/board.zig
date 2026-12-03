@@ -101,6 +101,26 @@ pub const OpenComments = struct {
 
 pub const Parked = struct { why: []const u8 = "" };
 
+/// What a phase needs for a tag: `held_ticket` the ticket, `held_human` why (ask, words or hold),
+/// `gate_queue` its place and batch, `install_queue` the gates it waits on.
+pub const PhaseDetail = struct {
+    ticket: ?u32 = null,
+    why: ?[]const u8 = null,
+    place: ?u32 = null,
+    batch: ?u32 = null,
+    gates: ?u32 = null,
+};
+
+/// A running gate: its stage (own, smoke, check or flaky), seconds in that stage and in the run,
+/// the progress line, the repo's usual seconds for the stage, and the tickets riding with it.
+pub const GateRun = struct {
+    stage: []const u8 = "",
+    elapsed_s: struct { stage: u32 = 0, run: u32 = 0 } = .{},
+    progress: ?struct { done: ?u32 = null, total: ?u32 = null, unit: []const u8 = "" } = null,
+    usual_s: ?u32 = null,
+    train: []const u32 = &.{},
+};
+
 pub const Card = struct {
     id: u32,
     repo: ?[]const u8 = null,
@@ -142,6 +162,17 @@ pub const Card = struct {
     stage: ?[]const u8 = null,
     /// Its place from 1 in its repo's landing queue, 0 when it is not in line.
     land_place: u32 = 0,
+    /// Its fine step in the whole process (`up_next`, `building`, `held_ticket`, `held_human`,
+    /// `fixing`, `reviewing`, `gate_queue`, `verifying`, `landing`, `install_queue`, `installing`,
+    /// `installed`); null outside it. The rows of Making's where-it-is panel are read from this.
+    phase: ?[]const u8 = null,
+    phase_detail: ?PhaseDetail = null,
+    /// How often it has stopped: waits recorded and send-backs.
+    stops: u32 = 0,
+    /// While verifying: the part of its gate that runs, and how far it has got.
+    gate_run: ?GateRun = null,
+    /// While queued: which coming train it rides in, 1 for the next.
+    gate_batch: ?u32 = null,
     /// Where the human put it in that line: "held", "alone" or "with:M"; null when nothing was set.
     line: ?[]const u8 = null,
     /// Since when it is held, in the same form as `claimed_at`.
@@ -2145,7 +2176,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

@@ -3269,9 +3269,9 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
 
 const tabs_board =
     \\{"tickets":[
-    \\{"id":1,"repo":"arena","title":"alpha","status":"doing"},
-    \\{"id":2,"repo":"arena","title":"beta","status":"doing"},
-    \\{"id":3,"repo":"arena","title":"loose","status":"todo"},
+    \\{"id":1,"repo":"arena","title":"alpha","status":"doing","phase":"building"},
+    \\{"id":2,"repo":"arena","title":"beta","status":"doing","phase":"building"},
+    \\{"id":3,"repo":"arena","title":"loose","status":"todo","phase":"up_next"},
     \\{"id":4,"repo":"arena","title":"a step","status":"todo","epic_id":9},
     \\{"id":5,"repo":"arena","title":"shipped","status":"done"}],"plan":{"now":[
     \\{"ticket":1,"repo":"arena","title":"alpha","state":"building"},
@@ -3395,7 +3395,7 @@ test "on Making j and k move between lines, h and l between panels, ⏎ goes int
     try eq(@import("making.zig").Panel.where, tabs.lineRow(sheet.picked(view.plan_pick).?.*).panel);
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(?u32, 3), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "\x1b[D");
     try std.testing.expect(!view.deep);
     try plan_ctl.planKey(&app, "h");

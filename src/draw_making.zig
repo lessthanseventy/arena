@@ -172,7 +172,7 @@ fn displayWith(found: *const making.Found, gaps: bool, out: []Disp) usize {
     var n: usize = 0;
     var last: ?u16 = null;
     for (found.slice(), 0..) |e, i| {
-        if (last == null or last.? != e.goal) {
+        if (!found.flat and (last == null or last.? != e.goal)) {
             if (gaps and last != null) {
                 out[n] = .gap;
                 n += 1;
@@ -403,11 +403,11 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
     return switch (panel) {
         .goals => if (line.epic) |epic| (if (goalOfEpic(b.plan() orelse return r.text, epic)) |gi| draw.goalHue(b, r, b.plan().?.goals[gi]) else r.text) else if (i == 0) r.text else r.dim,
         .where => switch (i) {
-            0 => r.building,
-            1 => r.queued,
-            2, 3, 4 => r.checking,
-            5 => r.landed,
-            6 => r.failed,
+            0 => r.queued,
+            1 => r.building,
+            2, 3, 4, 5 => r.checking,
+            6 => r.landed,
+            7 => r.failed,
             else => r.you,
         },
         else => r.text,

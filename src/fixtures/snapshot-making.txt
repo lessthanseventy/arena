@@ -6,17 +6,17 @@
  ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────╮
  │ The orchestrator'… 1/3 · Doing and…         5/10 · stacks first-class 0/3 · arena 3/3 · babylon…    auto started 2 of 6 · 6 in flight │
  │  all ·  arena ·  babylon                                                                                                     [ ] repo │
- │╭─ for what ──────────────────────────────────────╮╭─ where it is ───────────╮╭─ why next isn't starting ────╮╭─ needs a look ────────╮│
- ││▌ everything                                  17 ││  building             3 ││  slot full                 0 ││  parked             0 ││
- ││  The orchestrator's drawer has a foot…  1/3 0/2 ││  gate queue           1 ││  waits on a ticket         1 ││  stuck              0 ││
- ││  Doing and Planning: Plan splits into… 5/10 0/5 ││  verifying            1 ││  same files                0 ││  sent back          0 ││
- ││  stacks first-class                     0/3 2/3 ││  review               0 ││  load                      0 ││                       ││
- ││  no goal                                      7 ││  installing           0 ││  you                       0 ││                       ││
- ││                                                 ││  installed            2 ││                              ││                       ││
- ││                                                 ││ ─────────────────────── ││                              ││                       ││
- ││                                                 ││  fixing a red gate    0 ││                              ││                       ││
- ││                                                 ││  held for you         1 ││                              ││                       ││
- │╰─────────────────────────────────────────────────╯╰─────────────────────────╯╰──────────────────────────────╯╰───────────────────────╯│
+ │╭─ for what ──────────────────────────────────────────────────────────────────╮╭─ where it is ────────────────────────────────────────╮│
+ ││▌ everything                                                              17 ││  up next                                           1 ││
+ ││  The orchestrator's drawer has a foot of 3–6 suggestions it writes… 1/3 0/2 ││  building                                          1 ││
+ ││  Doing and Planning: Plan splits into a Doing screen (what's…      5/10 0/5 ││  reviewing                                         0 ││
+ ││  stacks first-class                                                 0/3 2/3 ││  reviewed                                          1 ││
+ ││  no goal                                                                  7 ││  verifying                                         0 ││
+ ││                                                                             ││  installing                                        1 ││
+ ││                                                                             ││  installed                                         2 ││
+ ││                                                                             ││  fixing a red gate                                 0 ││
+ ││                                                                             ││  held                                              0 ││
+ │╰─────────────────────────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────╯│
  │╭─ everything · 17 ─────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││ The orchestrator's drawer has a foot of 3–6 suggestions it writes…  ━──── 1/3 ││                                                    ││
  ││   ○ #1142                                                         not in next ││                                                    ││
@@ -32,9 +32,9 @@
  ││   ◆ #1443 planning block                           arena   ●◌○○ queued    now ││                                                    ││
  ││   ○ #1460 stack fix                                    arena   waits on #1443 ││                                                    ││
  ││ no goal                                                                       ││                                                    ││
- ││   ◆ #1117 A check row in Your move opens what… arena   ◐○○○ being made    now ││                                                    ││
- ││   ◆ #1138 Urgent: arena can't get back to…     arena   ◐○○○ being made    now ││                                                    ││
- ││   ◆ #1139 zsh completion for `babylon`: verbs,… babylon ●●◐○ verifying    now ││                                                    ││
+ ││   ○ #1144 One page: what arena is (docs/what-arena-is.md): four…     arena    ││                                                    ││
+ ││   ○ #1129 A to-try card's y/n answer the first open check, not a…    arena    ││                                                    ││
+ ││   ○ #1137 Nothing moves you off Plan on its own: a doc opens in the… arena    ││                                                    ││
  │╰──────────────────────────────────────────────────────────────────── ↓ 4 more ─╯╰────────────────────────────────────────────────────╯│
  ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo ─────────────────────────────────────────────────────────────────────────────────╯
 

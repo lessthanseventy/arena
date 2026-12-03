@@ -5,10 +5,10 @@ look
 board_json <<'BOARD'
 {"tickets":[
 {"id":600,"repo":"arena","title":"Ship the lanes","kind":"epic","status":"doing","priority":"med","blocked_by":[]},
-{"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"epic_id":600},
+{"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"building","epic_id":600},
 {"id":704,"repo":"arena","title":"Wire the lanes","kind":"ticket","status":"todo","priority":"med","blocked_by":[701],"epic_id":600},
 {"id":705,"repo":"arena","title":"Name the lanes","kind":"ticket","status":"done","priority":"med","blocked_by":[],"epic_id":600},
-{"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"stage":"verifying"},
+{"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"verifying","stage":"verifying"},
 {"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
 {"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
 {"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},
