@@ -4392,10 +4392,14 @@ test "a stalled ticket whose Claude ended its turn with a task still running is 
     app.sessions = .fromOwnedSlice(&sessions);
     try plan_ctl.syncWaiting(&app);
     try std.testing.expectEqual(@as(usize, 0), app.board.?.needsYou().len);
-    win.claude = .done;
+    app.epoch = win.since + side.run_bound_s;
     try plan_ctl.syncWaiting(&app);
     try std.testing.expectEqual(@as(usize, 1), app.board.?.needsYou().len);
     try std.testing.expectEqualStrings("stuck", app.board.?.needsYou()[0].kind);
+    app.epoch = win.since;
+    win.claude = .done;
+    try plan_ctl.syncWaiting(&app);
+    try std.testing.expectEqual(@as(usize, 1), app.board.?.needsYou().len);
 }
 
 test "a stalled ticket babylon lists as stopped is one Needs you item, and none while babylon's pause holds it" {

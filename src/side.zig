@@ -36,12 +36,17 @@ pub fn sentBack(app: *const App, item: tickets.NowItem) ?Back {
     };
 }
 
-/// Whether the Claude holding `item` ended its turn with a background task still running: it is
-/// waiting on that run, which is not stuck.
+/// How long a Claude may stay marked background before a stalled ticket of it is stuck again: a
+/// hung run, or a finish its session never heard of, would otherwise hide it for good.
+pub const run_bound_s = 30 * 60;
+
+/// Whether the Claude holding `item` ended its turn with a background task still running, and
+/// not for longer than `run_bound_s`: it is waiting on that run, which is not stuck.
 pub fn onItsRun(app: *const App, item: tickets.NowItem) bool {
     const held = item.holder() orelse return false;
     const at = app.paneWindow(held) orelse return false;
-    return at.session.wins.items[at.index].claude == .background;
+    const win = at.session.wins.items[at.index];
+    return win.claude == .background and app.epoch - win.since < run_bound_s;
 }
 
 fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []const u8 {
@@ -85,7 +90,7 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
                 break :blk lines.print("sent back{s}{s}{s}{s}{s}", .{ if (when.len > 0) " " else "", when, ago_word, if (back.cause.len > 0) " · " else "", back.cause });
             } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " for " else "", since });
             var said: [64]u8 = undefined;
-            const wait = if (onItsRun(app, item)) "waiting on its run" else if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
+            const wait = if (item.stalled != null and onItsRun(app, item)) "waiting on its run" else if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
             const doing = if (item.session) |at| blk: {
                 const tool = at.doing orelse "";
                 const words = at.said orelse "";
