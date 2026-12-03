@@ -705,8 +705,8 @@ pub const Plan = struct {
         return null;
     }
 
-    /// The landed thing of `ticket`: from `made`, which has what changed in words, else as a
-    /// goal's step or one in no goal carries it.
+    /// The landed thing of `ticket`: from `made`, else as a goal's step or one in no goal
+    /// carries it; either way with what changed in words when babylon has them.
     pub fn madeOf(p: *const Plan, ticket: u32) ?Made {
         for (p.made) |thing| if (thing.ticket == ticket) return thing;
         for (p.made_by_goal) |project| {
