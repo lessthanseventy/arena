@@ -286,6 +286,8 @@ pub const Session = struct {
 pub const HomeView = struct {
     /// Which has the keys and is lit: the board, or the orchestrator's column beside it.
     focus: enum { plan, orchestrator } = .plan,
+    /// The column has the keys although a card is open beside it: a click on the column put them there.
+    aside: bool = false,
     /// The session the human was in when arena went to the orchestrator's to have its window
     /// live beside the board: gone back to when the board closes or the side is folded.
     back: ?u32 = null,

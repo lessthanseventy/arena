@@ -92,6 +92,21 @@ see '╭─ ○ orchestrator · idle '
 key h
 key M-b
 check "Alt+b closes a Plan with the column beside it, going back to the session the human was in" await in_session alpha
+outer resize-window -t o -x 170
+plan_at 8
+see '╭─ ○ orchestrator · idle '
+key Enter
+card='Which colour|built in|Board of the lanes'
+check "a card opens beside the column" see "$card"
+click ${(z)$(spot '○ orchestrator')}
+click 150 12
+key -l 'typed-beside-card'
+check "a click on the column with a card open gives the column the keys" await eval 'inner capture-pane -p -t orchestrator:orch | grep -q typed-beside-card'
+check "and the card stays open" shows "$card"
+click 20 20
+check "a click on bare board leaves the card open too" shows "$card"
+key M-b
+await in_session alpha
 server=$(inner display -p '#{pid}')
 inner kill-session -t '=orchestrator'
 await in_session alpha

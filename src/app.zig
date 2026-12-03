@@ -2575,7 +2575,7 @@ pub const App = struct {
     /// window's.
     pub fn sideFocused(app: *const App) bool {
         const view = app.home orelse return false;
-        return view.focus == .orchestrator and !view.boxed() and app.sideDue();
+        return view.focus == .orchestrator and (!view.boxed() or view.aside) and app.sideDue();
     }
 
     /// Plan's width: the screen less the drawer's, and less the middle column's when one is open
@@ -4170,7 +4170,7 @@ pub const App = struct {
     /// Whether what is typed is the focused pane's: nothing lies over the strip, or the board
     /// does with the orchestrator's column beside it focused.
     pub fn typing(app: *const App) bool {
-        const column = if (app.home) |view| view.claude != null else false;
+        const column = if (app.home) |view| view.claude != null and !view.aside else false;
         return !app.normal and app.menu == null and app.prompt == null and app.overview == null and (app.home == null or column or app.sideFocused());
     }
 
@@ -4245,6 +4245,9 @@ pub const App = struct {
     }
 
     pub fn menuKeys(app: *App, text: []const u8) !void {
+        if (app.home) |*view| if (!view.boxed()) {
+            view.aside = false;
+        };
         var i: usize = 0;
         while (i < text.len) {
             // a key that closed what had the keys ends the read: forwarded, a second Escape of a
@@ -4270,7 +4273,7 @@ pub const App = struct {
                     try app.popupKey(key);
                     continue;
                 }
-                if (app.home) |view| if (view.claude != null) {
+                if (app.home) |view| if (view.claude != null and !view.aside) {
                     try app.paneColumnKey(key);
                     continue;
                 };
@@ -4764,11 +4767,12 @@ pub const App = struct {
     }
 
     fn typedPane(app: *const App) ?*Pane {
-        const win = if (app.claudeColumn()) |a| a.win else blk: {
+        const peeked = if (app.home) |view| view.claude != null and !view.aside else false;
+        const win = if (peeked and app.claudeColumn() != null) app.claudeColumn().?.win else blk: {
             const s = app.sessionById(app.bound()) orelse return null;
             break :blk s.focused() orelse return null;
         };
-        return (if (app.claudeColumn() != null) app.paneById(app.home.?.claude.?) else null) orelse win.activePane();
+        return (if (peeked) app.paneById(app.home.?.claude.?) else null) orelse win.activePane();
     }
 
     pub fn forward(app: *App, bytes: []const u8) !void {
