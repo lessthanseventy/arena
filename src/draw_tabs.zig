@@ -977,7 +977,12 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 add(out, &n, "space", "card", " ");
                 if (plan_ctl.madePicture(app, row.*) != null) add(out, &n, "v", "picture", "v");
             },
-            .goal, .backlog, .made_goal => add(out, &n, "space", "card", " "),
+            .backlog => {
+                add(out, &n, "t", "to todo", "t");
+                add(out, &n, "w", "to next", "w");
+                add(out, &n, "space", "card", " ");
+            },
+            .goal, .made_goal => add(out, &n, "space", "card", " "),
             .line => if (!view.deep) {
                 add(out, &n, "⏎", "into the list", "\r");
                 add(out, &n, "h l", "panel", "l");

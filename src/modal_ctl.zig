@@ -67,7 +67,7 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
         .{ .handoff, card.status == .doing and card.holder() != null },                       .{ .give, givable(card) },
         .{ .edit, open },                                                                     .{ .priority, open and card.status != .backlog },
         .{ .close, card.status == .todo or card.status == .backlog },                         .{ .reopen, card.status == .done },
-        .{ .to_todo, card.status == .backlog },                                               .{ .to_next, card.status == .todo },
+        .{ .to_todo, card.status == .backlog },                                               .{ .to_next, card.status == .todo or card.status == .backlog },
         .{ .goal, open and !card.isEpic() },                                                  .{ .drive, open and card.isEpic() and card.status != .backlog },
         .{ .new_ticket, open and card.isEpic() and card.status != .backlog },                 .{ .gate, card.status == .review },
         .{ .pull, inPipeline(card) },                                                         .{ .bump, queued(card) },
@@ -104,7 +104,10 @@ pub fn act(app: *App, action: CardAction) !void {
         .edit => try ticketWindow(app, "babylon edit {d}", .{card.id}),
         .priority => plan_ctl.ask(app, .priority, card.id),
         .close => if (card.status == .backlog) plan_ctl.openClose(app, card.id) else plan_ctl.ask(app, .close, card.id),
-        .to_next => try plan_ctl.toNext(app, card.id, false),
+        .to_next => {
+            if (card.status == .backlog) try app.tellBabylon("babylon update {d} --status todo", .{card.id});
+            try plan_ctl.toNext(app, card.id, false);
+        },
         .goal => {
             view.detail = null;
             win_into.open(app, card.id);

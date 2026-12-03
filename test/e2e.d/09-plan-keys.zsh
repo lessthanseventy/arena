@@ -80,6 +80,17 @@ see '┬─ ticket #12 '
 : >$tmp/babylon
 menu t t
 check "t on a backlog row moves it to todo through babylon" await last 'update 12 --status todo'
+check "the backlog row's foot says what t and w do" see 't to todo.*w to next'
+plan_at 12
+: >$tmp/babylon
+key t
+check "a bare t on a backlog row moves it to todo" await last 'update 12 --status todo'
+: >$tmp/babylon
+key w
+
+check "w on a backlog row makes it todo, then asks why it goes to next" await last 'update 12 --status todo'
+check "and the why line is open" see '❯'
+key Escape
 cp $tmp/run/babylon/board.json $tmp/board.noauto
 $bin -L $in plan 7
 zselect -t 200
