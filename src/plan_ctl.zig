@@ -700,9 +700,13 @@ pub fn paneScroll(app: *App, rows: usize, down: bool) void {
     app.dirty = true;
 }
 
-/// `babylon release cut` or `push`, which babylon's refusal or the foot's sent line answers.
-fn releaseDo(app: *App, verb: []const u8) !void {
-    _ = try app.runNeed("release", &.{ "babylon", "release", verb });
+/// The open release when `c` and `p` are the release's keys: on Made, with the pick in the rail
+/// or none. A Needs-you item keeps its own `c`, which a cut must never take.
+pub fn releaseKeys(app: *const App, picked: ?*const sheets.Row) ?tickets.Release {
+    const view = app.home orelse return null;
+    if (view.tab != .made or view.deep) return null;
+    if (picked) |row| if (row.win != .rail) return null;
+    return (app.board orelse return null).release();
 }
 
 pub fn planKey(app: *App, key: []const u8) !void {
@@ -713,12 +717,12 @@ pub fn planKey(app: *App, key: []const u8) !void {
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
     if (!moves) {
-        if (view.tab == .made and !view.deep) if (app.board.?.release()) |rel| {
-            if (is(key, &.{"c"})) return releaseDo(app, "cut");
-            if (is(key, &.{"p"}) and rel.done) return releaseDo(app, "push");
-        };
         var sheet: sheets.Sheet = undefined;
         if (!planSheet(app, &sheet)) return;
+        if (releaseKeys(app, sheet.picked(@min(view.plan_pick, sheet.picks -| 1)))) |rel| {
+            if (is(key, &.{"c"})) return ask(app, .cut, 0);
+            if (is(key, &.{"p"}) and rel.done) return ask(app, .push, 0);
+        }
         if (sheet.picked(@min(view.plan_pick, sheet.picks -| 1))) |row| {
             if (row.kind == .need and try win_move.answer(app, row, key)) return;
             if (row.kind == .made and is(key, &.{ "y", "n" })) return planDo(app, key);
@@ -758,6 +762,8 @@ pub fn askingText(app: *const App, buf: []u8) ?[]const u8 {
     var name_buf: [64]u8 = undefined;
     const name = @import("text.zig").cut(&name_buf, if (card) |it| it.name() else "", 40);
     return switch (asked.what) {
+        .cut => std.fmt.bufPrint(buf, "cut the release, what has not landed moves to the next?  y cut · n keep", .{}),
+        .push => std.fmt.bufPrint(buf, "push every repo of the release?  y push · n keep", .{}),
         .priority => std.fmt.bufPrint(buf, "priority of #{d} {s}, now {s}:  l low · m med · h high · n keep", .{ asked.id, name, if (card) |it| it.priority else "?" }),
         inline else => |what| std.fmt.bufPrint(buf, @tagName(what) ++ " #{d} {s}?  y " ++ @tagName(what) ++ " · n keep", .{ asked.id, name }),
     } catch null;
@@ -774,6 +780,12 @@ pub fn answer(app: *App, key: []const u8) !void {
     const id = asked.id;
     switch (asked.what) {
         .withdraw => if (is(key, &.{"y"})) try app.tellBabylon("babylon withdraw {d}", .{id}),
+        .cut => if (is(key, &.{"y"})) {
+            _ = try app.runNeed("release", &.{ "babylon", "release", "cut" });
+        },
+        .push => if (is(key, &.{"y"})) {
+            _ = try app.runNeed("release", &.{ "babylon", "release", "push" });
+        },
         .close, .reopen => {
             if (!is(key, &.{"y"})) return;
             const card = app.cardById(id) orelse return;

@@ -2213,7 +2213,7 @@ pub const App = struct {
         return if (app.sent_len > 0 and app.now < app.sent_until) app.sent[0..app.sent_len] else null;
     }
 
-    pub const Asking = struct { what: enum { close, withdraw, reopen, priority }, id: u32 };
+    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push }, id: u32 };
 
     pub const Undo = struct {
         said_buf: [48]u8 = undefined,

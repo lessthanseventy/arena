@@ -830,7 +830,8 @@ fn releaseRow(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: u
     const right_w = cellCount(right);
     const ink = if (row.part == tabs.release_ready) (if (rel.done) r.landed else r.dim) else if (row.part == tabs.release_title) r.text else r.dim;
     try draw.sayCut(w, x + 1, y, row.text, (end -| right_w -| 1) -| (x + 1), ink, r.panel, row.part == tabs.release_title);
-    if (right_w > 0) try bench.say(w, end -| right_w, y, right, if (rel.done and row.part == tabs.release_title) r.landed else r.text, r.panel, row.part == tabs.release_title);
+    const lit = if (row.part == tabs.release_title) (if (rel.done) r.landed else r.text) else if (row.count == 0) r.dim else r.text;
+    if (right_w > 0) try bench.say(w, end -| right_w, y, right, lit, r.panel, row.part == tabs.release_title);
     if (row.part == tabs.release_to_try and row.count > 0 and width > 30) try bench.say(w, end -| right_w -| 8, y, "⚑ you", r.you, r.panel, true);
 }
 
@@ -899,10 +900,10 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             else => {},
         }
     }
-    if (view.tab == .made and !view.deep) if (app.board.?.release()) |rel| {
+    if (plan_ctl.releaseKeys(app, picked)) |rel| {
         add(out, &n, "c", "cut release", "c");
         if (rel.done) add(out, &n, "p", "push", "p");
-    };
+    }
     if (app.side_more) add(out, &n, "pgdn", "more", plan_ctl.page_down);
     if (app.side_scroll > 0) add(out, &n, "pgup", "back", plan_ctl.page_up);
     return out[0..n];
