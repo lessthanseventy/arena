@@ -145,18 +145,16 @@ fn unitRow(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, room: 
     } else try draw.sayCut(w, name_x, y, "restarts itself", right -| name_x -| 1, r.dim, bg, false);
 }
 
-/// A row of the pane: an item with its mark and its action's key, the restart, or a unit.
+/// A row of the pane: an item with its mark and its action's key, or a unit.
 fn entry(app: *const App, w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: machine.Entry, lit: bool) !void {
     const b = &app.board.?;
     const bg = if (lit) r.raised else r.panel;
     try bench.fill(w, pane.x + 1, y, pane.w -| 2, bg);
     if (lit) try bench.say(w, pane.x + 1, y, "▌", r.accent, bg, true);
     if (e.what == .unit) return unitRow(app, w, r, pane.x + 3, y, pane.w -| 5, machine.units(b)[e.what.unit], bg);
-    const failed = e.what == .need and std.mem.eql(u8, b.needsYou()[e.what.need].kind, "install_failed");
-    const mark: []const u8 = switch (e.what) {
-        .restart => "↻",
-        else => if (failed) "✗" else "◇",
-    };
+    const need = b.needsYou()[e.what.need];
+    const failed = std.mem.eql(u8, need.kind, "install_failed");
+    const mark: []const u8 = if (failed) "✗" else if (std.mem.startsWith(u8, need.id, "restart:")) "↻" else "◇";
     try bench.say(w, pane.x + 3, y, mark, if (failed) r.failed else r.you, bg, true);
     const hue = draw.repoHue(r, e.repo).hue;
     try draw.sayCut(w, pane.x + 5, y, e.repo, repo_w - 1, hue, bg, false);

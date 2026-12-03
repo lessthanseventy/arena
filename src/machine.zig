@@ -24,10 +24,9 @@ pub const Wait = enum {
     }
 };
 
-/// A row of the pane under the panels: a Needs-you item by its place, babylon's pending restart,
-/// or a unit by its place.
+/// A row of the pane under the panels: a Needs-you item by its place, or a unit by its place.
 pub const Entry = struct {
-    what: union(enum) { need: usize, restart, unit: usize },
+    what: union(enum) { need: usize, unit: usize },
     ticket: ?u32 = null,
     repo: []const u8 = "",
 };
@@ -57,9 +56,16 @@ fn needIs(need: tickets.Need, kind: []const u8) bool {
     return std.mem.eql(u8, need.kind, kind);
 }
 
-/// Whether Needs-you item `need` is of the machine: an install that failed, a unit on an old build.
+/// Whether `need` is a restart of an installed change waiting on the human. babylon's own
+/// `restart-pending` is its status, not this.
+fn isRestart(need: tickets.Need) bool {
+    return std.mem.startsWith(u8, need.id, "restart:");
+}
+
+/// Whether Needs-you item `need` is of the machine: an install that failed, a unit on an old
+/// build, a restart waiting on the human.
 fn ofMachine(need: tickets.Need) bool {
-    return needIs(need, "install_failed") or needIs(need, "skew");
+    return needIs(need, "install_failed") or needIs(need, "skew") or isRestart(need);
 }
 
 /// The lines of `panel`: a unit's line is its repo, counted by what of it waits on the human.
@@ -99,18 +105,19 @@ pub fn collect(b: *const tickets.Board, panel: making.Panel, line: usize, out: *
             .install, .old_build => |wait| for (needs, 0..) |need, i| if (needIs(need, if (wait == .install) "install_failed" else "skew")) {
                 out.add(.{ .what = .{ .need = i }, .ticket = need.ticket, .repo = need.repo });
             },
-            .restart => if (b.restart != null) out.add(.{ .what = .restart, .repo = "babylon" }),
+            .restart => for (needs, 0..) |need, i| if (isRestart(need)) {
+                out.add(.{ .what = .{ .need = i }, .ticket = need.ticket, .repo = need.repo });
+            },
             .failed_unit => for (units(b), 0..) |u, i| if (u.failed) out.add(.{ .what = .{ .unit = i }, .repo = u.repo }),
         },
         else => {},
     }
 }
 
-/// What row `e` says of itself: the item's words, the restart's, or the unit's name.
+/// What row `e` says of itself: the item's words, or the unit's name.
 pub fn entryName(b: *const tickets.Board, e: Entry) []const u8 {
     return switch (e.what) {
         .need => |i| unmarked(b.needsYou()[i].text),
-        .restart => unmarked(b.restart orelse ""),
         .unit => |i| units(b)[i].unit orelse "restarts itself",
     };
 }
@@ -152,6 +159,8 @@ const fixture =
     \\{"tickets":[],"projects":[{"name":"Ficciones","computer":true,"repos":["arena","babylon"]}],
     \\"needs_you":[
     \\ {"id":"restart-pending","kind":"human","repo":"babylon","text":"after #12","status":true},
+    \\ {"id":"restart:5","kind":"human","ticket":12,"repo":"arena","text":"↻ restart 1 thing\narena (arena, #12's change)",
+    \\  "actions":[{"key":"⏎","label":"restart now","argv":["babylon","restart","5"]}]},
     \\ {"id":"skew:babylon","kind":"skew","repo":"babylon","text":"◇ babylon: babylon.service runs the build from before its install 9m ago","status":true,
     \\  "actions":[{"key":"⏎","label":"restart","argv":["systemctl","--user","restart","babylon.service"]}]},
     \\ {"id":"install_failed:7","kind":"install_failed","ticket":7,"repo":"ficciones","text":"✗ #7 ficciones  install failed: bar"}],
@@ -176,9 +185,12 @@ test "the machine's panels count its units' waiting, and each line holds as many
     lines(&b, .units, &ls);
     try std.testing.expectEqual(@as(usize, 3), ls.n);
     try std.testing.expectEqualStrings("arena", ls.items[0].label);
-    try std.testing.expectEqual(@as(usize, 0), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
     var found: Found = .{};
+    collect(&b, .waiting, @backingInt(Wait.restart), &found);
+    try std.testing.expectEqualStrings("restart:5", b.needsYou()[found.items[0].what.need].id);
+    found = .{};
     collect(&b, .units, 1, &found);
     try std.testing.expectEqual(@as(usize, 1), found.items[0].what.unit);
     try std.testing.expectEqualStrings("skew:babylon", b.needsYou()[found.items[1].what.need].id);
