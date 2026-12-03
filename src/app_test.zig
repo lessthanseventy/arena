@@ -5761,3 +5761,56 @@ test "on the Machine tab an action's key runs it, a restarting one after y, a bu
     try std.testing.expectEqual(@import("actions.zig").State.failed, app.actions.items[0].state);
     try std.testing.expectEqual(@import("actions.zig").State.running, app.actions.items[1].state);
 }
+
+test "the right pane of a picked ticket is the same frame after each board refresh with no key" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    const board =
+        \\{"tickets":[{"id":701,"repo":"arena","status":"doing","stage":"landed","title":"A step that is building"},
+        \\{"id":702,"repo":"babylon","status":"review","stage":"queued","title":"B"}],
+        \\"plan":{"now":[{"ticket":701,"repo":"arena","title":"A step that is building","state":"building","since":"2026-11-23T07:04:00Z"},
+        \\{"ticket":702,"repo":"babylon","title":"B","state":"landing","stage":"queued","since":"2026-11-22T04:04:00Z"}],
+        \\"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    ;
+    try plan_ctl.setBoard(&app, board);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    app.home.?.plan_pick = sheet.pickRange(.work).?.first;
+    var first: [262144]u8 = undefined;
+    var out: Writer = .fixed(&first);
+    app.grab.begin();
+    try draw_plan.planView(&app, &out, app.home.?);
+    const want = out.buffered().len;
+    for (0..3) |_| {
+        try plan_ctl.setBoard(&app, board);
+        var again: [262144]u8 = undefined;
+        var out2: Writer = .fixed(&again);
+        app.grab.begin();
+        try draw_plan.planView(&app, &out2, app.home.?);
+        try std.testing.expectEqualStrings(first[0..want], out2.buffered());
+    }
+}
+
+test "a ticket in flight has one right pane whether the pick is its in-flight row or its row in a goal's steps" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[{"id":701,"repo":"arena","status":"doing","title":"Building now"},{"id":410,"repo":"arena","kind":"epic","status":"doing","title":"A goal"}],
+        \\"plan":{"now":[{"ticket":701,"repo":"arena","title":"Building now","state":"building","since":"2026-11-23T07:04:00Z"}],
+        \\"next":[],"goals":[{"epic":410,"title":"A goal","total":2,"landed":0,"steps":[{"ticket":701,"state":"next"}]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    const now: sheets.Row = .{ .kind = .now, .ticket = 701, .item = 0 };
+    const step: sheets.Row = .{ .kind = .step, .ticket = 701, .item = 0, .part = 0 };
+    var a: sheets.Lines = .{};
+    var b: sheets.Lines = .{};
+    side.fill(&app, now, 60, &a);
+    side.fill(&app, step, 60, &b);
+    try std.testing.expect(a.n > 0 and a.n == b.n);
+    for (0..a.n) |i| try std.testing.expectEqualStrings(a.items[i].text, b.items[i].text);
+}

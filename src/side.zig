@@ -51,10 +51,21 @@ fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []co
 }
 
 /// The lines of the thing `row` is, `ww` cells wide; none for a thing whose right is its rows.
-pub fn fill(app: *const App, row: sheets.Row, ww: usize, lines: *sheets.Lines) void {
+pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines) void {
     const b = &app.board.?;
     const given = b.plan().?;
     var age: [16]u8 = undefined;
+    var row = row_in;
+    // a ticket in flight reads the same whichever list the pick is in: the lists change as the board does
+    switch (row.kind) {
+        .next, .step, .todo, .backlog => if (row.ticket) |id| for (given.now, 0..) |item, i| {
+            if (item.ticket != id) continue;
+            row.kind = .now;
+            row.item = i;
+            break;
+        },
+        else => {},
+    }
     switch (row.kind) {
         .now => {
             const item = given.now[row.item];
