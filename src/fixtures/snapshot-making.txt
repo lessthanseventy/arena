@@ -1,7 +1,7 @@
  ◆ babylon   ◆ all ▾                                          ◐ auto 2/6 · tools 2/8   ✓ 48 today   ▲ 3   ◆ orch restarting · o opens   ≡
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   3 need you ·   ▲ #1136 arena  asks: fold the stack or keep it open?                                                      1 fold    · +2
-  6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…    ◷ waiting for… now · +5
+  6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…  ◷ waiting for…   now · +5
 
  ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────╮
  │ The orchestrator'… 1/3 · Doing and…         5/10 · stacks first-class 0/3 · arena 3/3 · babylon…    auto started 2 of 6 · 6 in flight │
