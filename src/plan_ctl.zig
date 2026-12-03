@@ -1190,8 +1190,8 @@ fn moveTodo(app: *App, sheet: *const sheets.Sheet, row: *const sheets.Row, down:
     };
 }
 
-/// A key on a ticket of next, the `at`th: `J` and `K` move it down and up, `x` drops it from
-/// next. Each goes through babylon as the human, which marks the ticket as the human's, so the
+/// A key on a ticket of next, the `at`th: `J` and `K` move it down and up, `x` asks at the foot
+/// and a second `x` drops it from next. Each goes through babylon as the human, which marks the ticket as the human's, so the
 /// orchestrator moves it only with a proposal. The pick goes with a moved one.
 pub fn nextKey(app: *App, at: usize, pick: *usize, key: []const u8) !bool {
     const b = if (app.board) |*b| b else return false;
