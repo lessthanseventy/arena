@@ -2503,9 +2503,13 @@ test "a doing ticket shows what menard last said of its holder's work, in the co
     var entry: menard_feed.Entry = .{ .pane = 7, .at = 880, .kind = .red, .len = say.len, .text = undefined };
     @memcpy(entry.text[0..say.len], say);
     try app.menard.append(std.testing.allocator, entry);
-    var buf: [96]u8 = undefined;
+    var buf: [160]u8 = undefined;
     const state = benchState(&app, &board.cards()[0], app.roles.?, &buf).?;
-    try std.testing.expectEqualStrings("\u{f013} " ++ say ++ " 2m", state.label);
+    try std.testing.expectEqualStrings("\u{f013} " ++ say ++ "    2m", state.label);
+    const wide = draw_mod.cellCount(state.label);
+    app.menard.items[0].len = 5;
+    app.menard.items[0].at = 999;
+    try std.testing.expectEqual(wide, draw_mod.cellCount(benchState(&app, &board.cards()[0], app.roles.?, &buf).?.label));
     try std.testing.expectEqual(app.roles.?.failed, state.lead);
     try std.testing.expectEqualStrings("\u{f013} building", benchState(&app, &board.cards()[1], app.roles.?, &buf).?.label);
 }

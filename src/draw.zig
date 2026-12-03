@@ -813,6 +813,11 @@ pub fn repoHue(r: theme.Roles, repo: ?[]const u8) struct { glyph: []const u8, hu
     return .{ .glyph = "\u{f10c}", .hue = r.dim };
 }
 
+/// The cells menard's words take on a card's state chip, and the 3 of its age after them: the chip
+/// is as wide on every line, so what follows it does not move.
+const menard_say_cells = 40;
+const spaces = "                                        ";
+
 /// What menard last said of the work of the Claude holding `card` and how long ago, in the
 /// colour of what it was; null when it has said nothing.
 fn menardSay(app: *const App, card: *const tickets.Card, r: theme.Roles, buf: []u8) ?struct { label: []const u8, ink: color.RGB } {
@@ -820,7 +825,8 @@ fn menardSay(app: *const App, card: *const tickets.Card, r: theme.Roles, buf: []
     var cut_buf: [128]u8 = undefined;
     var age_buf: [8]u8 = undefined;
     const age = ago(&age_buf, app.epoch, @intCast(@max(0, last.at)));
-    const label = std.fmt.bufPrint(buf, "\u{f013} {s}{s}{s}", .{ clipMark(&cut_buf, last.say(), 44), if (age.len > 0) " " else "", age }) catch return null;
+    const said = clipMark(&cut_buf, last.say(), menard_say_cells);
+    const label = std.fmt.bufPrint(buf, "\u{f013} {s}{s} {s}{s}", .{ said, spaces[0 .. menard_say_cells - cellCount(said)], spaces[0..3 -| age.len], age }) catch return null;
     const tint = switch (last.kind) {
         .red => r.failed,
         .green => r.landed,

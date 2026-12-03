@@ -15,15 +15,16 @@ pub const Entry = struct {
     }
 };
 
-/// The entry a line of `.menard` holds, for the session in `pane`; null for a line it cannot read.
+/// The entry a line of `.menard` holds, for the session in `pane`, its `at` left 0; null for a
+/// line it cannot read. The line's own `at` is not read: menard puts a failure's location there.
 pub fn parseLine(pane: u32, line: []const u8) ?Entry {
-    const Line = struct { at: i64 = 0, kind: []const u8 = "", say: []const u8 = "", ok: bool = false };
+    const Line = struct { kind: []const u8 = "", say: []const u8 = "", ok: bool = false };
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
     const got = std.json.parseFromSliceLeaky(Line, arena.allocator(), line, .{ .ignore_unknown_fields = true }) catch return null;
     const kind: Kind = if (std.mem.eql(u8, got.kind, "edit")) .edit else if (std.mem.eql(u8, got.kind, "refused")) .refused else if (std.mem.eql(u8, got.kind, "test")) (if (got.ok) .green else .red) else return null;
     if (got.say.len == 0) return null;
-    var e: Entry = .{ .pane = pane, .at = got.at, .kind = kind, .len = 0, .text = undefined };
+    var e: Entry = .{ .pane = pane, .at = 0, .kind = kind, .len = 0, .text = undefined };
     var n = @min(got.say.len, e.text.len);
     while (n > 0 and n < got.say.len and (got.say[n] & 0xC0) == 0x80) n -= 1;
     @memcpy(e.text[0..n], got.say[0..n]);
@@ -78,7 +79,9 @@ fn scan(gpa: std.mem.Allocator, io: std.Io, dir_path: []const u8, out: *std.Arra
         const pane = paneOf(record) orelse continue;
         const text = dir.readFileAlloc(io, entry.name, gpa, .limited(1 << 20)) catch continue;
         defer gpa.free(text);
-        const e = parseLine(pane, lastLine(text)) orelse continue;
+        var e = parseLine(pane, lastLine(text)) orelse continue;
+        const stat = dir.statFile(io, entry.name, .{}) catch continue;
+        e.at = @intCast(@divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
         out.append(gpa, e) catch return;
     }
 }
@@ -90,11 +93,10 @@ pub fn of(entries: []const Entry, pane: u32) ?*const Entry {
 }
 
 test "a menard line becomes an entry: a red test, a green one, an edit, a refusal" {
-    const red = parseLine(7, "{\"v\":1,\"at\":100,\"ok\":false,\"kind\":\"test\",\"say\":\"tests red, 3 of 210: hooks_test.exs:40\"}").?;
+    const red = parseLine(7, "{\"ok\":false,\"at\":\"test/hooks_test.exs:40\",\"failed\":3,\"v\":1,\"kind\":\"test\",\"say\":\"tests red, 3 of 210: hooks_test.exs:40\",\"tests\":210}").?;
     try std.testing.expectEqual(Kind.red, red.kind);
     try std.testing.expectEqualStrings("tests red, 3 of 210: hooks_test.exs:40", red.say());
-    try std.testing.expectEqual(@as(i64, 100), red.at);
-    try std.testing.expectEqual(Kind.green, parseLine(7, "{\"at\":1,\"ok\":true,\"kind\":\"test\",\"say\":\"tests green, 2\"}").?.kind);
+    try std.testing.expectEqual(Kind.green, parseLine(7, "{\"ok\":true,\"failed\":0,\"v\":1,\"kind\":\"test\",\"say\":\"tests green, 2\",\"tests\":2}").?.kind);
     try std.testing.expectEqual(Kind.edit, parseLine(7, "{\"at\":1,\"kind\":\"edit\",\"say\":\"edited pulse.ex +1\"}").?.kind);
     try std.testing.expectEqual(Kind.refused, parseLine(7, "{\"at\":1,\"kind\":\"refused\",\"say\":\"refused Bash: …\"}").?.kind);
     try std.testing.expect(parseLine(7, "{\"at\":1,\"kind\":\"other\",\"say\":\"x\"}") == null);
@@ -122,6 +124,7 @@ test "refresh pairs each .menard with the pane of its record" {
     try std.testing.expect(refresh(std.testing.allocator, io, path_buf[0..len], &out));
     try std.testing.expectEqual(@as(usize, 1), out.items.len);
     try std.testing.expectEqual(Kind.red, of(out.items, 5).?.kind);
+    try std.testing.expect(of(out.items, 5).?.at > 1_000_000_000);
     try std.testing.expect(of(out.items, 6) == null);
     try std.testing.expect(!refresh(std.testing.allocator, io, path_buf[0..len], &out));
 }

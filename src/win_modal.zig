@@ -473,7 +473,7 @@ fn sectionName(w: *Writer, r: theme.Roles, x: usize, y: usize, name: []const u8,
 fn benchFacts(app: *const App, w: *Writer, r: theme.Roles, card: *const tickets.Card, x: u16, y: u16, room: u16) !void {
     var at = x;
     const end = x + room;
-    var sbuf: [96]u8 = undefined;
+    var sbuf: [160]u8 = undefined;
     var lbuf: [96]u8 = undefined;
     const mark = repoHue(r, card.repo);
     const high = std.mem.eql(u8, card.priority, "high");
@@ -495,9 +495,12 @@ fn benchFacts(app: *const App, w: *Writer, r: theme.Roles, card: *const tickets.
         .{ .label = filed_text, .lead = r.dim, .words = r.text, .filled = false },
         .{ .label = claimed_text, .lead = r.dim, .words = r.text, .filled = false },
     };
-    for (items) |item| {
-        if (item.label.len == 0 or at + cellCount(item.label) + 2 > end) continue;
-        at += @as(u16, @intCast(try bench.chipInk(w, r, at, y, item.label, item.lead, item.words, item.filled))) + 1;
+    for (items, 0..) |item, i| {
+        if (item.label.len == 0 or at + 4 > end) continue;
+        // the state chip is cut to the room left, not dropped
+        const label = if (i == 2 and at + cellCount(item.label) + 2 > end) cut(item.label, end - at - 2) else item.label;
+        if (at + cellCount(label) + 2 > end) continue;
+        at += @as(u16, @intCast(try bench.chipInk(w, r, at, y, label, item.lead, item.words, item.filled))) + 1;
     }
 }
 
