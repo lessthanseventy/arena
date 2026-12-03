@@ -2080,8 +2080,11 @@ test "a card opened beside Plan never makes the rail wider, and where the rail f
         app.home = .{ .detail = 7 };
         const open = draw_tabs.frame(&app, &sheet);
         try std.testing.expect(open.rail <= bare.rail);
-        if (open.rail == bare.rail and open.rail + 3 == open.w)
-            try std.testing.expectEqual(bare.x + bare.rail + 1, open.x + open.w - 2);
+        // a rail-only frame's ╮ is at x + w - 2, a whole one's rule at x + rail + 1
+        if (open.w < draw_tabs.rail_only_below) {
+            try std.testing.expect(open.x + open.w - 2 <= bare.x + bare.rail + 1);
+            if (open.rail == bare.rail) try std.testing.expectEqual(bare.x + bare.rail + 1, open.x + open.w - 2);
+        }
     }
     app.term_w = 220;
     app.fit();

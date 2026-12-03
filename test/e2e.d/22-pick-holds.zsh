@@ -10,8 +10,9 @@ pick_board() {
 "goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
 }
-# The row's age ticks each minute; only the layout is compared.
-still() { settled | sed -E 's/[0-9]+h[0-9]+//g' }
+# The row's age ticks (1h05 each minute, 9d each day, since the board's `since` is real time ago);
+# only the layout is compared.
+still() { settled | sed -E 's/\b[0-9]+(h[0-9]+|d)\b//g' }
 pick_board queued 700 1
 zselect -t 200
 plan_at 696
