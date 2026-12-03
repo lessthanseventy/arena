@@ -58,7 +58,7 @@ check "which leaves as any other" see 'EXIT 0'
 none() { timeout 30 $bin -L $in "$@" 2>/dev/null; [[ $? == 3 ]] }
 check "with no arena running, arena show exits 3" none show %0
 check "and arena inbox does too" none inbox
-check "arena --help lists the doors" test -n "$($bin --help | grep -F 'arena [-L socket] show')"
+check "arena --help lists the doors" test -n "$(timeout 30 $bin --help | grep -F 'arena [-L socket] show')"
 outer new-window -t o \
   "env -u TMUX HOME=$tmp XDG_RUNTIME_DIR=$tmp/run ARENA_REDUCED_MOTION=1 $bin -L $in; echo EXIT \$?; cat"
 check "arena with no session named opens home: the plan alone, its head saying the orchestrator's state" see '◆ +babylon'

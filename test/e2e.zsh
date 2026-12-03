@@ -53,7 +53,9 @@ if [[ -z $E2E_ONLY ]]; then
     done_rc=($logs/*.rc(N))
     while ((launched < $#names && launched - $#done_rc < width)); do
       launched=$((launched + 1))
-      { E2E_ONLY="^${names[launched]}\$" timeout -k 10 ${E2E_SECTION_LIMIT:-600} zsh $0 >$logs/$launched.log 2>&1
+      # --foreground keeps the section in the run's process group, so menard's group kill still reaches it.
+      # A late-launched section must still fail by name before babylon's 20m kill: keep the limit well under it.
+      { E2E_ONLY="^${names[launched]}\$" timeout --foreground -k 10 ${E2E_SECTION_LIMIT:-600} zsh $0 >$logs/$launched.log 2>&1
         rc=$?
         ((rc == 124)) && print "FAIL  section ${names[launched]} ran past ${E2E_SECTION_LIMIT:-600}s" >>$logs/$launched.log
         print $rc >$logs/$launched.rc } &
