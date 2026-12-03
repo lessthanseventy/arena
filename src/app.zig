@@ -2100,6 +2100,8 @@ pub const App = struct {
             const status = if (app.donePath(flight.key(), &buf)) |path| status: {
                 const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(64)) catch break :status null;
                 defer app.gpa.free(text);
+                // `echo $s >` makes the file before it writes the status: read it again next loop
+                if (std.mem.trim(u8, text, " \n").len == 0) break :status null;
                 std.Io.Dir.cwd().deleteFile(app.io, path) catch break :status null;
                 break :status std.mem.eql(u8, std.mem.trim(u8, text, " \n"), "0");
             } else null;
