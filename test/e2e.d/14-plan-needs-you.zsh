@@ -75,8 +75,7 @@ cp $tmp/run/babylon/board.json $tmp/board.nolook
 planless='"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}'
 addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" | board_json }
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":null,"actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
-key Tab
-key ']'
+menu p f
 see '#307  asks: Which\?'
 key o
 zselect -t 100
@@ -223,15 +222,13 @@ running
 key b
 key b
 see 'r run'
-key Tab
-key ']'
+menu p f
 key r
 check "r shows the command first, with ⏎ run · esc cancel" see 'run check 1\?'
 check "and nothing has run before ⏎" eval '[[ ! -e $tmp/run/babylon/check-933-1 ]]'
 key Escape
 check "esc puts it away" gone 'run check 1\?'
-key Tab
-key ']'
+menu p f
 key r
 see 'run check 1\?'
 sessions_before=$(inner list-sessions -F '#{session_id}')

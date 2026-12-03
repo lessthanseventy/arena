@@ -1678,6 +1678,11 @@ test "+ on a goal or one of its steps asks babylon for a ticket in it, on a tick
     try expectSent(sent, &got, "babylon new --epic 326");
     app.home = .{ .focus = .plan, .tab = .making };
 
+    try pickTicket(&app, .todo, 2);
+    try plan_ctl.planDo(&app, "+");
+    try expectSent(sent, &got, "babylon new || read _");
+    app.home = .{ .focus = .plan, .tab = .making };
+
     try pickTicket(&app, .next, 2);
     try plan_ctl.planDo(&app, "+");
     try std.testing.expect(app.home.?.goal_open);

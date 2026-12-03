@@ -179,7 +179,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.plan("◐", "Working", '2', "M", true);
             l.plan("≡", "The list", '3', "T", true);
             l.plan("◈", "The orchestrator", 'o', "o", true);
-            l.plan("▲", "The drawer's feed", 'f', "]", true);
+            l.plan("▲", "The drawer's feed", 'f', "feed", true);
             const terminal = if (app.home) |view| view.claude != null or app.sideFocused() else true;
             if (app.normal) {
                 l.add(.{ .icon = "✎", .label = "Type here", .key = 's', .action = .typing, .off = !terminal, .why = "no terminal has the keys" });

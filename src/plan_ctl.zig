@@ -940,7 +940,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"o"})) return app.openDrawer();
     if (is(key, &.{"O"})) return app.openOverview();
     if (is(key, &.{","})) return openSettings(app);
-    if (is(key, &.{ "]", "[" })) return app.toFeed(key, null);
+    if (is(key, &.{ "]", "[", "feed" })) return app.toFeed(key, null);
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and app.sided()) {
         view.focus = .orchestrator;
         if (app.sideDue()) app.normal = true;
