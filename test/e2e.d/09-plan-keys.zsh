@@ -87,10 +87,11 @@ key t
 check "a bare t on a backlog row moves it to todo" await last 'update 12 --status todo'
 : >$tmp/babylon
 key w
-
 check "w on a backlog row makes it todo, then asks why it goes to next" await last 'update 12 --status todo'
-check "and the why line is open" see '❯'
-key Escape
+check "and the why line is open" see '❯ +⏎ save  esc drop'
+key -l 'back from the shelf'
+key Enter
+check "and its why puts it at the bottom of next, through babylon" await last 'next 12 --why back from the shelf'
 cp $tmp/run/babylon/board.json $tmp/board.noauto
 $bin -L $in plan 7
 zselect -t 200
