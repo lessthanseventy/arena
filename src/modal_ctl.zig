@@ -854,7 +854,8 @@ pub fn modalKey(app: *App, key: []const u8) !void {
             if (is(key, &.{"o"})) return pressModal(app, .open_check);
             if (is(key, &.{"d"})) if (pickedCheck(card, view.check_pick)) |check| if (stepOf(app, card.id, check.n)) |found| if (feed.isLook(found.step)) return pressModal(app, .diff_check);
         }
-        if (is(key, &.{"w"})) return pressModal(app, .try_page);
+        // only where the sheet draws its `w try page` button
+        if (card.@"try" != null and is(key, &.{"w"})) return pressModal(app, .try_page);
         if (is(key, &.{"y"})) return pressModal(app, .tried_ok);
         if (is(key, &.{"n"})) return pressModal(app, .tried_no);
         if (is(key, &.{"Y"})) return pressModal(app, .copy_check);

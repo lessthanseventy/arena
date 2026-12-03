@@ -394,7 +394,8 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .page => for (modal) |button| if (button.action == .try_page) {
                 const next = try bench.button(w, r, button.x, y, button.key, button.label, false, r.tile);
                 var url: [64]u8 = undefined;
-                try bench.say(w, next + 1, y, modal_ctl.tryUrl(&url, card.?.id), r.dim, bg, false);
+                // `button` returns its width, not where it ends: the address starts a cell after it
+                try bench.say(w, button.x + next + 1, y, cut(modal_ctl.tryUrl(&url, card.?.id), @as(usize, inner) -| next -| 1), r.dim, bg, false);
             },
             .fold => for (modal) |button| if (button.action == .details) {
                 _ = try bench.button(w, r, button.x, y, button.key, button.label, modal_ctl.onFold(app, card.?), r.tile);
