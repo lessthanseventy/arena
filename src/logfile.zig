@@ -9,20 +9,33 @@ pub fn log(
     args: anytype,
 ) void {
     var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = logPath(&path_buf) orelse return;
+    const path = logPath(&path_buf, envValue("XDG_STATE_HOME"), envValue("HOME")) orelse return;
     var line_buf: [1024]u8 = undefined;
-    const line = std.fmt.bufPrint(&line_buf, level.asText() ++ " (" ++ @tagName(scope) ++ "): " ++ format ++ "\n", args) catch line_buf[0..];
+    const line = std.fmt.bufPrint(&line_buf, level.asText() ++ " (" ++ @tagName(scope) ++ "): " ++ format ++ "\n", args) catch return;
     append(path, line);
 }
 
-fn logPath(buf: []u8) ?[:0]const u8 {
-    if (std.c.getenv("XDG_STATE_HOME")) |dir| {
-        _ = std.c.mkdir(std.fmt.bufPrintSentinel(buf, "{s}/arena", .{std.mem.span(dir)}, 0) catch return null, 0o755);
-        return std.fmt.bufPrintSentinel(buf, "{s}/arena/arena.log", .{std.mem.span(dir)}, 0) catch null;
+/// An unset variable and an empty one are both "not given".
+fn envValue(name: [:0]const u8) ?[]const u8 {
+    const value = std.mem.span(std.c.getenv(name) orelse return null);
+    return if (value.len == 0) null else value;
+}
+
+/// The log's path, with the directories above it made.
+fn logPath(buf: []u8, state: ?[]const u8, home: ?[]const u8) ?[:0]const u8 {
+    const path = if (state) |dir|
+        std.fmt.bufPrintSentinel(buf, "{s}/arena/arena.log", .{dir}, 0) catch return null
+    else if (home) |dir|
+        std.fmt.bufPrintSentinel(buf, "{s}/.local/state/arena/arena.log", .{dir}, 0) catch return null
+    else
+        return null;
+    var end: usize = 1;
+    while (std.mem.indexOfScalarPos(u8, path, end, '/')) |slash| : (end = slash + 1) {
+        buf[slash] = 0;
+        _ = std.c.mkdir(@ptrCast(buf.ptr), 0o755);
+        buf[slash] = '/';
     }
-    const home = std.c.getenv("HOME") orelse return null;
-    _ = std.c.mkdir(std.fmt.bufPrintSentinel(buf, "{s}/.local/state/arena", .{std.mem.span(home)}, 0) catch return null, 0o755);
-    return std.fmt.bufPrintSentinel(buf, "{s}/.local/state/arena/arena.log", .{std.mem.span(home)}, 0) catch null;
+    return path;
 }
 
 fn append(path: [:0]const u8, line: []const u8) void {
@@ -32,16 +45,52 @@ fn append(path: [:0]const u8, line: []const u8) void {
     _ = std.c.write(fd, line.ptr, line.len);
 }
 
-test "a log line is appended to the file and nothing else is written" {
+extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
+extern "c" fn unsetenv(name: [*:0]const u8) c_int;
+
+fn tmpPath(buf: []u8, tmp: anytype) ![]const u8 {
+    return buf[0..try tmp.dir.realPathFile(std.testing.io, ".", buf)];
+}
+
+test "a log call writes its line to arena.log under XDG_STATE_HOME, and nowhere else" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const dir_len = try tmp.dir.realPathFile(std.testing.io, ".", &dir_buf);
-    var path_buf: [std.fs.max_path_bytes]u8 = undefined;
-    const path = try std.fmt.bufPrintSentinel(&path_buf, "{s}/arena.log", .{dir_buf[0..dir_len]}, 0);
-    append(path, "warning (stream): unimplemented mode: 34\n");
-    append(path, "second\n");
-    const text = try tmp.dir.readFileAlloc(std.testing.io, "arena.log", std.testing.allocator, .limited(4096));
+    const dir = try tmpPath(&dir_buf, tmp);
+    const dir_z = try std.testing.allocator.dupeSentinel(u8, dir, 0);
+    defer std.testing.allocator.free(dir_z);
+    const was = std.c.getenv("XDG_STATE_HOME");
+    _ = setenv("XDG_STATE_HOME", dir_z, 1);
+    defer if (was) |w| {
+        _ = setenv("XDG_STATE_HOME", w, 1);
+    } else {
+        _ = unsetenv("XDG_STATE_HOME");
+    };
+    log(.warn, .stream, "unimplemented mode: {d}", .{34});
+    const text = try tmp.dir.readFileAlloc(std.testing.io, "arena/arena.log", std.testing.allocator, .limited(4096));
     defer std.testing.allocator.free(text);
-    try std.testing.expectEqualStrings("warning (stream): unimplemented mode: 34\nsecond\n", text);
+    try std.testing.expectEqualStrings("warning (stream): unimplemented mode: 34\n", text);
+}
+
+test "with no state directory the log goes under HOME, its parents made, and an empty one counts as unset" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const dir = try tmpPath(&dir_buf, tmp);
+    var path_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const path = logPath(&path_buf, null, dir) orelse return error.NoPath;
+    append(path, "x\n");
+    const text = try tmp.dir.readFileAlloc(std.testing.io, ".local/state/arena/arena.log", std.testing.allocator, .limited(64));
+    defer std.testing.allocator.free(text);
+    try std.testing.expectEqualStrings("x\n", text);
+    try std.testing.expect(logPath(&path_buf, null, null) == null);
+
+    const was = std.c.getenv("XDG_STATE_HOME");
+    _ = setenv("XDG_STATE_HOME", "", 1);
+    defer if (was) |w| {
+        _ = setenv("XDG_STATE_HOME", w, 1);
+    } else {
+        _ = unsetenv("XDG_STATE_HOME");
+    };
+    try std.testing.expect(envValue("XDG_STATE_HOME") == null);
 }
