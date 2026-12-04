@@ -884,8 +884,6 @@ fn stageOf(item: tickets.NowItem) Stage {
     return .{ .at = 0, .how = if (item.waiting_on != null) .waits else .moving };
 }
 
-const turning = [_][]const u8{ "◐", "◓", "◑", "◒" };
-
 /// A ticket's stages as pips from `x`: those behind it filled in the made colour, the one it is
 /// at in the colour of how it stands there (turning while it moves and motion is on), those
 /// ahead hollow and dim.
@@ -897,7 +895,7 @@ fn pips(app: *const App, w: *Writer, r: theme.Roles, stage: Stage, x: usize, y: 
         } else if (i > stage.at) {
             try bench.say(w, at_x, y, "○", r.dim, bg, false);
         } else switch (stage.how) {
-            .moving => try bench.say(w, at_x, y, turning[if (app.motion) @intCast(@mod(@divFloor(app.now, 200), turning.len)) else 0], r.building, bg, true),
+            .moving => try bench.spin(w, at_x, y, app.now, app.motion, r.building, bg),
             .waits => try bench.say(w, at_x, y, "◌", r.queued, bg, false),
             .yours => try bench.say(w, at_x, y, "▲", r.you, bg, true),
             .failed => try bench.say(w, at_x, y, "✗", r.failed, bg, true),

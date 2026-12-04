@@ -241,6 +241,10 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
     const held = hold(app);
     app.board_error = failed;
     app.board = fresh;
+    if (app.board) |*nb| if (nb.machine()) |m| {
+        if (m.load) |load| app.load_seen.take(app.epoch, load);
+        if (m.temp) |temp| app.heat_seen.take(app.epoch, temp);
+    };
     if (app.home) |*view| view.plan_repo = if (app.board) |*nb| scopeAgain(app, nb) else 0;
     if (old) |*b| b.deinit();
     app.boardRead();

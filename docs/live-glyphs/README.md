@@ -31,12 +31,11 @@ The auto chip shows its slots as `▰▰▰▱▱▱`, each used slot in its rep
 
 ## Two things the build must fix on the way
 
-1. A spin frame redraws only the strip's working marks (`draw.What.focused_border`). So today the
-   plan's turning pips move only when something else redraws. The shared spinner records the cells
-   it drew, and a spin frame rewrites just those cells: no whole-screen frame every 100 ms.
-2. The spin frame runs only while a Claude in arena's own tmux works (`app.working()`). It must also
-   run while the board shows a gate or a build moving, or the plan's spinners stand still while
-   babylon works.
+1. A spin frame draws the strip's working marks and the whole plan view (`planView` takes no
+   `What`), so the plan's spinners turn on it as they are.
+2. The spin frame runs only while a Claude in arena's own tmux works (`app.working()`), or always
+   with a theme. It must also run while a spinner is on screen, or the plan's spinners stand still
+   while babylon works.
 
 ## The build stack (filed on his yes)
 

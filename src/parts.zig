@@ -216,6 +216,120 @@ pub fn bar(w: *Writer, r: Roles, x: usize, y: usize, width: usize, done: u32, to
     for (0..width) |i| try w.writeAll(parts[@min(8, eighths -| i * 8)]);
 }
 
+/// Off until the live-glyphs stack's last step turns it on: until then a spinner is the turning
+/// circle it was.
+pub const live_glyphs = false;
+
+const braille_turn = [_]u21{ '⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏' };
+const circle_turn = [_]u21{ '◐', '◓', '◑', '◒' };
+
+/// Whether the frame being drawn put a spinner on screen, so the loop keeps turning it.
+pub var spun = false;
+
+/// The one spinner's glyph at `now_ms`: every spinner shows the same frame. It stands on its first
+/// frame without motion.
+pub fn spinner(now_ms: i64, motion: bool) u21 {
+    const turn: []const u21 = if (live_glyphs) &braille_turn else &circle_turn;
+    const step_ms: i64 = if (live_glyphs) 100 else 200;
+    if (!motion) return turn[0];
+    return turn[@intCast(@mod(@divFloor(now_ms, step_ms), @as(i64, @intCast(turn.len))))];
+}
+
+/// The spinner at (`x`, `y`) in `fg` on `bg`, bold.
+pub fn spin(w: *Writer, x: usize, y: usize, now_ms: i64, motion: bool, fg: RGB, bg: RGB) !void {
+    var buf: [4]u8 = undefined;
+    const n = std.unicode.utf8Encode(spinner(now_ms, motion), &buf) catch unreachable;
+    spun = true;
+    try say(w, x, y, buf[0..n], fg, bg, true);
+}
+
+/// `samples` as a braille sparkline `cells` wide, two samples a cell and four dots tall, scaled
+/// so `max` fills a cell. The newest is at the right; cells with no sample yet are blank. A
+/// sample above nothing shows at least one dot.
+pub fn braille(buf: []u8, samples: []const u32, max: u32, cells: usize) []const u8 {
+    const left_dots = [_]u8{ 0x40, 0x04, 0x02, 0x01 };
+    const right_dots = [_]u8{ 0x80, 0x20, 0x10, 0x08 };
+    const shown = samples[samples.len -| cells * 2..];
+    const missing = cells * 2 - shown.len;
+    var n: usize = 0;
+    for (0..cells) |c| {
+        var bits: u8 = 0;
+        for (0..2) |side| {
+            const slot = c * 2 + side;
+            if (slot < missing) continue;
+            const h = dots(shown[slot - missing], max);
+            const col = if (side == 0) &left_dots else &right_dots;
+            for (col[0..h]) |bit| bits |= bit;
+        }
+        n += std.unicode.utf8Encode(@as(u21, 0x2800) + bits, buf[n..]) catch break;
+    }
+    return buf[0..n];
+}
+
+fn dots(v: u32, max: u32) usize {
+    if (v == 0 or max == 0) return 0;
+    return @min(4, @max(1, (@as(u64, v) * 4 + max / 2) / max));
+}
+
+/// `samples` as a block sparkline `cells` wide, `▁` to `█`, one sample a cell, scaled so `max` is
+/// `█`. The newest is at the right; cells with no sample yet are spaces. Nothing is `▁` and any
+/// sample above it is at least `▂`.
+pub fn blocks(buf: []u8, samples: []const u32, max: u32, cells: usize) []const u8 {
+    const glyphs = [_][]const u8{ "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" };
+    const shown = samples[samples.len -| cells..];
+    var n: usize = 0;
+    for (0..cells - shown.len) |_| {
+        buf[n] = ' ';
+        n += 1;
+    }
+    for (shown) |v| {
+        const at: usize = if (v == 0 or max == 0) 0 else @min(7, @max(1, (@as(u64, v) * 7 + max - 1) / max));
+        @memcpy(buf[n..][0..glyphs[at].len], glyphs[at]);
+        n += glyphs[at].len;
+    }
+    return buf[0..n];
+}
+
+/// A gauge's last `n` readings for a sparkline, one for each `bucket_s` seconds, oldest first. A
+/// reading in the bucket of the last one replaces it; buckets with no reading repeat the one
+/// before, so a quiet board draws a flat line rather than squeezing time.
+pub fn Samples(comptime n: usize) type {
+    return struct {
+        const Self = @This();
+        pub const bucket_s = 30;
+
+        vals: [n]u32 = undefined,
+        len: usize = 0,
+        bucket: i64 = 0,
+
+        /// Reading `v` at `epoch` seconds.
+        pub fn take(s: *Self, epoch: i64, v: u32) void {
+            const b = @divFloor(epoch, bucket_s);
+            if (s.len > 0 and b <= s.bucket) {
+                s.vals[s.len - 1] = v;
+                return;
+            }
+            if (s.len > 0) for (0..@intCast(@min(b - s.bucket - 1, n))) |_| s.push(s.vals[s.len - 1]);
+            s.push(v);
+            s.bucket = b;
+        }
+
+        fn push(s: *Self, v: u32) void {
+            if (s.len == n) {
+                std.mem.copyForwards(u32, s.vals[0 .. n - 1], s.vals[1..n]);
+                s.len -= 1;
+            }
+            s.vals[s.len] = v;
+            s.len += 1;
+        }
+
+        /// The readings, oldest first.
+        pub fn items(s: *const Self) []const u32 {
+            return s.vals[0..s.len];
+        }
+    };
+}
+
 /// A window `width` by `h` at (`x`, `y`) on the ground: a panel boxed in line-drawing cells, its
 /// title and count in the top border (`┌─ ◆ title │ N ──┐`). A focused window's border and
 /// diamond are the text's grey, another's dim. The cell after its right edge is the gap to the
@@ -545,3 +659,47 @@ pub const Grid = struct {
         return buf[0..n];
     }
 };
+
+test "every spinner shows the one frame of the moment, and stands on its first without motion" {
+    try std.testing.expectEqual(spinner(0, true), spinner(99, true));
+    try std.testing.expect(spinner(0, true) != spinner(if (live_glyphs) 100 else 200, true));
+    try std.testing.expectEqual(spinner(0, true), spinner(if (live_glyphs) 1000 else 800, true));
+    try std.testing.expectEqual(spinner(0, true), spinner(12345, false));
+}
+
+test "a braille sparkline puts two samples in a cell, scaled to its max, the newest at the right" {
+    var buf: [64]u8 = undefined;
+    // 0 and 4 of 4: an empty left column and a full right one; 2 and 1: two dots and one
+    try std.testing.expectEqualStrings("⢸⣄", braille(&buf, &.{ 0, 4, 2, 1 }, 4, 2));
+    // a reading over max holds at the top, and one far under it still shows a dot
+    try std.testing.expectEqualStrings("⣿⣀", braille(&buf, &.{ 9, 9, 1, 1 }, 4, 2));
+    try std.testing.expectEqualStrings("⣀", braille(&buf, &.{ 1, 1 }, 100, 1));
+    // too few samples: blank cells on the left; too many: the oldest are left out
+    try std.testing.expectEqualStrings("⠀⣿", braille(&buf, &.{ 4, 4 }, 4, 2));
+    try std.testing.expectEqualStrings("⣿", braille(&buf, &.{ 0, 0, 4, 4 }, 4, 1));
+    try std.testing.expectEqualStrings("⠀⠀", braille(&buf, &.{ 3, 3, 3, 3 }, 0, 2));
+}
+
+test "a block sparkline is one sample a cell, nothing is the floor and any landing shows above it" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("▁▂▅█", blocks(&buf, &.{ 0, 1, 9, 18 }, 18, 4));
+    try std.testing.expectEqualStrings("  ▁█", blocks(&buf, &.{ 0, 5 }, 5, 4));
+    try std.testing.expectEqualStrings("▁█", blocks(&buf, &.{ 7, 7, 0, 5 }, 5, 2));
+}
+
+test "samples keep one reading a bucket, repeat the last over a quiet stretch, and drop the oldest" {
+    var s: Samples(4) = .{};
+    s.take(0, 1);
+    s.take(10, 2);
+    try std.testing.expectEqualSlices(u32, &.{2}, s.items());
+    s.take(30, 3);
+    s.take(120, 5);
+    try std.testing.expectEqualSlices(u32, &.{ 3, 3, 3, 5 }, s.items());
+    s.take(125, 6);
+    try std.testing.expectEqualSlices(u32, &.{ 3, 3, 3, 6 }, s.items());
+    s.take(10_000, 7);
+    try std.testing.expectEqualSlices(u32, &.{ 6, 6, 6, 7 }, s.items());
+    // a clock that steps back replaces the last reading
+    s.take(5, 8);
+    try std.testing.expectEqualSlices(u32, &.{ 6, 6, 6, 8 }, s.items());
+}

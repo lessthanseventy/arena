@@ -188,14 +188,11 @@ pub fn fitted(w: *Writer, text: []const u8, width: usize) !void {
     for (cellCount(shown)..width) |_| try w.writeAll(" ");
 }
 
-const spinner = [_]u21{ '◐', '◓', '◑', '◒' };
-const spinner_step_ms = 200;
-
 pub fn glyph(app: *const App, mark: model.Mark) u21 {
     return switch (mark) {
         .none => ' ',
         .background => '◔',
-        .working => if (app.motion) spinner[@intCast(@mod(@divFloor(app.now, spinner_step_ms), spinner.len))] else spinner[0],
+        .working => bench.spinner(app.now, app.motion),
         .done => '◉',
         .waiting => '▲',
         .stalled => '✖',
@@ -686,6 +683,7 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
 pub fn screen(app: *App, w: *Writer, what: What) !?Cursor {
     app.settleLit();
     app.grab.begin();
+    bench.spun = false;
     if (what == .all) {
         // Not 2J: erasing the whole display takes the terminal's kitty pictures with it.
         try w.writeAll("\x1b[H\x1b[J");

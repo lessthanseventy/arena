@@ -6174,3 +6174,21 @@ test "a card's open interview lists its questions and y answers it as the Your m
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'answer_ask'") != null);
     try std.testing.expect(app.flying("ask:9", 4) != null);
 }
+
+test "each board read takes the machine's load and heat for the sparklines, one a bucket" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    app.epoch = 1000;
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[],"machine":{"load":20,"target":24,"temp":90}}
+    );
+    app.epoch = 1060;
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[],"machine":{"load":22,"target":24,"temp":95}}
+    );
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[],"machine":{"target":24}}
+    );
+    try std.testing.expectEqualSlices(u32, &.{ 20, 20, 22 }, app.load_seen.items());
+    try std.testing.expectEqualSlices(u32, &.{ 90, 90, 95 }, app.heat_seen.items());
+}

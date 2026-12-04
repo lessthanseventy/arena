@@ -16,6 +16,7 @@ const feed = @import("feed.zig");
 const goal_modal = @import("goal.zig");
 const sheets = @import("plan.zig");
 const grab_mod = @import("grab.zig");
+const parts = @import("parts.zig");
 const capture = @import("report.zig");
 const model = @import("model.zig");
 const menard_feed = @import("menard_feed.zig");
@@ -382,6 +383,9 @@ pub const App = struct {
     auto_armed_until: i64 = 0,
     /// Seconds since the epoch, set each turn of the loop.
     epoch: i64 = 0,
+    /// The machine's load and heat as the board has said them, for the sparklines.
+    load_seen: parts.Samples(12) = .{},
+    heat_seen: parts.Samples(12) = .{},
     /// The machine's load, read from the kernel every few seconds; none until read.
     load: ?queues.Load = null,
     /// Whether the terminal has focus, from its focus reports.
