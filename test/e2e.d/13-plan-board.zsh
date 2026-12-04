@@ -11,7 +11,7 @@ board_json <<'BOARD'
 {"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"verifying","stage":"verifying"},
 {"id":703,"repo":"arena","title":"Reading now","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"reviewing","stage":"reviewing"},
 {"id":706,"repo":"arena","title":"Queued one","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"gate_queue","phase_detail":{"place":2},"stage":"queued"},
-{"id":707,"repo":"arena","title":"Parked one","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"building","waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"}},
+{"id":707,"repo":"arena","title":"Parked one","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"held_ticket","phase_detail":{"ticket":701},"waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"}},
 {"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
 {"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
 {"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},
