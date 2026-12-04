@@ -6172,89 +6172,200 @@ test "the ticket menu's group lines fall before the same items on a made row as 
     }
 }
 
-test "every enabled plan menu item presses the named action its label says, on every pick" {
+/// What a plan menu press left behind that tells its handler: what went to babylon, the prompt, the open box.
+fn observe(app: *const App, buf: []u8, sent: []const u8) []const u8 {
+    var w: std.Io.Writer = .fixed(buf);
+    const view = app.home.?;
+    if (sent.len > 0) {
+        // a command told to babylon goes with each of its words quoted
+        w.writeAll("sent:") catch {};
+        for (sent) |c| if (c != '\'') w.writeByte(c) catch {};
+        w.writeByte(' ') catch {};
+    }
+    if (app.prompt) |p| w.print("prompt:{s}:{s} ", .{ @tagName(p.what), p.item() }) catch {};
+    if (app.asking) |a| w.print("asking:{s} ", .{@tagName(a.what)}) catch {};
+    if (app.sent_refused != null) w.writeAll("refused ") catch {};
+    if (app.report_said != null) w.writeAll("report ") catch {};
+    if (view.help) w.writeAll("help ") catch {};
+    if (view.legend) w.writeAll("legend ") catch {};
+    if (view.scope_open) w.writeAll("scope ") catch {};
+    if (view.repos) w.writeAll("repos ") catch {};
+    if (view.claudes) w.writeAll("claudes ") catch {};
+    if (view.decided) w.writeAll("decided ") catch {};
+    if (view.landing) w.writeAll("landing ") catch {};
+    if (view.gate) w.writeAll("gate ") catch {};
+    if (view.giving != null) w.writeAll("giving ") catch {};
+    if (view.into != null) w.writeAll("into ") catch {};
+    if (view.settings_pick != null) w.writeAll("settings ") catch {};
+    if (view.goal_open) w.writeAll("goal_open ") catch {};
+    if (view.detail) |id| w.print("detail:{d} ", .{id}) catch {};
+    if (view.focus == .orchestrator) w.writeAll("orch ") catch {};
+    if (app.top_tab == .move) w.writeAll("feed ") catch {};
+    if (app.side_folded) w.writeAll("folded ") catch {};
+    if (view.deep) w.writeAll("deep ") catch {};
+
+    w.print("tab:{s} pick:{d} ", .{ @tagName(view.tab), view.plan_pick }) catch {};
+    return w.buffered();
+}
+
+/// What each plan menu item's name must leave behind: one of these in `observe`'s text.
+const menu_effects = [_]struct { []const u8, []const []const u8 }{
+    .{ "enter", &.{ "detail:", "deep", "sent:", "orch", "prompt:", "refused", "report" } },
+    // a goal's card is gone into, a ticket's is asked for
+    .{ "card", &.{ "detail:", "deep" } },
+    .{ "orchestrator", &.{"orch"} },
+    .{ "priority", &.{"asking:priority"} },
+    .{ "edit", &.{ "sent:", "prompt:" } },
+    .{ "into_goal", &.{"into"} },
+    .{ "to_todo", &.{"todo"} },
+    .{ "works", &.{"sent:"} },
+    .{ "not_right", &.{"prompt:"} },
+    .{ "to_next", &.{ "next", "prompt:why" } },
+    .{ "top_of_next", &.{ "next", "prompt:why" } },
+    .{ "out_of_next", &.{ "asking:drop", "sent:" } },
+    .{ "down", &.{ "sent:", "pick:" } },
+    .{ "up", &.{ "sent:", "pick:" } },
+    .{ "close", &.{"asking:close"} },
+    .{ "reopen", &.{"asking:reopen"} },
+    .{ "withdraw", &.{ "asking:withdraw", "sent:" } },
+    .{ "pull", &.{"asking:pull"} },
+    .{ "bump", &.{"sent:"} },
+    .{ "undo", &.{"sent:"} },
+    .{ "new", &.{ "sent:", "prompt:", "goal_open" } },
+    .{ "comment", &.{"prompt:words:comment:"} },
+    .{ "comment_answer", &.{"--must-answer"} },
+    .{ "comment_change", &.{"--must-change"} },
+    // the walk's board has no idle Claude to give to and none holding a ticket to hand off
+    .{ "give", &.{ "giving", "report", "tab:" } },
+    .{ "handoff", &.{ "sent:", "refused", "tab:" } },
+    .{ "drive", &.{"babylon drive"} },
+    .{ "to_backlog", &.{"backlog"} },
+    // the walk's board has nothing that needs the human: the item's own test is below
+    .{ "needs", &.{"tab:"} },
+    .{ "list", &.{ "orch", "pick:0" } },
+    .{ "feed", &.{"feed"} },
+    .{ "scope", &.{"scope"} },
+    .{ "find", &.{"prompt:find"} },
+    .{ "help", &.{"help"} },
+    .{ "marks", &.{"legend"} },
+    .{ "repos", &.{"repos"} },
+    .{ "claudes", &.{"claudes"} },
+    // nothing was decided on the walk's board, which the item says by opening nothing
+    .{ "decided", &.{ "decided", "tab:" } },
+    .{ "landing", &.{"landing"} },
+    .{ "settings", &.{"settings"} },
+    .{ "fold_side", &.{"folded"} },
+    // no gate runs on the walk's board, and the gate's session is not one the test has
+    .{ "gate", &.{ "gate", "sent:", "tab:" } },
+};
+
+const MenuCase = struct { tab: tabs.Tab, pick: ?struct { sheets.Kind, u32 } = null };
+
+/// A fresh app for `case`, so no press leaves a box open under the next.
+fn menuCaseApp(app: *App, sent: std.Io.File, case: MenuCase) !void {
+    try movesApp(app, sent, case.tab);
+    app.roles = null;
+    app.board_dir = "/nonexistent/arena-test";
+    if (case.pick) |pick| try pickTicket(app, pick[0], pick[1]) else plan_ctl.showTab(app, case.tab);
+}
+
+fn menuCaseFree(app: *App) void {
+    app.clearSentRefused();
+    app.detail_asked.deinit(std.testing.allocator);
+    if (app.report_said) |said| std.testing.allocator.free(said);
+    app.pending.deinit(std.testing.allocator);
+    app.board.?.deinit();
+}
+
+/// Presses item `at` of `group` in a fresh app for `case`, when it is a plan item to be had, and
+/// checks what it left behind is what its name does. Returns the group's item count and whether
+/// it pressed.
+fn walkMenuItem(tmp: *std.testing.TmpDir, case: MenuCase, group: menu.Group, at: usize) !struct { usize, bool } {
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true, .truncate = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try menuCaseApp(&app, sent, case);
+    defer menuCaseFree(&app);
+    var out: [leader.max]menu.Item = undefined;
+    const list = leader.items(&app, group, &out);
+    if (at >= list.len) return .{ list.len, false };
+    const item = list[at];
+    if (item.action != .plan or item.off) return .{ list.len, false };
+    try std.testing.expect(std.mem.startsWith(u8, item.press, plan_ctl.menu_press));
+    const name = item.press[plan_ctl.menu_press.len..];
+    const want = for (menu_effects) |pair| {
+        if (std.mem.eql(u8, pair[0], name)) break pair[1];
+    } else {
+        std.debug.print("menu item `{s}` presses `{s}`, which the test has no effect for\n", .{ item.label, name });
+        return error.UnnamedMenuItem;
+    };
+    try plan_ctl.planDo(&app, item.press);
+    var got: [4096]u8 = undefined;
+    var obs: [1024]u8 = undefined;
+    const seen = observe(&app, &obs, try sentText(sent, &got));
+
+    for (want) |token| if (std.mem.indexOf(u8, seen, token) != null) return .{ list.len, true };
+    std.debug.print("menu item `{s}` ({s}) on {s}/{?} left `{s}`, none of {any}\n", .{ item.label, name, @tagName(case.tab), case.pick, seen, want });
+    return error.MenuItemWrongHandler;
+}
+
+test "every enabled plan menu item does what its name says, on every tab and pick" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var cases: [9]MenuCase = undefined;
+    var n: usize = 0;
+    for (std.enums.values(tabs.Tab)) |tab| {
+        cases[n] = .{ .tab = tab };
+        n += 1;
+    }
+    for ([_]struct { sheets.Kind, u32 }{ .{ .made, 77 }, .{ .todo, 2 }, .{ .goal, 500 }, .{ .step, 760 } }) |pick| {
+        cases[n] = .{ .tab = .making, .pick = pick };
+        n += 1;
+    }
+    var pressed: usize = 0;
+    for (cases[0..n]) |case| for (std.enums.values(menu.Group)) |group| {
+        var at: usize = 0;
+        while (true) : (at += 1) {
+            const count, const did = try walkMenuItem(&tmp, case, group, at);
+            if (did) pressed += 1;
+            if (at + 1 >= count) break;
+        }
+    };
+    try std.testing.expect(pressed > 40);
+}
+
+test "Making's [ and ] step the repo row, and the menu's feed still opens the feed" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
     defer sent.close(std.testing.io);
     var app: App = undefined;
-    try movesApp(&app, sent, .made);
-    defer app.pending.deinit(std.testing.allocator);
+    try movesApp(&app, sent, .making);
+    app.roles = null;
+    defer menuCaseFree(&app);
+    const repo = app.home.?.making_repo;
+    try plan_ctl.planDo(&app, plan_ctl.menu_press ++ "feed");
+    try std.testing.expectEqual(repo, app.home.?.making_repo);
+    try std.testing.expect(app.top_tab == .move);
+    try std.testing.expect(app.home.?.focus == .orchestrator);
+}
+
+test "the menu's Needs you goes to Making's needs-you line as N does" {
+    var buf: [4096]u8 = undefined;
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator, try needsBoard(&buf, 3));
     defer app.board.?.deinit();
-    defer app.clearSentRefused();
-    defer if (app.report_said) |said| std.testing.allocator.free(said);
-    const named = [_][2][]const u8{
-        .{ "Go to it", "enter" },
-        .{ "Plan it", "enter" },
-        .{ "Open it", "enter" },
-        .{ "Start it", "enter" },
-        .{ "Go to its pane", "enter" },
-        .{ "Its card", "card" },
-        .{ "The orchestrator", "orchestrator" },
-        .{ "Priority", "priority" },
-        .{ "Edit", "edit" },
-        .{ "Into a goal", "into_goal" },
-        .{ "To to-do", "to_todo" },
-        .{ "It works", "works" },
-        .{ "It is not right", "not_right" },
-        .{ "To next", "to_next" },
-        .{ "To the top of next", "top_of_next" },
-        .{ "Out of next", "out_of_next" },
-        .{ "Move down", "down" },
-        .{ "Move up", "up" },
-        .{ "Close", "close" },
-        .{ "Reopen", "reopen" },
-        .{ "Withdraw", "withdraw" },
-        .{ "Withdraw from the pipeline", "pull" },
-        .{ "Bump in the pipeline", "bump" },
-        .{ "Put it back", "undo" },
-        .{ "New ticket", "new" },
-        .{ "New step", "new" },
-        .{ "Comment", "comment" },
-        .{ "Comment, must answer", "comment_answer" },
-        .{ "Comment, must change", "comment_change" },
-        .{ "Give", "give" },
-        .{ "Hand off", "handoff" },
-        .{ "Drive", "drive" },
-        .{ "To backlog", "to_backlog" },
-        .{ "Needs you", "needs" },
-        .{ "The list", "list" },
-        .{ "The drawer's feed", "feed" },
-        .{ "Scope", "scope" },
-        .{ "Find", "find" },
-        .{ "The keys", "help" },
-        .{ "What the marks mean", "marks" },
-        .{ "The repos", "repos" },
-        .{ "The Claudes", "claudes" },
-        .{ "What was decided for you", "decided" },
-        .{ "The landing queue", "landing" },
-        .{ "Settings", "settings" },
-        .{ "Fold the side", "fold_side" },
-        .{ "The gate", "gate" },
-        .{ "Push, in the repos", "repos" },
-    };
-    var seen: usize = 0;
-    for ([_]struct { sheets.Kind, u32 }{ .{ .made, 77 }, .{ .todo, 2 }, .{ .goal, 500 }, .{ .step, 760 } }) |pick| {
-        for (std.enums.values(menu.Group)) |group| {
-            try pickTicket(&app, pick[0], pick[1]);
-            var out: [leader.max]menu.Item = undefined;
-            const list = leader.items(&app, group, &out);
-            for (list) |item| {
-                if (item.action != .plan or item.off) continue;
-                const name = for (named) |pair| {
-                    if (std.mem.eql(u8, pair[0], item.label)) break pair[1];
-                } else return error.UnnamedMenuItem;
-                try std.testing.expect(std.mem.startsWith(u8, item.press, plan_ctl.menu_press));
-                try std.testing.expectEqualStrings(name, item.press[plan_ctl.menu_press.len..]);
-                try plan_ctl.planDo(&app, item.press);
-                if (app.report_said) |said| std.testing.allocator.free(said);
-                app.report_said = null;
-                seen += 1;
-                try pickTicket(&app, pick[0], pick[1]);
-            }
-        }
-    }
-    try std.testing.expect(seen > 30);
+    app.home = .{ .focus = .plan, .tab = .want };
+    try plan_ctl.planDo(&app, plan_ctl.menu_press ++ "needs");
+    try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const at = tabs.lineRow(sheet.picked(app.home.?.plan_pick).?.*);
+    try std.testing.expectEqual(making_mod.where_needs, at.line);
 }
 
 test "a plan menu press no handler holds is an error, not a key typed" {
@@ -6264,8 +6375,7 @@ test "a plan menu press no handler holds is an error, not a key typed" {
     defer sent.close(std.testing.io);
     var app: App = undefined;
     try movesApp(&app, sent, .making);
-    defer app.pending.deinit(std.testing.allocator);
-    defer app.board.?.deinit();
+    defer menuCaseFree(&app);
     try std.testing.expectError(error.UnknownMenuPress, plan_ctl.planDo(&app, plan_ctl.menu_press ++ "no_such_item"));
 }
 

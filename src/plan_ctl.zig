@@ -1151,9 +1151,10 @@ fn planMenu(app: *App, name: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (is(name, &.{"undo"}) and try undoNext(app)) return;
-    if (is(name, &.{"undo"})) if (app.undo) |undo| {
+    if (is(name, &.{"undo"})) {
+        const undo = app.undo orelse return;
         return app.tellBabylon("{s}", .{undo.cmd()});
-    };
+    }
     if (!is(name, &.{ "down", "up" })) app.next_undo = null;
     if (is(name, &.{ "help", "marks" })) {
         if (is(name, &.{"help"})) view.help = true else view.legend = true;
