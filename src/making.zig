@@ -471,6 +471,17 @@ fn shownChild(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope,
     return false;
 }
 
+/// The goal that holds `ticket` closest to it: of the goals whose steps have it (a parent's are the
+/// whole subtree's), the one with the fewest steps, a child before its parent. A ticket linked to
+/// a parent itself has the parent.
+fn ownerOf(given: *const tickets.Plan, ticket: u32) ?usize {
+    var best: ?usize = null;
+    for (given.goals, 0..) |goal, gi| for (goal.steps) |step| if (step.ticket == ticket) {
+        if (best == null or goal.steps.len <= given.goals[best.?].steps.len) best = gi;
+    };
+    return best;
+}
+
 fn placeOf(given: *const tickets.Plan, epic: u32) ?usize {
     for (given.goals, 0..) |goal, i| if (goal.epic == epic) return i;
     return null;
@@ -608,10 +619,12 @@ fn before(_: void, a: Entry, c: Entry) bool {
 
 /// Entry `e`'s goal and how far along it is: in flight by its stage, then next, then the rest.
 fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
-    for (given.goals, 0..) |goal, gi| if (goal.children.len == 0) for (goal.steps, 0..) |step, si| if (step.ticket == e.ticket) {
+    if (ownerOf(given, e.ticket)) |gi| {
         e.goal = @intCast(gi);
-        e.step = @intCast(si);
-    };
+        for (given.goals[gi].steps, 0..) |step, si| if (step.ticket == e.ticket) {
+            e.step = @intCast(si);
+        };
+    }
     e.rank = 10;
     for (given.next) |item| if (item.ticket == e.ticket) {
         e.rank = 9;
@@ -640,8 +653,8 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
             const n = goalTree(b, scope, line == 0, &which, &depth);
             for (which[0..n], 1..) |gi, at| {
                 if (line != 0 and line != at) continue;
-                if (line == 0 and given.goals[gi].children.len > 0) continue;
                 for (given.goals[gi].steps) |step| {
+                    if (line == 0 and ownerOf(given, step.ticket) != gi) continue;
                     if (!stepOpen(step) or !scope.has(repoOf(b, given, step.ticket))) continue;
                     stepEntry(b, given, out, step.ticket, step.short orelse "", epoch);
                 }
@@ -1275,4 +1288,21 @@ test "a parent none of whose children is a line is no fold: no mark, nothing for
     lines(&b, .{}, .goals, &ls);
     try std.testing.expectEqualStrings("P", ls.items[1].label);
     try std.testing.expect(!ls.items[1].parent and !ls.items[1].folded);
+}
+
+test "a ticket linked to a parent beside its child goals is counted and listed once, in the parent" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[{"ticket":21,"repo":"arena","title":"A","state":"building"}],"next":[{"ticket":23,"repo":"arena","title":"Own","why":""}],"ideas":[],"goals":[
+        \\{"epic":10,"title":"P","children":[11],"total":2,"landed":0,"steps":[{"ticket":21,"state":"building"},{"ticket":23,"state":"next"}]},
+        \\{"epic":11,"title":"C","goal":10,"children":[],"repo":"arena","total":1,"landed":0,"steps":[{"ticket":21,"state":"building"}]}]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .goals, &ls);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[1].count);
+    var found: Found = .{};
+    collect(&b, .{}, 0, .goals, 0, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    for (found.items[0..found.n]) |e| try std.testing.expectEqual(@as(u16, if (e.ticket == 23) 0 else 1), e.goal);
 }
