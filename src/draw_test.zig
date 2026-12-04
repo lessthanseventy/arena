@@ -3279,3 +3279,29 @@ test "a goal head picked in Making's list shows the goal's rollup, its steps by 
     };
     try std.testing.expect(ready);
 }
+
+test "a row's trailing facts and a Making panel's head are small text where the terminal sizes text, and plain where it does not" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    const small = "\x1b]66;n=7:d=10";
+    for ([_]bool{ true, false }) |sized| {
+        var app = homeApp(&board);
+        defer app.grab.deinit(std.testing.allocator);
+        app.term_w = 120;
+        app.view_w = 120;
+        app.view_h = 38;
+        app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+        app.roles = bench.roles();
+        app.sized_text = sized;
+        const r = app.roles.?;
+        var row_buf: [4096]u8 = undefined;
+        var out: Writer = .fixed(&row_buf);
+        try draw_tabs.rowLine(&app, &out, r, tabs.entryRow(board.plan().?, 11, null), 0, 0, 60, false);
+        try std.testing.expectEqual(sized, std.mem.indexOf(u8, out.buffered(), small) != null);
+        app.home = .{ .alone = false, .focus = .plan, .tab = .making, .deep = false };
+        var frame_buf: [262144]u8 = undefined;
+        var screen: Writer = .fixed(&frame_buf);
+        try planView(&app, &screen, app.home.?);
+        try std.testing.expectEqual(sized, std.mem.indexOf(u8, screen.buffered(), small ++ ":w=3:v=2;WHER\x07") != null);
+    }
+}

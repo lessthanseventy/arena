@@ -800,16 +800,16 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     const tag_w = if (tag.len > 0) 3 + cellCount(tag) else 0;
     const note_w = if (line.note.len > 0) 3 + cellCount(line.note) else 0;
     const right_x = x + width -| (cellCount(right) + tag_w + note_w + 1);
-    try bench.say(w, right_x, y, right, if (line.idle and line.mark != .not_right and line.mark != .held) r.dim else stateInk(r, line), bg, false);
+    try fact(app, w, right_x, y, right, if (line.idle and line.mark != .not_right and line.mark != .held) r.dim else stateInk(r, line), bg);
     var tail_x = right_x + cellCount(right);
     if (tag.len > 0) {
         try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
         const goal_hue = if (line.tag_goal) |at| draw.goalHue(&app.board.?, r, app.board.?.plan().?.goals[at]) else r.dim;
-        try bench.say(w, tail_x + 3, y, tag, color.dimFg(goal_hue, bg), bg, false);
+        try fact(app, w, tail_x + 3, y, tag, color.dimFg(goal_hue, bg), bg);
         tail_x += tag_w;
     }
     if (line.note.len > 0) try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
-    if (line.note.len > 0) try bench.say(w, tail_x + 3, y, line.note, r.dim, bg, false);
+    if (line.note.len > 0) try fact(app, w, tail_x + 3, y, line.note, r.dim, bg);
     if (line.bar) {
         var bar_buf: [32]u8 = undefined;
         var bw: Writer = .fixed(&bar_buf);
@@ -838,10 +838,20 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     var room = (right_x -| bar_w -| pip_w) -| name_x -| 1;
     if (repo_w > 0) if (line.repo) |repo| if (room > repo_w + 9) {
         const repo_x = name_x + room - repo_w;
-        try draw.sayCut(w, repo_x, y, repo, repo_w, draw.repoHue(r, line.repo).hue, bg, false);
+        if (cellCount(repo) <= repo_w) try fact(app, w, repo_x, y, repo, draw.repoHue(r, line.repo).hue, bg) else try draw.sayCut(w, repo_x, y, repo, repo_w, draw.repoHue(r, line.repo).hue, bg, false);
         room -= repo_w + 1;
     };
     try draw.sayCut(w, name_x, y, line.name, room, if (line.idle) r.dim else r.text, bg, row.kind == .goal or line.mark == .group);
+}
+
+/// A fact trailing a row, `s` from `x`: small where the terminal sizes text and it fits the cells
+/// the plain text takes (kitty sets four letters in three cells), then at the right of them, so
+/// the row does not move with the size; else plain.
+fn fact(app: *const App, w: *Writer, x: usize, y: u16, s: []const u8, fg: @TypeOf(@as(theme.Roles, undefined).text), bg: @TypeOf(@as(theme.Roles, undefined).text)) !void {
+    const cells = cellCount(s);
+    const used = (cells + 3) / 4 * 3;
+    if (!app.sized_text or s.len != cells or used > cells) return bench.say(w, x, y, s, fg, bg, false);
+    try bench.saySmall(w, x + cells - used, y, s, fg, bg);
 }
 
 /// The steps a ticket being made goes through, a pip each: built, reviewed, gated, landed.
