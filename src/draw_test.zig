@@ -3534,3 +3534,35 @@ fn planHeadDrawn(field: []const u8) ![]u8 {
     try planView(&app, &out, app.home.?);
     return std.testing.allocator.dupe(u8, out.buffered());
 }
+
+test "a repo's loose ends is drawn after the goals with no count and no bar, and no goal heading is drawn" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":9,"repo":"arena","kind":"epic","loose":true,"status":"doing","title":"arena loose ends"},
+        \\{"id":8,"repo":"arena","kind":"epic","status":"doing","title":"Ship"},
+        \\{"id":1,"repo":"arena","status":"todo","title":"stepped","epic_id":8},
+        \\{"id":2,"repo":"arena","status":"todo","title":"one-off","epic_id":9}],
+        \\"plan":{"now":[],"next":[
+        \\{"ticket":1,"repo":"arena","title":"stepped","why":"","waits_on":[]},
+        \\{"ticket":2,"repo":"arena","title":"one-off","why":"","waits_on":[]}],
+        \\"goals":[
+        \\{"epic":9,"title":"arena loose ends","total":1,"landed":0,"steps":[{"ticket":2,"state":"next"}]},
+        \\{"epic":8,"title":"Ship","total":1,"landed":0,"steps":[{"ticket":1,"state":"next"}]}],"ideas":[]}}
+    );
+    defer board.deinit();
+    var shot = try planGrid(&board, 140);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    var ship: ?usize = null;
+    var loose: ?usize = null;
+    // the list's heads are under its title row; the panel line of each goal is above it
+    for (14..40) |y| {
+        if (ship == null and g.find(y, 0, 79, "\u{25c6} Ship") != null) ship = y;
+        if (loose == null and g.find(y, 0, 79, "\u{25c7} arena loose ends") != null) loose = y;
+    }
+    try std.testing.expect(ship != null and loose != null and loose.? > ship.?);
+    try std.testing.expect(g.find(loose.?, 0, 79, "0/1") == null);
+    try std.testing.expect(g.find(loose.?, 0, 79, "\u{2500}\u{2500}") == null);
+    try std.testing.expect(g.find(ship.?, 0, 79, "0/1") != null);
+    for (0..40) |y| try std.testing.expect(g.find(y, 0, 120, "no goal") == null);
+}

@@ -5,6 +5,9 @@ look
 board_json <<'BOARD'
 {"tickets":[
 {"id":600,"repo":"arena","title":"Ship the lanes","kind":"epic","status":"doing","priority":"med","blocked_by":[]},
+{"id":651,"repo":"tlon","title":"tlon loose ends","kind":"epic","loose":true,"status":"doing","priority":"med","blocked_by":[]},
+{"id":650,"repo":"arena","title":"arena loose ends","kind":"epic","loose":true,"status":"doing","priority":"med","blocked_by":[]},
+
 {"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"building","epic_id":600},
 {"id":704,"repo":"arena","title":"Wire the lanes","kind":"ticket","status":"todo","priority":"med","blocked_by":[701],"epic_id":600},
 {"id":705,"repo":"arena","title":"Name the lanes","kind":"ticket","status":"done","priority":"med","blocked_by":[],"epic_id":600},
@@ -26,7 +29,9 @@ board_json <<'BOARD'
 {"ticket":707,"repo":"arena","title":"Parked one","state":"building","since":"2026-11-24T10:00:00Z","waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"}}],
 "next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]},
 {"ticket":9,"repo":"arena","title":"Doors","why":"","set_by":"orchestrator","waits_on":[]}],
-"goals":[{"epic":600,"title":"Ship the lanes","total":3,"landed":1,"steps":[{"ticket":701,"state":"building"},{"ticket":704,"state":"waiting","waits_on":[{"ticket":701}]},{"ticket":705,"state":"landed"}]}],
+"goals":[{"epic":650,"title":"arena loose ends","total":5,"landed":0,"steps":[{"ticket":707,"state":"building"},{"ticket":702,"state":"landing"},{"ticket":703,"state":"landing"},{"ticket":706,"state":"landing"},{"ticket":9,"state":"next"}]},
+{"epic":600,"title":"Ship the lanes","total":3,"landed":1,"steps":[{"ticket":701,"state":"building"},{"ticket":704,"state":"waiting","waits_on":[{"ticket":701}]},{"ticket":705,"state":"landed"}]},
+{"epic":651,"title":"tlon loose ends","total":1,"landed":0,"steps":[{"ticket":7,"state":"next"}]}],
 "ideas":[{"epic":900,"title":"A dark mode","state":"idea"}],
 "made":[{"ticket":3,"repo":"arena","short":"Fresh lights","at":"2026-11-24T09:00:00Z","changed":"The lights are told.","live":true,"verdict":"untried"},
 {"ticket":4,"repo":"tlon","short":"Door chime","at":"2026-11-23T09:00:00Z","live":true,"verdict":"works"},
@@ -37,19 +42,24 @@ BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
 outer resize-window -t o -x 200 -y 40
 check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want    ─ Making ─ Made '
-check "the first panel says for what, each open goal and what is in no goal" see 'for what'
+check "the first panel says for what, each open goal and each repo's loose ends" see 'for what'
 check "the second says where the tickets are" see 'where it is'
 check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want    ─ Making ─ Made ─ Lately ─+╮'
-check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ Claude'
+check "the list under the panels is of what is being made, a goal's head over its folded rows when there is more than one goal" see '▸ ◆ Ship the lanes'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
+check "a repo's loose ends is a head of its own, after the goals, with no landed of total and no bar" see '▸ ◇ arena loose ends +│'
+check "its line in the first panel says how many are moving of how many it holds, and no landed of total" see 'arena loose ends +[0-9]+/[0-9]+ +││'
+gone 'no goal'
 check "the head counts what is working now by kind, apart from what waits" see 'running 1 gate · 1 review · 1 Claude · waiting 2'
-check "a ticket queued for the gate says its slot, a parked one what it waits on, an active one its work" see '#706 +Queued one.*gate slot, 2nd'
+check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
+key j j
+check "j j picks the loose ends line, its tickets open under it: a ticket queued for the gate says its slot, a parked one what it waits on, an active one its work" see '#706 +Queued one.*gate slot, 2nd'
 see '#707 +Parked one.*waiting on #701'
 see '#703 +Reading now.*review'
-check "and what is in no goal comes last" see 'no goal'
-check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
+key k k
 key j
-check "j picks the goal's line, the list narrowing to its tickets" see '#704 +Wire the lanes'
+check "j picks the goal's line, the list narrowing to its tickets, each row's repo a column" see '#701 +First building +arena +[◐●○]+ Claude'
+see '#704 +Wire the lanes'
 key C-Space
 check "the menu opens on the picked goal, its card first" see '◆ #600 Ship the lanes'
 see 'Its card +␣'
@@ -68,7 +78,7 @@ check "priority from the menu asks which, on the plan's foot" see '\? priority o
 key h
 check "and the one chosen is asked of babylon" await last 'update 600 --priority high'
 key j
-check "j picks the next line down the panel: what is in no goal" see 'no goal'
+check "j picks the next line down the panel: the arena loose ends" see 'arena loose ends · 5'
 check "its rows in the list" see '#9 +Doors'
 key k
 check "k picks the one above" see 'Ship the lanes'
@@ -92,7 +102,7 @@ key '['
 
 outer resize-window -t o -x 200 -y 20
 check "on a short screen the panels fold to the head line and the list keeps its rows" gone '╭─ where it is'
-see '#7 +Lights'
+see '#9 +Doors'
 outer resize-window -t o -x 121 -y 22
 
 key Tab
@@ -217,29 +227,35 @@ gone 'editing: edit 701'
 key j
 : >$tmp/babylon
 menu t a
-key j
+key j j j
 key Enter
 check "a on a step asks which goal it goes into: j to no goal and ⏎ takes it out of its goal, through babylon" await last 'update 704 --epic none'
 key h
 key j
-check "j to the no-goal line, the pane listing what is in no goal" see 'no goal · 6'
+check "j to the loose ends line, the pane listing what is in it" see 'arena loose ends · 5'
 key Enter
-check "⏎ steps into it, the pick on the first ticket" see '▌. #707 +Parked one'
+check "⏎ steps into it, the pick on its head" see '▌▾ ◇ arena loose ends'
+key j
+check "and j goes to its first ticket" see '▌. #707 +Parked one'
 key j j j
 check "and j goes down the rows, to the gate one" see '▌. #702 +Second landing'
 menu b g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
 gone '✗ gate +failed'
+key h
 key j
-check "j to a next ticket" see '▌. #7 +Lights'
+key Enter
+check "into the tlon loose ends, the pick on its head" see '▌▾ ◇ tlon loose ends'
+key j
+check "and j goes to its next ticket" see '▌. #7 +Lights'
 : >$tmp/babylon
 menu t j
 check "the menu's move down moves it down next, through babylon" await last 'next 7 --at 2'
 check "and the menu stays, for the next place" see 'Move down +j'
 key Escape Escape
 sed -i '/^"next":\[{"ticket":7,/{N;s/^\("next":\[\)\({[^\n]*}\),\n\({.*}\)\],$/\1\3,\n\2],/}' $tmp/run/babylon/board.json
-check "babylon's reordered next puts #9 above the ticket" await first_is '#9 +Doors' '#7 +Lights'
+check "babylon's reordered next puts the ticket second, its pane says next 2" await shows 'next 2'
 check "the pick going with the ticket" see '▌. #7 +Lights'
 : >$tmp/babylon
 menu t k
@@ -327,7 +343,7 @@ check "shift-Tab twice from Want goes to Made" see '✗ Slow redraw'
 key Tab
 key Tab
 key Tab
-check "and Tab three times is Making again, its pick where it was left" see 'for what › no goal'
+check "and Tab three times is Making again, its pick where it was left" see 'for what › tlon loose ends'
 outer resize-window -t o -x 200 -y 40
 click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a line picks it" see 'Ship the lanes · 2'
@@ -336,10 +352,10 @@ check "the wheel over a box scrolls it and leaves the pick on its line" see 'Shi
 mouse 65 ${(z)$(spot 'Wire the lanes')} M
 check "and the wheel over the list leaves the pick and the focus where they were" see 'Ship the lanes · 2'
 click ${(z)$(spot 'Ship the lanes  ')}
-click ${(z)$(spot 'no goal')}
-check "and on another picks that" see 'no goal · 6'
-click ${(z)$(spot 'no goal  ')}
-check "a second click on the picked line is its Enter: it steps into the pane" see '▌. #707'
+click ${(z)$(spot 'arena loose ends')}
+check "and on another picks that" see 'arena loose ends · 5'
+click ${(z)$(spot 'arena loose ends  ')}
+check "a second click on the picked line is its Enter: it steps into the pane" see '▌▾ ◇ arena loose ends'
 key h
 key k
 click ${(z)$(spot 'Wire the lanes')}
@@ -403,17 +419,18 @@ key h
 key /
 key -l Light
 key Enter
-check "/ with part of a title keeps the things that hold it: the no-goal line, with the one ticket" await shows '#7 +Lights'
+check "/ with part of a title keeps the things that hold it: the loose-ends line, with the one ticket" await shows '#7 +Lights'
 gone '#9 +Doors'
 key Escape
-check "Escape clears it, the goal back" see '#701 +First building'
+check "Escape clears it, every goal's head back" see '▸ ◇ tlon loose ends'
 menu v r
 check "r opens the scope dropdown, a row for each repo" see 'tlon'
 key j
 key Enter
 check "j and ⏎ narrow the plan to one repo: the chip names it" await shows '◆ arena ▾'
 check "its goal stays" see 'Ship the lanes'
-check "and what stands alone is what is in that repo" see '#9 +Doors'
+check "and its loose ends are that repo's only: tlon's is gone" see '▸ ◇ arena loose ends'
+gone '◇ tlon loose ends'
 key Tab
 key Tab
 key Tab
@@ -423,7 +440,7 @@ menu v r
 key k
 key Enter
 check "and the dropdown's all shows every one again" await shows '◆ all ▾'
-check "so that the repos are back" see '#7 +Lights'
+check "so that the repos are back" see '▸ ◇ tlon loose ends'
 
 sed 's/^{"tickets"/{"projects":[{"name":"Shop","repos":["arena"],"driving":null},{"name":"Tlon","repos":["tlon"]}],"tickets"/' $tmp/board.tabs >$tmp/run/babylon/board.json
 menu v r
@@ -431,7 +448,7 @@ check "with projects r opens the scope dropdown, a row to all and each project" 
 key j
 key Enter
 check "j and ⏎ narrow to the project: the chip names it" await shows '◆ Shop ▾'
-check "and what stands alone is its repos'" see '#9 +Doors'
+check "and what stands alone is its repos': the arena loose ends" see '▸ ◇ arena loose ends'
 menu v r
 key k
 key Enter

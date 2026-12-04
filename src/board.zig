@@ -188,6 +188,9 @@ pub const Card = struct {
     /// How many open tickets wait behind it.
     unblocks: u32 = 0,
     epic_id: ?u32 = null,
+    /// An epic that is its repo's loose ends: a bucket of tickets in no other goal, which has no
+    /// progress of its own.
+    loose: bool = false,
     labels: []const []const u8 = &.{},
     /// Where it is on its way to main: queued, verifying, reviewing, landing, landed or failed.
     stage: ?[]const u8 = null,

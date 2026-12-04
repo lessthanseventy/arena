@@ -160,13 +160,13 @@ fn wideCount(b: *const tickets.Board, scope: making.Scope, panel: making.Panel, 
     return null;
 }
 
-/// What the counts are narrowed to, `babylon` or `no goal` or `bus · babylon`; empty for all.
+/// What the counts are narrowed to, `babylon` or `bus · babylon`; empty for all.
 fn narrowedTo(app: *const App, buf: []u8) []const u8 {
     const scope = scopeOf(app);
     var w: Writer = .fixed(buf);
     if (scope.goal) |g| {
         const given = app.board.?.plan() orelse return "";
-        w.writeAll(if (g == making.no_goal or g >= given.goals.len) "no goal" else given.goals[g].name()) catch {};
+        if (g < given.goals.len) w.writeAll(given.goals[g].name()) catch {};
     }
     if (scope.repos.len == 1 and plan_ctl.planScope(app).len != 1) w.print("{s}{s}", .{ if (w.buffered().len > 0) " \u{b7} " else "", scope.repos[0] }) catch {};
     return w.buffered();
@@ -295,22 +295,22 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
                 n += 1;
             }
         }
-        if (!found.flat and (last == null or last.? != e.goal)) {
+        if (!found.flat and e.goal == making.no_goal) last = e.goal else if (!found.flat and (last == null or last.? != e.goal)) {
             if (gaps and last != null) {
                 out[n] = .gap;
                 n += 1;
             }
             const folded = making.isFolded(found, given, fold, e.goal);
-            const parent_epic: ?u32 = if (e.goal == making.no_goal) null else given.goals[e.goal].goal;
+            const parent_epic: ?u32 = given.goals[e.goal].goal;
             const parent_at = if (parent_epic) |epic| goalOfEpic(given, epic) else null;
             if (parent_epic != last_parent) if (parent_at) |pi| {
                 out[n] = .{ .parent = @intCast(pi) };
                 n += 1;
             };
             last_parent = parent_epic;
-            out[n] = .{ .head = .{ .goal = e.goal, .pick = if (e.goal == making.no_goal) null else pick, .folded = folded, .nested = parent_at != null } };
+            out[n] = .{ .head = .{ .goal = e.goal, .pick = pick, .folded = folded, .nested = parent_at != null } };
             n += 1;
-            if (e.goal != making.no_goal) pick += 1;
+            pick += 1;
             if (folded) {
                 out[n] = .{ .sub = e.goal };
                 n += 1;
@@ -393,10 +393,13 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     const b = &app.board.?;
     const given = b.plan() orelse return;
     const bg = try bench.pickRow(w, r, x, y, width, if (!lit) .none else if (app.columnFocused()) .resting else .focused);
-    if (goal == making.no_goal) return draw.sayCut(w, x + 1, y, "no goal", width -| 2, r.dim, bg, true);
     const g = given.goals[goal];
     const hue = draw.goalHue(b, r, g);
     try bench.say(w, x + 1, y, if (head.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
+    if (making.isLoose(b, g)) {
+        try bench.say(w, x + 3, y, "\u{25c7}", r.dim, bg, true);
+        return draw.sayCut(w, x + 5, y, g.name(), width -| 6, r.text, bg, true);
+    }
     var buf: [24]u8 = undefined;
     const count = std.fmt.bufPrint(&buf, "{d}/{d}", .{ g.landed, g.total }) catch "";
     const count_x = x + width -| (cellCount(count) + 1);
