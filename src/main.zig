@@ -1222,6 +1222,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
 }
 
 test {
+    _ = @import("statusline.zig");
     _ = @import("app.zig");
     _ = @import("snapshot.zig");
     _ = @import("picture.zig");

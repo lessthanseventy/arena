@@ -281,6 +281,8 @@ pub const App = struct {
     roles: ?Roles = null,
     /// Off under ARENA_REDUCED_MOTION: the border stands still and strips jump.
     motion: bool = true,
+    /// Whether Plan's top line is the statusline's chips; a seam for tests, as `parts.live_glyphs`.
+    statusline: bool = parts.live_glyphs,
     phase: f32 = 0,
     term_w: u16 = 80,
     /// The strip's width: the terminal's, or with the orchestrator beside the board, its window's.

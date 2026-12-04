@@ -45,8 +45,10 @@ const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const win_into = @import("win_into.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const statusline = @import("statusline.zig");
+const making = @import("making.zig");
 
-const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8 };
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips };
 
 /// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
 /// the machine, the Claudes, today, Your move, what was decided for the human, the orchestrator
@@ -97,7 +99,7 @@ fn pausePiece(buf: []u8, pause: tickets.Pause) []const u8 {
 /// alone, cut at the edge, when none fits.
 /// Auto says its tools slots when babylon gives them and the room is there.
 const PlanHead = struct {
-    pieces: [10]struct { text: []const u8, style: vt.Style },
+    pieces: [10]struct { text: []const u8, style: vt.Style, chips: ?*const statusline.Chips = null },
     keep: u16,
     start: usize,
     left_w: usize,
@@ -169,12 +171,30 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             std.fmt.bufPrint(&bufs.auto, "◐ auto {d}/{d}", .{ state.working, state.cap })) catch "◐" else "◐ auto";
         const pause = app.pausing();
         const armed = pause == null and app.auto() != null and app.now < app.auto_armed_until;
-        const auto = if (pause) |state| pausePiece(&bufs.auto, state) else autoPiece(&bufs.auto_pad, plain, armed);
+        var auto = if (pause) |state| pausePiece(&bufs.auto, state) else autoPiece(&bufs.auto_pad, plain, armed);
+        var auto_chips: ?*const statusline.Chips = null;
+        var machine_text: []const u8 = if (chips) machinePiece(app) else "";
+        var machine_chips: ?*const statusline.Chips = null;
+        if (app.statusline and app.roles != null) {
+            if (pause == null) if (app.auto()) |state| if (!state.drain.on) {
+                const glyph = bench.spinner(app.now, app.motion);
+                statusline.auto(&bufs.auto_chips, autoIn(b, state), glyph, tools and state.tools != null);
+                if (armed) statusline.autoAsk(&bufs.auto_chips, bufs.auto_chips.cells);
+                auto = bufs.auto_chips.plain();
+                auto_chips = &bufs.auto_chips;
+            };
+            if (chips) {
+
+                statusline.machine(&bufs.machine_chips, machineIn(app, b, given), bench.spinner(app.now, app.motion), !tools);
+                machine_text = bufs.machine_chips.plain();
+                machine_chips = &bufs.machine_chips;
+            }
+        }
         head.pieces = .{
             .{ .text = restart_text, .style = dim },
             .{ .text = unpushed_text, .style = dim },
-            .{ .text = auto, .style = if (pause != null) yours(app) else if (app.auto() != null) autoOn(app) else dim },
-            .{ .text = if (chips) machinePiece(app) else "", .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim },
+            .{ .text = auto, .style = if (pause != null) yours(app) else if (app.auto() != null) autoOn(app) else dim, .chips = auto_chips },
+            .{ .text = machine_text, .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim, .chips = machine_chips },
             .{ .text = claudes_text, .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
@@ -196,6 +216,63 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         head.pieces[head_orch].text = @import("text.zig").clip(head.pieces[head_orch].text, app.boardW() -| head.start -| 3);
     }
     return head;
+}
+
+/// What the statusline's auto chip says: the slots in use and the repos holding them.
+fn autoIn(b: *const tickets.Board, state: tickets.Auto) statusline.Auto {
+    var in: statusline.Auto = .{
+        .working = state.working,
+        .cap = state.cap,
+        .tools = if (state.tools) |t| .{ .working = t.working, .cap = t.cap } else null,
+    };
+    if (b.plan()) |given| for (given.now) |item| {
+        if (!std.mem.eql(u8, item.state, "building")) continue;
+        for (theme.Roles.repo_names, 0..) |name, i| if (std.mem.eql(u8, name, item.repo orelse "")) {
+            in.by_repo[i] += 1;
+        };
+    };
+    return in;
+}
+
+fn machineIn(app: *const App, b: *const tickets.Board, given: *const tickets.Plan) statusline.Machine {
+    var gates: u32 = 0;
+    for (given.now) |item| gates += @intFromBool(making.isGate(item.stage orelse ""));
+    const working = if (app.auto()) |state| state.working else 0;
+    const m = b.machine();
+    return .{
+        .gates = gates,
+        .busy = gates > 0 or working > 0,
+        .load = if (m) |machine| machine.load else null,
+        .target = if (m) |machine| machine.target else null,
+        .load_seen = app.load_seen.items(),
+        .temp = if (m) |machine| machine.temp else null,
+        .heat_seen = app.heat_seen.items(),
+    };
+}
+
+/// The colours of a chip's segment: its ink on the raised ground, the caps on the line's.
+fn chipInk(app: *const App, r: theme.Roles, tone: statusline.Tone) struct { fg: theme.RGB, bg: theme.RGB } {
+    return switch (tone) {
+        .cap => .{ .fg = r.raised, .bg = r.ground },
+        .gap => .{ .fg = r.ground, .bg = r.ground },
+        .dim => .{ .fg = r.dim, .bg = r.raised },
+        .text => .{ .fg = r.text, .bg = r.raised },
+        .auto => .{ .fg = if (app.theme) |t| t.violet else r.repo[0], .bg = r.raised },
+        .gate => .{ .fg = r.checking, .bg = r.raised },
+        .cpu => .{ .fg = r.building, .bg = r.raised },
+        .repo => |i| .{ .fg = r.repo[i], .bg = r.raised },
+    };
+}
+
+fn paintChips(app: *const App, w: *Writer, r: theme.Roles, chips: *const statusline.Chips, x0: usize) !void {
+    if (chips.spins) bench.spun = true;
+    var x = x0;
+    for (chips.items()) |seg| {
+        const text = chips.text(seg);
+        const ground = chipInk(app, r, seg.tone);
+        try bench.say(w, x, 0, text, ground.fg, ground.bg, false);
+        x += cellCount(text);
+    }
 }
 
 /// The orchestrator's state in Plan's head, a click on it opening its column; with the column
@@ -311,8 +388,13 @@ pub fn planView(app: *App, w: *Writer, view: model.HomeView) !void {
         for (head.lead_w..head.start) |_| try w.writeAll(" ");
         for (head.pieces, 0..) |piece, i| {
             if (!head.shows(i)) continue;
-            try pen.set(w, piece.style, null);
-            try w.writeAll(piece.text);
+            if (piece.chips) |chips| {
+                try paintChips(app, w, app.roles.?, chips, ox + head.xOf(i));
+                pen.fresh = true;
+            } else {
+                try pen.set(w, piece.style, null);
+                try w.writeAll(piece.text);
+            }
             try pen.set(w, .{}, null);
             try w.writeAll("   ");
         }

@@ -2750,3 +2750,64 @@ test "the Machine tab's actions panel is drawn with a key, a name and where its 
     const narrow: draw_machine.Rect = .{ .x = 0, .y = 0, .w = 80, .h = 30 };
     try std.testing.expect(draw_machine.layout(narrow, 3, 3).?.actions == null);
 }
+
+test "with the statusline on, Plan's head draws auto's slots, the gates, the CPU and the heat as chips, and narrows them in steps" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"auto":{"on":true,"cap":6,"working":2,"tools":{"working":3,"cap":12}},
+        \\"machine":{"load":20,"target":24,"temp":99},
+        \\"plan":{"now":[{"ticket":1,"repo":"arena","state":"building"},{"ticket":2,"repo":"babylon","state":"building"},{"ticket":3,"repo":"babylon","state":"landing","stage":"verifying"}],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.roles = bench.roles();
+    app.statusline = true;
+    app.load_seen.take(0, 20);
+    app.heat_seen.take(0, 99);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    bench.spun = false;
+    try planView(&app, &out, app.home.?);
+    const wide = out.buffered();
+    for ([_][]const u8{ "auto ", "▰", "▱▱▱▱", " 2/6", " · tools  3/12", " 1 gates", "CPU ", " 20/24", "99°" }) |want| {
+        try std.testing.expect(std.mem.indexOf(u8, wide, want) != null);
+    }
+    try std.testing.expect(bench.spun);
+    const at = planAutoSwitch(&app).?;
+    try std.testing.expectEqual(@as(u21, '▐'), (try bench.probe(wide, at.x, 0)).cp);
+    try std.testing.expectEqual(@as(u21, '▌'), (try bench.probe(wide, at.x + at.w - 1, 0)).cp);
+
+    app.term_w = 100;
+    app.view_w = 100;
+    var narrow_buf: [1 << 17]u8 = undefined;
+    out = .fixed(&narrow_buf);
+    try planView(&app, &out, app.home.?);
+    const narrow = out.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, narrow, "tools") == null);
+    try std.testing.expect(std.mem.indexOf(u8, narrow, "99°") == null);
+    try std.testing.expect(std.mem.indexOf(u8, narrow, " 2/6") != null);
+}
+
+test "with the statusline off, Plan's head draws no chips" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"auto":{"on":true,"cap":6,"working":2},"machine":{"load":20,"target":24},"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.roles = bench.roles();
+    app.statusline = false;
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "▐") == null);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "auto 2/6") != null);
+}

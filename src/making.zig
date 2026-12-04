@@ -605,7 +605,7 @@ fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board, given: *const tickets.Pl
     if (waiting > 0) w.print("{s}{d} build{s} waiting on CPU", .{ if (gates > 0) ", " else " · ", waiting, if (waiting == 1) "" else "s" }) catch return;
 }
 
-fn isGate(stage: []const u8) bool {
+pub fn isGate(stage: []const u8) bool {
     return std.mem.eql(u8, stage, "verifying") or std.mem.eql(u8, stage, "reviewing") or std.mem.eql(u8, stage, "landing");
 }
 
