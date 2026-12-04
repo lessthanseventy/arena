@@ -6,6 +6,7 @@ const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const wants = @import("want.zig");
 const mades = @import("made.zig");
+const parts = @import("parts.zig");
 
 pub const Panel = enum(u8) {
     goals,
@@ -730,7 +731,7 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
     } else if (eql(u8, phase, "verifying")) {
-        if (card.gate_run) |run| gateWords(&w, run);
+        if (card.gate_run) |run| gateWords(&w, run, parts.live_glyphs);
     } else if (eql(u8, phase, "install_queue")) {
         w.print("waits on {d} gate{s}", .{ detail.gates orelse 0, if ((detail.gates orelse 0) == 1) "" else "s" }) catch {};
     } else if (eql(u8, phase, "landing")) {
@@ -751,9 +752,16 @@ fn formatSpan(s: u32, w: *std.Io.Writer) std.Io.Writer.Error!void {
     if (s < 60) try w.print("{d}s", .{s}) else try w.print("{d}m", .{s / 60});
 }
 
-/// A running gate in words: `check 4m of ~6m, 12 done, with #2601`.
-fn gateWords(w: *std.Io.Writer, run: tickets.GateRun) void {
-    w.print("{s} {f}", .{ run.stage, span(run.elapsed_s.stage) }) catch return;
+const gate_bar_cells = 8;
+
+/// A running gate in words, `with_bar` a bar of its usual time before the time: `check 4m of ~6m, 12 done, with #2601`.
+pub fn gateWords(w: *std.Io.Writer, run: tickets.GateRun, with_bar: bool) void {
+    w.print("{s} ", .{run.stage}) catch return;
+    if (with_bar) if (run.usual_s) |usual| {
+        var cells: [32]u8 = undefined;
+        w.print("\u{2595}{s}\u{258f} ", .{parts.barText(&cells, gate_bar_cells, run.elapsed_s.stage, usual)}) catch return;
+    };
+    w.print("{f}", .{span(run.elapsed_s.stage)}) catch return;
     if (run.usual_s) |usual| w.print(" of ~{f}", .{span(usual)}) catch return;
     if (run.progress) |p| if (p.done) |done| {
         if (p.total) |total| w.print(", {d}/{d}", .{ done, total }) catch return else w.print(", {d} done", .{done}) catch return;
@@ -906,6 +914,19 @@ fn gateSlots(w: *std.Io.Writer, given: *const tickets.Plan, scope: Scope, epoch:
     }
 }
 
+test "a gate's bar fills by its stage time against the usual, stays full and says so past it, and is none without a usual time" {
+    var buf: [96]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    gateWords(&w, .{ .stage = "check", .elapsed_s = .{ .stage = 180 }, .usual_s = 360 }, true);
+    try std.testing.expectEqualStrings("check \u{2595}\u{2588}\u{2588}\u{2588}\u{2588}    \u{258f} 3m of ~6m", w.buffered());
+    w = .fixed(&buf);
+    gateWords(&w, .{ .stage = "check", .elapsed_s = .{ .stage = 420 }, .usual_s = 360 }, true);
+    try std.testing.expectEqualStrings("check \u{2595}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{2588}\u{258f} 7m of ~6m", w.buffered());
+    w = .fixed(&buf);
+    gateWords(&w, .{ .stage = "check", .elapsed_s = .{ .stage = 240 } }, true);
+    try std.testing.expectEqualStrings("check 4m", w.buffered());
+}
+
 test "the head names each ticket holding a gate slot, its stage and how long" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"now":[{"ticket":7,"repo":"arena","state":"landing","stage":"verifying","since":"2026-12-03T10:00:00Z"},{"ticket":8,"repo":"arena","state":"landing","stage":"queued"}],"next":[],"goals":[],"ideas":[]}}
@@ -995,7 +1016,7 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     try std.testing.expectEqualStrings("check 4m of ~6m, 7 done, with #9", found.items[0].why);
     var quick: [64]u8 = undefined;
     var qw: std.Io.Writer = .fixed(&quick);
-    gateWords(&qw, .{ .stage = "smoke", .elapsed_s = .{ .stage = 20 }, .usual_s = 45 });
+    gateWords(&qw, .{ .stage = "smoke", .elapsed_s = .{ .stage = 20 }, .usual_s = 45 }, false);
     try std.testing.expectEqualStrings("smoke 20s of ~45s", qw.buffered());
     found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);

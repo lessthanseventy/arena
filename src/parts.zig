@@ -263,6 +263,15 @@ pub fn bar(w: *Writer, r: Roles, x: usize, y: usize, width: usize, done: u32, to
     for (0..width) |i| try w.writeAll(parts[@min(8, eighths -| i * 8)]);
 }
 
+/// `bar`'s cells as text: `width` cells, `done` of `total` filled in eighths, full past `total`.
+pub fn barText(buf: []u8, width: usize, done: u32, total: u32) []const u8 {
+    const eighths: usize = if (total == 0) 0 else @intCast(@as(u64, done) * width * 8 / total);
+    const steps = [_][]const u8{ " ", "▏", "▎", "▍", "▌", "▋", "▊", "▉", "█" };
+    var w: Writer = .fixed(buf);
+    for (0..width) |i| w.writeAll(steps[@min(8, eighths -| i * 8)]) catch break;
+    return w.buffered();
+}
+
 /// Off until the live-glyphs stack's last step turns it on: until then a spinner is the turning
 /// circle it was.
 pub const live_glyphs = false;

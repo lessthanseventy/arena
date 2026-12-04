@@ -8,6 +8,7 @@ const sheets = @import("plan.zig");
 const text_mod = @import("text.zig");
 const making = @import("making.zig");
 const machine = @import("machine.zig");
+const parts = @import("parts.zig");
 
 pub const Tab = enum {
     want,
@@ -656,6 +657,15 @@ pub const Line = struct {
 /// Room for the words a row's line prints.
 pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [40]u8 = undefined, tree: [120]u8 = undefined };
 
+/// A verifying row's state: `gate`, or with live glyphs the gate's stage, bar and time.
+fn gateSaid(card: ?*const tickets.Card, buf: []u8) []const u8 {
+    if (!parts.live_glyphs) return "gate";
+    const run = (card orelse return "gate").gate_run orelse return "gate";
+    var w: std.Io.Writer = .fixed(buf);
+    making.gateWords(&w, run, true);
+    return w.buffered();
+}
+
 /// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
 /// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
 pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
@@ -749,7 +759,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             else if (queuedAt(b, item.ticket)) |place|
                 std.fmt.bufPrint(&words.state, "gate slot, {d}{s}", .{ place, if (place == 1) "st" else if (place == 2) "nd" else if (place == 3) "rd" else "th" }) catch "queued"
             else if (std.mem.eql(u8, stage, "verifying"))
-                "gate"
+                gateSaid(cardOf(b, item.ticket), &words.state)
             else if (std.mem.eql(u8, stage, "reviewing"))
                 "review"
             else if (stage.len > 0)
