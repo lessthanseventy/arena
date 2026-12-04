@@ -635,7 +635,7 @@ pub fn key(app: *App, pressed: []const u8) !bool {
         return true;
     }
     if (anyKey(pressed, &.{"?"})) {
-        say(app, "j k move · h l panel · ⏎ go or open · space read a file · L lead · esc back");
+        say(app, "j k move · h l panel · ⏎ go or open · space read a file · n new session · L lead · esc back");
         return true;
     }
     if (anyKey(pressed, &.{"L"})) {
