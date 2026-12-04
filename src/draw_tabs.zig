@@ -845,10 +845,11 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
 }
 
 /// The cells a fact trailing a row takes: its letters, or where the terminal sizes text three
-/// cells to each four letters, so a fact is small whatever it says and never changes size with it.
+/// cells to each four letters (a part run counts whole), so a fact is small whatever it says and never changes size with it.
 fn factCells(app: *const App, s: []const u8) usize {
     if (!app.sized_text) return cellCount(s);
-    return (std.unicode.utf8CountCodepoints(s) catch s.len + 3) / 4 * 3;
+    // a last run of fewer than four letters still fills three cells (saySmall sets each run w=3)
+    return ((std.unicode.utf8CountCodepoints(s) catch s.len) + 3) / 4 * 3;
 }
 
 /// A fact trailing a row, `s` from `x`: small where the terminal sizes text, else plain.
