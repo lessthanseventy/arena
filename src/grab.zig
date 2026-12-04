@@ -289,7 +289,7 @@ pub const Grab = struct {
             if (r.pane != pane_at or r.y != p.y or p.x < r.x or !g.refable(r)) continue;
             var from: usize = 0;
             while (nextRef(g.slice(r), from)) |found| : (from = found.end) {
-                if (p.x >= r.x + found.start and p.x < r.x + found.end) return found.at(g, r);
+                if (p.x >= r.x + found.x and p.x < r.x + found.x + found.w) return found.at(g, r);
             }
         }
         return null;
@@ -353,16 +353,30 @@ pub const RefIter = struct {
 /// kept until the next frame.
 pub const Ref = struct { id: u32, goal: bool, x: u16, y: u16, w: u16, text: []const u8 };
 
+/// `start` and `end` are characters of the text, `x` and `w` the cells they take.
 const Found = struct {
     id: u32,
     goal: bool,
     start: usize,
     end: usize,
+    x: usize,
+    w: usize,
 
     fn at(f: Found, g: *const Grab, r: Row) Ref {
-        return .{ .id = f.id, .goal = f.goal, .x = r.x + @as(u16, @intCast(f.start)), .y = r.y, .w = @intCast(f.end - f.start), .text = cellSlice(g.slice(r), f.start, f.end) };
+        return .{ .id = f.id, .goal = f.goal, .x = r.x + @as(u16, @intCast(f.x)), .y = r.y, .w = @intCast(f.w), .text = cellSlice(g.slice(r), f.start, f.end) };
     }
 };
+
+/// The cells a character takes on a terminal: two for the wide East Asian and emoji ranges.
+pub fn cellWidth(c: u21) usize {
+    const wide = [_][2]u21{
+        .{ 0x1100, 0x115f },   .{ 0x2e80, 0x303e },   .{ 0x3041, 0xa4cf },   .{ 0xac00, 0xd7a3 },
+        .{ 0xf900, 0xfaff },   .{ 0xfe30, 0xfe6f },   .{ 0xff00, 0xff60 },   .{ 0xffe0, 0xffe6 },
+        .{ 0x1f300, 0x1f64f }, .{ 0x1f900, 0x1f9ff }, .{ 0x20000, 0x3fffd },
+    };
+    for (wide) |range| if (c >= range[0] and c <= range[1]) return 2;
+    return 1;
+}
 
 /// The first ref of `text` at cell `from` or after: a `#` and its digits, not part of a word. A
 /// ticket's `#N` that starts the text is the row's own id, not a ref: the row's click is its.
@@ -390,7 +404,11 @@ fn nextRef(text: []const u8, from: usize) ?Found {
         const goal = (i >= 1 and cps[i - 1] == 0x25c6) or (i >= 2 and cps[i - 1] == ' ' and cps[i - 2] == 0x25c6);
         if (!goal and i == 0) continue;
         const start = if (!goal) i else if (cps[i - 1] == 0x25c6) i - 1 else i - 2;
-        return .{ .id = id, .goal = goal, .start = start, .end = end };
+        var x: usize = 0;
+        for (cps[0..start]) |c| x += cellWidth(c);
+        var w: usize = 0;
+        for (cps[start..end]) |c| w += cellWidth(c);
+        return .{ .id = id, .goal = goal, .start = start, .end = end, .x = x, .w = w };
     }
     return null;
 }
@@ -421,15 +439,16 @@ test "every ref of a full screen is counted and reached by its place, past any f
     try std.testing.expectEqual(@as(?Ref, null), g.refNth(100));
 }
 
-test "a wide character before a ref shifts its span left by a cell, as a selection's does" {
+test "a wide character before a ref moves its span right by the cell it takes" {
     const gpa = std.testing.allocator;
     var g: Grab = .{};
     defer g.deinit(gpa);
     g.begin();
     g.pane(.{ .x = 0, .y = 0, .w = 40, .h = 1 });
     try g.row(gpa, 0, 0, "世 #7", null);
-    try std.testing.expectEqual(@as(u32, 7), g.refAt(.{ .x = 2, .y = 0 }).?.id);
-    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 4, .y = 0 }));
+    try std.testing.expectEqual(@as(u32, 7), g.refAt(.{ .x = 3, .y = 0 }).?.id);
+    try std.testing.expectEqual(@as(u16, 3), g.refAt(.{ .x = 4, .y = 0 }).?.x);
+    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 2, .y = 0 }));
 }
 
 test "a ref is the #N of drawn text, a goal's with its ◆, and part of no word" {

@@ -5,6 +5,7 @@ const menu = @import("menu.zig");
 const color = @import("color.zig");
 const theme = @import("theme.zig");
 const bench = @import("parts.zig");
+const ground_mod = @import("ground.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const tickets = @import("board.zig");
@@ -659,8 +660,17 @@ fn reportSaid(app: *App, w: *Writer, text: []const u8) !void {
     try w.print("\x1b[{d};{d}H{s}", .{ app.view_h, ox + 1, clipMark(&cb, text, app.view_w) });
 }
 
+fn styleColor(c: ground_mod.Color) vt.Style.Color {
+    return switch (c) {
+        .none => .none,
+        .rgb => |v| rgbStyle(.{ .r = v[0], .g = v[1], .b = v[2] }).fg_color,
+        .idx => |n| .palette(n),
+    };
+}
+
 /// A goal ref in bold and the ref under the pointer underlined, drawn over what the frame drew;
-/// the grab keeps no colour of the cells, so both take the goal's hue on the panel's ground.
+/// both take the goal's hue on the ground the frame drew the ref on, read back from its bytes. A
+/// ref on an inverse row keeps the row's own colours, inverse, with the bold and underline.
 /// Nothing is drawn while a peek, popup, prompt or menu is over the plan.
 fn refCues(app: *App, w: *Writer) !void {
     if (app.look != null or app.popup != null or app.prompt != null or app.menu != null) return;
@@ -669,8 +679,13 @@ fn refCues(app: *App, w: *Writer) !void {
     while (it.next()) |ref| {
         const under = if (hover) |h| h.x == ref.x and h.y == ref.y else false;
         if (!ref.goal and !under) continue;
+        const ground = ground_mod.at(w.buffered(), ref.x, ref.y) orelse continue;
         var style = ink(app, "violet", 5);
-        if (app.roles) |r| style.bg_color = rgbStyle(r.panel).fg_color;
+        style.bg_color = styleColor(ground.bg);
+        if (ground.inverse) {
+            style.fg_color = styleColor(ground.fg);
+            style.flags.inverse = true;
+        }
         style.flags.bold = ref.goal;
         if (under) style.flags.underline = .single;
         var pen: Pen = .{};

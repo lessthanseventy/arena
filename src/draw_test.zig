@@ -3020,3 +3020,56 @@ test "a #N in the pulse's lines and in the feed's items is recorded where it is 
     try std.testing.expectEqual(@as(usize, 1), n);
     try std.testing.expectEqual(@as(u32, 17), all[0].id);
 }
+
+test "Making's list, really drawn, records the #N of a row that waits on a ticket as a ref" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"first","kind":"ticket","status":"doing","priority":"med","labels":[],"claimed_by":null,"branch":"t1","blocked_by":[],"epic_id":null},
+        \\{"id":2,"repo":"arena","title":"second","kind":"ticket","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[1],"epic_id":9},
+        \\{"id":9,"repo":"arena","title":"a goal","kind":"epic","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[],"epic_id":null}],
+        \\"plan":{"now":[],"next":[],"goals":[{"epic":9,"title":"a goal","total":1,"landed":0,"steps":[{"ticket":2,"state":"waiting","waits_on":[{"ticket":1}]}]}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridOn(&board, 140, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const y = anyRow(&shot.grid, "waits on #1") orelse return error.NoRow;
+    const x = shot.grid.find(y, 0, 140, "waits on #1").? + 9;
+    const ref = shot.app.grab.refAt(.{ .x = @intCast(x), .y = @intCast(y) }) orelse return error.NoRef;
+    try std.testing.expectEqual(@as(u32, 1), ref.id);
+    try std.testing.expect(!ref.goal);
+}
+
+test "a ref's cue keeps the ground the frame drew it on, and the inverse of a picked row" {
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"orchestrator":{"on":true,"running":true},"pulse":[
+        \\{"at":"2026-11-29T19:08:00Z","ticket":9,"why":"","project":null,"what":"#8 to done, ◆ #12"},
+        \\{"at":"2026-11-29T19:07:00Z","ticket":7,"why":"","project":null,"what":"#7 to done, ◆ #13"}]}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 140;
+    app.top_tab = .pulse;
+    try frame(&app, &out, .all);
+    const drawn = out.buffered();
+    for ([_][]const u8{ "◆ #12", "◆ #13" }) |text| {
+        const cue = std.mem.lastIndexOf(u8, drawn, text) orelse return error.NoCue;
+        const cue_sgr = drawn[std.mem.lastIndexOf(u8, drawn[0..cue], "\x1b[").?..cue];
+        var at: ?@import("grab.zig").Ref = null;
+        var it = app.grab.refIter();
+        while (it.next()) |ref| if (std.mem.eql(u8, ref.text, text)) {
+            at = ref;
+        };
+        const ref = at orelse return error.NoRef;
+        const paint = @import("ground.zig").at(drawn[0..cue], ref.x, ref.y) orelse return error.NoGround;
+        var want: [40]u8 = undefined;
+        switch (paint.bg) {
+            .rgb => |c| try std.testing.expect(std.mem.indexOf(u8, cue_sgr, try std.fmt.bufPrint(&want, "48;2;{d};{d};{d}", .{ c[0], c[1], c[2] })) != null),
+            .idx => |n| try std.testing.expect(std.mem.indexOf(u8, cue_sgr, try std.fmt.bufPrint(&want, "48;5;{d}", .{n})) != null),
+            .none => try std.testing.expect(std.mem.indexOf(u8, cue_sgr, "48;") == null),
+        }
+        try std.testing.expectEqual(paint.inverse, std.mem.indexOf(u8, cue_sgr, ";7") != null);
+    }
+}

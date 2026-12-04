@@ -1250,6 +1250,7 @@ test {
     _ = @import("plan.zig");
     _ = @import("keys.zig");
     _ = @import("grab.zig");
+    _ = @import("ground.zig");
     _ = @import("menu.zig");
     _ = @import("pass.zig");
     _ = @import("report.zig");
