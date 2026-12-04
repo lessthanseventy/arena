@@ -27,7 +27,7 @@ first so the look can settle them.
   card on main, and `>` on a lane head would close the goal. `H`/`L` already mean "to the next
   column" for a card, so a head moves the same way.
 - **`H`/`L` move across lanes on the board only.** On main, `H` is hand off and `L` opens the
-  landing modal on every plan row. On the Planning board they move the pick across lanes instead.
+  landing modal on every plan row. On the Planning board they move the picked item to the next lane instead (`h`/`l` move the pick).
   Hand off stays on the card modal's `H`, and the landing modal stays on Making, Made and the menu.
 - **`space` opens the card and `⏎` goes (rule 4).** The ticket asked for `⏎` to open the card.
   On main, `space` opens it and `⏎` goes to the Claude building it, or starts it. The board keeps
@@ -413,18 +413,19 @@ a button (rule 15).
 ## Commands
 
 Every key and drag above is one `babylon` command, as #2878 gives them (rule 7). `N` is the
-item's ticket, `G` a lane's goal, `K` a place counted from 1.
+item's ticket, `G` a lane's goal, `P` a place counted from 1, `WAS`
+the place it had and `G0` the lane it was in.
 
 | Key or drag | Command | `u` sends |
 |---|---|---|
-| `J`/`K`, drag in its lane | `babylon goal move N --at K` | `babylon goal move N --at WAS` |
-| `H`/`L` on a card, drag to a lane | `babylon goal put N --in G --at K` | `babylon goal put N --in G0 --at WAS` (with `--fix` if it was) |
+| `J`/`K`, drag in its lane | `babylon goal move N --at P` | `babylon goal move N --at WAS` |
+| `H`/`L` on a card, drag to a lane | `babylon goal put N --in G --at P` | `babylon goal put N --in G0 --at WAS` (with `--fix` if it was) |
 | drag onto a fix slot | `babylon goal put N --in G --fix` | as above |
-| `a` lane…, drag from `to place` | `babylon goal put N --in G --at K` | none: it goes back to `to place` by hand |
-| `H`/`L` on a head, drag a head | `babylon goal order G --at K` | `babylon goal order G --at WAS` |
+| `a` lane…, drag from `to place` | `babylon goal put N --in G --at P` | none: it goes back to `to place` by hand |
+| `H`/`L` on a head, drag a head | `babylon goal order G --at P` | `babylon goal order G --at WAS` |
 | `t` | `babylon goal try-first N on` or `off` | the other one |
 | `S` | `babylon goal stop G --after N`, or `--off` | the stop it had: `--after M` or `--off` |
-| `J`/`K`, `x` on next's column | `babylon next N --at K`, `babylon next N --drop` | as main |
+| `J`/`K`, `x` on next's column | `babylon next N --at P`, `babylon next N --drop` | as main |
 | `+` | `babylon new --epic G`, as main's new ticket in a goal; it lands in `to place` until placed | none |
 
 `babylon goal lanes` lists what the board draws. Moves in a row of one item are put back to
