@@ -969,6 +969,11 @@ test "babylon refusing connections, Plan's head says babylon restarting and its 
         out = .fixed(&buf);
         try planView(&app, &out, app.home.?);
         try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "babylon restarting") != null);
+        // a click on the mark never lands on an auto switch the head did not draw
+        if (planAutoSwitch(&app)) |at| {
+            const mark = try bench.probe(out.buffered(), at.x, 0);
+            try std.testing.expectEqual(@as(u21, '◐'), mark.cp);
+        }
     }
 }
 

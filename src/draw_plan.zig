@@ -93,6 +93,8 @@ fn pausePiece(buf: []u8, pause: tickets.Pause) []const u8 {
 /// Plan's head against its right edge: auto's switch, today's landings and what
 /// needs the human, three cells apart, from cell `start` of the board's width, the head's own
 /// words taking `left_w`; with less room it keeps auto and what needs the human, then auto alone.
+/// While babylon cannot be reached the orchestrator's piece says so in every one of those, and
+/// alone, cut at the edge, when none fits.
 /// Auto says its tools slots when babylon gives them and the room is there.
 const PlanHead = struct {
     pieces: [10]struct { text: []const u8, style: vt.Style },
@@ -187,10 +189,11 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         head.start = app.boardW() -| right_w;
         if (head.start > left_w) break;
     }
-    // too narrow for even that: the mark alone, right after what leads the head
+    // too narrow for even that: the mark alone, right after what leads the head, cut at the board's edge
     if (app.babylon_down and head.start <= left_w) {
         head.keep = 0b01_0000_0000;
         head.start = left_w + 1;
+        head.pieces[head_orch].text = @import("text.zig").clip(head.pieces[head_orch].text, app.boardW() -| head.start -| 3);
     }
     return head;
 }
@@ -247,7 +250,8 @@ pub fn planHeadStart(app: *const App) usize {
 pub fn planAutoSwitch(app: *const App) ?struct { x: u16, w: u16 } {
     var bufs: PlanHeadBufs = undefined;
     const head = planHead(app, &bufs);
-    if (head.start <= head.left_w) return null;
+    // with babylon down and no room, the head holds its mark alone and no switch lies under it
+    if (head.start <= head.left_w or !head.shows(head_auto)) return null;
     return .{ .x = @as(u16, @intCast(head.xOf(head_auto))), .w = @intCast(cellCount(head.pieces[head_auto].text)) };
 }
 
@@ -568,4 +572,3 @@ fn goalBox(app: *const App, w: *Writer) !void {
 }
 
 var goal_buf: [64]u8 = undefined;
-
