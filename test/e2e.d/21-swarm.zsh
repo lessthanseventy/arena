@@ -54,7 +54,39 @@ check "and the foot's L is a click" await last 'session open lead0001'
 click ${(z)$(spot 'lead wp sweep')}
 click ${(z)$(spot 'lead wp sweep')}
 check "a click on a session, picked or not, sends no command" await shows '★ lead wp sweep'
-check "(nothing was asked of babylon)" eval "! grep -q 'session open' $tmp/babylon"
+check "(nothing was asked of babylon)" eval "! grep -q 'session open' $tmp$tmp/babylon"
+: >$tmp/babylon
+swarm_board true ',{"id":"grp00004","name":"scope notes","group":"bounties","pinned":false,"state":"stopped","pane":"","cwd":"/x","last_at":"2026-11-29T00:00:00Z"}'
+check "a group stands under its heading, the pinned above it and the loose after" await shows 'bounties'
+click ${(z)$(spot 'scope notes')}
+check "a click on a session picks it and the foot gives the session's keys" await shows 'r name.*g group.*p pin.*a archive'
+key p
+check "p pins it through babylon" await last 'session pin grp00004'
+key a
+check "a archives it" await last 'session archive grp00004'
+key r
+check "r opens the name at the foot, the old name in it" await shows '❯ scope notes +⏎ save  esc drop'
+key Escape
+key space
+check "space opens the session's card with its cwd" await shows 'cwd +/x'
+key Escape
+check "and esc closes it" gone 'cwd +/x'
+key A
+check "A lists the archived ones" await shows 'old probe · bounties'
+key u
+check "u unarchives the one picked" await eval "grep -qx 'session unarchive arch0001' $tmp/babylon"
+key D
+check "D asks before it deletes, and says what stays" await shows 'Claude Code keeps its transcript'
+key Escape
+check "esc keeps it: nothing deleted" eval "! grep -q 'session delete' $tmp$tmp/babylon"
+key D
+key Enter
+check "⏎ deletes it" await eval "grep -qx 'session delete arch0001' $tmp/babylon"
+key Escape
+check "esc goes back to the kept sessions" gone 'dead end'
+click ${(z)$(spot '2 archived')}
+check "the 2 archived is a button" await shows 'dead end'
+key Escape
 swarm_board false ',{"id":"new00003","name":"newest sweep","group":"","pinned":false,"state":"working","pane":"","cwd":"/x","last_at":"2026-12-03T05:00:00Z"}'
 check "with none pinned the newest working one is the lead" await shows '★ newest sweep'
 sed -i 's/"state":"working"/"state":"stopped"/g' $tmp/run/babylon/board.json

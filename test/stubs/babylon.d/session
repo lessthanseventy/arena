@@ -1,0 +1,6 @@
+#!/bin/sh
+# `babylon session list PROJECT --archived` prints two archived sessions; every other verb prints nothing.
+case "$*" in
+*"list "*--archived*) printf 'arch0001 ★ old probe · bounties · stopped\narch0002 dead end · stopped\n' ;;
+esac
+exit 0
