@@ -287,8 +287,14 @@ test "the column's head says the orchestrator's state: its Claude's, else restar
     );
     defer app.board.?.deinit();
     try eq(.restarting, app.orchestratorState());
+    app.babylon_down = true;
+    try eq(.down, app.orchestratorState());
+    app.babylon_down = false;
     app.sessions = .fromOwnedSlice(&sessions);
     try eq(.idle, app.orchestratorState());
+    app.babylon_down = true;
+    try eq(.down, app.orchestratorState());
+    app.babylon_down = false;
     win.claude = .working;
     try eq(.working, app.orchestratorState());
     win.claude = .waiting;

@@ -98,6 +98,19 @@ print -r -- $'#!/bin/sh\n[ "$1" = diff ] || exec '${commands[git]}$' "$@"\necho 
 chmod +x $tmp/bin/git
 mkdir -p $tmp/projects/arena
 export E2E_TMP=$tmp
+# arena probes babylon's port: a listener of the world's own stands in for the server, and a section ends it to see arena say babylon is down
+export BABYLON_PORT=$((41000 + RANDOM % 20000))
+babylon_up() {
+  [[ -n $babylon_pid ]] && return
+  socat TCP-LISTEN:$BABYLON_PORT,bind=127.0.0.1,fork,reuseaddr /dev/null {loud}>&- &!
+  babylon_pid=$!
+  await ncat -z 127.0.0.1 $BABYLON_PORT
+}
+babylon_down() {
+  [[ -n $babylon_pid ]] && kill $babylon_pid 2>/dev/null
+  babylon_pid=
+}
+babylon_pid=
 # test/stubs/babylon is babylon's command line: it records what it was asked, then hands the verb to its script in babylon.d
 export PATH=$root/test/stubs:$tmp/bin:$PATH
 
@@ -125,6 +138,7 @@ cleanup() {
   # a group kill that repeats its TERM would end this, or its kill-server client, half done
   trap '' HUP INT TERM
   [[ -n $server ]] && kill -CONT $server 2>/dev/null
+  babylon_down
   # the outer server first: an arena still starting in its pane would otherwise run its
   # `new-session -A` against the killed inner server and start a fresh one that outlives the run
   [[ -n $outer_pid ]] && kill $outer_pid 2>/dev/null
@@ -410,6 +424,7 @@ section() {
   prev_ran=1
 }
 
+babylon_up
 if section strip; then source $root/test/e2e.d/01-strip.zsh; fi
 if section pictures; then source $root/test/e2e.d/02-pictures.zsh; fi
 if section "mouse clicks and paste"; then source $root/test/e2e.d/03-mouse-clicks-and-paste.zsh; fi
@@ -434,6 +449,7 @@ if section swarm fresh; then source $root/test/e2e.d/21-swarm.zsh; fi
 if section machine fresh; then source $root/test/e2e.d/21-machine.zsh; fi
 if section "pick holds" fresh; then source $root/test/e2e.d/22-pick-holds.zsh; fi
 if section "settle next" fresh; then source $root/test/e2e.d/23-settle-next.zsh; fi
+if section "babylon down" fresh; then source $root/test/e2e.d/24-babylon-down.zsh; fi
 
 if ((sections_run == 0)); then
   print "FAIL  E2E_ONLY=$E2E_ONLY matched no section"

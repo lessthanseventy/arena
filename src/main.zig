@@ -177,6 +177,16 @@ test projectsPath {
     try std.testing.expectEqualStrings("/srv/code", set);
 }
 
+/// Whether babylon's port, the loopback one its CLI calls, refuses a connection: its server is
+/// down or restarting. Its board file is rewritten only when its bytes change, so the file's age
+/// says nothing of it.
+fn babylonRefuses(io: std.Io, port: u16) bool {
+    const address: std.Io.net.IpAddress = .{ .ip4 = .loopback(port) };
+    const stream = address.connect(io, .{ .mode = .stream }) catch |err| return err == error.ConnectionRefused;
+    stream.close(io);
+    return false;
+}
+
 /// Where reports are saved: beside the state babylon keeps, under arena's name.
 fn reportsPath(gpa: std.mem.Allocator, env: *const std.process.Environ.Map) !?[]u8 {
     if (env.get("XDG_STATE_HOME")) |dir| return try std.fs.path.join(gpa, &.{ dir, "arena/reports" });
@@ -1033,6 +1043,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     var last_frame: i64 = 0;
     var theme_checked: i64 = -theme_check_ms;
     var listed_at: i64 = 0;
+    const babylon_port: u16 = if (init.environ_map.get("BABYLON_PORT")) |p| std.fmt.parseInt(u16, p, 10) catch 4050 else 4050;
     var open_wanted = open;
     var typed_at: i64 = 0;
     if (arrived) |was| {
@@ -1073,6 +1084,12 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             try theme_file.check(&app, tty);
             try board_file.check(&app);
             board_file.checkDetail(&app);
+            const refused = babylonRefuses(io, babylon_port);
+            if (refused != app.babylon_down) {
+                app.babylon_down = refused;
+                app.want_list = true;
+                app.dirty = true;
+            }
             if (@rem(app.epoch, 2) == 0) try app.refreshGate();
             try checkRefusals(&app);
             readLoad(&app);

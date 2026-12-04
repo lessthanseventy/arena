@@ -433,7 +433,7 @@ fn sideHeadInto(app: *const App, out: *Writer, full: bool, acted: bool) void {
         .waiting => '▲',
         .stalled => glyph(app, .stalled),
         .idle, .off => '○',
-        .restarting => '◌',
+        .restarting, .down => '◌',
     };
     var when: [16]u8 = undefined;
     out.writeAll(" ") catch {};
@@ -450,6 +450,7 @@ fn sideHeadInto(app: *const App, out: *Writer, full: bool, acted: bool) void {
         .idle => out.writeAll("idle") catch {},
         .restarting => if (app.orchestrator().?.failed) |why| out.print("failed: {s}", .{why}) catch {} else out.writeAll("restarting") catch {},
         .off => out.writeAll("off") catch {},
+        .down => out.writeAll("babylon restarting") catch {},
     }
     if (acted) if (app.orchestrator()) |o| if (o.actedAt()) |at| {
         var acted_buf: [16]u8 = undefined;

@@ -403,6 +403,8 @@ pub const App = struct {
     check_ask: ?CheckAsk = null,
     /// The checks run in a window of their own, the newest of a check last.
     check_runs: std.ArrayList(CheckRun) = .empty,
+    /// Babylon's port refused a connection when last probed: the board shown is the last one read.
+    babylon_down: bool = false,
     /// Why the board file last read gave no board.
     board_error: ?anyerror = null,
     /// The foot says babylon's board file could not be read or parsed and the last good one stays.
@@ -1540,11 +1542,13 @@ pub const App = struct {
         return view.focus == .orchestrator and !view.boxed() and app.sided();
     }
 
-    pub const OrchestratorState = enum { working, waiting, stalled, idle, restarting, off };
+    pub const OrchestratorState = enum { working, waiting, stalled, idle, restarting, off, down };
 
     /// The orchestrator as its column's head says it: its window's Claude while its session is
-    /// there, else restarting while babylon keeps it on, else off.
+    /// there, else restarting while babylon keeps it on, else off; down while babylon's port refuses
+    /// a connection, whatever its last board says.
     pub fn orchestratorState(app: *const App) OrchestratorState {
+        if (app.babylon_down) return .down;
         if (app.orchestratorWindow()) |win| return switch (win.claude) {
             .working => .working,
             .waiting => .waiting,
