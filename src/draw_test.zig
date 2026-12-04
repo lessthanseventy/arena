@@ -3412,7 +3412,6 @@ test "Making's list heads every goal at one size and nests a goal split per repo
     try std.testing.expect(shot.grid.find(arena, 0, 120, "  ◆ Arena part") != null);
     try std.testing.expect(shot.grid.find(babylon, 0, 120, "babylon") != null);
     // a name too long for the row is cut with its mark, and its summary is on the row under it
-
-    try std.testing.expect(shot.grid.find(long + 1, 0, 120, "waiting") != null or shot.grid.find(long + 1, 0, 120, "next") != null);
+    try std.testing.expect(shot.grid.find(long + 1, 0, 120, "next #21") != null);
     try std.testing.expect(shot.grid.find(long, 0, 120, "not even close") == null);
 }

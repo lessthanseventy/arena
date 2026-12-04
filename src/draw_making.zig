@@ -337,32 +337,6 @@ fn goalOfEpic(given: anytype, epic: ?u32) ?usize {
     return null;
 }
 
-/// The head line's goals, each in its colour with how many of its steps have landed; the cell
-/// the next word starts at.
-fn headGoals(app: *const App, w: *Writer, r: theme.Roles, x_from: usize, y: u16, end: usize, scope: making.Scope) !usize {
-    const b = &app.board.?;
-    const given = b.plan() orelse return x_from;
-    var ls: making.Lines = undefined;
-    making.lines(b, scope, .goals, &ls);
-    var x = x_from;
-    for (ls.slice()) |line| {
-        if (line.depth > 0) continue;
-        const gi = goalOfEpic(given, line.epic orelse continue) orelse continue;
-        const goal = given.goals[gi];
-        var buf: [16]u8 = undefined;
-        const count = std.fmt.bufPrint(&buf, " {d}/{d}", .{ line.landed, line.total }) catch "";
-        const name_w = @min(cellCount(line.label), 18);
-        if (x + name_w + cellCount(count) + 3 > end) break;
-        try draw.sayCut(w, x, y, line.label, name_w, draw.goalHue(b, r, goal), r.panel, true);
-        x += name_w;
-        try bench.say(w, x, y, count, if (line.total > 0 and line.landed == line.total) r.landed else r.dim, r.panel, false);
-        x += cellCount(count);
-        try bench.say(w, x, y, " · ", r.dim, r.panel, false);
-        x += 3;
-    }
-    return x;
-}
-
 /// What goal `g` is doing in a few words: "2 building · 3 waiting on #2840 · next #2844".
 pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Goal, buf: []u8) []const u8 {
     var building: usize = 0;
@@ -477,8 +451,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     try bench.fill(w, inner_x, lay.head, inner_w, r.panel);
     const head_end = inner_x + inner_w -| (cellCount(auto_said) + 3);
     if (plan_ctl.tabShown(app) == .making) {
-        const goals_end = try headGoals(app, w, r, inner_x + 1, lay.head, head_end, scope);
-        try draw.sayCut(w, goals_end, lay.head, making.headWords(b, scope, app.epoch, &head_buf), head_end -| goals_end, r.text, r.panel, false);
+        try draw.sayCut(w, inner_x + 1, lay.head, making.headWords(b, scope, app.epoch, &head_buf), head_end -| (inner_x + 1), r.text, r.panel, false);
     }
     if (plan_ctl.tabShown(app) == .made) if (b.release()) |rel| {
         try draw.sayCut(w, inner_x + 1, lay.head, mades.releaseWords(rel, &head_buf), head_end -| (inner_x + 1), if (rel.done) r.landed else r.text, r.panel, false);
