@@ -126,6 +126,7 @@ check "in will start, a row put there by hand is marked pinned" see "#7 Lights .
 check "the row auto stops after says so" see "stops after"
 check "and the row under the line is past it" see "#9 Doors .*past the line"
 key Escape
+click ${(z)$(spot 'idea  ')}
 cp $tmp/board.want $tmp/run/babylon/board.json
 key Tab
 check "Tab on Want goes round to Making" see 'for what › '
