@@ -4,7 +4,7 @@
  │ The orchestrator'… 1/3 · Doing and…         5/10 · stacks first-class 0/3 · running 1 Claude ·…     auto started 2 of 6 · 6 in flight │
  │  all ·  arena ·  babylon                                                                                                     [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
- ││▌ everything                                                               17 ││  needs you                                        3 ││
+ ││▌ everything                                                               17 ││  needs you                                        2 ││
  ││  The orchestrator's drawer has a foot of 3–6 suggestions it writes…  1/3 0/2 ││  up next                                          1 ││
  ││  Doing and Planning: Plan splits into a Doing screen (what's being… 5/10 0/5 ││  building                                         1 ││
  ││  stacks first-class                                                  0/3 2/3 ││  reviewing                                        0 ││

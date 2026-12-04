@@ -4,7 +4,7 @@
  │ The orchestrator'… 1/3 · Doing and…         5/10 · stacks first-class 0/3 · running 1 Claude ·…     auto started 2 of 6 · 6 in flight │
  │  all ·  arena ·  babylon                                                                                                     [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
- ││  everything                                                               17 ││  needs you                                        3 ││
+ ││  everything                                                               17 ││  needs you                                        2 ││
  ││  The orchestrator's drawer has a foot of 3–6 suggestions it writes…  1/3 0/2 ││  up next                                          1 ││
  ││  Doing and Planning: Plan splits into a Doing screen (what's being… 5/10 0/5 ││  building                                         1 ││
  ││  stacks first-class                                                  0/3 2/3 ││  reviewing                                        0 ││
@@ -13,15 +13,15 @@
  ││                                                                              ││  installing                                       0 ││
  ││                                                                              ││  installed                                        2 ││
  │╰──────────────────────────────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯│
- │╭─ needs you · 3 ───────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
- ││▌ ▲ #1136 arena  asks: fold the stack or keep it open?                1 fold   ││#1136 arena  asks: fold the stack or keep it open?  ││
- ││  ✗ #1138 arena  sent back, free: the gate failed                              ││                                                    ││
- ││  ▲ ◇ babylon: babylon.service runs the build from before its…     ⏎ restart   ││Its session stopped on a question that is yours to  ││
- ││                                                                               ││answer, and goes on when you pick.                  ││
+ │╭─ needs you · 2 ───────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
+ ││▌ ✗ #1138 arena  sent back, free: the gate failed                              ││#1138 arena  sent back, free: the gate failed       ││
+ ││  ▲ ◇ babylon: babylon.service runs the build from before its…     ⏎ restart   ││                                                    ││
+ ││                                                                               ││Nothing to answer here: it was sent back. ⏎ opens   ││
+ ││                                                                               ││its card, which says what went wrong and what can   ││
+ ││                                                                               ││be done.                                            ││
  ││                                                                               ││                                                    ││
- ││                                                                               ││Press its key to answer:                            ││
- ││                                                                               ││1        fold · answers with this                   ││
- ││                                                                               ││2        keep open · answers with this              ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││

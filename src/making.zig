@@ -679,11 +679,24 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     }
 }
 
+/// Whether `need` is getting work into the system, not work waiting on the human: an ask, look or
+/// interview on an epic, a backlog ticket or a `plan` ticket. Those belong to Want, not Making.
+fn isPlanning(b: *const tickets.Board, need: tickets.Need) bool {
+    const eql = std.mem.eql;
+    if (!(eql(u8, need.kind, "ask") or eql(u8, need.kind, "look") or eql(u8, need.kind, "interview"))) return false;
+    const id = need.ticket orelse return false;
+    for ([_][]const tickets.Card{ b.cards(), b.backlog() }) |list| for (list) |*card| {
+        if (card.id == id) return card.isEpic() or card.isPlan() or card.status == .backlog;
+    };
+    return false;
+}
+
 /// The `needs_you` items in scope, in the board's order (the orchestrator's suggestions first). One
 /// with no ticket is in no goal, and in none of the repos when it names none.
 fn needEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope, out: *Found) void {
     for (b.needsYou(), 0..) |need, i| {
         if (!scope.has(if (need.repo.len > 0) need.repo else null)) continue;
+        if (isPlanning(b, need)) continue;
         const in_goal = if (need.ticket) |t| inGoal(scope, given, t) else (scope.goal == null or scope.goal.? == no_goal);
         if (!in_goal) continue;
         const before_n = out.n;
@@ -1260,6 +1273,33 @@ test "the needs-you line keeps the board's order, whatever its tickets are doing
     try std.testing.expectEqual(@as(usize, 2), found.n);
     try std.testing.expectEqual(@as(?usize, 0), found.items[0].need);
     try std.testing.expectEqual(@as(?usize, 1), found.items[1].need);
+}
+
+test "the needs-you line leaves out planning: asks on an epic, a backlog or a plan ticket" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":3,"repo":"arena","title":"build","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"claimed_by":"%1","branch":"t3"},
+        \\{"id":5,"repo":"arena","title":"goal","kind":"epic","status":"doing","priority":"med","blocked_by":[]},
+        \\{"id":6,"repo":"arena","title":"planning","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"labels":["plan"],"claimed_by":"%2","branch":"t6"}],
+        \\"backlog":[{"id":7,"repo":"arena","title":"idea","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]},
+        \\{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+        \\"needs_you":[
+        \\{"id":"a","kind":"ask","ticket":3,"repo":"arena","text":"builder asks"},
+        \\{"id":"b","kind":"interview","ticket":8,"repo":"arena","text":"interview on a backlog epic"},
+        \\{"id":"c","kind":"ask","ticket":5,"repo":"arena","text":"ask on an epic"},
+        \\{"id":"d","kind":"look","ticket":6,"repo":"arena","text":"look on a plan ticket"},
+        \\{"id":"e","kind":"ask","ticket":7,"repo":"arena","text":"ask on a backlog ticket"},
+        \\{"id":"f","kind":"hold","ticket":5,"repo":"arena","text":"a held landing stays"}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_needs].count);
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_needs, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(?usize, 0), found.items[0].need);
+    try std.testing.expectEqual(@as(?usize, 5), found.items[1].need);
 }
 
 test "a fold is kept under its filter and does not apply under another" {

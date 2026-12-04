@@ -4087,10 +4087,10 @@ test "with a draft, an ask, two tries and arena's own stuck row, each Your move 
     var app = try tryApp(sent,
         \\{"tickets":[{"id":1428,"repo":"arena","title":"stalled","status":"doing","claimed_by":"%9"},
         \\{"id":1407,"repo":"arena","title":"to try a","status":"try","stage":"landed","checks":[]},
-        \\{"id":1400,"repo":"arena","title":"to try b","status":"try","stage":"landed","checks":[]}],
+        \\{"id":1400,"repo":"arena","title":"to try b","status":"try","stage":"landed","checks":[]},
+        \\{"id":1437,"repo":"babylon","title":"Auto paces building","status":"doing","claimed_by":"%8"}],
         \\"backlog":[{"id":1427,"repo":"babylon","kind":"epic","title":"Stacks","status":"backlog"},
-        \\{"id":1429,"repo":"babylon","title":"a step","status":"backlog","epic_id":1427},
-        \\{"id":1437,"repo":"babylon","title":"Auto paces building","status":"backlog"}],
+        \\{"id":1429,"repo":"babylon","title":"a step","status":"backlog","epic_id":1427}],
         \\"needs_you":[
         \\{"id":"ask:88","kind":"draft","ticket":1427,"repo":"","text":"#1427 Stacks\n1 step in 1 repo: babylon 1","doc":null,
         \\ "actions":[{"key":"y","label":"go","argv":["babylon","adopt","1427"]},{"key":"r","label":"reply","argv":["babylon","answer","88","--words"],"needs":"words"}]},
