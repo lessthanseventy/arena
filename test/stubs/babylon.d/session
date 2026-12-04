@@ -1,7 +1,11 @@
 #!/bin/sh
-# `session list PROJECT --archived` prints two archived sessions, `session new` the id it started; every other verb prints nothing.
+# `session list PROJECT --archived` prints two archived sessions; `session new` opens a window in the
+# world's inner tmux server and says its pane as babylon does; every other verb prints nothing.
 case "$*" in
-"session new "*) echo "a Claude started in new00099" ;;
+"session new "*)
+	pane=$(tmux -L "$E2E_IN" new-window -d -P -F '#{pane_id}' -t beta: sh)
+	echo "a Claude started in new00099 in pane $pane"
+	;;
 *"list "*--archived*) printf 'arch0001 ★ old probe · bounties · stopped\narch0002 dead end · stopped\n' ;;
 esac
 exit 0

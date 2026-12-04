@@ -96,7 +96,8 @@ check "n asks for a name at the foot" await shows '❯ +⏎ save  esc drop'
 key -l "my sweep"
 key Enter
 check "⏎ runs babylon session new with the name" await eval "grep -qx 'session new bounty --name my sweep' $tmp/babylon"
-check "and goes to the window it started" await last 'session open new00099'
+check "and goes to the window it started, by the pane babylon says" await in_session beta
+check "(not through session open, which would resume a second Claude)" eval "! grep -q 'session open' $tmp/babylon"
 : >$tmp/babylon
 key n
 key Enter

@@ -97,7 +97,7 @@ chmod +x $tmp/bin/meatcheck
 print -r -- $'#!/bin/sh\n[ "$1" = diff ] || exec '${commands[git]}$' "$@"\necho "$@" >>'$tmp$'/git' >$tmp/bin/git
 chmod +x $tmp/bin/git
 mkdir -p $tmp/projects/arena
-export E2E_TMP=$tmp
+export E2E_TMP=$tmp E2E_IN=$in
 # arena probes babylon's port: a listener of the world's own stands in for the server, and a section ends it to see arena say babylon is down
 export BABYLON_PORT=$((20000 + RANDOM % 12000))
 babylon_up() {

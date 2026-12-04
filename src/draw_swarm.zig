@@ -729,12 +729,12 @@ pub fn sendField(app: *App, prompt: menu.Prompt) bool {
         else
             sessionDo(app, &.{ "new", project_name, "--name", name })) orelse return true;
         defer app.gpa.free(out);
-        // babylon opens the window detached: the move is `session open` on the id it prints
-        const said = "a Claude started in ";
+        // babylon opens the window detached and says its pane: `a Claude started in ID in pane %N`
+        const said = " in pane %";
         const at = std.mem.indexOf(u8, out, said) orelse return true;
-        var ids = std.mem.tokenizeAny(u8, out[at + said.len ..], " \n");
-        const id = ids.next() orelse return true;
-        _ = app.runMarked("sent", &.{ "babylon", "session", "open", id }, false, null) catch {};
+        const digits = std.mem.sliceTo(out[at + said.len ..], '\n');
+        const n = std.fmt.parseInt(u32, std.mem.trim(u8, digits, " "), 10) catch return true;
+        app.send(.ignore, "switch-client -t '%{d}'", .{n}) catch {};
         return true;
     }
     if (!std.mem.eql(u8, verb, "name") and !std.mem.eql(u8, verb, "group")) return false;
