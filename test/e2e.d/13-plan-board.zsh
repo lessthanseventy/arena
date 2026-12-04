@@ -36,6 +36,7 @@ check "the second says where the tickets are" see 'where it is'
 check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want ─ Making ─ Made ─ Lately ─+╮'
 check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ being made'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
+check "the head counts what is working now by kind, apart from what waits" see 'running 1 Claude · 1 gate'
 check "and what is in no goal comes last" see 'no goal'
 check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
 key j
