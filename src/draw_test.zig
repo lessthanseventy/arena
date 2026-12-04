@@ -2919,3 +2919,34 @@ test "Plan's head loses auto's tools before the heat chip and the CPU's sparklin
     try std.testing.expect(tools_only_gone);
     try std.testing.expect(!heat_before_tools);
 }
+
+test "a Making row nothing works on is drawn dim, one a Claude works on in the text colour" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Aaa","short":"Aaa","status":"doing","phase":"building"},
+        \\{"id":4,"repo":"arena","title":"Ddd","short":"Ddd","status":"review","phase":"gate_queue","phase_detail":{"place":2}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.roles = @import("parts.zig").roles();
+    app.board = b;
+    const r = app.roles.?;
+    var want_text: [64]u8 = undefined;
+    var want_dim: [64]u8 = undefined;
+    const text = try sgr(&want_text, paintStyle(r.text, r.panel, false));
+    const dim = try sgr(&want_dim, paintStyle(r.dim, r.panel, false));
+    var buf: [4096]u8 = undefined;
+    for ([_]struct { id: u32, name: []const u8, lit: bool }{ .{ .id = 1, .name = "Aaa", .lit = true }, .{ .id = 4, .name = "Ddd", .lit = false } }) |case| {
+        var out: Writer = .fixed(&buf);
+        const row = tabs.entryRow(b.plan().?, case.id, null);
+        try draw_tabs.rowLineWith(&app, &out, r, row, 0, 0, 60, false, 0);
+        const drawn = out.buffered();
+        const at = std.mem.indexOf(u8, drawn, case.name).?;
+        const before = drawn[0..at];
+        const last_text = std.mem.lastIndexOf(u8, before, text);
+        const last_dim = std.mem.lastIndexOf(u8, before, dim);
+        try std.testing.expect(last_text != null or last_dim != null);
+        try std.testing.expectEqual(case.lit, (last_text orelse 0) > (last_dim orelse 0));
+    }
+}

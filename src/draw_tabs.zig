@@ -788,7 +788,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
         .group, .none, .closed => r.dim,
         else => draw.repoHue(r, line.repo).hue,
     };
-    try bench.say(w, x + 1, y, tabs.glyph(line.mark), hue, bg, true);
+    try bench.say(w, x + 1, y, tabs.glyph(line.mark), if (line.idle) color.dimFg(hue, bg) else hue, bg, true);
 
     // a state as long as a sentence would run over the name and out of the list
     var state_buf: [96]u8 = undefined;
@@ -802,7 +802,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     const tag_w = if (tag.len > 0) 3 + cellCount(tag) else 0;
     const note_w = if (line.note.len > 0) 3 + cellCount(line.note) else 0;
     const right_x = x + width -| (cellCount(right) + tag_w + note_w + 1);
-    try bench.say(w, right_x, y, right, stateInk(r, line), bg, false);
+    try bench.say(w, right_x, y, right, if (line.idle) r.dim else stateInk(r, line), bg, false);
     var tail_x = right_x + cellCount(right);
     if (tag.len > 0) {
         try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
@@ -843,7 +843,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
         try draw.sayCut(w, repo_x, y, repo, repo_w, draw.repoHue(r, line.repo).hue, bg, false);
         room -= repo_w + 1;
     };
-    try draw.sayCut(w, name_x, y, line.name, room, r.text, bg, row.kind == .goal or line.mark == .group);
+    try draw.sayCut(w, name_x, y, line.name, room, if (line.idle) r.dim else r.text, bg, row.kind == .goal or line.mark == .group);
 }
 
 /// The steps a ticket being made goes through, a pip each: built, reviewed, gated, landed.

@@ -103,6 +103,8 @@ pub const Entry = struct {
     /// The place in the gate line of its group's first ticket, its own when it rides alone: boxes
     /// and lone tickets stay in the line's order.
     lead: u32 = 0,
+    /// Something is working on it now (`active`); the list puts these first.
+    active: bool = false,
 };
 
 pub const no_goal = std.math.maxInt(u16);
@@ -180,6 +182,18 @@ fn rowOf(card: *const tickets.Card) ?usize {
     if (eql(u8, phase, "held_human") and card.status == .review) return where_reviewed;
     if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) 1 else where_up_next;
     return null;
+}
+
+/// Whether something is working on `ticket` now, from babylon's own facts: its Claude building it
+/// with nothing awaited, stalled or paused, or the pipeline running a stage of it. Queued, held,
+/// sent back, awaited and parked are waiting.
+pub fn active(b: *const tickets.Board, ticket: u32) bool {
+    const card = cardOf(b, ticket) orelse return false;
+    const eql = std.mem.eql;
+    const phase = card.phase orelse return false;
+    if (card.waiting_on != null) return false;
+    if (b.plan()) |given| for (given.now) |item| if (item.ticket == ticket and (item.stalled != null or item.paused)) return false;
+    return eql(u8, phase, "building") or eql(u8, phase, "reviewing") or eql(u8, phase, "verifying") or eql(u8, phase, "landing") or eql(u8, phase, "installing");
 }
 
 /// A tag drawn red (a ticket sent back) or amber (one that needs the human).
@@ -370,7 +384,10 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const given = b.plan() orelse return;
     const from = out.n;
     collectLine(b, scope, epoch, panel, line, out);
-    for (out.items[from..out.n]) |*entry| settle(b, given, entry);
+    for (out.items[from..out.n]) |*entry| {
+        settle(b, given, entry);
+        entry.active = active(b, entry.ticket);
+    }
     out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     if (panel == .where) groupEntries(b, out, from, line);
@@ -415,6 +432,7 @@ fn headFor(out: *Found, comptime fmt: []const u8, args: anytype) []const u8 {
 }
 
 fn inLine(_: void, a: Entry, c: Entry) bool {
+    if (a.active != c.active) return a.active;
     if (a.lead != c.lead) return a.lead < c.lead;
     if (a.group != c.group) return if (a.group == 0 or c.group == 0) a.group != 0 else a.group < c.group;
     return a.order < c.order;
@@ -423,6 +441,7 @@ fn inLine(_: void, a: Entry, c: Entry) bool {
 fn before(_: void, a: Entry, c: Entry) bool {
     if (a.goal != c.goal) return a.goal < c.goal;
     if (a.rank != c.rank) return a.rank < c.rank;
+    if (a.rank != 0 and a.active != c.active) return a.active;
     return a.step < c.step;
 }
 
@@ -479,7 +498,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
 /// gate has got.
 fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
     var age: [16]u8 = undefined;
-    const how = sheets.ago(&age, card.stage_at orelse card.claimed_at, epoch);
+    const how = sheets.ago(&age, card.runningSince() orelse card.stage_at orelse card.claimed_at, epoch);
     var tag: [160]u8 = undefined;
     var w: std.Io.Writer = .fixed(&tag);
     const detail = card.phase_detail orelse tickets.PhaseDetail{};
@@ -604,7 +623,40 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
         if (cap) |c| w.print("{s} {d}/{d}", .{ repo, working, c }) catch break else w.print("{s} {d}", .{ repo, working }) catch break;
     }
     gateSlots(&w, given, scope, epoch);
+    runningWords(&w, b, scope);
     return w.buffered();
+}
+
+/// `running 1 gate · 1 review · 5 Claudes · waiting 14`: what works on a ticket now, by kind, and
+/// how many tickets of the process nothing works on; nothing while no ticket is in it.
+fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
+    const kinds = [_]struct { phase: []const u8, one: []const u8, many: []const u8 }{
+        .{ .phase = "building", .one = "Claude", .many = "Claudes" },
+        .{ .phase = "reviewing", .one = "review", .many = "reviews" },
+        .{ .phase = "verifying", .one = "gate", .many = "gates" },
+        .{ .phase = "landing", .one = "landing", .many = "landing" },
+        .{ .phase = "installing", .one = "install", .many = "installs" },
+    };
+    var counts: [kinds.len]usize = @splat(0);
+    var waiting: usize = 0;
+    for (b.cards()) |*card| {
+        const phase = card.phase orelse continue;
+        if (card.isEpic() or !scope.has(card.repo) or std.mem.eql(u8, phase, "installed")) continue;
+        if (!active(b, card.id)) {
+            waiting += 1;
+            continue;
+        }
+        for (kinds, 0..) |k, i| if (std.mem.eql(u8, k.phase, phase)) {
+            counts[i] += 1;
+        };
+    }
+    var first = true;
+    for (kinds, counts) |k, n| {
+        if (n == 0) continue;
+        w.print("{s}{d} {s}", .{ if (first) (if (w.buffered().len > 0) " \u{b7} running " else "running ") else " \u{b7} ", n, if (n == 1) k.one else k.many }) catch return;
+        first = false;
+    }
+    if (waiting > 0) w.print("{s}waiting {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", waiting }) catch return;
 }
 
 /// The CPU as the head starts: `CPU: 11/12 · 3 gates, 4 builds waiting on CPU`, from job-slot's
@@ -917,4 +969,47 @@ test "tickets of one batch or one gate run share a box head; one that rides alon
     try std.testing.expectEqual(@as(u32, 5), running.items[1].ticket);
     try std.testing.expectEqual(@as(u32, 6), running.items[2].ticket);
     try std.testing.expectEqual(@as(u32, 0), running.items[2].group);
+}
+
+const active_board =
+    \\{"tickets":[
+    \\{"id":1,"repo":"arena","title":"A","status":"doing","phase":"building"},
+    \\{"id":2,"repo":"arena","title":"B","status":"doing","phase":"held_ticket","phase_detail":{"ticket":1}},
+    \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"verifying","runs":[{"run":null,"stages":[{"name":"review","started_at":"2026-12-03T10:00:00Z","ended_at":"2026-12-03T10:03:00Z","result":"approve"},{"name":"gate","started_at":"2026-12-03T10:05:00Z","ended_at":null,"result":"running"}]}]},
+    \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","phase_detail":{"place":2}},
+    \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"reviewing"}
+    \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+;
+
+test "a ticket is active when a Claude or a pipeline stage works it, and waiting when queued or held" {
+    var b = try tickets.Board.parse(std.testing.allocator, active_board);
+    defer b.deinit();
+    const want = [_]bool{ true, false, true, false, true };
+    for (want, 1..) |expected, id| try std.testing.expectEqual(expected, active(&b, @intCast(id)));
+}
+
+test "the building list puts the ticket a Claude works above the one held on a ticket" {
+    var b = try tickets.Board.parse(std.testing.allocator, active_board);
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, 1, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(u32, 1), found.items[0].ticket);
+    try std.testing.expect(found.items[0].active and !found.items[1].active);
+}
+
+test "a verifying row counts its age from the gate's own start, not the stage's" {
+    var b = try tickets.Board.parse(std.testing.allocator, active_board);
+    defer b.deinit();
+    var found: Found = .{};
+    const at = tickets.epochOf("2026-12-03T10:09:00Z").?;
+    collect(&b, .{}, at, .where, where_verifying, &found);
+    try std.testing.expectEqualStrings("4m", found.items[0].why);
+}
+
+test "the head counts what runs by kind and what waits" {
+    var b = try tickets.Board.parse(std.testing.allocator, active_board);
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("running 1 Claude · 1 review · 1 gate · waiting 2", headWords(&b, .{}, 0, &buf));
 }

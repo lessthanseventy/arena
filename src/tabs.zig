@@ -633,6 +633,8 @@ pub const Line = struct {
     tag_goal: ?usize = null,
     /// Why it waits, after the other goal: `same files`.
     note: []const u8 = "",
+    /// A ticket of the process nothing is working on now: its row is drawn dim.
+    idle: bool = false,
 };
 
 /// Room for the words a row's line prints.
@@ -647,6 +649,9 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         line.state = std.fmt.bufPrint(&words.tree, "{s}\u{2514} {s}", .{ pad[0 .. @min(row.depth - 1, 8) * 2], line.state }) catch line.state;
     }
     if (!row.own) return line;
+    if (row.ticket) |id| if (cardOf(b, id)) |card| if (card.phase) |phase| {
+        line.idle = line.mark != .not_right and line.mark != .held and !std.mem.eql(u8, phase, "installed") and !making.active(b, id);
+    };
     line.tag = "";
     line.tag_goal = null;
     const given = b.plan() orelse return line;
@@ -725,10 +730,13 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                 "sent back"
             else if (item.installing() and item.pane != null and b.movedOnFrom(item.pane.?, item.ticket) != null)
                 std.fmt.bufPrint(&words.state, "handed on \u{2192} #{d}", .{b.movedOnFrom(item.pane.?, item.ticket).?.id}) catch "handed on"
+            else if (queuedAt(b, item.ticket)) |place|
+                std.fmt.bufPrint(&words.state, "gate slot, {d}{s}", .{ place, if (place == 1) "st" else if (place == 2) "nd" else if (place == 3) "rd" else "th" }) catch "queued"
             else if (stage.len > 0)
                 stage
             else if (std.mem.eql(u8, item.state, "landing")) "landing" else if (draining(b)) "finishing" else "being made";
-            return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, item.since, epoch) };
+            const since = if (cardOf(b, item.ticket)) |card| card.runningSince() orelse item.since else item.since;
+            return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, since, epoch) };
         },
         .next => {
             const item = given.next[row.item];
@@ -805,6 +813,13 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
 fn heldByAll(held: tickets.Held) bool {
     for ([_][]const u8{ "off", "project off", "cap", "project cap" }) |why| if (std.mem.eql(u8, held.why, why)) return true;
     return false;
+}
+
+/// Its place in its repo's gate queue while `ticket` waits there for a slot.
+fn queuedAt(b: *const tickets.Board, ticket: u32) ?u32 {
+    const card = cardOf(b, ticket) orelse return null;
+    if (!std.mem.eql(u8, card.phase orelse "", "gate_queue")) return null;
+    return (card.phase_detail orelse return null).place;
 }
 
 fn isBuilding(given: *const tickets.Plan, ticket: u32) bool {
@@ -1148,4 +1163,19 @@ test "a row of next says it is pinned, where auto's stop line sits and what is p
     try std.testing.expectEqualStrings("waits on #1", describe(&b, row, 0, &words).state);
     row.depth = 2;
     try std.testing.expectEqualStrings("  \u{2514} waits on #1", describe(&b, row, 0, &words).state);
+}
+
+test "a row of Making's list is idle when nothing works on it, and a gate-queued row says its slot" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"doing","phase":"building"},
+        \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","phase_detail":{"place":2}}
+        \\],"plan":{"now":[{"ticket":4,"repo":"arena","state":"landing","stage":"queued","since":"2026-12-03T10:00:00Z"}],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var words: Words = .{};
+    try std.testing.expect(!describe(&b, entryRow(b.plan().?, 1, null), 0, &words).idle);
+    const queued = describe(&b, entryRow(b.plan().?, 4, null), 0, &words);
+    try std.testing.expect(queued.idle);
+    try std.testing.expectEqualStrings("gate slot, 2nd", queued.state);
 }
