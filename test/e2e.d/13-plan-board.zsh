@@ -290,6 +290,8 @@ click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a line picks it" see 'Ship the lanes · 2'
 mouse 65 100 ${${(z)$(spot 'Ship the lanes  ')}[2]} M
 check "the wheel over a box scrolls it and leaves the pick on its line" see 'Ship the lanes · 2'
+mouse 65 ${(z)$(spot 'Wire the lanes')} M
+check "and the wheel over the list leaves the pick and the focus where they were" see 'Ship the lanes · 2'
 click ${(z)$(spot 'Ship the lanes  ')}
 click ${(z)$(spot 'no goal')}
 check "and on another picks that" see 'no goal · 3'

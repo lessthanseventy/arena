@@ -816,7 +816,10 @@ pub fn planKey(app: *App, key: []const u8) !void {
     const before = if (app.home) |view| .{ view.plan_pick, view.making_repo } else .{ 0, 0 };
     try planKeyIn(app, key);
     // only a pick the person moved names a goal: stepping the repo row changes the panel's lines under it
-    if (app.home) |view| if (view.making_repo == before[1] and view.plan_pick != before[0]) keepGoal(app);
+    if (app.home) |view| {
+        if (view.plan_pick != before[0]) app.wheel_top = @splat(null);
+        if (view.making_repo == before[1] and view.plan_pick != before[0]) keepGoal(app);
+    }
 }
 
 fn planKeyIn(app: *App, key: []const u8) !void {

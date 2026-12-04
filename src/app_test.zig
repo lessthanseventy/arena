@@ -3486,9 +3486,15 @@ test "the wheel over Making's list scrolls the list while the pick is on a panel
     try std.testing.expectEqual(@as(usize, 0), view.plan_pick);
     try std.testing.expect(!view.deep);
     try std.testing.expect(view.focus == .plan);
+    // the pick is on the first panel's first line, "for what"
+    try std.testing.expectEqual(making_mod.Panel.goals, draw_making.pickedLine(&app, &fs).?.panel);
     // a pick that moves gives the view back to following it
-    view.plan_pick = 1;
-    try std.testing.expectEqual(@as(usize, 0), draw_making.shownTop(&app, draw_making.list_slot, 0, 12, 1));
+    // the pick moves off and back: the view follows it again, not where the wheel left it
+    try plan_ctl.planKey(&app, "j");
+    try std.testing.expect(view.plan_pick != 0);
+    try plan_ctl.planKey(&app, "k");
+    try std.testing.expectEqual(@as(usize, 0), view.plan_pick);
+    try std.testing.expectEqual(@as(?usize, null), app.wheel_top[draw_making.list_slot]);
 }
 
 test "the wheel over Making's card scrolls the card with the pick on a panel, not gone into the ticket" {

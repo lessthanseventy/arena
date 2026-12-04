@@ -108,6 +108,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
     if (m.leftPress()) {
         view.focus = .plan;
         view.aside = false;
+        app.wheel_top = @splat(null);
     }
     if (m.wheel()) {
         const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;
