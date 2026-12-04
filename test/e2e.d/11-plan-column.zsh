@@ -166,6 +166,15 @@ click 3 20
 check "and one on bare board does too" eval 'settled | grep -qE "the whole of it"'
 key M-b
 await in_session alpha
+# arena away, tmux sizes the window itself, as it does for the next client there
+inner resize-window -t orchestrator:orch -x 50 -y 60
+inner set-option -wu -t orchestrator:orch window-size
+plan_at 7
+await in_session orchestrator
+inner send-keys -t orchestrator:orch C-u "printf '\\033[999;1Hpane-foot-%s' mark" Enter
+check "back in its session, the orchestrator's pane is sized to the column again: its last row, where Claude's input is, is drawn" see 'pane-foot-mark'
+key M-b
+await in_session alpha
 server=$(inner display -p '#{pid}')
 inner kill-session -t '=orchestrator'
 await in_session alpha

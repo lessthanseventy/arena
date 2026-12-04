@@ -3761,6 +3761,45 @@ test "columnStarted tags the session tmux answered with @arena_column at once, b
     try std.testing.expectEqual(.ignore, app.pending.items[0]);
 }
 
+test "the orchestrator's window, handed back to tmux while arena is away, is sized to the column again when arena comes back" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, "{\"tickets\":[]," ++ plan_tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    var win: Window = .{ .id = 5, .name = @constCast("orch"), .w = 200, .h = 40 };
+    var orch: Session = .{ .id = 1, .name = @constCast("orchestrator") };
+    var wins = [_]*Window{&win};
+    orch.wins = .fromOwnedSlice(&wins);
+    var other: Session = .{ .id = 2, .name = @constCast("s") };
+    var sessions = [_]*Session{ &orch, &other };
+    app.sessions = .fromOwnedSlice(&sessions);
+    app.current = 1;
+    try std.testing.expect(app.sideShown());
+
+    var got: [2048]u8 = undefined;
+    try tmux_sync.settle(&app);
+    const rows = app.view_h - 1 - app.winTop(&orch, 0) - app.winFoot(&orch, 0);
+    var want: [64]u8 = undefined;
+    const ask = try std.fmt.bufPrint(&want, "resize-window -t @5 -x {d} -y {d}\n", .{ app.colW(&orch, &win) - 2, rows });
+    try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, try sentText(sent, &got), ask));
+    win.w = app.colW(&orch, &win) - 2;
+    win.h = rows;
+
+    app.current = 2;
+    try tmux_sync.settle(&app);
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "set-option -wu -t @5 window-size\n") != null);
+    // tmux sizes it itself, to the whole client
+    win.w = 200;
+    win.h = 40;
+
+    app.current = 1;
+    try tmux_sync.settle(&app);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, try sentText(sent, &got), ask));
+}
+
 test "a Claude opened in the column has its window sized to the column, and the wheel scrolls its history" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

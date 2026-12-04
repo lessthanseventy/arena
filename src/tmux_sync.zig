@@ -388,6 +388,11 @@ pub fn releaseOrch(app: *App, always: bool) !void {
     const id = app.orch_sized orelse return;
     if (!always) if (app.cur()) |s| if (s.orchestrator()) return;
     app.orch_sized = null;
+    // tmux sizes it itself from here, so the size asked before is asked again on the way back
+    for (app.sessions.items) |s| for (s.wins.items) |win| if (win.id == id) {
+        win.asked_w = 0;
+        win.asked_h = 0;
+    };
     try app.send(.ignore, "set-option -wu -t @{d} window-size", .{id});
 }
 
