@@ -11,7 +11,7 @@ gone "$plan_up"
 outer resize-window -t o -x 200 -y 40
 zselect -t 100
 $bin -L $in plan 7
-see 'Lately ─ › tlon'
+see 'Lately ─ › will start'
 : >$tmp/babylon
 key ' '
 check "a ticket's modal opened from a repo's row shows the question and its options by number" see '2 blue'
@@ -54,7 +54,8 @@ check "and a click outside it leaves it open: only its own keys and button close
 key Escape
 check "Escape then puts it away" gone 'q close'
 $bin -L $in plan 7
-check "arena plan and a ticket's id, run elsewhere, opens Plan with the pick on it, gone into the repo holding it" see 'Lately ─ › tlon'
+check "arena plan and a ticket's id, run elsewhere, opens Plan gone into the list holding the ticket" see 'Lately ─ › will start'
+check "with the pick on that ticket" see '▌○ #7 +Lights'
 check "so that its row is picked, its keys in the foot" see '⏎ start'
 key ' '
 see 'the whole of it'
@@ -75,7 +76,7 @@ $bin -L $in show $two
 check "arena show and a pane opens it in the middle column, its path starting with the tab" await shows 'making › (renamed|two)'
 key Escape
 $bin -L $in plan 7
-see 'Lately ─ › tlon'
+see 'Lately ─ › will start'
 $bin -L $in show $two
 check "and a show with Plan open opens it in the column too, the tab the pick is on" await shows 'want › (renamed|two)'
 key Escape
@@ -91,7 +92,7 @@ key Escape
 check "Esc puts the modal away" gone 'q close'
 zselect -t 10
 key Escape
-check "and Escape comes back out of the repo it went into" see "ideas, not yet steps"
+check "and Escape comes back out of the repo it went into" see '╭─ ideas ─'
 key Escape
 check "and Escape again leaves Plan open" holds shows "$plan_up"
 key M-b

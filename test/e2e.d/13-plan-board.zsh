@@ -106,15 +106,14 @@ check "⏎ on a row opens its ticket's card" await shows 'q close'
 key Escape
 gone 'q close'
 key Tab
-check "Tab on Lately goes round to Want, its ideas first" see 'ideas, not yet steps'
-check "an idea, kept" see '◇ A dark mode +│'
-check "what is planned and waits its turn, a row for each repo" see '▪ q +1'
-check "the follow-ups to triage" see 'follow-ups to triage 0'
-check "and the backlog" see '▪ backlog +1'
+check "Tab on Lately goes round to Want, its ideas first" see '╭─ ideas ─'
+check "an idea, kept" see '◇ A dark mode'
+check "what will start, in the order auto starts it" see '─ will start ─'
+check "and the backlog" see '─ backlog ─'
 key Tab
 check "Tab on Want goes round to Making" see 'for what › '
 key BTab
-check "shift-Tab goes back to Want" see 'ideas, not yet steps'
+check "shift-Tab goes back to Want" see '╭─ ideas ─'
 key BTab
 check "and again to Lately" see 'doors after lights'
 key BTab
@@ -125,7 +124,7 @@ mouse_tab() { local at=$(spot "$1"); click ${(z)at} }
 mouse_tab ' Made '
 check "a click on the Made label shows Made" await shows 'landed · 1 not tried yet'
 mouse_tab ' Want '
-check "a click on the Want label shows Want" await shows 'ideas, not yet steps'
+check "a click on the Want label shows Want" await shows '╭─ ideas ─'
 mouse_tab ' Making '
 check "and on the Making label shows Making" await shows 'for what › '
 
@@ -134,13 +133,13 @@ key Tab
 check "each tab keeps its own pick: Made has the thing it was left on" see '▌✔ Quiet fix'
 key Tab
 key Tab
-key j j
-check "j goes down Want's things, past its headings and its blank rows" see '▌▪ z'
+key j
+check "j goes down Want's first panel, line by line" see '▌ planning'
 key Tab
 key Tab
 key Tab
 key Tab
-check "and back on Want it is where it was left" see '▌▪ z'
+check "and back on Want it is where it was left" see '▌ planning'
 key Tab
 
 : >$tmp/babylon
@@ -229,7 +228,8 @@ key Tab
 key Tab
 key Tab
 key k k
-check "Want's pick is on its idea" see '┬─ idea #900 '
+key Enter
+check "Want's pick is on its idea" see '▌◇ A dark mode'
 : >$tmp/babylon
 key Enter
 check "⏎ on an idea plans it into steps, through babylon" await last 'idea 900 --plan'
@@ -242,12 +242,11 @@ menu t e
 check "e edits it in the middle column" see 'editing: edit 900'
 key Escape
 gone 'editing: edit 900'
+key h
+key l
 key j
-check "j on Want's things picks the first repo, the right listing its tickets" see '┬─ q: to do, in no goal'
-check "its rows" see '○ #801 +Alp'
 key Enter
-check "⏎ on a repo goes into it, the border saying which" see 'Lately ─ › q: to'
-check "its tickets are the rail, the pick on the first" see '▌○ #801 Alp'
+check "into the todo not next line, its tickets are rows" see '▌○ #801 Alp'
 : >$tmp/babylon
 menu t N
 check "W on a ticket to do puts it at the top of next, through babylon" await last 'next 801 --at 1'
@@ -268,10 +267,10 @@ check "+ on a ticket to do opens a new ticket in the middle column" see 'editing
 key Escape
 gone 'editing: new'
 key h
-key j j
-check "the backlog is the last thing of Want, its tickets on the right" see '┬─ the backlog: kept for later'
+key l l
+key Enter
+check "the backlog panel's first line holds its tickets as rows" see '▌◇ #12 Someday'
 key l
-check "l goes into it" see '▌◇ #12 Someday'
 menu t x
 check "x on a backlog ticket asks why it is closed" see '❯'
 key -l 'no longer wanted'
@@ -308,14 +307,14 @@ mouse 35 118 1 M
 key Tab
 key Tab
 key Tab
+key h h h
 click ${(z)$(spot '◇ A dark mode')}
-check "a click on a kept idea opens its card" see 'q close'
+check "a click on a kept idea picks it, its card beside the list" see 'do +⏎ plans it into steps'
 sed 's/"state":"idea"}\]/"state":"idea"},{"epic":901,"title":"A light mode","state":"idea"}]/' $tmp/board.tabs >$tmp/run/babylon/board.json
 see '◇ A light mode'
 : >$tmp/babylon
 click ${(z)$(spot '◇ A light mode')}
-check "with a card open, a click on another thing opens that one's in its place" await last 'detail 901'
-check "the card still up" shows 'q close'
+check "a click on another idea picks that one, its card in its place" await shows '▌◇ A light mode'
 cp $tmp/board.tabs $tmp/run/babylon/board.json
 gone '◇ A light mode'
 key Escape

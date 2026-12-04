@@ -13,6 +13,7 @@ const win_repos = @import("win_repos.zig");
 const win_move = @import("win_move.zig");
 const win_scope = @import("win_scope.zig");
 const tabs = @import("tabs.zig");
+const making_mod = @import("making.zig");
 const side = @import("side.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const app_mod = @import("app.zig");
@@ -1424,7 +1425,7 @@ test "the plan's pick lights its ticket's Your move item dim in the feed, and th
     try eq(@as(usize, 4), view.plan_pick);
 }
 
-test "a click on a kept idea opens its card" {
+test "a click on an idea in Want's list picks it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -1437,17 +1438,14 @@ test "a click on a kept idea opens its card" {
     defer app.detail_asked.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.home = .{ .focus = .plan, .tab = .want };
+    try plan_ctl.planKey(&app, "\r");
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    var at: usize = sheet.span(.rail).start;
-    while (sheet.rows[at].kind != .idea or sheet.rows[at].ticket.? != 829) at += 1;
-    const f = draw_tabs.frame(&app, &sheet);
-    const y: u16 = @intCast(f.y + 1 + at - sheet.span(.rail).start);
-    try plan_ctl.planClick(&app, .{ .code = 0, .x = f.x + 3, .y = y, .release = false });
-    try std.testing.expectEqual(@as(?u32, 829), app.home.?.detail);
-    app.home.?.detail = null;
-    try plan_ctl.planClick(&app, .{ .code = 0, .x = f.x + 3, .y = y, .release = false });
-    try std.testing.expectEqual(@as(?u32, 829), app.home.?.detail);
+    try std.testing.expect(app.home.?.deep);
+    const list = draw_tabs.makingLayout(&app, &sheet).?.list;
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = list.x + 4, .y = list.y + 2, .release = false });
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(@as(?u32, 829), sheet.picked(app.home.?.plan_pick).?.ticket);
 }
 
 test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {
@@ -1471,6 +1469,7 @@ test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {
     var got: [1024]u8 = undefined;
 
     try plan_ctl.planKey(&app, "\r");
+    try plan_ctl.planKey(&app, "\r");
     var len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try expectSent(sent, &got, "babylon idea 829 --plan");
 
@@ -1483,14 +1482,20 @@ test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {
     try expectSent(sent, &got, "babylon withdraw 829");
 
     // a draft has no e or x of its own yet
+    _ = plan_ctl.comeBack(&app);
     try plan_ctl.planKey(&app, "j");
+    try plan_ctl.planKey(&app, "j");
+    try plan_ctl.planKey(&app, "\r");
     try plan_ctl.planDo(&app, "x");
     try plan_ctl.planDo(&app, "e");
     try eq(len, try sent.readPositionalAll(std.testing.io, &got, 0));
 
     // e on a kept idea opens its window, and closes the board
     const then = len;
+    _ = plan_ctl.comeBack(&app);
     try plan_ctl.planKey(&app, "k");
+    try plan_ctl.planKey(&app, "k");
+    try plan_ctl.planKey(&app, "\r");
     try plan_ctl.planDo(&app, "e");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[then..len], "babylon edit 829") != null);
@@ -1502,7 +1507,8 @@ const moves_board =
     \\{"id":500,"repo":"arena","kind":"epic","title":"orchestrator","status":"doing"},
     \\{"id":760,"repo":"arena","title":"in a goal","status":"todo","epic_id":326},
     \\{"id":9,"repo":"arena","title":"in another","status":"todo","epic_id":500},
-    \\{"id":2,"repo":"arena","title":"free","status":"todo"}],
+    \\{"id":2,"repo":"arena","title":"free","status":"todo"},
+    \\{"id":4,"repo":"arena","title":"loose","status":"todo"}],
     \\"plan":{"driving":326,"next":[{"ticket":2,"repo":"arena","title":"free","why":"x"}],"goals":[
     \\{"epic":326,"title":"board","landed":1,"total":2,"steps":[{"ticket":760,"state":"todo"}]},
     \\{"epic":500,"title":"orchestrator","landed":0,"total":1,"steps":[{"ticket":9,"state":"todo"}]}],
@@ -1543,6 +1549,8 @@ fn expectSent(sent: std.Io.File, got: []u8, want: []const u8) !void {
 /// gone into.
 fn pickTicket(app: *App, kind: sheets.Kind, id: u32) !void {
     for (std.enums.values(tabs.Tab)) |tab| {
+        // Want draws a ticket of next as a row of next, Making as an entry of a line
+        if (tab == .want and (kind == .next or kind == .now or kind == .step or kind == .goal)) continue;
         plan_ctl.showTab(app, tab);
         _ = plan_ctl.comeBack(app);
         if (pickOn(app, kind, id)) return;
@@ -1748,7 +1756,7 @@ test "+ on a goal or one of its steps asks babylon for a ticket in it, on a tick
     try expectSent(sent, &got, "babylon new --epic 326");
     app.home = .{ .focus = .plan, .tab = .making };
 
-    try pickTicket(&app, .todo, 2);
+    try pickTicket(&app, .todo, 4);
     try plan_ctl.planDo(&app, "+");
     try expectSent(sent, &got, "babylon new || read _");
     app.home = .{ .focus = .plan, .tab = .making };
@@ -3181,7 +3189,7 @@ test "on Want J K on a ticket to do move it in its repo, W adds it to next, + op
     try plan_ctl.planDo(&app, "J");
     try expectSent(sent, &got, "babylon move 2 down --repo arena");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqual(@as(?u32, 1), sheet.picked(view.plan_pick).?.ticket);
+    try std.testing.expectEqual(@as(?u32, 3), sheet.picked(view.plan_pick).?.ticket);
 
     try pickTicket(&app, .todo, 2);
     try plan_ctl.planDo(&app, "W");
@@ -3318,8 +3326,8 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
     try plan_ctl.planKey(&app, "\t");
     try eq(tabs.Tab.want, view.tab);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(sheets.Kind.repo, sheet.picked(0).?.kind);
-    try eq(sheets.Kind.shelf, sheet.picked(1).?.kind);
+    try eq(sheets.Kind.line, sheet.picked(0).?.kind);
+    try eq(making_mod.Panel.ideas, tabs.lineRow(sheet.picked(0).?.*).panel);
     try plan_ctl.planKey(&app, "j");
 
     try plan_ctl.planKey(&app, "\x1b[Z");
@@ -4096,6 +4104,9 @@ test "the plan's pick stays on its thing when Needs you grows above it, takes th
     const view = &app.home.?;
     view.tab = .want;
     var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.rail).?.first;
+    try std.testing.expect(plan_ctl.goDeeper(&app));
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     view.plan_pick = sheet.pickRange(.rail).?.first + 1;
     try std.testing.expectEqual(@as(?u32, 1428), sheet.picked(view.plan_pick).?.ticket);

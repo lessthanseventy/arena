@@ -18,6 +18,7 @@ const win_now = @import("win_now.zig");
 const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const draw_making = @import("draw_making.zig");
+const making = @import("making.zig");
 const draw_machine = @import("draw_machine.zig");
 const machine = @import("machine.zig");
 const actions = @import("actions.zig");
@@ -226,10 +227,11 @@ fn footSay(w: *Writer, f: anytype, why: []const u8, mark: []const u8, fg: @Field
 /// Making's panels, where the frame is wide and tall enough to hold them: the tab is Making and
 /// the frame lists its things, not Needs you's or what is being made.
 pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.Layout {
-    if (app.home == null or plan_ctl.tabShown(app) != .making or listed(app, sheet) != .rail) return null;
+    if (app.home == null or !plan_ctl.hasPanels(plan_ctl.tabShown(app)) or listed(app, sheet) != .rail) return null;
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return null;
-    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app));
+    var need: [making.max_panels]draw_making.Need = undefined;
+    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app, &need));
 }
 
 /// Machine's panels, where the frame is wide and tall enough to hold them, as Making's.
@@ -996,7 +998,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
             .line => if (!view.deep) {
                 add(out, &n, "⏎", "into the list", "\r");
                 add(out, &n, "h l", "panel", "l");
-                if (plan_ctl.tabShown(app) == .making) add(out, &n, "[ ]", "repo", "]");
+                if (plan_ctl.hasPanels(plan_ctl.tabShown(app))) add(out, &n, "[ ]", "repo", "]");
             },
             .machine => if (tabs.machineEntry(&app.board.?, row.*)) |e| {
                 if (plan_ctl.machineAction(&app.board.?, e)) |action| add(out, &n, "⏎", action.label, "\r");

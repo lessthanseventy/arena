@@ -186,7 +186,7 @@ BOARD
 key Tab
 key Tab
 key Tab
-see '▪ babylon +1'
+see 'todo, not next +1'
 plan_at 13
 key Enter
 check "⏎ on a babylon row starts it through babylon" await last 'start 13'

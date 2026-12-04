@@ -498,12 +498,17 @@ pub fn tabShown(app: *const App) tabs.Tab {
 pub fn planSee(app: *const App) tabs.See {
     const view = app.home orelse return .{ .find = app.findText() };
     const row = repoRow(app);
-    if (tabShown(app) == .making) {
+    if (hasPanels(tabShown(app))) {
         const repos = if (view.making_repo > 0 and view.making_repo <= row.len) row[view.making_repo - 1 ..][0..1] else planScope(app);
         const goal = if (app.board) |*b| making.goalOfEpic(b, view.making_goal) else null;
         return .{ .repos = repos, .find = app.findText(), .goal = goal };
     }
     return .{ .repos = planScope(app), .find = app.findText() };
+}
+
+/// Whether `tab` is drawn as panels over a list, under a repo row: Making and Want.
+pub fn hasPanels(tab: tabs.Tab) bool {
+    return tab == .making or tab == .want;
 }
 
 /// The goal the pick is on in Making's goals panel becomes the goal its counts and list are
@@ -598,7 +603,7 @@ fn needCount(sheet: *const sheets.Sheet) usize {
 }
 
 pub fn deepOf(row: sheets.Row) tabs.Deep {
-    return .{ .kind = row.kind, .ticket = if (row.kind == .repo) tabs.repoKey(row.text) else if (row.kind == .line) row.under else row.ticket, .item = row.item };
+    return .{ .kind = row.kind, .ticket = if (row.kind == .line) row.under else row.ticket, .item = row.item };
 }
 
 /// The rail made the rows of `thing`, the pick on its first.
@@ -984,7 +989,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
         if (row.kind != .made) return;
         return verdict(app, row.ticket orelse return, is(key, &.{"y"}));
     }
-    const on_panels = (tabShown(app) == .making or tabShown(app) == .machine) and !view.deep and if (picked) |row| row.kind == .line else false;
+    const on_panels = (hasPanels(tabShown(app)) or tabShown(app) == .machine) and !view.deep and if (picked) |row| row.kind == .line else false;
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" })) {
         if (on_panels) {
             if (movePanel(app, &sheet, true)) return;
@@ -994,13 +999,13 @@ pub fn planDo(app: *App, key: []const u8) !void {
         if (on_panels) _ = movePanel(app, &sheet, false) else _ = comeBack(app);
         return;
     }
-    if (view.tab == .making and is(key, &.{ "]", "[" }) and if (picked) |row| row.win == .rail and row.kind != .need else false) {
+    if (hasPanels(view.tab) and is(key, &.{ "]", "[" }) and if (picked) |row| row.win == .rail and row.kind != .need else false) {
         leaveDeep(view);
         return stepRepo(app, is(key, &.{"]"}));
     }
     if (is(key, &.{"+"})) {
         if (deepEpic(view, picked)) |epic| return newTicketIn(app, epic);
-        if (picked) |row| if (row.kind == .repo or row.kind == .todo) return newTicket(app);
+        if (picked) |row| if (row.kind == .todo) return newTicket(app);
         return openGoal(app);
     }
     if (is(key, &.{"a"})) if (picked) |row| {

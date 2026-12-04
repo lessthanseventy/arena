@@ -75,7 +75,7 @@ check "its output is in the pane" see 'bar: build failed'
 check "its row is marked failed" see '✗'
 check "the machine-action it ran was the list's" grep -q '^run switch' $tmp/machine-action
 key Tab
-check "Tab from Machine goes round to Want" see 'ideas, not yet steps'
+check "Tab from Machine goes round to Want" see '╭─ ideas ─'
 menu v r
 see 'Ficciones'
 key j

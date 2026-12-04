@@ -34,7 +34,7 @@ pub const Need = struct { w: u16, h: u16 };
 pub const Layout = struct {
     head: u16,
     repo_row: u16,
-    boxes: [making.panels.len]Rect,
+    boxes: [making.max_panels]Rect,
     /// The panels are left out, the head line and the list kept, when the list would lose rows.
     folded: bool,
     list: Rect,
@@ -50,8 +50,8 @@ pub const Layout = struct {
 /// as its lines need, wrapped into rows, and the list in all the rows left, the panels folded to
 /// the head line before it has fewer than `list_least`. None when `inner` is too small for the
 /// list; the plan is drawn as its rail instead.
-pub fn layout(inner: Rect, need: [making.panels.len]Need) ?Layout {
-    const n = making.panels.len;
+pub fn layout(inner: Rect, need: []const Need) ?Layout {
+    const n = making.max_panels;
     if (inner.h < 2 + list_least or inner.w < 30) return null;
     var out: Layout = .{ .head = inner.y, .repo_row = inner.y + 1, .boxes = undefined, .folded = false, .list = undefined, .card = null };
     var widths: [n]u16 = undefined;
@@ -99,12 +99,17 @@ pub fn layout(inner: Rect, need: [making.panels.len]Need) ?Layout {
     return out;
 }
 
-/// What each of Making's panels needs, by its longest line and how many it has.
-pub fn needs(app: *const App) [making.panels.len]Need {
-    var out: [making.panels.len]Need = undefined;
+/// The panels the tab shown draws: Making's or Want's.
+pub fn panelsOf(app: *const App) []const making.Panel {
+    return if (plan_ctl.tabShown(app) == .want) &making.want_panels else &making.panels;
+}
+
+/// What each of the panels needs, by its longest line and how many it has.
+pub fn needs(app: *const App, out: *[making.max_panels]Need) []const Need {
     var ls: making.Lines = undefined;
     const scope = scopeOf(app);
-    for (making.panels, 0..) |panel, i| {
+    const panels = panelsOf(app);
+    for (panels, 0..) |panel, i| {
         making.lines(&app.board.?, scope, panel, &ls);
         var wide: usize = cellCount(panel.title()) + 6;
         const extra: usize = switch (panel) {
@@ -114,7 +119,7 @@ pub fn needs(app: *const App) [making.panels.len]Need {
         for (ls.slice()) |line| wide = @max(wide, cellCount(line.label) + extra);
         out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2) };
     }
-    return out;
+    return out[0..panels.len];
 }
 
 /// The line the pick is on: of the panels, or the one gone into.
@@ -261,14 +266,16 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const auto_said = making.autoWords(b, &auto_buf);
     try bench.fill(w, inner_x, lay.head, inner_w, r.panel);
     const head_end = inner_x + inner_w -| (cellCount(auto_said) + 3);
-    const goals_end = try headGoals(app, w, r, inner_x + 1, lay.head, head_end, scope);
-    try draw.sayCut(w, goals_end, lay.head, making.headWords(b, scope, app.epoch, &head_buf), head_end -| goals_end, r.text, r.panel, false);
+    if (plan_ctl.tabShown(app) == .making) {
+        const goals_end = try headGoals(app, w, r, inner_x + 1, lay.head, head_end, scope);
+        try draw.sayCut(w, goals_end, lay.head, making.headWords(b, scope, app.epoch, &head_buf), head_end -| goals_end, r.text, r.panel, false);
+    }
     try bench.say(w, inner_x + inner_w -| (cellCount(auto_said) + 1), lay.head, auto_said, r.dim, r.panel, false);
 
     try repoRow(app, w, r, lay);
 
     var ls: making.Lines = undefined;
-    if (!lay.folded) for (making.panels, 0..) |panel, i| {
+    if (!lay.folded) for (panelsOf(app), 0..) |panel, i| {
         making.lines(b, scope, panel, &ls);
         try box(app, w, r, lay.boxes[i], panel, &ls, if (at) |a| (if (a.panel == panel) a.line else null) else null, deep);
     };
@@ -317,7 +324,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             },
             .row => |i| {
                 const grouped = found.items[i].group != 0;
-                try draw_tabs.rowLineWith(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w);
+                try draw_tabs.rowLineWith(app, w, r, tabs.listRow(given, line_at.panel, found.items[i].ticket, null), pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w);
                 if (grouped) try bench.say(w, pane.x + 2, y, "\u{2502}", r.dim, r.panel, false);
             },
         }
@@ -483,7 +490,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
     }
     const scope = scopeOf(app);
     const at = pickedLine(app, sheet);
-    if (!lay.folded) for (making.panels, 0..) |panel, i| {
+    if (!lay.folded) for (panelsOf(app), 0..) |panel, i| {
         const rect = lay.boxes[i];
         if (m.x < rect.x or m.x >= rect.x + rect.w or m.y <= rect.y or m.y + 1 >= rect.y + rect.h) continue;
         var ls: making.Lines = undefined;
@@ -545,8 +552,8 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
 
 test "the panels fold to the head line when the list would get under its least rows" {
     const need: [making.panels.len]Need = @splat(.{ .w = 30, .h = 8 });
-    const tall = layout(.{ .x = 0, .y = 0, .w = 120, .h = 40 }, need).?;
+    const tall = layout(.{ .x = 0, .y = 0, .w = 120, .h = 40 }, &need).?;
     try std.testing.expect(!tall.folded);
-    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 15 }, need).?;
+    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 15 }, &need).?;
     try std.testing.expect(short.folded);
 }

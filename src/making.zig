@@ -4,12 +4,18 @@
 const std = @import("std");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
+const wants = @import("want.zig");
 
 pub const Panel = enum(u8) {
     goals,
     where,
     units,
     waiting,
+    ideas,
+    will_start,
+    parked,
+    backlog,
+    waits,
 
     pub fn title(p: Panel) []const u8 {
         return switch (p) {
@@ -17,12 +23,23 @@ pub const Panel = enum(u8) {
             .goals => "for what",
             .units => "units",
             .waiting => "waiting on you",
+            .ideas => "ideas",
+            .will_start => "will start",
+            .parked => "parked",
+            .backlog => "backlog",
+            .waits => "waits on",
         };
     }
 };
 
 /// Making's panels; the Machine tab's are `machine.panels`.
 pub const panels = [_]Panel{ .goals, .where };
+
+/// Want's panels, which the same widget draws.
+pub const want_panels = [_]Panel{ .ideas, .will_start, .parked, .backlog, .waits };
+
+/// The most panels any tab draws.
+pub const max_panels = want_panels.len;
 
 /// A panel's line: what it counts, and how many tickets it holds. A goal's line says how many of
 /// them are moving, and how many of its steps have landed of how many.
@@ -89,7 +106,7 @@ pub const Found = struct {
     /// The list is in an order of its own, not grouped by goal: the gate line's.
     flat: bool = false,
 
-    fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
+    pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
         f.total += 1;
         if (f.n == f.items.len) return;
@@ -113,7 +130,7 @@ pub const Scope = struct {
     /// tickets in none; the goals panel ignores it so another goal can be picked.
     goal: ?u16 = null,
 
-    fn has(scope: Scope, repo: ?[]const u8) bool {
+    pub fn has(scope: Scope, repo: ?[]const u8) bool {
         if (scope.repos.len == 0) return true;
         for (scope.repos) |r| if (std.mem.eql(u8, r, repo orelse "")) return true;
         return false;
@@ -227,7 +244,7 @@ fn building(item: tickets.NowItem) bool {
 
 /// Why `item` of next is held back: 0 slot full, 1 waits on a ticket, 2 same files, 3 load, 4 you;
 /// none when nothing does (it will start).
-fn whyOf(item: tickets.Next) ?usize {
+pub fn whyOf(item: tickets.Next) ?usize {
     const eql = std.mem.eql;
     if (item.held) |held| {
         if (eql(u8, held.why, "blocked")) return 1;
@@ -320,6 +337,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
             out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n + 1, &found) });
         },
         .units, .waiting => {},
+        .ideas, .will_start, .parked, .backlog, .waits => wants.lines(b, scope, panel, out),
     }
 }
 
@@ -338,7 +356,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const from = out.n;
     collectLine(b, scope, epoch, panel, line, out);
     for (out.items[from..out.n]) |*entry| settle(b, given, entry);
-    out.flat = panel == .where and (line == where_reviewed or line == where_verifying);
+    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0);
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     if (panel == .where) groupEntries(b, out, from, line);
     for (out.items[from..out.n]) |*e| {
@@ -437,6 +455,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
             }
         },
         .units, .waiting => {},
+        .ideas, .will_start, .parked, .backlog, .waits => wants.collect(b, scope, panel, line, out),
     }
 }
 

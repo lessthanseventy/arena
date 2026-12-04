@@ -17,6 +17,7 @@ const win_top = @import("win_top.zig");
 const win_feed = @import("win_feed.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
+const making_mod = @import("making.zig");
 const draw_mod = @import("draw.zig");
 const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
@@ -1379,13 +1380,22 @@ pub fn planGridOn(board: *tickets.Board, width: u16, tab: tabs.Tab) !Shot {
 
 /// `planGridOn` with the plan narrowed to project `scope` from 1, or to all with 0.
 pub fn planGridPicked(board: *tickets.Board, width: u16, tab: tabs.Tab, scope: usize) !Shot {
+    return planGridHome(board, width, .{ .alone = false, .focus = .plan, .tab = tab, .plan_repo = scope });
+}
+
+/// `planGridOn` with the plan gone into line `line` of `panel` of the tab.
+fn planGridInto(board: *tickets.Board, width: u16, tab: tabs.Tab, panel: making_mod.Panel, line: usize) !Shot {
+    return planGridHome(board, width, .{ .alone = false, .focus = .plan, .tab = tab, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(panel, line) });
+}
+
+fn planGridHome(board: *tickets.Board, width: u16, home: model.HomeView) !Shot {
     var app = homeApp(board);
     app.term_w = 120;
     app.view_w = width;
     app.view_h = 38;
     app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
     app.roles = bench.roles();
-    app.home = .{ .alone = false, .focus = .plan, .tab = tab, .plan_repo = scope };
+    app.home = home;
     app.side_folded = true;
     var buf: [262144]u8 = undefined;
     var out: Writer = .fixed(&buf);
@@ -2096,12 +2106,15 @@ test "a card opened beside Plan leaves the rail alone, never wider, and where th
 test "a word every row would say is left out: a plain idea's, an untried thing's, a ready step's, auto off" {
     var board = try tickets.Board.parse(std.testing.allocator, quiet_board);
     defer board.deinit();
-    var want = try planGridOn(&board, 120, .want);
+    var want = try planGridInto(&board, 120, .want, .ideas, 0);
     defer want.app.grab.deinit(std.testing.allocator);
     const alpha = anyRow(&want.grid, "◇ alpha plan").?;
     try std.testing.expect(want.grid.find(alpha, 0, 60, "idea") == null);
     try std.testing.expect(want.grid.find(alpha, 0, 60, "#60") == null);
-    try std.testing.expect(want.grid.find(anyRow(&want.grid, "✎ gamma plan").?, 0, 60, "draft") != null);
+    var drafts = try planGridInto(&board, 120, .want, .ideas, 2);
+    defer drafts.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&drafts.grid, "✎ gamma plan") != null);
+    try std.testing.expect(anyRow(&drafts.grid, "draft · 1") != null);
 
     var made = try planGridOn(&board, 120, .made);
     defer made.app.grab.deinit(std.testing.allocator);

@@ -6,7 +6,7 @@ zselect -t 300
 outer resize-window -t o -x 200 -y 40
 zselect -t 200
 $bin -L $in plan 7
-see 'Lately ─ › tlon'
+see 'Lately ─ › will start'
 key /
 key -l zzz
 check "/ opens a find line on Plan, the typing in it" see '/ zzz'
@@ -17,7 +17,7 @@ check "Enter keeps the find and gives Plan its keys" see '/ TLON'
 key Escape
 check "Escape clears it" gone '/ TLON'
 key h
-check "h comes back out of the repo to the tab's things" see 'ideas, not yet steps'
+check "h comes back out of the repo to the tab's things" see '╭─ ideas ─'
 key q
 check "q at the tab's own things leaves Plan open" holds shows "$plan_up"
 key M-b
@@ -70,13 +70,13 @@ rm $tmp/refuse
 inner set -pu -t alpha:one @arena_claude_since
 outer resize-window -t o -x 200 -y 40
 $bin -L $in plan 7
-see 'Lately ─ › tlon'
+see 'Lately ─ › will start'
 : >$tmp/babylon
 menu t j
 check "move down on a repo's ticket moves it down its repo's order through babylon" await last 'move 7 down --repo tlon'
 key Escape
 $bin -L $in plan 12
-see '┬─ ticket #12 '
+see '▌◇ #12 '
 : >$tmp/babylon
 menu t t
 check "t on a backlog row moves it to todo through babylon" await last 'update 12 --status todo'
