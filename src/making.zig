@@ -110,6 +110,8 @@ pub const Entry = struct {
     lead: u32 = 0,
     /// Something is working on it now (`active`); the list puts these first.
     active: bool = false,
+    /// Of a row of the needs-you line: its place in babylon's `needs_you`; `ticket` is 0 when it has none.
+    need: ?usize = null,
 };
 
 pub const no_goal = std.math.maxInt(u16);
@@ -248,16 +250,19 @@ pub const Scope = struct {
 };
 
 /// The steps of a ticket's way to main in the order the human chose.
-const where_labels = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
+const where_labels = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
 
-const where_up_next = 0;
+/// The line of what waits on the human: babylon's `needs_you` items, not tickets of the process.
+pub const where_needs = 0;
 
-const where_reviewed = 3;
+const where_up_next = 1;
 
-const where_verifying = 4;
+const where_reviewed = 4;
+
+const where_verifying = 5;
 
 /// The line of tickets that have landed and finished installing: made things, not ones in `now`.
-const where_installed = 6;
+const where_installed = 7;
 
 /// The line of `where_labels` a card's `phase` puts it on; none for a ticket outside the process.
 /// A ticket waiting on another, sent back or held for the human stays in the step its work is in
@@ -267,14 +272,14 @@ fn rowOf(card: *const tickets.Card) ?usize {
     const eql = std.mem.eql;
     const phase = card.phase orelse return null;
     if (eql(u8, phase, "up_next")) return where_up_next;
-    if (eql(u8, phase, "building") or eql(u8, phase, "held_ticket")) return 1;
-    if (eql(u8, phase, "reviewing")) return 2;
-    if (eql(u8, phase, "gate_queue")) return 3;
-    if (eql(u8, phase, "verifying")) return 4;
-    if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return 5;
+    if (eql(u8, phase, "building") or eql(u8, phase, "held_ticket")) return where_up_next + 1;
+    if (eql(u8, phase, "reviewing")) return where_up_next + 2;
+    if (eql(u8, phase, "gate_queue")) return where_reviewed;
+    if (eql(u8, phase, "verifying")) return where_verifying;
+    if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return where_installed - 1;
     if (eql(u8, phase, "installed")) return where_installed;
     if (eql(u8, phase, "held_human") and card.status == .review) return where_reviewed;
-    if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) 1 else where_up_next;
+    if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) where_up_next + 1 else where_up_next;
     return null;
 }
 
@@ -560,7 +565,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         settle(b, given, entry);
         entry.active = active(b, entry.ticket);
     }
-    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
+    out.flat = (panel == .where and (line == where_needs or line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     if (panel == .where) groupEntries(b, out, from, line);
     for (out.items[from..out.n]) |*e| {
@@ -639,7 +644,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const given = b.plan() orelse return;
     out.find = scope.find;
     switch (panel) {
-        .where => for (b.cards()) |*card| {
+        .where => if (line == where_needs) needEntries(b, given, scope, out) else for (b.cards()) |*card| {
             const row = rowOf(card) orelse continue;
             if (row != line or row == where_installed or card.isEpic() or !scope.has(card.repo) or !inGoal(scope, given, card.id)) continue;
             cardEntry(out, card, epoch);
@@ -667,6 +672,22 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         .units, .waiting => {},
         .ideas, .will_start, .parked, .backlog, .waits => wants.collect(b, scope, panel, line, out),
         .verdicts, .untried, .days => mades.collect(b, scope, panel, line, out),
+    }
+}
+
+/// The `needs_you` items in scope, in the board's order (the orchestrator's suggestions first). One
+/// with no ticket is in no goal, and in none of the repos when it names none.
+fn needEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope, out: *Found) void {
+    for (b.needsYou(), 0..) |need, i| {
+        if (!scope.has(if (need.repo.len > 0) need.repo else null)) continue;
+        const in_goal = if (need.ticket) |t| inGoal(scope, given, t) else (scope.goal == null or scope.goal.? == no_goal);
+        if (!in_goal) continue;
+        const before_n = out.n;
+        out.add(need.ticket orelse 0, if (need.repo.len > 0) need.repo else null, need.said(), "{s}", .{need.said()});
+        if (out.n > before_n) {
+            out.items[before_n].need = i;
+            out.items[before_n].order = @intCast(i);
+        }
     }
 }
 
@@ -919,10 +940,10 @@ test "the panels count the fixture board's work, and each line's tickets are as 
         }
     }
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqualStrings("up next", ls.items[0].label);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[0].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
+    try std.testing.expectEqualStrings("up next", ls.items[where_up_next].label);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next + 1].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_reviewed].count);
 }
 
 test "where it is reads each ticket's row off its phase, and a stale stage moves none" {
@@ -947,13 +968,13 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_]usize{ 3, 5, 0, 2, 1, 2, 0 };
+    const want = [_]usize{ 0, 3, 5, 0, 2, 1, 2, 0 };
     for (want, ls.slice()) |n, line| try std.testing.expectEqual(n, line.count);
     var found: Found = .{};
-    collect(&b, .{}, 0, .where, 1, &found);
+    collect(&b, .{}, 0, .where, where_up_next + 1, &found);
     try std.testing.expectEqualStrings("on #1 \u{b7} stopped 2\u{d7}", found.items[1].why);
     found = .{};
-    collect(&b, .{}, 0, .where, 4, &found);
+    collect(&b, .{}, 0, .where, where_verifying, &found);
     try std.testing.expectEqualStrings("check 4m of ~6m, 7 done, with #9", found.items[0].why);
     var quick: [64]u8 = undefined;
     var qw: std.Io.Writer = .fixed(&quick);
@@ -963,13 +984,13 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqualStrings("needs you: hold", found.items[1].why);
     found = .{};
-    collect(&b, .{}, 0, .where, 0, &found);
+    collect(&b, .{}, 0, .where, where_up_next, &found);
     try std.testing.expectEqual(@as(usize, 3), found.n);
     try std.testing.expectEqualStrings("red gate: smoke", found.items[0].why);
     try std.testing.expectEqualStrings("needs you: ask", found.items[1].why);
     try std.testing.expectEqualStrings("review: 2 to change", found.items[2].why);
     found = .{};
-    collect(&b, .{}, 0, .where, 1, &found);
+    collect(&b, .{}, 0, .where, where_up_next + 1, &found);
     try std.testing.expectEqualStrings("red gate: lane_test", found.items[2].why);
     try std.testing.expectEqualStrings("\u{25f7} waiting for run #190 (e2e)", found.items[3].why);
     try std.testing.expectEqualStrings("needs you: ask", found.items[4].why);
@@ -996,7 +1017,7 @@ test "installed counts the landed things that are live" {
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[5].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_installed - 1].count);
     try std.testing.expectEqual(@as(usize, 1), ls.items[where_installed].count);
     var found: Found = .{};
     collect(&b, .{}, 0, .where, where_installed, &found);
@@ -1021,7 +1042,7 @@ test "a repo narrows every panel to its tickets" {
     var ls: Lines = undefined;
     lines(&b, .{ .repos = &.{"babylon"} }, .where, &ls);
     var all: usize = 0;
-    for (ls.slice()) |line| all += line.count;
+    for (ls.slice()[where_up_next..]) |line| all += line.count;
     try std.testing.expectEqual(@as(usize, 2), all);
 }
 
@@ -1032,7 +1053,7 @@ test "where it is lists the steps in the order a ticket passes them, none off th
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
+    const want = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
     try std.testing.expectEqual(want.len, ls.n);
     for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
 }
@@ -1044,15 +1065,15 @@ test "a goal picked narrows the counts and the list to its tickets, no goal to t
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 2), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_up_next + 1].count);
     lines(&b, .{ .goal = 0 }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next + 1].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_reviewed].count);
     lines(&b, .{ .goal = no_goal }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
-    try std.testing.expectEqual(@as(usize, 0), ls.items[3].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next + 1].count);
+    try std.testing.expectEqual(@as(usize, 0), ls.items[where_reviewed].count);
     var found: Found = .{};
-    collect(&b, .{ .goal = 0 }, 0, .where, 1, &found);
+    collect(&b, .{ .goal = 0 }, 0, .where, where_up_next + 1, &found);
     try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
     try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, .{}, 1));
     try std.testing.expectEqual(goal_none, goalEpic(&b, .{}, 2));
@@ -1072,9 +1093,9 @@ test "the goal picked stays that goal when the repo changes the goals panel's li
     try std.testing.expectEqual(@as(?u16, 1), goalOfEpic(&b, 9));
     var ls: Lines = undefined;
     lines(&b, .{ .repos = &.{"babylon"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next + 1].count);
     lines(&b, .{ .repos = &.{"arena"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 0), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 0), ls.items[where_up_next + 1].count);
 }
 
 test "the list is ordered by goal, what is in no goal last" {
@@ -1170,7 +1191,7 @@ test "the building list puts the ticket a Claude works above the one held on a t
     var b = try tickets.Board.parse(std.testing.allocator, active_board);
     defer b.deinit();
     var found: Found = .{};
-    collect(&b, .{}, 0, .where, 1, &found);
+    collect(&b, .{}, 0, .where, where_up_next + 1, &found);
     try std.testing.expectEqual(@as(usize, 2), found.n);
     try std.testing.expectEqual(@as(u32, 1), found.items[0].ticket);
     try std.testing.expect(found.items[0].active and !found.items[1].active);
@@ -1190,6 +1211,34 @@ test "the head counts what runs by kind and what waits" {
     defer b.deinit();
     var buf: [200]u8 = undefined;
     try std.testing.expectEqualStrings("running 1 gate · 1 review · 1 Claude · 1 install · waiting 2", headWords(&b, .{}, 0, &buf));
+}
+
+test "the needs-you line counts and lists the human's items under the repo and goal picked" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[
+        \\{"id":"a","kind":"ask","ticket":3,"repo":"arena","text":"arena asks: B?"},
+        \\{"id":"b","kind":"hold","ticket":4,"repo":"babylon","text":"held"},
+        \\{"id":"c","kind":"push","repo":"arena","text":"unpushed"}
+        \\],"plan":{"now":[],"next":[],"goals":[{"epic":9,"title":"Ship","total":1,"landed":0,"steps":[{"ticket":3,"state":"building"}]}],"ideas":[]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqualStrings("needs you", ls.items[where_needs].label);
+    try std.testing.expectEqual(@as(usize, 3), ls.items[where_needs].count);
+    lines(&b, .{ .repos = &.{"arena"} }, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_needs].count);
+    lines(&b, .{ .goal = 0 }, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_needs].count);
+    lines(&b, .{ .goal = no_goal }, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_needs].count);
+    var found: Found = .{};
+    collect(&b, .{ .repos = &.{"arena"} }, 0, .where, where_needs, &found);
+    try std.testing.expect(found.flat);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(?usize, 0), found.items[0].need);
+    try std.testing.expectEqual(@as(?usize, 2), found.items[1].need);
+    try std.testing.expectEqual(@as(u32, 0), found.items[1].ticket);
 }
 
 test "a fold is kept under its filter and does not apply under another" {
