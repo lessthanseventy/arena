@@ -67,6 +67,10 @@ pub const Entry = struct {
     step: u16 = 0,
     /// Its place in the gate line, 0 when it has none; what the reviewed list is ordered by.
     order: u32 = 0,
+    /// The tickets that move together with it (one gate run, one coming batch), 0 when it rides
+    /// alone; `head` is what the box over them says.
+    group: u32 = 0,
+    head: []const u8 = "",
 };
 
 pub const no_goal = std.math.maxInt(u16);
@@ -119,6 +123,8 @@ const where_labels = [_][]const u8{ "up next", "building", "reviewing", "reviewe
 const where_up_next = 0;
 
 const where_reviewed = 3;
+
+const where_verifying = 4;
 
 /// The line of tickets that have landed and finished installing: made things, not ones in `now`.
 const where_installed = 6;
@@ -329,11 +335,45 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const from = out.n;
     collectLine(b, scope, epoch, panel, line, out);
     for (out.items[from..out.n]) |*entry| settle(b, given, entry);
-    out.flat = panel == .where and line == where_reviewed;
-    if (out.flat) std.sort.insertion(Entry, out.items[from..out.n], {}, inLine) else std.sort.insertion(Entry, out.items[from..out.n], {}, before);
+    out.flat = panel == .where and (line == where_reviewed or line == where_verifying);
+    if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
+    if (panel == .where) groupEntries(b, out, from, line);
+    std.sort.insertion(Entry, out.items[from..out.n], {}, inLine);
+}
+
+/// Sets `group` and `head` on the entries from `from` that ride together: those of a running gate
+/// and its train, and those of one coming batch of the gate line. One that rides alone has none.
+fn groupEntries(b: *const tickets.Board, out: *Found, from: usize, line: usize) void {
+    for (out.items[from..out.n]) |*e| {
+        const card = cardOf(b, e.ticket) orelse continue;
+        if (line == where_verifying) {
+            const run = card.gate_run orelse continue;
+            if (run.train.len == 0) continue;
+            var key = e.ticket;
+            for (run.train) |t| key = @min(key, t);
+            e.group = key;
+            e.head = headFor(out, "one gate run \u{b7} {d} tickets \u{b7} {f}", .{ run.train.len + 1, span(run.elapsed_s.run) });
+        } else if (card.gate_batch) |batch| {
+            var n: usize = 0;
+            for (out.items[from..out.n]) |o| n += @intFromBool((cardOf(b, o.ticket) orelse continue).gate_batch == batch);
+            if (n < 2) continue;
+            e.group = batch + 1_000_000;
+            e.head = if (batch == 1)
+                headFor(out, "next gate \u{b7} {d} tickets", .{n})
+            else
+                headFor(out, "gate batch {d} \u{b7} {d} tickets", .{ batch, n });
+        }
+    }
+}
+
+fn headFor(out: *Found, comptime fmt: []const u8, args: anytype) []const u8 {
+    const said = std.fmt.bufPrint(out.buf[out.used..], fmt, args) catch return "";
+    out.used += said.len;
+    return out.buf[out.used - said.len .. out.used];
 }
 
 fn inLine(_: void, a: Entry, c: Entry) bool {
+    if (a.group != c.group) return if (a.group == 0 or c.group == 0) a.group != 0 else a.group < c.group;
     return a.order < c.order;
 }
 
@@ -791,4 +831,31 @@ test "the reviewed list is in the gate line's order, not grouped by goal" {
     try std.testing.expectEqual(@as(u32, 1), found.items[1].ticket);
     try std.testing.expectEqual(@as(u32, 2), found.items[2].ticket);
     try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
+}
+
+test "tickets of one batch or one gate run share a box head; one that rides alone has none" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":3,"batch":2}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":2,"batch":1}},
+        \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[5]}},
+        \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[4]}},
+        \\{"id":6,"repo":"arena","title":"F","status":"review","phase":"verifying","gate_run":{"stage":"own","elapsed_s":{"stage":5,"run":5}}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var queued: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &queued);
+    try std.testing.expectEqualStrings("next gate \u{b7} 2 tickets", queued.items[0].head);
+    try std.testing.expectEqual(queued.items[0].group, queued.items[1].group);
+    try std.testing.expectEqual(@as(u32, 0), queued.items[2].group);
+    try std.testing.expectEqualStrings("", queued.items[2].head);
+    var running: Found = .{};
+    collect(&b, .{}, 0, .where, where_verifying, &running);
+    try std.testing.expectEqualStrings("one gate run \u{b7} 2 tickets \u{b7} 5m", running.items[0].head);
+    try std.testing.expectEqual(@as(u32, 4), running.items[0].group);
+    try std.testing.expectEqual(@as(u32, 5), running.items[1].ticket);
+    try std.testing.expectEqual(@as(u32, 6), running.items[2].ticket);
+    try std.testing.expectEqual(@as(u32, 0), running.items[2].group);
 }

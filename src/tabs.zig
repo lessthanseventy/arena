@@ -685,7 +685,7 @@ fn stepRow(given: *const tickets.Plan, ticket: u32, goal: usize, i: usize, pick:
 /// A ticket of one of Making's lines as a row: in flight when babylon's now has it, so it is
 /// drawn with its stages, else an entry.
 pub fn entryRow(given: *const tickets.Plan, ticket: u32, pick: ?usize) sheets.Row {
-    var row: sheets.Row = .{ .kind = .entry, .pick = pick, .ticket = ticket };
+    var row: sheets.Row = .{ .kind = .entry, .pick = pick, .ticket = ticket, .own = true };
     for (given.now, 0..) |item, at| if (item.ticket == ticket) {
         row.kind = .now;
         row.item = at;
@@ -752,10 +752,28 @@ pub const Line = struct {
 };
 
 /// Room for the words a row's line prints.
-pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined };
+pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [24]u8 = undefined };
 
-/// What row `row` says, for the board `b` at second `epoch`.
+/// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
+/// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
 pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
+    var line = describeRow(b, row, epoch, words);
+    if (!row.own) return line;
+    line.tag = "";
+    line.tag_goal = null;
+    const given = b.plan() orelse return line;
+    const id = row.ticket orelse return line;
+    const at = goalOf(given, id) orelse return line;
+    const goal = given.goals[at];
+    line.tag = goal.name();
+    line.tag_goal = at;
+    if (goal.stack != null and line.note.len == 0) for (goal.steps, 1..) |step, k| if (step.ticket == id) {
+        line.note = std.fmt.bufPrint(&words.note, "step {d} of {d}", .{ k, goal.steps.len }) catch "";
+    };
+    return line;
+}
+
+fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
     const given = b.plan() orelse return .{ .name = row.text };
     switch (row.kind) {
         .goal => {
@@ -1220,4 +1238,26 @@ test "a goal's card sorts steps by what holds them: held next rows wait with why
 
     try std.testing.expectEqual(@as(?[]const u8, null), pausedWhy(given, &b, given.goals[1]));
     try std.testing.expectEqualStrings("paused until pipeline", pausedWhy(given, &b, given.goals[2]).?);
+}
+
+test "a row of Making's list is tagged with its own goal and stack step, not the goal it waits behind" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"babylon","title":"A","status":"doing"},
+        \\{"id":3,"repo":"babylon","title":"C","status":"todo"},
+        \\{"id":4,"repo":"babylon","title":"D","status":"todo"}],
+        \\"plan":{"now":[],
+        \\"next":[{"ticket":3,"repo":"babylon","title":"C","waits_on":[{"ticket":1}]},{"ticket":4,"repo":"babylon","title":"D"}],
+        \\"goals":[{"epic":10,"title":"other","total":1,"landed":0,"steps":[{"ticket":1,"state":"next"}]},
+        \\{"epic":20,"title":"mine","total":2,"landed":0,"stack":"one_session","steps":[{"ticket":4,"state":"next"},{"ticket":3,"state":"next"}]}],
+        \\"landed_today":{"count":0,"newest":[]}}}
+    );
+    defer b.deinit();
+    var words: Words = .{};
+    const waiting = describe(&b, entryRow(b.plan().?, 3, null), 0, &words);
+    try std.testing.expectEqualStrings("mine", waiting.tag);
+    try std.testing.expectEqualStrings("step 2 of 2", waiting.note);
+    try std.testing.expect(std.mem.startsWith(u8, waiting.state, "waits on #1") or std.mem.startsWith(u8, waiting.state, "after"));
+    const free = describe(&b, entryRow(b.plan().?, 1, null), 0, &words);
+    try std.testing.expectEqualStrings("other", free.tag);
+    try std.testing.expectEqualStrings("", free.note);
 }

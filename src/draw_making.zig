@@ -153,7 +153,7 @@ pub fn topOf(at: usize, n: usize, rows: usize) usize {
 }
 
 /// A line of the list: the head of a goal's tickets, or a ticket's place in the found ones.
-const Disp = union(enum) { head: u16, row: usize, gap };
+const Disp = union(enum) { head: u16, row: usize, gap, box: usize };
 
 /// `found` as the lines of the list: a head where the goal changes, then its tickets, a blank line
 /// before each head but the first while that fits `rows`.
@@ -165,7 +165,15 @@ fn display(found: *const making.Found, rows: usize, out: []Disp) usize {
 fn displayWith(found: *const making.Found, gaps: bool, out: []Disp) usize {
     var n: usize = 0;
     var last: ?u16 = null;
+    var boxed: u32 = 0;
     for (found.slice(), 0..) |e, i| {
+        if (found.flat and e.group != boxed) {
+            boxed = e.group;
+            if (boxed != 0) {
+                out[n] = .{ .box = i };
+                n += 1;
+            }
+        }
         if (!found.flat and (last == null or last.? != e.goal)) {
             if (gaps and last != null) {
                 out[n] = .gap;
@@ -302,7 +310,16 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         switch (disp[di]) {
             .head => |goal| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .gap => {},
-            .row => |i| try draw_tabs.rowLineWith(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w),
+            .box => |i| {
+                try bench.fill(w, pane.x + 1, y, pane.w -| 2, r.panel);
+                try draw.sayCut(w, pane.x + 2, y, "\u{256d}", 1, r.dim, r.panel, false);
+                try draw.sayCut(w, pane.x + 4, y, found.items[i].head, pane.w -| 6, r.accent, r.panel, true);
+            },
+            .row => |i| {
+                const grouped = found.items[i].group != 0;
+                try draw_tabs.rowLineWith(app, w, r, tabs.entryRow(given, found.items[i].ticket, null), pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w);
+                if (grouped) try bench.say(w, pane.x + 2, y, "\u{2502}", r.dim, r.panel, false);
+            },
         }
     }
     if (top + rows < disp.len) {
@@ -310,10 +327,14 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         const said = std.fmt.bufPrint(&more, " \u{2193} {d} more ", .{disp.len - (top + rows)}) catch "";
         try bench.say(w, pane.x + pane.w -| (cellCount(said) + 2), pane.y + pane.h - 1, said, r.dim, r.panel, false);
     }
-    if (lay.card) |card| if (deep) if (sheet.picked(view.plan_pick)) |row| if (row.ticket != null) {
-        app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
-        try draw_tabs.cardPane(app, w, r, row, card.x, card.y + 1, card.w -| 1, card.h -| 2);
-    };
+    if (lay.card) |card| {
+        const picked: ?sheets.Row = if (deep) (if (sheet.picked(view.plan_pick)) |row| row.* else null) else null;
+        const shown: sheets.Row = if (picked) |row| row else tabs.entryRow(given, found.items[0].ticket, null);
+        if (shown.ticket != null) {
+            app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
+            try draw_tabs.cardPane(app, w, r, &shown, card.x, card.y + 1, card.w -| 1, card.h -| 2);
+        }
+    }
 }
 
 fn paintEmpty(w: *Writer, r: theme.Roles, pane: Rect) !void {
@@ -501,7 +522,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         const di = listTop(disp, view.deep, pick_at, rows) + (m.y - pane.y - 1);
         if (di >= disp.len) return true;
         const i = switch (disp[di]) {
-            .head, .gap => return true,
+            .head, .gap, .box => return true,
             .row => |i| i,
         };
         if (!view.deep) {

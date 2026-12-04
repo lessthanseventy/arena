@@ -169,6 +169,8 @@ pub const Row = struct {
     under: ?u32 = null,
     /// Its name says what it is: the row shows no number.
     named: bool = false,
+    /// A ticket of Making's list: its tag is its own goal and stack step, not the goal it waits behind.
+    own: bool = false,
 };
 
 /// The place (from 1) in next of ticket `id`; none when it is not in next.
