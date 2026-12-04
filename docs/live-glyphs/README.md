@@ -14,7 +14,7 @@ font, so the dots look heavier and blockier in the PNGs than kitty draws them.
 | Heat sparkline (3 cells) | The statusline, beside `99°` | `machine.temp` | dim |
 | Gate bar (partial blocks, 8 cells) | The gating ticket's row in Making, before `4m of ~6m` | `gate_run.elapsed_s.stage` against `usual_s` (`progress.total` is mostly null) | no gate, no bar |
 | Landings an hour (blocks `▁…█`, last 6 h) | Making's repo row, after each repo, and the `✓ 268` chip for all repos | **not on the board yet**: a babylon ticket | dim `▁` |
-| Statusline | **A (recommended):** the top line becomes chips (`▐ … ▌` on the raised ground). **B:** a new row under the plan's key bar | — | every chip keeps its width |
+| Statusline | **A (his pick, 2026-12-04):** the top line becomes chips (`▐ … ▌` on the raised ground), no new row. **B** (not taken): a new row under the plan's key bar | — | every chip keeps its width |
 
 The auto chip shows its slots as `▰▰▰▱▱▱`, each used slot in its repo's hue, then `3/6 tools 3/12`.
 
@@ -43,8 +43,8 @@ The auto chip shows its slots as `▰▰▰▱▱▱`, each used slot in its rep
 1. arena: the shared helpers in `parts.zig`: the braille spinner (with turn frames that rewrite
    its cells) and the braille and block sparklines, plus the sample ring filled on board reads. The
    spinner replaces `◐◓◑◒` in the strip and the pips.
-2. arena: the statusline (A or B, as he picks): the auto chip with repo-hued slots, gates, CPU and
-   heat.
+2. arena: the statusline in the top line (A, his pick): the auto chip with repo-hued slots, gates,
+   CPU and heat. Braille everywhere, the pips too: one spinner.
 3. arena: the gate bar on Making's gating rows.
 4. babylon: send landings an hour per repo for the last 6 h on the board.
 5. arena: the landings sparklines on Making's repo row and the `✓` chip (waits on 4).
