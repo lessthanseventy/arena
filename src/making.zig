@@ -583,6 +583,27 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     std.sort.insertion(Entry, out.items[from..out.n], {}, inLine);
 }
 
+/// The place in `given.goals` of the stack `card` is a step of, when it is built in one session
+/// and so rides the gate as one train; a stack of a session per step lands step by step.
+fn togetherOf(given: *const tickets.Plan, card: *const tickets.Card) ?usize {
+    const gi = tickets.stackOf(given, card) orelse return null;
+    return if (std.mem.eql(u8, given.goals[gi].stack.?, "one_session")) gi else null;
+}
+
+/// How far its stack has got, when `card`'s stage note says its together stack holds it.
+fn stackHold(b: *const tickets.Board, card: *const tickets.Card) ?tickets.StackCount {
+    if (std.mem.indexOf(u8, card.stage_note, "its stack") == null) return null;
+    const given = b.plan() orelse return null;
+    const gi = togetherOf(given, card) orelse return null;
+    return tickets.stackCount(given, given.goals[gi]);
+}
+
+/// The place among the entries from `from` of the first one of `repo`: one number a repo.
+fn repoRank(out: *const Found, from: usize, repo: []const u8) u32 {
+    for (out.items[from..out.n], 0..) |o, j| if (std.mem.eql(u8, o.repo orelse "", repo)) return @intCast(j);
+    return 0;
+}
+
 /// Sets `group` and `head` on the entries from `from`: each running gate with its train, and in the
 /// reviewed list each repo's coming batch of its own gate line, a stack's queued steps as one group.
 /// The reviewed list is ordered repo by repo.
@@ -605,7 +626,7 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
         } else if (card.gate_batch) |batch| {
             const repo = card.repo orelse "";
             const sep = if (repo.len > 0) " \u{b7} " else "";
-            if (tickets.stackOf(given, card)) |gi| {
+            if (togetherOf(given, card)) |gi| {
                 const epic = given.goals[gi].epic;
                 const count = tickets.stackCount(given, given.goals[gi]);
                 e.group = epic;
@@ -615,9 +636,9 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
             var n: usize = 0;
             for (out.items[from..out.n]) |o| {
                 const other = cardOf(b, o.ticket) orelse continue;
-                n += @intFromBool(other.gate_batch == batch and std.mem.eql(u8, other.repo orelse "", repo) and tickets.stackOf(given, other) == null);
+                n += @intFromBool(other.gate_batch == batch and std.mem.eql(u8, other.repo orelse "", repo) and togetherOf(given, other) == null);
             }
-            e.group = 0x8000_0000 | ((std.hash.Fnv1a_32.hash(repo) & 0x7f_ffff) << 8) | (batch & 0xff);
+            e.group = 0x8000_0000 | (repoRank(out, from, repo) << 16) | (batch & 0xffff);
             e.head = if (batch == 1)
                 headFor(out, "{s}{s}next gate \u{b7} {d}", .{ repo, sep, n })
             else
@@ -625,17 +646,7 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
         }
     }
     if (line != where_reviewed) return;
-    for (out.items[from..out.n], 0..) |*e, i| {
-        var rank: u32 = 0;
-        for (out.items[from..][0..i], 0..) |o, j| {
-            if (std.mem.eql(u8, o.repo orelse "", e.repo orelse "")) {
-                rank = @intCast(j);
-                break;
-            }
-            rank = @intCast(j + 1);
-        }
-        e.order = rank * 1_000_000 + @min(e.order, 999_999);
-    }
+    for (out.items[from..out.n]) |*e| e.order = repoRank(out, from, e.repo orelse "") * 1_000_000 + @min(e.order, 999_999);
 }
 
 fn headFor(out: *Found, comptime fmt: []const u8, args: anytype) []const u8 {
@@ -768,12 +779,9 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
     } else if (card.waiting_on) |on| {
         var said: [96]u8 = undefined;
         w.writeAll(on.say(&said)) catch {};
-    } else if (eql(u8, phase, "gate_queue") and std.mem.indexOf(u8, card.stage_note, "its stack") != null) {
-        w.writeAll("waits on its stack") catch {};
-        if (b.plan()) |given| if (tickets.stackOf(given, card)) |gi| {
-            const count = tickets.stackCount(given, given.goals[gi]);
-            w.print(" \u{b7} {d} of {d} in", .{ count.submitted, count.open }) catch {};
-        };
+    } else if (eql(u8, phase, "gate_queue") and stackHold(b, card) != null) {
+        const count = stackHold(b, card).?;
+        w.print("waits on its stack \u{b7} {d} of {d} in", .{ count.submitted, count.open }) catch {};
     } else if (eql(u8, phase, "gate_queue") and card.blocked_by.len > 0) {
         w.print("waits on #{d}", .{card.blocked_by[0]}) catch {};
     } else if (eql(u8, phase, "gate_queue")) {
@@ -1265,7 +1273,7 @@ test "each repo's gate line is its own batches, a stack one group, and a held ro
         \\{"id":4,"repo":"babylon","title":"D","status":"review","phase":"gate_queue","gate_batch":2,"epic_id":20,"stage_note":"waiting on its stack: #6 to be submitted","phase_detail":{"place":2,"batch":2}},
         \\{"id":5,"repo":"babylon","title":"E","status":"review","phase":"gate_queue","gate_batch":3,"epic_id":20,"phase_detail":{"place":3,"batch":3}},
         \\{"id":6,"repo":"babylon","title":"F","status":"doing","phase":"building","epic_id":20}
-        \\],"plan":{"now":[{"ticket":6,"state":"building"}],"next":[],"goals":[{"epic":20,"title":"S","stack":"one_session","total":3,"landed":0,"steps":[{"ticket":4,"state":"x"},{"ticket":5,"state":"x"},{"ticket":6,"state":"x"}]}],"ideas":[]}}
+        \\],"plan":{"now":[{"ticket":4,"state":"reviewing"},{"ticket":5,"state":"reviewing"},{"ticket":6,"state":"building"}],"next":[],"goals":[{"epic":20,"title":"S","stack":"one_session","total":3,"landed":0,"steps":[{"ticket":4,"state":"x"},{"ticket":5,"state":"x"},{"ticket":6,"state":"x"}]}],"ideas":[]}}
     );
     defer b.deinit();
     var found: Found = .{};
@@ -1275,8 +1283,8 @@ test "each repo's gate line is its own batches, a stack one group, and a held ro
         .{ 1, "arena \u{b7} next gate \u{b7} 1" },
         .{ 3, "arena \u{b7} then \u{b7} 1" },
         .{ 2, "babylon \u{b7} next gate \u{b7} 1" },
-        .{ 4, "babylon \u{b7} stack #20 \u{b7} 0 of 1 in" },
-        .{ 5, "babylon \u{b7} stack #20 \u{b7} 0 of 1 in" },
+        .{ 4, "babylon \u{b7} stack #20 \u{b7} 2 of 3 in" },
+        .{ 5, "babylon \u{b7} stack #20 \u{b7} 2 of 3 in" },
     };
     for (want, 0..) |w, i| {
         try std.testing.expectEqual(w[0], found.items[i].ticket);
@@ -1287,6 +1295,21 @@ test "each repo's gate line is its own batches, a stack one group, and a held ro
     var arena_only: Found = .{};
     collect(&b, .{ .repos = &.{"arena"} }, 0, .where, where_reviewed, &arena_only);
     try std.testing.expectEqual(@as(usize, 2), arena_only.n);
+}
+
+test "a stack of a session per step stays in its repo's batches" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":4,"repo":"babylon","title":"D","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"stage_note":"its stack waits","phase_detail":{"place":1,"batch":1}},
+        \\{"id":5,"repo":"babylon","title":"E","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":2,"batch":1}}
+        \\],"plan":{"now":[],"next":[],"goals":[{"epic":20,"title":"S","stack":"per_step","total":1,"landed":0,"steps":[{"ticket":4,"state":"x"}]}],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqualStrings("babylon \u{b7} next gate \u{b7} 2", found.items[0].head);
+    try std.testing.expectEqualStrings(found.items[0].head, found.items[1].head);
+    try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
 }
 
 const active_board =
