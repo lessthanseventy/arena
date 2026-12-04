@@ -201,13 +201,6 @@ poll() {
   done
   return 1
 }
-# A wait outside a check that times out fails the run too: what came after it ran on a screen it
-# did not expect, so its own failures would name the wrong cause.
-await() {
-  poll "$@" && return 0
-  ((checking)) || fail "waited for: $*"
-  return 1
-}
 shows() { screen | grep -qE -- "$1" }
 # A whole frame can still be the one before the last key's: what is gone is judged once two
 # captures a tenth of a second apart agree.
@@ -264,20 +257,7 @@ see() { await shows "$1" }
 lists() { shows '^(SESSIONS|KEYS)' || menu p s; see '^(SESSIONS|KEYS)' }
 gone() { await hides "$1" }
 
-fail() {
-  print "FAIL  $1"
-  screen | sed 's/^/      | /'
-  fails=$((fails + 1))
-}
-checking=0
-check() {
-  local name=$1 passed=0
-  shift
-  checking=1
-  "$@" && passed=1
-  checking=0
-  if ((passed)); then print "ok    $name"; else fail "$name"; fi
-}
+source $root/test/e2e-gate.zsh
 
 # the checks read sh's own prompt, not one handed down
 unset PS1
@@ -409,6 +389,7 @@ fresh() {
   start_world
 }
 section() {
+  section_close
   if [[ -n $E2E_ONLY && ! $1 =~ $E2E_ONLY ]]; then
     prev_ran=0
     return 1
@@ -451,6 +432,7 @@ if section "pick holds" fresh; then source $root/test/e2e.d/22-pick-holds.zsh; f
 if section "settle next" fresh; then source $root/test/e2e.d/23-settle-next.zsh; fi
 if section "babylon down" fresh; then source $root/test/e2e.d/24-babylon-down.zsh; fi
 
+section_close
 if ((sections_run == 0)); then
   print "FAIL  E2E_ONLY=$E2E_ONLY matched no section"
   fails=$((fails + 1))
