@@ -63,6 +63,33 @@ fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []co
     return lines.print("{s} · {s}:{d}", .{ word, at.session.name, win.index });
 }
 
+/// `text` without its `<…>` runs (a hook's injected markup), its spaces closed up, in `buf`.
+fn untagged(buf: []u8, text: []const u8) []const u8 {
+    var n: usize = 0;
+    var in_tag = false;
+    var space = true;
+    for (text) |c| {
+        if (c == '<') in_tag = true;
+        if (in_tag) {
+            if (c == '>') in_tag = false;
+            continue;
+        }
+        const blank = c == ' ' or c == '\n' or c == '\t';
+        if (blank and space) continue;
+        if (n == buf.len) break;
+        buf[n] = if (blank) ' ' else c;
+        n += 1;
+        space = blank;
+    }
+    return std.mem.trimEnd(u8, buf[0..n], " ");
+}
+
+test "a now line drops tag text and keeps the words between the tags" {
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("Stop hook feedback", untagged(&buf, "<task-notification> <summary>Stop hook feedback</summary> </task-notification>"));
+    try std.testing.expectEqualStrings("a b", untagged(&buf, "a <x\ny> b <unclosed"));
+}
+
 /// The lines of the thing `row` is, `ww` cells wide; none for a thing whose right is its rows.
 pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines) void {
     const b = &app.board.?;
@@ -102,10 +129,11 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
             } else lines.print("{s}{s}{s}", .{ item.stage orelse item.state, if (since.len > 0) " for " else "", since });
             var said: [64]u8 = undefined;
             const wait = if (item.stalled != null and onItsRun(app, item)) "waiting on its run" else if (item.stalled) |why| lines.print("stuck: {s}", .{why}) else if (item.waiting_on) |on| lines.print("{s}", .{on.say(&said)}) else "";
-            const doing = if (item.session) |at| blk: {
+            const doing = if (item.installing()) "installing the landed build" else if (item.session) |at| blk: {
                 const tool = at.doing orelse "";
                 const words = at.said orelse "";
-                break :blk lines.print("{s}{s}{s}", .{ tool, if (tool.len > 0 and words.len > 0) " · " else "", words });
+                var plain: [512]u8 = undefined;
+                break :blk lines.print("{s}", .{untagged(&plain, lines.print("{s}{s}{s}", .{ tool, if (tool.len > 0 and words.len > 0) " · " else "", words }))});
             } else "";
             win_detail.fill(app, lines, .{ .ticket = item.ticket, .title = item.name(), .wait = wait, .stage = stage, .claude = claudeLine(app, lines, item), .doing = doing, .steps = lines.print("{s}", .{@import("draw_tabs.zig").stagesSaid(item, &said)}) }, ww, 0);
         },

@@ -6228,6 +6228,35 @@ test "a ticket in flight has one right pane whether the pick is its in-flight ro
     for (0..a.n) |i| try std.testing.expectEqualStrings(a.items[i].text, b.items[i].text);
 }
 
+test "a landed ticket's card reads all four stages done and an install for its now line, a building one's drops tag text" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.deinit();
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[{"id":701,"repo":"arena","status":"try","stage":"installing","title":"Landed"},{"id":702,"repo":"arena","status":"doing","title":"Building"}],
+        \\"plan":{"now":[{"ticket":701,"repo":"arena","title":"Landed","state":"building","stage":"installing","session":{"said":"<task-notification> <summary>Stop hook feedback</summary>"}},
+        \\{"ticket":702,"repo":"arena","title":"Building","state":"building","session":{"said":"<task-notification> <summary>Stop hook feedback</summary>"}}],
+        \\"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    );
+    var landed: sheets.Lines = .{};
+    side.fill(&app, .{ .kind = .now, .ticket = 701, .item = 0 }, 60, &landed);
+    var building: sheets.Lines = .{};
+    side.fill(&app, .{ .kind = .now, .ticket = 702, .item = 1 }, 60, &building);
+    var saw_strip = false;
+    var saw_install = false;
+    for (landed.items[0..landed.n]) |line| {
+        if (std.mem.indexOf(u8, line.text, "● build  ● review  ● gate  ● land") != null) saw_strip = true;
+        if (std.mem.indexOf(u8, line.text, "installing the landed build") != null) saw_install = true;
+        try std.testing.expect(std.mem.indexOf(u8, line.text, "task-notification") == null);
+    }
+    try std.testing.expect(saw_strip and saw_install);
+    var saw_words = false;
+    for (building.items[0..building.n]) |line| {
+        try std.testing.expect(std.mem.indexOfScalar(u8, line.text, '<') == null);
+        if (std.mem.indexOf(u8, line.text, "Stop hook feedback") != null) saw_words = true;
+    }
+    try std.testing.expect(saw_words);
+}
+
 test "the ticket menu's group lines fall before the same items on a made row as on a to-do" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
