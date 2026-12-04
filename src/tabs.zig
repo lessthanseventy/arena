@@ -1085,6 +1085,31 @@ test "a landed thing babylon's groups leave out is still listed, in no goal" {
     try std.testing.expectEqual(@as(?u32, 9), s.rows[3].ticket);
 }
 
+test "golden board: Want's rail is the lines of its five panels in order, and each line's rows are as many as it counts" {
+    var b = try goldenBoard();
+    defer b.deinit();
+    const s = railOf(&b, .want, null, .{});
+    try std.testing.expect(s.n > 0);
+    try std.testing.expectEqual(sheets.Kind.line, s.rows[0].kind);
+    try std.testing.expectEqual(making.Panel.ideas, lineRow(s.rows[0]).panel);
+    var seen: [making.want_panels.len]bool = @splat(false);
+    var last: usize = 0;
+    for (s.rows[0..s.n]) |row| {
+        try std.testing.expectEqual(sheets.Kind.line, row.kind);
+        const panel = lineRow(row).panel;
+        const at = for (making.want_panels, 0..) |p, i| {
+            if (p == panel) break i;
+        } else return error.NotAWantPanel;
+        try std.testing.expect(at >= last);
+        last = at;
+        seen[at] = true;
+        const rows = railOf(&b, .want, .{ .kind = .line, .item = row.item }, .{});
+        const lone_note = rows.n == 1 and rows.rows[0].kind == .note;
+        try std.testing.expectEqual(row.count, if (lone_note) 0 else rows.n);
+    }
+    for (seen) |was| try std.testing.expect(was);
+}
+
 test "golden board: the scope keeps the rail to its repos, and the find line to what holds it" {
     var b = try goldenBoard();
     defer b.deinit();
