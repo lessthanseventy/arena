@@ -6118,3 +6118,42 @@ fn settleBack(deep_kind: sheets.Kind, deep_ticket: u32, deep_held: bool) !void {
     try std.testing.expectEqual(@as(usize, 1), view.deep_item);
     try std.testing.expectEqual(@as(usize, 3), view.deep_back);
 }
+
+test "a card's open interview lists its questions and y answers it as the Your move row's y does" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    app.term_w = 80;
+    app.view_w = 80;
+    app.view_h = 24;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[
+        \\{"id":4,"repo":"tlon","title":"d","status":"backlog","ask":{"id":9,"question":"Two things","options":[]}}
+        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"#4 tlon  asks: Two things\n1. Which?: A (recommended) · B. Risks: none\n2. When?: now · later (recommended). Risks: none",
+        \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{}"]},{"key":"c","label":"in words","argv":["babylon","answer","9","--words"],"needs":"words"}]}]}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 4 };
+
+    var head: App.CardHead = undefined;
+    modal_ctl.modalHead(&app, app.cardById(4).?, 70, true, &head);
+    var questions: usize = 0;
+    for (head.lines[0..head.n]) |line| questions += @intFromBool(std.mem.indexOf(u8, line, "(recommended)") != null);
+    try std.testing.expectEqual(@as(usize, 2), questions);
+
+    var buttons: [16]App.ModalButton = undefined;
+    var all: usize = 0;
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| all += @intFromBool(b.action == .take_all);
+    try std.testing.expectEqual(@as(usize, 1), all);
+
+    try modal_ctl.modalKey(&app, "y");
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+    var got: [512]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'answer_ask'") != null);
+    try std.testing.expect(app.flying("ask:9", 4) != null);
+}

@@ -81,10 +81,10 @@ test "a big title's every line has the row under it" {
 test "a card's title over two big lines is drawn plain" {
     var card: tickets.Card = .{ .id = 1, .title = "one two three four five six seven eight nine ten", .status = .todo };
     var head: app_mod.App.CardHead = .{};
-    modal_ctl.cardHeadOpen(&card, 30, 0, false, false, false, null, true, null, &head);
+    modal_ctl.cardHeadOpen(&card, 30, 0, false, null, false, false, null, true, null, &head);
     try std.testing.expectEqual(app_mod.App.CardHead.Kind.plain, head.kinds[0]);
     card.title = "one two three four";
-    modal_ctl.cardHeadOpen(&card, 30, 0, false, false, false, null, true, null, &head);
+    modal_ctl.cardHeadOpen(&card, 30, 0, false, null, false, false, null, true, null, &head);
     try std.testing.expectEqual(app_mod.App.CardHead.Kind.big, head.kinds[0]);
 }
 

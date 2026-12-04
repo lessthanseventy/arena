@@ -420,7 +420,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .fold => for (modal) |button| if (button.action == .details) {
                 _ = try bench.button(w, r, button.x, y, button.key, button.label, modal_ctl.onFold(app, card.?), r.tile);
             },
-            .options => for (modal) |button| if ((button.action == .option or button.action == .words) and button.y == y) {
+            .options => for (modal) |button| if ((button.action == .option or button.action == .words or button.action == .take_all) and button.y == y) {
                 const lit = button.action == .option and button.action.option == app.home.?.ask_pick;
                 _ = try bench.button(w, r, button.x, y, button.key, button.label, lit, r.tile);
             },
@@ -480,7 +480,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     var end = x0;
     var primary = true;
     for (modal) |button| {
-        if ((button.action == .option or button.action == .words or button.action == .sub or button.action == .details or button.action == .try_page) and button.y != foot) continue;
+        if ((button.action == .option or button.action == .words or button.action == .take_all or button.action == .sub or button.action == .details or button.action == .try_page) and button.y != foot) continue;
         if (button.action == .step or button.action == .moved or button.action == .pick or button.action == .row_ok or button.action == .row_no) continue;
         _ = try bench.button(w, r, button.x, button.y, button.key, button.label, primary and button.action != .close, r.ground);
         if (button.action != .close) primary = false;

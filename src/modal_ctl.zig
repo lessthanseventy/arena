@@ -210,7 +210,7 @@ pub fn modalCard(app: *const App) ?*const tickets.Card {
 /// Fills `head` with the card's title whole, its repo, priority, stage, holder and age, what blocks
 /// it, the question it asks with its options, and what it was sent back for.
 pub fn cardHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, head: *CardHead) void {
-    cardHeadOpen(card, inner, epoch, words, true, false, null, false, null, head);
+    cardHeadOpen(card, inner, epoch, words, null, true, false, null, false, null, head);
 }
 
 /// Where babylon serves ticket `id`'s page to try it, on its own port.
@@ -239,7 +239,7 @@ pub fn showsAsk(app: *const App, id: u32) bool {
 
 /// `cardHead`; a to-try card with a try sheet leads with it and its checks, and `details` says
 /// whether the facts it folds under its `details` row are in.
-pub fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
+pub fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?[]const u8, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     head.* = .{};
     if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
         if (moved) |other| movedLine(head, other);
@@ -247,10 +247,10 @@ pub fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: 
         checkHead(card, ask_first, inner, squeeze, head);
         head.fold = head.n;
         head.add(.fold, "", .{});
-        if (details) factsHead(card, inner, epoch, words, squeeze, big, null, head);
+        if (details) factsHead(card, inner, epoch, words, interview, squeeze, big, null, head);
         return;
     };
-    factsHead(card, inner, epoch, words, squeeze, big, moved, head);
+    factsHead(card, inner, epoch, words, interview, squeeze, big, moved, head);
     checkHead(card, ask_first, inner, squeeze, head);
 }
 
@@ -274,7 +274,7 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
     head.add(.page, "", .{});
 }
 
-fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
+fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?[]const u8, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     const letters = bench.bigRoom(inner);
     // kitty cannot even out the middle lines of a block of three or more big lines
     if (big and text_mod.cells(card.title) <= 2 * letters) head.wrapBig(card.title, letters) else head.wrap(.plain, card.title, inner, head.lines.len);
@@ -312,8 +312,12 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, s
             var age: [8]u8 = undefined;
             head.add(.dim, "waiting {s}", .{waited(&age, epoch - at)});
         }
+        if (interview) |questions| {
+            var rest = std.mem.splitScalar(u8, questions, '\n');
+            while (rest.next()) |question| head.wrap(.dim, question, inner, 3);
+        }
         head.options = head.n;
-        for (0..@min(ask.options.len, max_ask_options) + @intFromBool(words)) |_| head.add(.options, "", .{});
+        for (0..@min(ask.options.len, max_ask_options) + @intFromBool(interview != null) + @intFromBool(words)) |_| head.add(.options, "", .{});
     }
     if (card.status == .done) {
         head.add(.dim, "", .{});
@@ -369,7 +373,8 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
         }
         squeeze = .{ .rows = rect.h -| 4 -| claude -| note_rows -| after -| 1, .pick = pick, .rect_w = rect.w };
     }
-    cardHeadOpen(card, inner, app.epoch, words, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, if (app.board) |*b| b.movedOn(card) else null, head);
+    const questions: ?[]const u8 = if (askAll(app, card)) |a| a.need.questions else null;
+    cardHeadOpen(card, inner, app.epoch, words, questions, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, if (app.board) |*b| b.movedOn(card) else null, head);
     win_detail.stackHead(app, card, head);
     if (card.isEpic()) win_detail.epicHead(app, card, head);
     var close_id: [24]u8 = undefined;
@@ -467,6 +472,14 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
                 if (y >= foot or n == out.len) break;
                 out[n] = .{ .action = .{ .option = @intCast(number) }, .key = "123456789"[number - 1 ..][0..1], .label = option, .x = x, .y = y };
                 n += 1;
+            }
+            if (askAll(app, card)) |a| {
+                const y = rect.y + 1 + @as(u16, @intCast(line + shown));
+                if (y < foot and n < out.len) {
+                    out[n] = .{ .action = .take_all, .key = a.action.key, .label = a.action.label, .x = x, .y = y };
+                    n += 1;
+                }
+                shown += 1;
             }
             if (words) |w| {
                 const y = rect.y + 1 + @as(u16, @intCast(line + shown));
@@ -704,6 +717,16 @@ pub fn askWords(app: *const App, card: *const tickets.Card) ?struct { need: []co
     return null;
 }
 
+/// The Your move item of `card`'s open interview and its take-every-recommended action, as babylon gives them.
+pub fn askAll(app: *const App, card: *const tickets.Card) ?struct { need: *const tickets.Need, action: tickets.Action } {
+    const ask = card.ask orelse return null;
+    if (ask.options.len > 0) return null;
+    const b = if (app.board) |*b| b else return null;
+    const need = b.askNeed(card.id) orelse return null;
+    for (need.actions) |action| if (action.argv != null and action.needs == null and std.mem.eql(u8, action.key, "y")) return .{ .need = need, .action = action };
+    return null;
+}
+
 const answers = [max_ask_options][]const u8{ "answer 1", "answer 2", "answer 3", "answer 4", "answer 5", "answer 6", "answer 7", "answer 8", "answer 9" };
 
 /// The window of the Claude holding `card`, when there is one.
@@ -755,6 +778,11 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
                 return;
             }
             try app.answerAsk(ask.id, choice);
+        },
+        .take_all => {
+            const a = askAll(app, modalCard(app) orelse return) orelse return;
+            view.detail = null;
+            if (app.takeOff(a.need.id, a.need.ticket, a.action.label)) _ = try app.runNeed(a.need.id, a.action.argv.?);
         },
         .words => {
             const w = askWords(app, modalCard(app) orelse return) orelse return;
@@ -944,6 +972,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
         if (is(key, &.{"\t"})) view.ask_pick = if (view.ask_pick < @min(ask.options.len, max_ask_options)) view.ask_pick + 1 else 1;
         if (isOpen(key)) return pressModal(app, .{ .option = @min(view.ask_pick, @as(u8, @intCast(@min(ask.options.len, max_ask_options)))) });
     };
+    if (askAll(app, card) != null and is(key, &.{"y"})) return pressModal(app, .take_all);
     if (askWords(app, card)) |w| if (is(key, &.{w.action.key})) return pressModal(app, .words);
     const claude_key = claudeKey(app, card);
     const action: ?ModalAction = if (isOpen(key)) .{ .card = .go } else if (is(key, &.{"G"})) .{ .card = .give } else if (is(key, &.{"H"})) .{ .card = .handoff } else if (is(key, &.{"e"})) .{ .card = .edit } else if (is(key, &.{"p"})) .{ .card = .priority } else if (is(key, &.{"x"})) .{ .card = .close } else if (is(key, &.{"r"}) and !needHasKey(app, "r")) .{ .card = .reopen } else if (is(key, &.{"y"}) and heldCard(card)) .{ .card = .land } else if (is(key, &.{"s"}) and heldCard(card)) .{ .card = .send_back } else if (is(key, &.{"w"}) and inPipeline(card)) .{ .card = .pull } else if (is(key, &.{"u"}) and queued(card)) .{ .card = .bump } else if (is(key, &.{claude_key}) and card.status != .@"try" and claudeOf(app, card) != null) .claude else null;
