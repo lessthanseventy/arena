@@ -283,3 +283,27 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
     if (again) if (sheet.picked(view.plan_pick)) |row| try plan_ctl.planAct(app, row, "\r");
     return true;
 }
+
+test "the units' pick is the pick ground with a ▌ while the panel has the keys, raised with none when gone deeper, and the panel for the rest" {
+    const board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"machine":{"temp":60,"slots":{"allowed":4,"of":4,"cut_for":null},"units":[
+        \\{"repo":"arena","unit":null,"active":null,"since":null,"failed":null,"build":"6f2f6c1","main":"6f2f6c1"},
+        \\{"repo":"babylon","unit":null,"active":null,"since":null,"failed":null,"build":"6f2f6c1","main":"6f2f6c1"}]},
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.board = board;
+    defer app.board.?.deinit();
+    const r = bench.roles();
+    const rect: Rect = .{ .x = 0, .y = 0, .w = 60, .h = 6 };
+    for ([_]bool{ false, true }) |deep| {
+        var buf: [8192]u8 = undefined;
+        var w: Writer = .fixed(&buf);
+        try unitsBox(&app, &w, r, rect, 0, deep);
+        const picked = try bench.probe(w.buffered(), 1, 1);
+        try std.testing.expectEqual(@as(u21, if (deep) ' ' else '▌'), picked.cp);
+        try std.testing.expectEqual(if (deep) r.raised else r.pick, picked.bg);
+        try std.testing.expectEqual(if (deep) r.raised else r.pick, (try bench.probe(w.buffered(), 58, 1)).bg);
+        try std.testing.expectEqual(r.panel, (try bench.probe(w.buffered(), 1, 2)).bg);
+    }
+}

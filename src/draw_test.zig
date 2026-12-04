@@ -3169,3 +3169,29 @@ test "Making narrowed to a goal says in the list's own title how many of all, an
     try std.testing.expect(anyRow(&all.grid, "building · 2 ") != null);
     try std.testing.expect(anyRow(&all.grid, " of 2") == null);
 }
+
+test "a rail row's pick is the pick ground with a ▌ while the plan has the keys, raised with none once the column has them, and the panel when not picked" {
+    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
+    defer board.deinit();
+    const r = bench.roles();
+    const row: sheets.Row = .{ .kind = .head, .text = "x" };
+    const Case = struct { focus: @FieldType(model.HomeView, "focus"), lit: bool, cp: u21, bg: theme.RGB };
+    const cases = [_]Case{
+        .{ .focus = .plan, .lit = true, .cp = '▌', .bg = r.pick },
+        .{ .focus = .orchestrator, .lit = true, .cp = ' ', .bg = r.raised },
+        .{ .focus = .plan, .lit = false, .cp = ' ', .bg = r.panel },
+    };
+    for (cases) |c| {
+        var app = homeApp(&board);
+        defer app.grab.deinit(std.testing.allocator);
+        app.term_w = 200;
+        app.home.?.focus = c.focus;
+        var buf: [4096]u8 = undefined;
+        var w: Writer = .fixed(&buf);
+        try draw_tabs.rowLine(&app, &w, r, row, 2, 1, 20, c.lit);
+        const cell = try bench.probe(w.buffered(), 2, 1);
+        try std.testing.expectEqual(c.cp, cell.cp);
+        try std.testing.expectEqual(c.bg, cell.bg);
+        try std.testing.expectEqual(c.bg, (try bench.probe(w.buffered(), 21, 1)).bg);
+    }
+}

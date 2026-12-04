@@ -683,3 +683,26 @@ test "the wide count of a narrowed line is found by its label, and none where no
     try std.testing.expectEqual(@as(?usize, 2), wideCount(&board, narrowed, .where, building.?));
     try std.testing.expectEqual(@as(?usize, null), wideCount(&board, narrowed, .where, .{ .label = "no such line" }));
 }
+
+test "a narrowed backlog line's wide count is its own line's, found by its goal, not the line at its place" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[
+        \\{"id":1,"repo":"arena","title":"a1","status":"backlog","epic_id":10},
+        \\{"id":2,"repo":"arena","title":"a2","status":"backlog","epic_id":20},
+        \\{"id":3,"repo":"arena","title":"a3","status":"backlog","epic_id":20},
+        \\{"id":4,"repo":"arena","title":"a4","status":"backlog"}],
+        \\"plan":{"now":[],"next":[],"ideas":[],"goals":[
+        \\{"epic":10,"title":"goal A","total":1,"landed":0,"steps":[]},
+        \\{"epic":20,"title":"goal B","total":2,"landed":0,"steps":[]}]}}
+    );
+    defer board.deinit();
+    const narrowed: making.Scope = .{ .goal = 1 };
+    var ls: making.Lines = undefined;
+    making.lines(&board, narrowed, .backlog, &ls);
+    var b_line: ?making.Line = null;
+    for (ls.items[0..ls.n]) |l| if (std.mem.eql(u8, l.label, "goal B")) {
+        b_line = l;
+    };
+    try std.testing.expectEqual(@as(?usize, 2), wideCount(&board, narrowed, .backlog, b_line.?));
+    try std.testing.expectEqual(@as(?usize, null), wideCount(&board, narrowed, .backlog, .{ .label = "goal Z", .epic = 99 }));
+}
