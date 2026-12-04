@@ -552,7 +552,7 @@ test "the switcher: s opens it, j k move, J K move a session, x asks, a typed ke
     try std.testing.expect(app.menu != null);
 }
 
-test "the switcher lists Claudes waiting first, and one whose ticket has landed last and says so" {
+test "the switcher lists a waiting Claude whose ticket is gone or done after a working one, and says it landed" {
     const gpa = std.testing.allocator;
     var app: App = .{ .gpa = gpa, .io = undefined, .tmux_in = undefined };
     app.board = try tickets.Board.parse(gpa,
@@ -583,6 +583,14 @@ test "the switcher lists Claudes waiting first, and one whose ticket has landed 
     var buf: [200]u8 = undefined;
     try std.testing.expectEqualStrings("#3010 landed · t3010-gone-ticket", app.claudeLabel(&buf, rows[2].claude));
     try std.testing.expectEqualStrings("#5 Open one", app.claudeLabel(&buf, rows[1].claude));
+}
+
+test "with no board yet, a Claude on a ticket's branch is not called landed" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    var win: Window = .{ .id = 1, .claude = .waiting, .name = @constCast("t3010-gone-ticket") };
+    try win.know(std.testing.allocator, 1, 0, 0, 0, 0, "\t\t\t\tt3010-gone-ticket");
+    defer std.testing.allocator.free(win.info);
+    try std.testing.expectEqual(@as(?u32, null), app.landedTicket(&win));
 }
 
 test "a gate modal's scroll stops at the last line of the output it scrolls" {

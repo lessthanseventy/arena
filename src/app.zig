@@ -4026,10 +4026,16 @@ pub const App = struct {
     pub const max_rows = 128;
 
     /// The ticket id a Claude's branch names when that ticket has landed or closed: its card is
-    /// gone from the board or done. A Claude on `main` or on an open ticket has none.
+    /// gone from the board or done. A Claude on `main` or on an open ticket has none, nor any
+    /// before a board has come: no board is not a board without its card.
     pub fn landedTicket(app: *const App, win: *const Window) ?u32 {
+        if (app.board == null) return null;
         const id = std.fmt.parseInt(u32, branchTicket(win.text(.branch)) orelse return null, 10) catch return null;
-        const card = app.ticketCard(id) orelse return id;
+        const card = app.ticketCard(id) orelse {
+            // a ticket put back to the backlog is off the board's cards but not landed
+            for (app.board.?.backlog()) |c| if (c.id == id) return null;
+            return id;
+        };
         return if (card.status == .done) id else null;
     }
 
