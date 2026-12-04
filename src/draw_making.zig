@@ -8,6 +8,7 @@ const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const keys = @import("keys.zig");
 const making = @import("making.zig");
+const mades = @import("made.zig");
 const sheets = @import("plan.zig");
 const tabs = @import("tabs.zig");
 const draw = @import("draw.zig");
@@ -99,9 +100,13 @@ pub fn layout(inner: Rect, need: []const Need) ?Layout {
     return out;
 }
 
-/// The panels the tab shown draws: Making's or Want's.
+/// The panels the tab shown draws: Making's, Want's or Made's.
 pub fn panelsOf(app: *const App) []const making.Panel {
-    return if (plan_ctl.tabShown(app) == .want) &making.want_panels else &making.panels;
+    return switch (plan_ctl.tabShown(app)) {
+        .want => &making.want_panels,
+        .made => &making.made_panels,
+        else => &making.panels,
+    };
 }
 
 /// What each of the panels needs, by its longest line and how many it has.
@@ -137,7 +142,7 @@ pub fn pickedLine(app: *const App, sheet: *const sheets.Sheet) ?struct { panel: 
 
 fn scopeOf(app: *const App) making.Scope {
     const see = plan_ctl.planSee(app);
-    return .{ .repos = see.repos, .find = see.find, .goal = see.goal };
+    return .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch };
 }
 
 /// What the counts are narrowed to, `babylon` or `no goal` or `bus · babylon`; empty for all.
@@ -338,6 +343,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         const goals_end = try headGoals(app, w, r, inner_x + 1, lay.head, head_end, scope);
         try draw.sayCut(w, goals_end, lay.head, making.headWords(b, scope, app.epoch, &head_buf), head_end -| goals_end, r.text, r.panel, false);
     }
+    if (plan_ctl.tabShown(app) == .made) if (b.release()) |rel| {
+        try draw.sayCut(w, inner_x + 1, lay.head, mades.releaseWords(rel, &head_buf), head_end -| (inner_x + 1), if (rel.done) r.landed else r.text, r.panel, false);
+    };
     try bench.say(w, inner_x + inner_w -| (cellCount(auto_said) + 1), lay.head, auto_said, r.dim, r.panel, false);
 
     try repoRow(app, w, r, lay);
@@ -404,7 +412,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     }
     if (lay.card) |card| {
         const picked: ?sheets.Row = if (deep) (if (sheet.picked(view.plan_pick)) |row| row.* else null) else null;
-        const shown: sheets.Row = if (picked) |row| row else tabs.entryRow(given, found.items[0].ticket, null);
+        const shown: sheets.Row = if (picked) |row| row else tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
         if (shown.ticket != null) {
             app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
             try draw_tabs.cardPane(app, w, r, &shown, card.x, card.y + 1, card.w -| 1, card.h -| 2);
@@ -492,6 +500,11 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
             1 => r.building,
             2, 3, 4, 5 => r.checking,
             else => r.landed,
+        },
+        .verdicts => switch (i) {
+            0 => r.you,
+            1 => r.landed,
+            else => r.failed,
         },
         else => r.text,
     };

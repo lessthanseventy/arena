@@ -3325,8 +3325,8 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
     try eq(tabs.Tab.made, view.tab);
     try eq(@as(usize, 0), view.plan_pick);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(sheets.Kind.made, sheet.picked(0).?.kind);
-    try eq(@as(?u32, 5), sheet.picked(0).?.ticket);
+    try eq(sheets.Kind.line, sheet.picked(0).?.kind);
+    try eq(making_mod.Panel.verdicts, tabs.lineRow(sheet.picked(0).?.*).panel);
 
     try plan_ctl.planKey(&app, "\t");
     try eq(tabs.Tab.lately, view.tab);

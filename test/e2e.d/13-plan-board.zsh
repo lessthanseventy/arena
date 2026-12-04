@@ -86,18 +86,26 @@ see '#7 +Lights'
 outer resize-window -t o -x 121 -y 24
 
 key Tab
-check "Tab shows Made, its head counting what is not yet tried, an untried thing unmarked" see 'landed · 1 not tried yet'
-check "and with no verdict word, only how long ago it landed" see '▌  Fresh lights +[0-9]+[a-z][0-9]* +│'
-check "one that works" see '✔ Door chime +works'
-check "and one that is not right" see '✗ Slow redraw +not right'
-check "the picked thing's lines on the right, its verdict among them" see 'verdict +● not tried yet'
-check "and the keys of a made thing" see '╰ ⌃space menu   y works   n not right   space card'
+check "Tab shows Made as panels: verdicts, not tried by goal, landed by day" see '╭─ verdicts ─'
+check "each verdict line counts its things, the untried one first" see 'not tried yet +1 '
+check "and the day panel" see '─ landed ─'
+check "under the panels, the picked line's things: an untried one with no verdict word, only how long ago it landed" see 'Fresh lights +arena +[0-9]+[a-z][0-9]* +│'
+check "the first one's lines on the right, its verdict among them" see 'verdict +● not tried yet'
 key j
-check "j picks the next landed thing" see 'verdict +✔ works'
+check "j picks the next verdict line: one that works" see '✔ Door chime +tlon +works'
 key j
-check "and the next" see 'verdict +✗ not right'
+check "and the next: one that is not right" see '✗ Slow redraw +arena +not right'
+key Enter
+check "⏎ goes into its list, with the keys of a made thing" see '╰ ⌃space menu   ← back   y works   n not right   space card'
+key Escape
+click ${(z)$(spot 'earlier  ')}
+check "a click on a day line picks it" see '▌ earlier'
+key Enter
+key j
+key j
 key j
 check "a landed thing with no check is marked landed and is no count of not tried" see 'verdict +✔ landed, nothing to try'
+key Escape
 key Tab
 check "Tab on Made shows Lately: what the machine did, newest first" see '▌ +Second landing passed the gate'
 check "among the orchestrator's moves, each by its why" see 'doors after lights'
@@ -117,12 +125,12 @@ check "shift-Tab goes back to Want" see '╭─ ideas ─'
 key BTab
 check "and again to Lately" see 'doors after lights'
 key BTab
-check "and to Made" see 'landed · 1 not tried yet'
+check "and to Made" see '╭─ verdicts ─'
 key BTab
 check "and to Making" see 'for what › '
 mouse_tab() { local at=$(spot "$1"); click ${(z)at} }
 mouse_tab ' Made '
-check "a click on the Made label shows Made" await shows 'landed · 1 not tried yet'
+check "a click on the Made label shows Made" await shows '╭─ verdicts ─'
 mouse_tab ' Want '
 check "a click on the Want label shows Want" await shows '╭─ ideas ─'
 mouse_tab ' Making '
@@ -130,7 +138,7 @@ check "and on the Making label shows Making" await shows 'for what › '
 
 mouse 35 118 1 M
 key Tab
-check "each tab keeps its own pick: Made has the thing it was left on" see '▌✔ Quiet fix'
+check "each tab keeps its own pick: Made has the line it was left on" see '▌ earlier'
 key Tab
 key Tab
 key j

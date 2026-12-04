@@ -2162,9 +2162,11 @@ test "a word every row would say is left out: a plain idea's, an untried thing's
 
     var made = try planGridOn(&board, 120, .made);
     defer made.app.grab.deinit(std.testing.allocator);
-    try std.testing.expect(anyRow(&made.grid, "1 not tried yet") != null);
+    try std.testing.expect(anyRow(&made.grid, "not tried yet") != null);
     try std.testing.expect(anyRow(&made.grid, "try it") == null);
-    try std.testing.expect(made.grid.find(anyRow(&made.grid, "omega landed").?, 0, 60, "works") != null);
+    var works = try planGridInto(&board, 120, .made, .verdicts, 1);
+    defer works.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(works.grid.find(anyRow(&works.grid, "omega landed").?, 0, 90, "works") != null);
 
     var making = try planGridOn(&board, 120, .making);
     defer making.app.grab.deinit(std.testing.allocator);
@@ -2396,14 +2398,22 @@ test "the right pane's text pages on while there is more of it, and back" {
     // the wheel over the pane moves its text, and over the list the pick, as before
     out = .fixed(&buf);
     try planView(&app, &out, app.home.?);
+    // Made draws panels, whose card takes the wheel only with a line gone into
+    app.home.?.deep = true;
+    app.home.?.deep_kind = .line;
+    app.home.?.deep_item = tabs.lineItem(.verdicts, 0);
+    app.home.?.plan_pick = 0;
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     const f = draw_tabs.frame(&app, &sheet);
+    const card = draw_tabs.makingLayout(&app, &sheet).?.card.?;
     const pick = app.home.?.plan_pick;
-    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = f.x + f.rail + 6, .y = f.y + 3, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = card.x + 4, .y = card.y + 3, .release = false }));
     try std.testing.expectEqual(@as(usize, 3), app.side_scroll);
     try std.testing.expectEqual(pick, app.home.?.plan_pick);
-    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 64, .x = f.x + f.rail + 6, .y = f.y + 3, .release = false }));
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 64, .x = card.x + 4, .y = card.y + 3, .release = false }));
     try std.testing.expectEqual(@as(usize, 0), app.side_scroll);
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = f.x + 3, .y = f.y + 3, .release = false }));
     try std.testing.expectEqual(@as(usize, 0), app.side_scroll);

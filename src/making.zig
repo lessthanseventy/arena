@@ -5,6 +5,7 @@ const std = @import("std");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const wants = @import("want.zig");
+const mades = @import("made.zig");
 
 pub const Panel = enum(u8) {
     goals,
@@ -16,6 +17,9 @@ pub const Panel = enum(u8) {
     parked,
     backlog,
     waits,
+    verdicts,
+    untried,
+    days,
 
     pub fn title(p: Panel) []const u8 {
         return switch (p) {
@@ -28,6 +32,9 @@ pub const Panel = enum(u8) {
             .parked => "parked",
             .backlog => "backlog",
             .waits => "waits on",
+            .verdicts => "verdicts",
+            .untried => "not tried, by goal",
+            .days => "landed",
         };
     }
 };
@@ -37,6 +44,9 @@ pub const panels = [_]Panel{ .goals, .where };
 
 /// Want's panels, which the same widget draws.
 pub const want_panels = [_]Panel{ .ideas, .will_start, .parked, .backlog, .waits };
+
+/// Made's panels, which the same widget draws.
+pub const made_panels = [_]Panel{ .verdicts, .untried, .days };
 
 /// The most panels any tab draws.
 pub const max_panels = want_panels.len;
@@ -129,6 +139,8 @@ pub const Scope = struct {
     /// The goal the counts and the list are narrowed to: its place in `plan.goals`, or `no_goal` for
     /// tickets in none; the goals panel ignores it so another goal can be picked.
     goal: ?u16 = null,
+    /// The second ages and days are counted from, for the panels that bucket by when.
+    epoch: i64 = 0,
 
     pub fn has(scope: Scope, repo: ?[]const u8) bool {
         if (scope.repos.len == 0) return true;
@@ -338,6 +350,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
         },
         .units, .waiting => {},
         .ideas, .will_start, .parked, .backlog, .waits => wants.lines(b, scope, panel, out),
+        .verdicts, .untried, .days => mades.lines(b, scope, panel, out),
     }
 }
 
@@ -356,7 +369,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const from = out.n;
     collectLine(b, scope, epoch, panel, line, out);
     for (out.items[from..out.n]) |*entry| settle(b, given, entry);
-    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0);
+    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     if (panel == .where) groupEntries(b, out, from, line);
     for (out.items[from..out.n]) |*e| {
@@ -456,6 +469,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         },
         .units, .waiting => {},
         .ideas, .will_start, .parked, .backlog, .waits => wants.collect(b, scope, panel, line, out),
+        .verdicts, .untried, .days => mades.collect(b, scope, panel, line, out),
     }
 }
 

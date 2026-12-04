@@ -505,14 +505,14 @@ pub fn planSee(app: *const App) tabs.See {
     if (hasPanels(tabShown(app))) {
         const repos = if (view.making_repo > 0 and view.making_repo <= row.len) row[view.making_repo - 1 ..][0..1] else planScope(app);
         const goal = if (app.board) |*b| making.goalOfEpic(b, view.making_goal) else null;
-        return .{ .repos = repos, .find = app.findText(), .goal = goal };
+        return .{ .repos = repos, .find = app.findText(), .goal = goal, .epoch = app.epoch };
     }
     return .{ .repos = planScope(app), .find = app.findText() };
 }
 
-/// Whether `tab` is drawn as panels over a list, under a repo row: Making and Want.
+/// Whether `tab` is drawn as panels over a list, under a repo row: Making, Want and Made.
 pub fn hasPanels(tab: tabs.Tab) bool {
-    return tab == .making or tab == .want;
+    return tab == .making or tab == .want or tab == .made;
 }
 
 /// The goal the pick is on in Making's goals panel becomes the goal its counts and list are

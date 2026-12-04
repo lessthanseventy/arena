@@ -771,7 +771,6 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     switch (row.kind) {
         .blank => return,
         .head => return draw.sayCut(w, x + 1, y, row.text, width -| 2, r.dim, bg, true),
-        .release => return releaseRow(app, w, r, row, x, y, width),
         else => {},
     }
     var words: tabs.Words = .{};
@@ -907,7 +906,7 @@ fn pips(app: *const App, w: *Writer, r: theme.Roles, stage: Stage, x: usize, y: 
 }
 
 fn showsId(row: sheets.Row) bool {
-    return row.kind != .goal and row.kind != .made_goal and row.kind != .idea and row.kind != .event and !row.named;
+    return row.kind != .goal and row.kind != .idea and row.kind != .event and !row.named;
 }
 
 /// What a row says at its right end: its bar's landed of total, its count, or its state and how long,
@@ -921,31 +920,11 @@ pub fn rightOf(line: tabs.Line, buf: []u8) []const u8 {
     return line.state;
 }
 
-/// A row of the release card: its label on the left margin, its count right-aligned, `⚑ you` by
-/// the count of what waits on the human, and the progress `N/M  P%` on the title's right.
-fn releaseRow(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: usize, y: u16, width: usize) !void {
-    const rel = app.board.?.release() orelse return;
-    const end = x + width -| 2;
-    var buf: [32]u8 = undefined;
-    const right = switch (row.part) {
-        tabs.release_title => rel.progress(&buf),
-        tabs.release_ready => "",
-        else => std.fmt.bufPrint(&buf, "{d}", .{row.count}) catch "",
-    };
-    const right_w = cellCount(right);
-    const ink = if (row.part == tabs.release_ready) (if (rel.done) r.landed else r.dim) else if (row.part == tabs.release_title) r.text else r.dim;
-    try draw.sayCut(w, x + 1, y, row.text, (end -| right_w -| 1) -| (x + 1), ink, r.panel, row.part == tabs.release_title);
-    const lit = if (row.part == tabs.release_title) (if (rel.done) r.landed else r.text) else if (row.count == 0) r.dim else r.text;
-    if (right_w > 0) try bench.say(w, end -| right_w, y, right, lit, r.panel, row.part == tabs.release_title);
-    if (row.part == tabs.release_to_try and row.count > 0 and width > 30) try bench.say(w, end -| right_w -| 8, y, "⚑ you", r.you, r.panel, true);
-}
-
 /// The cells `row` needs for its whole name beside what `rowLine` puts at its right.
 fn rowWidth(app: *const App, row: sheets.Row) usize {
     switch (row.kind) {
         .blank => return 0,
         .head => return cellCount(row.text) + 2,
-        .release => return cellCount(row.text) + 14,
         else => {},
     }
     var words: tabs.Words = .{};
@@ -995,7 +974,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
                 add(out, &n, "w", "to next", "w");
                 add(out, &n, "space", "card", " ");
             },
-            .goal, .made_goal => add(out, &n, "space", "card", " "),
+            .goal => add(out, &n, "space", "card", " "),
             .line => if (!view.deep) {
                 add(out, &n, "⏎", "into the list", "\r");
                 add(out, &n, "h l", "panel", "l");

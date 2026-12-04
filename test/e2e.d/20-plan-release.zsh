@@ -1,4 +1,4 @@
-# The release card at the head of Made: the open release's counts; `c` cuts it and `p` pushes it once it is done, each after asking, through babylon; an ask picked on Made keeps its own `c`.
+# The release on the head line of Made: the open release's counts; `c` cuts it and `p` pushes it once it is done, each after asking, through babylon; an ask picked on Made keeps its own `c`.
 next_board
 plan_home
 look
@@ -10,10 +10,9 @@ board_json <<BOARD
 $planless}
 BOARD
 key Tab
-check "Made opens with the release's card: its progress as N/M and P%" await shows 'R7 · open +31/44 +70%'
-check "a row per count" see 'landed, to try .*4'
-check "what waits on the human is marked in words" see '⚑ you'
-check "and the push is not yet, with what is left" see 'ready to push: not yet \(13 left\)'
+check "Made opens with the release on its head line: its progress as N/M and P%" await shows 'R7 · open +31/44 +70%'
+check "what is left to try and in line" see '4 to try · 7 in line'
+check "and the push is not yet, with what is left" see 'not ready to push \(13 left\)'
 check "the foot offers c to cut" see 'c cut release'
 check "and not p to push" gone 'p push'
 key p
@@ -40,7 +39,7 @@ board_json <<BOARD
 "release":{"name":"R7","tried":27,"to_try":4,"in_line":7,"building":0,"to_do":0,"total":44,"done":false},
 $planless}
 BOARD
-check "with an ask picked, the foot does not offer to cut" await gone 'c cut release'
+check "↑ picks the ask above the panels" await eval 'key Up; zselect -t 50; shows "▌ ▲ #307"'
 key c
 check "c answers the ask, as it did" await last 'answer 6 c'
 check "and cuts nothing" eval "! grep -q 'release cut' $tmp/babylon"

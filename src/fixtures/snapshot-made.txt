@@ -3,38 +3,38 @@
   3 need you ·   ▲ #1136 arena  asks: fold the stack or keep it open?                                                      1 fold    · +2
   6 working · ◆ Plan #1135: Idea: a small suggestions TUI in the ecosystem: what you might try, do or send to…  ◷ waiting for…   now · +5
 
- ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ────────┬─ made #1141 ───────────────────────────────────────────────────────────────────────╮
- │ landed · 1 not tried yet                         │  The orchestrator's suggest tool: 1–6 suggestions it writes after each turn,       │
- │▌  suggest tool                              1h56 │  carried in board.json                                                             │
- │ ✔ checks answered in chat           works  17h11 │                                                                                    │
- │ ✗ plan replaces the board       not right     1d │  The orchestrator writes a few suggestions after each turn.                        │
- │                                                  │                                                                                    │
- │                                                  │  landed   1h56 · live                                                              │
- │                                                  │  verdict  ● not tried yet                                                          │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- │                                                  │                                                                                    │
- ╰ ⌃space menu   y works   n not right   space card ┴────────────────────────────────────────────────────────────────────────────────────╯
+ ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────╮
+ │                                                                                                     auto started 2 of 6 · 6 in flight │
+ │  all ·  arena ·  babylon                                                                                                     [ ] repo │
+ │╭─ verdicts ───────────────────────────────╮╭─ not tried, by goal ───────────────────────╮╭─ landed ──────────────────────────────────╮│
+ ││▌ not tried yet                         1 ││  no goal                                 1 ││  today                                  1 ││
+ ││  works                                 1 ││                                            ││  yesterday                              1 ││
+ ││  not right                             1 ││                                            ││  this week                              1 ││
+ ││                                          ││                                            ││  earlier                                0 ││
+ │╰──────────────────────────────────────────╯╰────────────────────────────────────────────╯╰───────────────────────────────────────────╯│
+ │╭─ not tried yet · 1 ───────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
+ ││     suggest tool                                                babylon  1h56 ││The orchestrator's suggest tool: 1–6 suggestions    ││
+ ││                                                                               ││it writes after each turn, carried in board.json    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││The orchestrator writes a few suggestions after     ││
+ ││                                                                               ││each turn.                                          ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││landed   1h56 · live                                ││
+ ││                                                                               ││verdict  ● not tried yet                            ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ ││                                                                               ││                                                    ││
+ │╰───────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯│
+ ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo ─────────────────────────────────────────────────────────────────────────────────╯
 

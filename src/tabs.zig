@@ -48,6 +48,8 @@ pub const See = struct {
     find: []const u8 = "",
     /// Making's goal filter, as `making.Scope.goal` has it.
     goal: ?u16 = null,
+    /// The second Made's days are counted from.
+    epoch: i64 = 0,
 
     fn inScope(see: See, repo: ?[]const u8) bool {
         if (see.repos.len == 0) return true;
@@ -63,7 +65,7 @@ pub const See = struct {
 /// Whether a thing of `kind` has rows to go right into.
 pub fn opens(kind: sheets.Kind) bool {
     return switch (kind) {
-        .goal, .alone, .made_goal, .line => true,
+        .goal, .alone, .line => true,
         else => false,
     };
 }
@@ -76,7 +78,7 @@ pub fn rail(s: *sheets.Sheet, b: *const tickets.Board, tab: Tab, deep: ?Deep, se
     switch (tab) {
         .making => panelThings(s, b, &making.panels, see),
         .want => panelThings(s, b, &making.want_panels, see),
-        .made => madeThings(s, given, b, see),
+        .made => panelThings(s, b, &making.made_panels, see),
         .lately => latelyThings(s, b, see),
         .machine => machineThings(s, b),
     }
@@ -208,12 +210,8 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
             for (found.slice(), 0..) |entry, i| s.add(.{ .kind = .machine, .pick = p, .ticket = entry.ticket, .item = i, .part = @intCast(d.item) });
         } else {
             var found: making.Found = .{};
-            making.collect(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal }, 0, lineOf(d).panel, lineOf(d).line, &found);
+            making.collect(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch }, see.epoch, lineOf(d).panel, lineOf(d).line, &found);
             for (found.slice()) |entry| s.add(listRow(given, lineOf(d).panel, entry.ticket, p));
-        },
-        .made_goal => if (given.madeGoal(d.ticket orelse 0)) |goal| for (goal.steps) |step| {
-            if (!see.inScope(step.repo) or !see.finds(step.ticket, step.short, step.repo)) continue;
-            s.add(.{ .kind = .made, .pick = p, .ticket = step.ticket });
         },
         else => {},
     }
@@ -450,7 +448,6 @@ fn settled(given: *const tickets.Plan, d: Deep) ?Deep {
     switch (d.kind) {
         .goal => there.item = goalAt(given, d) orelse return null,
         .alone, .line => {},
-        .made_goal => if (given.madeGoal(d.ticket orelse 0) == null) return null,
         else => return null,
     }
     return there;
@@ -499,7 +496,7 @@ pub fn machineEntry(b: *const tickets.Board, row: sheets.Row) ?machine.Entry {
 fn panelThings(s: *sheets.Sheet, b: *const tickets.Board, panels: []const making.Panel, see: See) void {
     var ls: making.Lines = undefined;
     for (panels) |panel| {
-        making.lines(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal }, panel, &ls);
+        making.lines(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch }, panel, &ls);
         for (ls.slice(), 0..) |line, i| {
             s.add(.{ .kind = .line, .pick = 0, .item = lineItem(panel, i), .text = line.label, .count = line.count, .under = line.epic });
         }
@@ -525,90 +522,6 @@ pub fn untriedCount(b: *const tickets.Board) usize {
     var n: usize = 0;
     for (given.made) |thing| n += @intFromBool(verdictOf(thing.verdict) == .to_try and !given.installing(thing.ticket));
     return n;
-}
-
-/// The release card's rows: its title with the progress on the right (drawn from the board), a
-/// row per count, and where it stands for a push. `part` says which row it is.
-pub const release_title = 0;
-pub const release_count = 1;
-pub const release_to_try = 2;
-pub const release_ready = 3;
-
-fn releaseCard(s: *sheets.Sheet, b: *const tickets.Board) void {
-    const rel = b.release() orelse return;
-    s.add(.{ .kind = .release, .part = release_title, .text = s.print("{s} · open", .{rel.name}) });
-    s.add(.{ .kind = .release, .part = release_count, .text = "landed, tried", .count = rel.tried });
-    s.add(.{ .kind = .release, .part = release_to_try, .text = "landed, to try", .count = rel.to_try });
-    s.add(.{ .kind = .release, .part = release_count, .text = "in line", .count = rel.in_line });
-    s.add(.{ .kind = .release, .part = release_count, .text = "being built", .count = rel.building });
-    s.add(.{ .kind = .release, .part = release_ready, .text = if (rel.done) "ready to push" else s.print("ready to push: not yet ({d} left)", .{rel.total -| rel.landed()}) });
-    s.add(.{ .kind = .blank });
-}
-
-/// Made's things: what landed, newest first, as babylon lists it.
-fn madeThings(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Board, see: See) void {
-    releaseCard(s, b);
-    var untried: usize = 0;
-    for (given.made) |thing| {
-        if (see.inScope(thing.repo) and see.finds(thing.ticket, thing.short, thing.repo) and verdictOf(thing.verdict) == .to_try and !given.installing(thing.ticket)) untried += 1;
-    }
-    s.add(.{ .kind = .head, .text = if (untried > 0) s.print("landed · {d} not tried yet", .{untried}) else "landed" });
-    const from = s.n;
-    if (given.made_by_goal.len > 0) {
-        var alone: usize = 0;
-        for (given.made_by_goal) |project| {
-            const head = s.n;
-            if (given.made_by_goal.len > 1) s.add(.{ .kind = .head, .text = project.project });
-            const first = s.n;
-            for (project.goals) |goal| if (madeGoalIn(goal, see)) s.add(.{ .kind = .made_goal, .pick = 0, .ticket = goal.id });
-            // a project with nothing to show has no heading either
-            if (s.n == first) s.n = head;
-            for (project.alone) |step| alone += @intFromBool(madeStepIn(step, see));
-        }
-        // babylon's groups hold a few per project: what `made` has and no group does stays listed
-        for (given.made) |thing| alone += @intFromBool(!inMadeGroups(given, thing.ticket) and see.inScope(thing.repo) and see.finds(thing.ticket, thing.short, thing.repo));
-        if (alone > 0) {
-            s.add(.{ .kind = .head, .text = "in no goal" });
-            for (given.made) |thing| {
-                if (inMadeGroups(given, thing.ticket) or !see.inScope(thing.repo) or !see.finds(thing.ticket, thing.short, thing.repo)) continue;
-                s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket, .named = thing.short.len > 0 });
-            }
-            for (given.made_by_goal) |project| for (project.alone) |step| {
-                if (madeStepIn(step, see)) s.add(.{ .kind = .made, .pick = 0, .ticket = step.ticket, .named = step.short.len > 0 });
-            };
-        }
-    } else for (given.made) |thing| {
-        if (!see.inScope(thing.repo) or !see.finds(thing.ticket, thing.short, thing.repo)) continue;
-        s.add(.{ .kind = .made, .pick = 0, .ticket = thing.ticket, .named = thing.short.len > 0 });
-    }
-    if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing landed yet" });
-}
-
-/// Whether `ticket` is in one of babylon's groups of what was made: a goal's steps, or a
-/// project's in no goal.
-fn inMadeGroups(given: *const tickets.Plan, ticket: u32) bool {
-    for (given.made_by_goal) |project| {
-        for (project.goals) |goal| for (goal.steps) |step| if (step.ticket == ticket) return true;
-        for (project.alone) |step| if (step.ticket == ticket) return true;
-    }
-    return false;
-}
-
-fn madeStepIn(step: tickets.MadeStep, see: See) bool {
-    return see.inScope(step.repo) and see.finds(step.ticket, step.short, step.repo);
-}
-
-/// Whether a made goal shows with the scope and the find line: a landed step of it in scope, and
-/// it or one of them holding what is found.
-fn madeGoalIn(goal: tickets.MadeGoal, see: See) bool {
-    var scoped = false;
-    var found = see.finds(goal.id, goal.title, null);
-    for (goal.steps) |step| {
-        if (!see.inScope(step.repo)) continue;
-        scoped = true;
-        if (see.finds(step.ticket, step.short, step.repo)) found = true;
-    }
-    return scoped and found;
 }
 
 /// The row of step `i` of goal `goal`: in flight when babylon's now has it, in next when next
@@ -644,6 +557,7 @@ pub fn listRow(given: *const tickets.Plan, panel: making.Panel, ticket: u32, pic
             for (given.next, 0..) |item, at| if (item.ticket == ticket) return .{ .kind = .next, .pick = pick, .ticket = ticket, .item = at };
             return .{ .kind = .todo, .pick = pick, .ticket = ticket };
         },
+        .verdicts, .untried, .days => return .{ .kind = .made, .pick = pick, .ticket = ticket, .named = if (given.madeOf(ticket)) |thing| thing.short.len > 0 else false },
         else => {},
     }
     return entryRow(given, ticket, pick);
@@ -762,7 +676,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             return .{ .mark = .none, .repo = e.repo, .name = machine.entryName(b, e) };
         },
         .note => return .{ .name = row.text },
-        .head, .release => return .{ .name = row.text },
+        .head => return .{ .name = row.text },
         .idea => {
             const idea = given.ideas[row.item];
             const state = sheets.Sheet.ideaState(idea);
@@ -844,11 +758,6 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                 .name = row.text,
                 .time = sheets.ago(&words.time, event.at, epoch),
             };
-        },
-        .made_goal => {
-            const goal = given.madeGoal(row.ticket orelse 0) orelse return .{ .name = "" };
-            const repo: ?[]const u8 = if (goal.steps.len > 0) goal.steps[0].repo else null;
-            return .{ .mark = if (goal.toTry() > 0) .to_try else .landed, .repo = repo, .name = goal.title, .done = goal.done, .total = goal.total, .bar = true };
         },
         .made => {
             const thing = given.madeOf(row.ticket orelse 0) orelse return .{ .name = "" };
@@ -938,10 +847,6 @@ pub fn title(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 {
         .line => lineRow(row).panel.title(),
         .idea => idName(buf, given.ideas[row.item].epic, given.ideas[row.item].title, ""),
         .made => if (given.madeOf(row.ticket orelse 0)) |thing| idName(buf, thing.ticket, thing.short, "") else "",
-        .made_goal => blk: {
-            const goal = given.madeGoal(row.ticket orelse 0) orelse break :blk "";
-            break :blk std.fmt.bufPrint(buf, "goal #{d} · {d} of {d} made · {d} to try", .{ goal.id, goal.done, goal.total, goal.toTry() }) catch "";
-        },
         .need => std.fmt.bufPrint(buf, "needs you: {s}", .{text_mod.clip(b.needsYou()[row.item].said(), buf.len -| 16)}) catch "",
         else => if (row.ticket) |id| idName(buf, id, if (cardOf(b, id)) |card| card.title else nameOf(given, b, id), "") else "",
     };
@@ -953,7 +858,7 @@ pub fn paneHead(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 
     const given = b.plan() orelse return "";
     const kind: []const u8 = switch (row.kind) {
         .need => return "needs you",
-        .alone, .made_goal => return title(b, row, buf),
+        .alone => return title(b, row, buf),
         .goal => return std.fmt.bufPrint(buf, "goal #{d}", .{given.goals[row.item].epic}) catch "",
         .idea => return std.fmt.bufPrint(buf, "idea #{d}", .{given.ideas[row.item].epic}) catch "",
         .made => "made",
@@ -1026,35 +931,15 @@ test "golden board: Making's rail is each open goal, then what stands alone; a g
     try std.testing.expectEqualStrings("Draw the Made tab", waits.name);
 }
 
-test "golden board: Made's rail is each project's goals with what landed of them, then what landed in no goal; a goal holds its landed steps, a verdict in words only where there is one" {
+test "golden board: a landed thing says its verdict in words only where there is one" {
     var b = try goldenBoard();
     defer b.deinit();
-    const s = railOf(&b, .made, null, .{});
-    // the golden board gains projects and rows: Ficciones' own rows are held, not the board's total
-    try std.testing.expect(std.mem.startsWith(u8, s.rows[0].text, "landed · "));
-    const at = for (s.rows[0..s.n], 0..) |row, i| {
-        if (std.mem.eql(u8, row.text, "Ficciones")) break i;
-    } else return error.NoFicciones;
-    try std.testing.expect(at + 2 < s.n);
     var words: Words = .{};
-    try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[at + 1].kind);
-    const goal = describe(&b, s.rows[at + 1], 0, &words);
-    try std.testing.expectEqualStrings("Pasting works everywhere", goal.name);
-    try std.testing.expectEqual(Mark.landed, goal.mark);
-    try std.testing.expect(goal.bar and goal.done == 2 and goal.total == 2);
-    try std.testing.expectEqualStrings("in no goal", s.rows[at + 2].text);
-    const game = for (s.rows[at + 3 .. s.n]) |row| {
-        if (row.ticket == 8) break true;
-    } else false;
-    try std.testing.expect(game);
-
-    const steps = railOf(&b, .made, .{ .kind = .made_goal, .ticket = 5 }, .{});
-    try std.testing.expectEqual(@as(usize, 2), steps.n);
-    const tried = describe(&b, steps.rows[0], 0, &words);
+    const tried = describe(&b, listRow(b.plan().?, .verdicts, 7, null), 0, &words);
     try std.testing.expectEqualStrings("A project has a run command", tried.name);
     try std.testing.expectEqual(Mark.works, tried.mark);
     try std.testing.expectEqualStrings("works", tried.state);
-    const no_check = describe(&b, steps.rows[1], 0, &words);
+    const no_check = describe(&b, listRow(b.plan().?, .days, 6, null), 0, &words);
     try std.testing.expectEqualStrings("", no_check.state);
     try std.testing.expectEqual(Mark.landed, no_check.mark);
 }
@@ -1070,19 +955,6 @@ test "a now row installing while its pane works another ticket says it was hande
     var words: Words = .{};
     try std.testing.expectEqualStrings("handed on \u{2192} #8", describe(&b, .{ .kind = .now, .item = 0 }, 0, &words).state);
     try std.testing.expect(!std.mem.startsWith(u8, describe(&b, .{ .kind = .now, .item = 1 }, 0, &words).state, "handed on"));
-}
-
-test "a landed thing babylon's groups leave out is still listed, in no goal" {
-    var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"plan":{"made":[{"ticket":9,"repo":"arena","short":"newest"},{"ticket":7,"repo":"arena","short":"in a goal"}],
-        \\"made_by_goal":[{"project":"P","goals":[{"id":5,"title":"g","total":1,"done":1,"steps":[{"ticket":7,"repo":"arena","short":"in a goal"}]}],"alone":[]}]}}
-    );
-    defer b.deinit();
-    const s = railOf(&b, .made, null, .{});
-    try std.testing.expectEqual(@as(usize, 4), s.n);
-    try std.testing.expectEqual(sheets.Kind.made_goal, s.rows[1].kind);
-    try std.testing.expectEqualStrings("in no goal", s.rows[2].text);
-    try std.testing.expectEqual(@as(?u32, 9), s.rows[3].ticket);
 }
 
 test "golden board: Want's rail is the lines of its five panels in order, and each line's rows are as many as it counts" {
@@ -1112,19 +984,31 @@ test "golden board: Want's rail is the lines of its five panels in order, and ea
     for (seen) |was| try std.testing.expect(was);
 }
 
-test "golden board: the scope keeps the rail to its repos, and the find line to what holds it" {
+test "golden board: the scope keeps Made's lists to its repos, and the find line to what holds it" {
     var b = try goldenBoard();
     defer b.deinit();
     const only_game = [_][]const u8{"game"};
-    const made = railOf(&b, .made, null, .{ .repos = &only_game });
-    try std.testing.expectEqual(@as(usize, 3), made.n);
-    try std.testing.expectEqual(@as(?u32, 8), made.rows[2].ticket);
-    const found = railOf(&b, .made, null, .{ .find = "clip" });
-    try std.testing.expectEqual(@as(usize, 3), found.n);
-    try std.testing.expectEqual(sheets.Kind.made_goal, found.rows[2].kind);
-    const inside = railOf(&b, .made, .{ .kind = .made_goal, .ticket = 5 }, .{ .find = "clip" });
-    try std.testing.expectEqual(@as(usize, 1), inside.n);
-    try std.testing.expectEqual(@as(?u32, 6), inside.rows[0].ticket);
+    var in_game: [8]?u32 = @splat(null);
+    var in_clip: [8]?u32 = @splat(null);
+    var n_game: usize = 0;
+    var n_clip: usize = 0;
+    for (0..3) |line| {
+        const deep: Deep = .{ .kind = .line, .item = lineItem(.verdicts, line) };
+        const game = railOf(&b, .made, deep, .{ .repos = &only_game });
+        for (game.rows[0..game.n]) |row| if (row.kind == .made) {
+            in_game[n_game] = row.ticket;
+            n_game += 1;
+        };
+        const clip = railOf(&b, .made, deep, .{ .find = "clip" });
+        for (clip.rows[0..clip.n]) |row| if (row.kind == .made) {
+            in_clip[n_clip] = row.ticket;
+            n_clip += 1;
+        };
+    }
+    try std.testing.expectEqual(@as(usize, 1), n_game);
+    try std.testing.expectEqual(@as(?u32, 8), in_game[0]);
+    try std.testing.expectEqual(@as(usize, 1), n_clip);
+    try std.testing.expectEqual(@as(?u32, 6), in_clip[0]);
 }
 
 test "the tabs step round, Machine among them only where it shows, and only things with rows open" {
