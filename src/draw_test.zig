@@ -2115,6 +2115,7 @@ test "a project driving an epic that is an idea, in no goal, draws on every tab"
     try std.testing.expect(idea);
 }
 
+/// Matches `needle` anywhere on the screen, so a word drawn elsewhere passes too: `rowWith` the pane.
 fn anyRow(grid: *const bench.Grid, needle: []const u8) ?usize {
     for (2..38) |y| if (grid.find(y, 0, 120, needle) != null) return y;
     return null;

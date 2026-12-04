@@ -29,3 +29,30 @@ fixture's field to make a test pass: a test that wants data babylon cannot send 
 Before changing a rule (a hit-test, a row's bucket, a key), list what it does on main and find the
 test that holds each part. A part your change touches that no test holds gets a test first, on
 main's behaviour, so the change cannot take it away unseen.
+
+## What review keeps sending back
+
+Three findings send most arena tickets back. Check each one before `submit_ticket`.
+
+**Design: the principles, as arena breaks them.** Before you submit a change to what arena draws, a
+key or a click, check it against these four rules:
+- **Rule 1:** a new key, or a key that now does something else, is written in that screen's foot.
+- **Rule 10:** a count never changes a width. A tab, a label or a column that shows a number keeps
+  room for it whether the number is there or not, so nothing after it moves.
+- **Rule 12:** a pick or a state is said in words or a glyph too. A lit button alone is not enough.
+- **Rule 15:** in every new list, a click on a row that is not picked picks it, and a click on the
+  picked row opens it. A key and a click reach the same places.
+
+**making.zig: every item babylon sends lands once, where the human can reach it.** Each line of
+Making counts what it lists and lists what it counts. A change to how items are grouped, sorted or
+filtered keeps every item in exactly one place, in the board's order where the ticket says so. Read
+the shape in babylon's sender, not in arena's parser:
+- a goal's `steps` are its whole subtree, the parent's own tickets included (`ideas.ex` `all_steps`);
+- a planning session's asks sit on the idea's `plan_ticket`, not on the epic (`plan_view.ex`);
+- `needs_you` comes in the order the human should take it (`needs_you.ex`).
+Test the odd case in that shape: a parent with its own step, an ask on a plan ticket.
+
+**draw_test.zig: an assertion that holds without the change tests nothing.** A new draw assertion
+fails when the change is taken out. Take it out once, run the test, see it red. Look for text only
+the new drawing shows, and look inside its pane with `rowWith`. `anyRow` and a search of the whole
+frame also match the same word drawn somewhere else, such as a folded summary or another big run.
