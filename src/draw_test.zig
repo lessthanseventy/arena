@@ -3274,7 +3274,7 @@ test "a row's trailing facts and a Making panel's head are small text where the 
         var row_buf: [4096]u8 = undefined;
         var out: Writer = .fixed(&row_buf);
         try draw_tabs.rowLine(&app, &out, r, tabs.entryRow(board.plan().?, 11, null), 0, 0, 60, false);
-        try std.testing.expectEqual(sized, std.mem.indexOf(u8, out.buffered(), small) != null);
+        try std.testing.expect(std.mem.indexOf(u8, out.buffered(), small) == null);
         app.home = .{ .alone = false, .focus = .plan, .tab = .making, .deep = false };
         var frame_buf: [262144]u8 = undefined;
         var screen: Writer = .fixed(&frame_buf);
@@ -3309,7 +3309,7 @@ test "where the terminal sizes text a folded goal's name and a picked ticket's t
     defer board.deinit();
     // each case is the first four letters of the one thing it shows big
     for ([_]struct { line: usize, pick: usize, letters: []const u8, big: bool }{
-        .{ .line = 0, .pick = 0, .letters = "Beta", .big = true }, // two goals, folded: the second head's name
+        .{ .line = 0, .pick = 0, .letters = "Beta", .big = false }, // two goals, folded: a list row, never sized
         .{ .line = 1, .pick = 1, .letters = "alph", .big = true }, // one goal open, a ticket picked: its card's title
         .{ .line = 1, .pick = 0, .letters = "alph", .big = false }, // the goal's head picked: no ticket's card
     }) |c| {
@@ -3323,36 +3323,24 @@ test "where the terminal sizes text a folded goal's name and a picked ticket's t
     }
 }
 
-test "every goal's big name in Making's list survives the frame: its line beside it does not write over its cells" {
+test "no sized text is drawn in Making's list, whichever row is picked, where the terminal sizes text" {
     const Diff = @import("diff.zig").Diff;
     const gpa = std.testing.allocator;
     var board = try tickets.Board.parse(gpa, two_goals);
     defer board.deinit();
-    var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
-    defer d.deinit();
-    var cells: Writer.Allocating = .init(gpa);
-    defer cells.deinit();
-    d.begin();
-    var app = try sizedFrame(&board, true, 0, 0, &cells.writer);
-    defer app.grab.deinit(gpa);
-    const drawn = d.runs.items.len;
-    try std.testing.expect(drawn >= 2);
-    var out: Writer.Allocating = .init(gpa);
-    defer out.deinit();
-    try d.write(&out.writer, cells.written(), 140, 38);
-    try std.testing.expectEqual(drawn, d.runs.items.len);
-}
-
-test "a fact takes three cells to each four letters or part of four where text is sized, its letters otherwise" {
-    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.sized_text = true;
-    for ([_]struct { s: []const u8, cells: usize }{ .{ .s = "", .cells = 0 }, .{ .s = "9m", .cells = 3 }, .{ .s = "building", .cells = 6 }, .{ .s = "arena", .cells = 6 }, .{ .s = "a \u{b7} b", .cells = 6 } }) |c|
-        try std.testing.expectEqual(c.cells, draw_tabs.factCells(&app, c.s));
-    app.sized_text = false;
-    try std.testing.expectEqual(@as(usize, 5), draw_tabs.factCells(&app, "arena"));
+    for ([_]struct { line: usize, pick: usize }{ .{ .line = 0, .pick = 0 }, .{ .line = 0, .pick = 1 }, .{ .line = 1, .pick = 0 }, .{ .line = 1, .pick = 1 } }) |c| {
+        var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
+        defer d.deinit();
+        defer bench.sized_tap = null;
+        var cells: Writer.Allocating = .init(gpa);
+        defer cells.deinit();
+        d.begin();
+        var app = try sizedFrame(&board, true, c.line, c.pick, &cells.writer);
+        defer app.grab.deinit(gpa);
+        // the panels' heads (row 5) are small capitals; under them the list's left columns have none,
+        // and the card beside it still draws sized text
+        for (d.runs.items) |run| try std.testing.expect(run.y <= 5 or run.x >= 68);
+    }
 }
 
 test "a panel's head is small capitals where the terminal sizes text, cut to its cells and whole for a title with a dot, and bold plain where it does not" {

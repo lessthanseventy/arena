@@ -398,17 +398,14 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
 }
 
 /// A goal's head over its tickets in the list: a fold mark, its name in its colour, how far it has
-/// got. A folded one has a line under it of what the goal is doing; where `big` and a row is free
-/// under it, its name is in big letters over both rows and the line is beside it.
-fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, head: anytype, lit: bool, big: bool) !bool {
+/// got. A folded one has a line under it of what the goal is doing. A list row is never sized
+/// text, so its text does not change size with the pick.
+fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, head: anytype, lit: bool) !void {
     const goal = head.goal;
     const b = &app.board.?;
-    const given = b.plan() orelse return false;
+    const given = b.plan() orelse return;
     const bg = try bench.pickRow(w, r, x, y, width, if (!lit) .none else if (app.columnFocused()) .resting else .focused);
-    if (goal == making.no_goal) {
-        try draw.sayCut(w, x + 1, y, "no goal", width -| 2, r.dim, bg, true);
-        return false;
-    }
+    if (goal == making.no_goal) return draw.sayCut(w, x + 1, y, "no goal", width -| 2, r.dim, bg, true);
     const g = given.goals[goal];
     const hue = draw.goalHue(b, r, g);
     try bench.say(w, x + 1, y, if (head.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
@@ -423,20 +420,8 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     try bench.say(w, count_x -| 6, y, bw.buffered(), hue, bg, false);
     const name_x = x + 3;
     const room = (count_x -| 7) -| name_x;
-    var said: [96]u8 = undefined;
-    const sub = doing(given, g, &said);
-    if (head.folded and big and bench.bigRoom(room) >= 4) {
-        const name = @import("text.zig").clip(g.name(), bench.bigRoom(room));
-        try bench.fill(w, x, y + 1, width, bg);
-        try bench.say(w, name_x, y, "\u{25c6}", hue, bg, true);
-        try bench.sayBig(w, name_x + 2, y, name, hue, bg, .alone);
-        const after = name_x + 2 + bench.bigCells(cellCount(name)) + 1;
-        try draw.sayCut(w, after, y + 1, sub, (x + width) -| after -| 1, r.dim, bg, false);
-        return true;
-    }
     try bench.say(w, name_x, y, "\u{25c6}", hue, bg, true);
     try draw.sayCut(w, name_x + 2, y, g.name(), room -| 2, hue, bg, true);
-    return false;
 }
 
 /// The line under a folded head: what its goal is doing.
@@ -510,19 +495,18 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const given = b.plan() orelse return;
     const disp = disp_buf[0..display(&found, given, foldOf(app, scope, line_at), rows, &disp_buf)];
     var repo_w: usize = 0;
-    for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(draw_tabs.factCells(app, e.repo orelse ""), 12));
+    for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(cellCount(e.repo orelse ""), 12));
     const top = listTop(app, disp, deep, pick_at, rows);
     app.grab.pane(.{ .x = pane.x + 1, .y = pane.y + 1, .w = pane.w -| 2, .h = @intCast(rows) });
     bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
     defer bench.tap = null;
-    var both = false;
     for (0..rows) |k| {
         const di = top + k;
         if (di >= disp.len) break;
         const y: u16 = pane.y + 1 + @as(u16, @intCast(k));
         switch (disp[di]) {
-            .head => |h| both = try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, h, deep and h.pick == pick_at, app.sized_text and k + 1 < rows),
-            .sub => |goal| if (!both) try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
+            .head => |h| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, h, deep and h.pick == pick_at),
+            .sub => |goal| try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .gap => {},
             .box => |i| {
                 try bench.fill(w, pane.x + 1, y, pane.w -| 2, r.panel);

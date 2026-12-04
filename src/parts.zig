@@ -125,12 +125,6 @@ pub fn bigRoom(cells: usize) usize {
     return cells / big_text.cells * big_text.letters;
 }
 
-/// The cells `letters` letters take at one and a half times the size: a last run of fewer
-/// letters still fills a run's cells.
-pub fn bigCells(letters: usize) usize {
-    return (letters + big_text.letters - 1) / big_text.letters * big_text.cells;
-}
-
 /// The letters `cells` cells hold at seven tenths of the size.
 pub fn smallRoom(cells: usize) usize {
     return cells / small_text.cells * small_text.letters;
