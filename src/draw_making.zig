@@ -616,12 +616,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         std.fmt.bufPrint(&title_buf, " {s} \u{b7} {s} ", .{ panel.title(), narrow }) catch ""
     else
         std.fmt.bufPrint(&title_buf, " {s} ", .{panel.title()}) catch "";
-    if (app.sized_text and rect.w > 8 and title.len > 0 and std.ascii.isAscii(title[0]) and std.mem.indexOfAny(u8, title, "\xc2\xb7") == null) {
-        var caps_buf: [96]u8 = undefined;
-        const caps = std.ascii.upperString(&caps_buf, std.mem.trim(u8, title, " "));
-        try draw.sayCut(w, rect.x + 2, rect.y, " ", 1, r.dim, r.panel, false);
-        try bench.saySmall(w, rect.x + 3, rect.y, caps[0..@min(caps.len, bench.smallRoom(rect.w -| 6))], if (focused) r.accent else r.dim, r.panel);
-    } else try draw.sayCut(w, rect.x + 2, rect.y, title, rect.w -| 4, if (focused) r.accent else r.dim, r.panel, true);
+    try draw_tabs.panelHead(app, w, rect.x + 2, rect.y, title, rect.w -| 4, if (focused) r.accent else r.dim, r.panel);
     const rows: usize = rect.h - 2;
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;

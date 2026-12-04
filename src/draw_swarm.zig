@@ -10,6 +10,7 @@ const tickets = @import("board.zig");
 const swarm = @import("swarm.zig");
 const draw = @import("draw.zig");
 const draw_making = @import("draw_making.zig");
+const draw_tabs = @import("draw_tabs.zig");
 const keybar = @import("keybar.zig");
 const menu = @import("menu.zig");
 const keys = @import("keys.zig");
@@ -188,7 +189,7 @@ fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, ro
     const focused = view.swarm_panel == panel;
     try draw_making.frameBox(w, r, rect, if (focused and !view.swarm_deep) r.text else r.dim);
     var title: [48]u8 = undefined;
-    try draw.sayCut(w, rect.x + 2, rect.y, std.fmt.bufPrint(&title, " {s} ", .{panel.title()}) catch "", rect.w -| 4, if (focused) r.accent else r.dim, r.panel, true);
+    try draw_tabs.panelHead(app, w, rect.x + 2, rect.y, std.fmt.bufPrint(&title, " {s} ", .{panel.title()}) catch "", rect.w -| 4, if (focused) r.accent else r.dim, r.panel);
     var count: [32]u8 = undefined;
     const said = if (panel == .sessions)
         std.fmt.bufPrint(&count, " {d} archived ", .{p.sessions_archived}) catch ""

@@ -3305,3 +3305,58 @@ test "a row's trailing facts and a Making panel's head are small text where the 
         try std.testing.expectEqual(sized, std.mem.indexOf(u8, screen.buffered(), small ++ ":w=3:v=2;WHER\x07") != null);
     }
 }
+
+fn sizedFrame(board: *tickets.Board, sized: bool, line: usize, pick: usize, out: *Writer) !App {
+    var app = homeApp(board);
+    app.term_w = 120;
+    app.view_w = 140;
+    app.view_h = 38;
+    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+    app.roles = bench.roles();
+    app.sized_text = sized;
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.goals, line), .plan_pick = pick };
+    app.side_folded = true;
+    try planView(&app, out, app.home.?);
+    return app;
+}
+
+test "where the terminal sizes text a folded goal's name and a picked ticket's title are big, and none is where it does not" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    const big = "\x1b]66;s=2";
+    // the two folded heads; then one goal open with its first ticket picked, its card's title
+    for ([_]struct { line: usize, pick: usize }{ .{ .line = 0, .pick = 0 }, .{ .line = 1, .pick = 1 } }) |c| {
+        for ([_]bool{ true, false }) |sized| {
+            var buf: [262144]u8 = undefined;
+            var out: Writer = .fixed(&buf);
+            var app = try sizedFrame(&board, sized, c.line, c.pick, &out);
+            defer app.grab.deinit(std.testing.allocator);
+            try std.testing.expectEqual(sized, std.mem.indexOf(u8, out.buffered(), big) != null);
+        }
+    }
+}
+
+test "a panel's head is small capitals where the terminal sizes text, cut to its cells and whole for a title with a dot, and bold plain where it does not" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    const r = bench.roles();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    var buf: [1024]u8 = undefined;
+    for ([_]struct { title: []const u8, cells: usize, want: []const u8 }{
+        .{ .title = " Where it is ", .cells = 20, .want = "WHER\x07" },
+        .{ .title = " Where it is \u{b7} goal A ", .cells = 30, .want = "AL A\x07" },
+        .{ .title = " Where it is ", .cells = 7, .want = "WHER\x07" },
+    }) |c| {
+        app.sized_text = true;
+        var out: Writer = .fixed(&buf);
+        try draw_tabs.panelHead(&app, &out, 2, 0, c.title, c.cells, r.text, r.panel);
+        try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "\x1b]66;n=7:d=10:w=3:v=2;") != null);
+        try std.testing.expect(std.mem.indexOf(u8, out.buffered(), c.want) != null);
+    }
+    app.sized_text = false;
+    var plain: Writer = .fixed(&buf);
+    try draw_tabs.panelHead(&app, &plain, 2, 0, " Where it is ", 20, r.text, r.panel);
+    try std.testing.expect(std.mem.indexOf(u8, plain.buffered(), "\x1b]66;") == null);
+    try std.testing.expect(std.mem.indexOf(u8, plain.buffered(), "Where it is") != null);
+}
