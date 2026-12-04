@@ -374,6 +374,31 @@ test "sized text a later draw writes over is not written again, and its rows sho
     try std.testing.expect(std.mem.indexOf(u8, got, mark[0..n]) == null);
 }
 
+test "small sized text is marked over all its runs: a draw over its last cell drops it" {
+    const gpa = std.testing.allocator;
+    var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
+    defer d.deinit();
+    var screen: vt.Terminal = try .init(std.testing.io, gpa, .{ .cols = 20, .rows = 4, .max_scrollback_bytes = 0 });
+    defer screen.deinit(gpa);
+    var stream = screen.vtStream();
+    defer stream.deinit();
+
+    // "abcde" is two runs of small text, six cells; the second frame writes over the sixth
+    const afters = [_][]const u8{ "", "\x1b[1;6Hz" };
+    for (afters, 0..) |after, i| {
+        var cells: Writer.Allocating = .init(gpa);
+        defer cells.deinit();
+        d.begin();
+        if (i == 0) try cells.writer.writeAll("\x1b[H\x1b[J");
+        try parts.saySmall(&cells.writer, 0, 0, "abcde", .{ .r = 9, .g = 9, .b = 9 }, .{ .r = 0, .g = 0, .b = 0 });
+        try cells.writer.writeAll(after);
+        const got = try feedAndWrite(&d, &screen, &stream, cells.written(), 20, 4);
+        defer gpa.free(got);
+        try std.testing.expectEqual(i == 0, std.mem.indexOf(u8, got, "\x1b]66") != null);
+        if (i == 1) try std.testing.expect(std.mem.indexOf(u8, got, "z") != null);
+    }
+}
+
 test "a new size is a whole repaint" {
     const gpa = std.testing.allocator;
     var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
