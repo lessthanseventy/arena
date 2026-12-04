@@ -604,7 +604,7 @@ fn heading(w: *Writer, r: theme.Roles, x: usize, y: u16, name: []const u8, small
 /// two big lines, else plain.
 fn goalTitle(title: []const u8, width: usize, want_big: bool) struct { lines: [2][]const u8, n: usize, big: bool } {
     const letters = bench.bigRoom(width);
-    const big = want_big and text_mod.cells(title) <= 2 * letters;
+    const big = want_big and text_mod.fitsTwoLines(title, letters);
     const room = if (big) letters else width;
     const first = text_mod.breakLine(title, room);
     return .{ .lines = .{ first.line, if (big) text_mod.clip(first.rest, room) else first.rest }, .n = if (first.rest.len > 0) 2 else 1, .big = big };

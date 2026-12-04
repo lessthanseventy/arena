@@ -105,6 +105,12 @@ pub fn breakLine(text: []const u8, width: usize) Line {
     return .{ .line = line, .rest = rest, .gap = text.len - line.len - rest.len };
 }
 
+/// Whether `text` is over at most two lines of `width` cells once broken at words: a cell
+/// count alone says yes to three short words that each take a line.
+pub fn fitsTwoLines(text: []const u8, width: usize) bool {
+    return breakLine(breakLine(text, width).rest, width).rest.len == 0;
+}
+
 /// How far a continuation of `text` is indented: past its leading spaces and a list marker
 /// (`1.`, `2)`, `-`, `*`), so a second line sits under the text and not under the marker.
 pub fn hang(text: []const u8) usize {
@@ -145,6 +151,13 @@ test "a line breaks at a space, so a word that does not fit goes whole to the ne
     try std.testing.expectEqualStrings("then y/n", first.rest);
     try std.testing.expectEqual(@as(usize, 1), first.gap);
     try std.testing.expectEqualStrings("right and wrong, then", breakLine(text, 21).line);
+}
+
+test "two lines is what the word breaks leave, not what the cell count allows" {
+    try std.testing.expect(fitsTwoLines("aaaaaa bbbbbb", 10));
+    try std.testing.expect(fitsTwoLines("one", 10));
+    try std.testing.expect(!fitsTwoLines("aaaaaa bbbbbb cccccc", 10));
+    try std.testing.expect(!fitsTwoLines("aaaaaaaaaaaaaaaaaaaaaaaaa", 10));
 }
 
 test "a word longer than the width is the only thing split" {

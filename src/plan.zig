@@ -62,7 +62,7 @@ pub const Lines = struct {
     pub fn name(l: *Lines, text: []const u8, room: usize, indent: u8, big: bool) void {
         const letters = @import("parts.zig").bigRoom(room);
         // a long name in a narrow pane would fill the pane with itself
-        if (!big or text_mod.cells(text) > 2 * letters) return l.wrap(text, room, indent);
+        if (!big or !text_mod.fitsTwoLines(text, letters)) return l.wrap(text, room, indent);
         var rest = text;
         while (rest.len > 0) {
             const part = text_mod.breakLine(rest, letters);

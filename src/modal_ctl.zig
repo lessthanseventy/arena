@@ -277,7 +277,7 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
 fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?[]const u8, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     const letters = bench.bigRoom(inner);
     // kitty cannot even out the middle lines of a block of three or more big lines
-    if (big and text_mod.cells(card.title) <= 2 * letters) head.wrapBig(card.title, letters) else head.wrap(.plain, card.title, inner, head.lines.len);
+    if (big and text_mod.fitsTwoLines(card.title, letters)) head.wrapBig(card.title, letters) else head.wrap(.plain, card.title, inner, head.lines.len);
     var meta: [256]u8 = undefined;
     var wr: Writer = .fixed(&meta);
     wr.print("{s} · {s} · {s}", .{ card.repo orelse "no repo", card.priority, @tagName(card.status) }) catch {};
