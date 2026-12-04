@@ -1284,7 +1284,7 @@ test "the needs-you line leaves out planning: asks on an epic, a backlog or a pl
         \\{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
         \\"needs_you":[
         \\{"id":"a","kind":"ask","ticket":3,"repo":"arena","text":"builder asks"},
-        \\{"id":"b","kind":"interview","ticket":8,"repo":"arena","text":"interview on a backlog epic"},
+        \\{"id":"b","kind":"ask","ticket":8,"repo":"arena","text":"interview on a backlog epic","question_list":[{"question":"Which?","options":["x","y"],"recommend":1}]},
         \\{"id":"c","kind":"ask","ticket":5,"repo":"arena","text":"ask on an epic"},
         \\{"id":"d","kind":"look","ticket":6,"repo":"arena","text":"look on a plan ticket"},
         \\{"id":"e","kind":"ask","ticket":7,"repo":"arena","text":"ask on a backlog ticket"},

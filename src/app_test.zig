@@ -1457,17 +1457,17 @@ test "a click on an idea in Want's list picks it" {
     try std.testing.expectEqual(@as(?u32, 829), sheet.picked(app.home.?.plan_pick).?.ticket);
 }
 
-test "an interview on a backlog epic is out of Making's needs-you line, and Want's idea row opens its card, where y answers it" {
+test "a planning session's interview is out of Making's needs-you line, and Want's planning idea row opens its plan ticket's card, where y answers it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
     defer sent.close(std.testing.io);
     var app = try tryApp(sent,
-        \\{"tickets":[],"backlog":[
-        \\{"id":4,"repo":"arena","kind":"epic","title":"garden","status":"backlog","ask":{"id":9,"question":"Two things","options":[]}}
-        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"arena","text":"#4 arena  asks: Two things\n1. Which?: A (recommended) · B. Risks: none",
+        \\{"tickets":[{"id":6,"repo":"arena","kind":"ticket","title":"plan garden","status":"doing","priority":"med","blocked_by":[],"labels":["plan"],"claimed_by":"%2","branch":"t6","ask":{"id":9,"question":"Two things","options":[]}}],"backlog":[
+        \\{"id":4,"repo":"arena","kind":"epic","title":"garden","status":"backlog"}
+        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":6,"repo":"arena","question_list":[{"question":"Which?","options":["A","B"],"recommend":1}],"text":"#4 arena  asks: Two things\n1. Which?: A (recommended) · B. Risks: none",
         \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{}"]},{"key":"c","label":"in words","argv":["babylon","answer","9","--words"],"needs":"words"}]}],
-        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":4,"title":"garden","state":"idea"}]}}
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":4,"title":"garden","state":"planning","plan_ticket":6,"pane":"%2","asks":1}]}}
     );
     defer app.pending.deinit(std.testing.allocator);
     defer app.detail.deinit(std.testing.allocator);
@@ -1478,9 +1478,10 @@ test "an interview on a backlog epic is out of Making's needs-you line, and Want
     try std.testing.expectEqual(@as(usize, 0), ls.items[making_mod.where_needs].count);
 
     app.home = .{ .focus = .plan, .tab = .want };
+    try plan_ctl.planKey(&app, "j");
     try plan_ctl.planKey(&app, "\r");
     try plan_ctl.planKey(&app, " ");
-    try std.testing.expectEqual(@as(?u32, 4), app.home.?.detail);
+    try std.testing.expectEqual(@as(?u32, 6), app.home.?.detail);
     try modal_ctl.modalKey(&app, "y");
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);

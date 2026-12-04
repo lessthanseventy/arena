@@ -1203,6 +1203,10 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
     }
     if (row.kind == .group and std.mem.eql(u8, key, "\r")) return toggleFold(app, row.*);
     if (!std.mem.eql(u8, key, "\r")) {
+        if (row.kind == .idea) if (planAsked(app, given.ideas[row.item])) |plan| {
+            _ = try app.openDetail(plan);
+            return;
+        };
         if (row.ticket) |id| _ = try app.openDetail(id);
         return;
     }
@@ -1228,6 +1232,14 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
             _ = try app.openDetail(id);
         },
     }
+}
+
+/// The plan ticket of a planning `idea` while it holds an open ask: babylon puts the planning
+/// session's asks on it, not on the epic, so its card is where they are answered.
+fn planAsked(app: *const App, idea: tickets.Idea) ?u32 {
+    const plan = idea.plan_ticket orelse return null;
+    const card = app.cardById(plan) orelse return null;
+    return if (card.ask != null) plan else null;
 }
 
 /// Opens the goal head `row` of Making's list when it is folded, folds it when it is open.
