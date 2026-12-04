@@ -94,6 +94,8 @@ pub const Entry = struct {
     step: u16 = 0,
     /// Its place in the gate line, 0 when it has none; what the reviewed list is ordered by.
     order: u32 = 0,
+    /// How far down a chain of waits it is, 0 for the head of the chain: what the waits-on list indents by.
+    depth: u8 = 0,
     /// The tickets that move together with it (one gate run, one coming batch), 0 when it rides
     /// alone; `head` is what the box over them says.
     group: u32 = 0,

@@ -400,7 +400,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             },
             .row => |i| {
                 const grouped = found.items[i].group != 0;
-                try draw_tabs.rowLineWith(app, w, r, tabs.listRow(given, line_at.panel, found.items[i].ticket, null), pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w);
+                var row = tabs.listRow(given, line_at.panel, found.items[i].ticket, null);
+                row.depth = found.items[i].depth;
+                try draw_tabs.rowLineWith(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and i == pick_at, repo_w);
                 if (grouped) try bench.say(w, pane.x + 2, y, "\u{2502}", r.dim, r.panel, false);
             },
         }

@@ -85,15 +85,9 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
             out.add(idea.epic, null, idea.name(), "{s}", .{idea_labels[line]});
         },
         .will_start => if (line == 0) {
-            const line_at: ?u32 = if (b.autoState()) |a| if (a.stop_after) |s| s.ticket else null else null;
-            var past = false;
             for (given.next, 1..) |item, place| {
-                const past_here = past;
-                past = past or (line_at != null and line_at.? == item.ticket);
                 if (inNow(given, item.ticket) or !scope.has(item.repo)) continue;
-                const pin: []const u8 = if (item.pinned()) " \u{b7} pinned" else "";
-                const stop: []const u8 = if (past_here) " \u{b7} past the line" else if (past) " \u{b7} auto stops after" else "";
-                out.add(item.ticket, item.repo, item.name(), "next {d}{s}{s}", .{ place, pin, stop });
+                out.add(item.ticket, item.repo, item.name(), "next {d}", .{place});
                 if (out.n > 0 and out.items[out.n - 1].ticket == item.ticket) out.items[out.n - 1].order = @intCast(place);
             }
         } else for (b.cards()) |*card| {
@@ -121,16 +115,20 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
             if (line == 0) {
                 for (given.next) |item| {
                     if (inNow(given, item.ticket) or !scope.has(item.repo) or making.whyOf(item) != 1) continue;
-                    if (n == links.len) break;
-                    links[n] = .{ .ticket = item.ticket, .repo = item.repo, .name = item.name(), .on = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item) };
-                    n += 1;
+                    const link: Link = .{ .ticket = item.ticket, .repo = item.repo, .name = item.name(), .on = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item) };
+                    if (n == links.len) addLink(out, &link, 0) else {
+                        links[n] = link;
+                        n += 1;
+                    }
                 }
             } else for (b.cards()) |*card| {
                 if (card.status != .todo or card.isEpic() or card.blocked_by.len == 0) continue;
                 if (!scope.has(card.repo) or inNow(given, card.id) or inNext(given, card.id)) continue;
-                if (n == links.len) break;
-                links[n] = .{ .ticket = card.id, .repo = card.repo, .name = card.name(), .on = card.blocked_by[0] };
-                n += 1;
+                const link: Link = .{ .ticket = card.id, .repo = card.repo, .name = card.name(), .on = card.blocked_by[0] };
+                if (n == links.len) addLink(out, &link, 0) else {
+                    links[n] = link;
+                    n += 1;
+                }
             }
             waitTree(links[0..n], out);
         },
@@ -175,12 +173,10 @@ fn walk(links: []Link, out: *making.Found, parent: u32, depth: usize) void {
     }
 }
 
-const indent = "                                ";
-
 fn addLink(out: *making.Found, l: *const Link, depth: usize) void {
-    const pad = indent[0 .. @min(depth -| 1, indent.len / 2) * 2];
-    const mark: []const u8 = if (depth > 0) "\u{2514} " else "";
-    if (l.on) |t| out.add(l.ticket, l.repo, l.name, "{s}{s}waits on #{d}", .{ pad, mark, t }) else out.add(l.ticket, l.repo, l.name, "waits on a ticket", .{});
+    const before = out.n;
+    if (l.on) |t| out.add(l.ticket, l.repo, l.name, "waits on #{d}", .{t}) else out.add(l.ticket, l.repo, l.name, "waits on a ticket", .{});
+    if (out.n > before) out.items[before].depth = @intCast(@min(depth, 8));
 }
 
 fn waitTicket(item: tickets.Next) ?u32 {
@@ -226,22 +222,6 @@ test "each line holds as many tickets as it counts, and will start keeps the ord
     try std.testing.expectEqual(@as(u32, 10), found.items[0].ticket);
 }
 
-test "will start marks a human-placed row, the row the stop line sits after, and the rows past it" {
-    var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":2,"to_go":2}},
-        \\"plan":{"now":[],"next":[
-        \\ {"ticket":1,"repo":"arena","title":"A","set_by":"human"},
-        \\ {"ticket":2,"repo":"arena","title":"B"},
-        \\ {"ticket":3,"repo":"arena","title":"C"}],"goals":[],"ideas":[]}}
-    );
-    defer b.deinit();
-    var found: making.Found = .{};
-    making.collect(&b, .{}, 0, .will_start, 0, &found);
-    try std.testing.expectEqualStrings("next 1 \u{b7} pinned", found.items[0].why);
-    try std.testing.expectEqualStrings("next 2 \u{b7} auto stops after", found.items[1].why);
-    try std.testing.expectEqualStrings("next 3 \u{b7} past the line", found.items[2].why);
-}
-
 test "waits on lists a chain as a tree: what waits on nothing listed first, its dependents under it" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
@@ -257,10 +237,33 @@ test "waits on lists a chain as a tree: what waits on nothing listed first, its 
     try std.testing.expectEqual(@as(usize, 4), found.total);
     try std.testing.expectEqual(@as(u32, 12), found.items[0].ticket);
     try std.testing.expectEqual(@as(u32, 11), found.items[1].ticket);
-    try std.testing.expectEqualStrings("\u{2514} waits on #12", found.items[1].why);
+    try std.testing.expectEqual(@as(u8, 0), found.items[0].depth);
+    try std.testing.expectEqual(@as(u8, 1), found.items[1].depth);
     try std.testing.expectEqual(@as(u32, 14), found.items[2].ticket);
     try std.testing.expectEqual(@as(u32, 13), found.items[3].ticket);
     try std.testing.expectEqualStrings("waits on #98", found.items[3].why);
+}
+
+test "waits on of next reads each item's wait, a cycle is listed flat, and past the cap rows still count" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":77,"to_go":0}},
+        \\"plan":{"now":[],"next":[
+        \\ {"ticket":1,"repo":"arena","title":"A","why":"waits","waits_on":[{"ticket":2}]},
+        \\ {"ticket":2,"repo":"arena","title":"B","why":"waits","waits_on":[{"ticket":1}]},
+        \\ {"ticket":3,"repo":"arena","title":"C","why":"waits","waits_on":[{"ticket":1}]}],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: making.Found = .{};
+    making.collect(&b, .{}, 0, .will_start, 0, &found);
+    try std.testing.expectEqualStrings("next 1", found.items[0].why);
+    found = .{};
+    making.collect(&b, .{}, 0, .waits, 0, &found);
+    try std.testing.expectEqual(@as(usize, 3), found.total);
+    var links: [tree_max + 2]Link = undefined;
+    for (&links, 0..) |*l, i| l.* = .{ .ticket = @intCast(i + 100), .repo = null, .name = "x", .on = 1 };
+    found = .{};
+    waitTree(&links, &found);
+    try std.testing.expectEqual(tree_max + 2, found.total);
 }
 
 test "backlog lines are the goals that hold some, then the rest" {

@@ -211,7 +211,11 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
         } else {
             var found: making.Found = .{};
             making.collect(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch }, see.epoch, lineOf(d).panel, lineOf(d).line, &found);
-            for (found.slice()) |entry| s.add(listRow(given, lineOf(d).panel, entry.ticket, p));
+            for (found.slice()) |entry| {
+                var row = listRow(given, lineOf(d).panel, entry.ticket, p);
+                row.depth = entry.depth;
+                s.add(row);
+            }
         },
         else => {},
     }
@@ -546,6 +550,19 @@ pub fn entryRow(given: *const tickets.Plan, ticket: u32, pick: ?usize) sheets.Ro
     return row;
 }
 
+/// What a row of next says of who placed it and of auto's stop line: `pinned` for one the human
+/// placed, `stops after` for the one the line sits after, `past the line` for those under it.
+fn stopNote(b: *const tickets.Board, given: *const tickets.Plan, at: usize, buf: []u8) []const u8 {
+    const pin: []const u8 = if (given.next[at].pinned()) "pinned" else "";
+    const stop = (if (b.autoState()) |a| a.stop_after else null) orelse return pin;
+    const line_at = for (given.next, 0..) |item, i| {
+        if (item.ticket == stop.ticket) break i;
+    } else return pin;
+    const word: []const u8 = if (at == line_at) "stops after" else if (at > line_at) "past the line" else "";
+    const sep: []const u8 = if (pin.len > 0 and word.len > 0) " \u{b7} " else "";
+    return std.fmt.bufPrint(buf, "{s}{s}{s}", .{ pin, sep, word }) catch pin;
+}
+
 /// A ticket of one of the panels' lines as a row. On Want it is the row its keys act on: an idea,
 /// a backlog ticket, one of next or a ticket to do; elsewhere an entry.
 pub fn listRow(given: *const tickets.Plan, panel: making.Panel, ticket: u32, pick: ?usize) sheets.Row {
@@ -619,12 +636,16 @@ pub const Line = struct {
 };
 
 /// Room for the words a row's line prints.
-pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [24]u8 = undefined };
+pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [40]u8 = undefined, tree: [112]u8 = undefined };
 
 /// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
 /// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
 pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
     var line = describeRow(b, row, epoch, words);
+    if (row.depth > 0 and line.state.len > 0) {
+        const pad = "                ";
+        line.state = std.fmt.bufPrint(&words.tree, "{s}\u{2514} {s}", .{ pad[0 .. @min(row.depth - 1, 8) * 2], line.state }) catch line.state;
+    }
     if (!row.own) return line;
     line.tag = "";
     line.tag_goal = null;
@@ -724,6 +745,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                     line.state = held.word(&words.state);
                 }
             };
+            if (line.note.len == 0) line.note = stopNote(b, given, row.item, &words.note);
             return line;
         },
         .step => {
@@ -1093,4 +1115,24 @@ test "a row of Making's list is tagged with its own goal and stack step, not the
     const free = describe(&b, entryRow(b.plan().?, 1, null), 0, &words);
     try std.testing.expectEqualStrings("other", free.tag);
     try std.testing.expectEqualStrings("", free.note);
+}
+
+test "a row of next says it is pinned, where auto's stop line sits and what is past it; a chain's rows are indented" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":2,"to_go":2}},
+        \\"plan":{"now":[],"next":[
+        \\ {"ticket":1,"repo":"arena","title":"A","set_by":"human"},
+        \\ {"ticket":2,"repo":"arena","title":"B","set_by":"human"},
+        \\ {"ticket":3,"repo":"arena","title":"C","waits_on":[{"ticket":1}]}],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    const given = b.plan().?;
+    var words: Words = .{};
+    try std.testing.expectEqualStrings("pinned", describe(&b, listRow(given, .will_start, 1, 0), 0, &words).note);
+    try std.testing.expectEqualStrings("pinned \u{b7} stops after", describe(&b, listRow(given, .will_start, 2, 0), 0, &words).note);
+    try std.testing.expectEqualStrings("past the line", describe(&b, listRow(given, .will_start, 3, 0), 0, &words).note);
+    var row = listRow(given, .waits, 3, 0);
+    try std.testing.expectEqualStrings("waits on #1", describe(&b, row, 0, &words).state);
+    row.depth = 2;
+    try std.testing.expectEqualStrings("  \u{2514} waits on #1", describe(&b, row, 0, &words).state);
 }

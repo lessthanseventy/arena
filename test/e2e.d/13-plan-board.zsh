@@ -118,6 +118,15 @@ check "Tab on Lately goes round to Want, its ideas first" see '╭─ ideas ─'
 check "an idea, kept" see '◇ A dark mode'
 check "what will start, in the order auto starts it" see '─ will start ─'
 check "and the backlog" see '─ backlog ─'
+cp $tmp/run/babylon/board.json $tmp/board.want
+print -r -- "${$(sed '0,/"set_by":"orchestrator"/s//"set_by":"human"/' $tmp/board.want)%\}}"',"auto":{"on":true,"cap":4,"working":0,"stop_after":{"ticket":7,"to_go":1}}}' | board_json
+click ${(z)$(spot 'next, in order')}
+key Enter
+check "in will start, a row put there by hand is marked pinned" see "#7 Lights .*pinned"
+check "the row auto stops after says so" see "stops after"
+check "and the row under the line is past it" see "#9 Doors .*past the line"
+key Escape
+cp $tmp/board.want $tmp/run/babylon/board.json
 key Tab
 check "Tab on Want goes round to Making" see 'for what › '
 key BTab

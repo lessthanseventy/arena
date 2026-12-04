@@ -170,6 +170,8 @@ pub const Row = struct {
     named: bool = false,
     /// A ticket of Making's list: its tag is its own goal and stack step, not the goal it waits behind.
     own: bool = false,
+    /// How far down a chain of waits it is: its state is drawn indented under the one it waits on.
+    depth: u8 = 0,
 };
 
 /// The place (from 1) in next of ticket `id`; none when it is not in next.
