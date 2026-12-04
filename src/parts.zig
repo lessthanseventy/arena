@@ -719,3 +719,18 @@ test "samples keep one reading a bucket, repeat the last over a quiet stretch, a
     s.take(5, 8);
     try std.testing.expectEqualSlices(u32, &.{ 6, 6, 6, 8 }, s.items());
 }
+
+test "a pick row is the pick ground with ▌ when its area has the keys, raised with none when it rests, and the panel when it is no pick" {
+    const r = roles();
+    var buf: [4096]u8 = undefined;
+    var w: Writer = .fixed(&buf);
+    try std.testing.expectEqual(r.pick, try pickRow(&w, r, 2, 1, 10, .focused));
+    try std.testing.expectEqual(r.raised, try pickRow(&w, r, 2, 2, 10, .resting));
+    try std.testing.expectEqual(r.panel, try pickRow(&w, r, 2, 3, 10, .none));
+    const f = w.buffered();
+    try expectCell(f, 2, 1, '▌', r.accent, r.pick);
+    try expectCell(f, 11, 1, ' ', r.pick, r.pick);
+    try expectCell(f, 2, 2, ' ', r.raised, r.raised);
+    try expectCell(f, 11, 2, ' ', r.raised, r.raised);
+    try expectCell(f, 2, 3, ' ', r.panel, r.panel);
+}

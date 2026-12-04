@@ -7,6 +7,7 @@ const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const keys = @import("keys.zig");
+const tickets = @import("board.zig");
 const making = @import("making.zig");
 const mades = @import("made.zig");
 const sheets = @import("plan.zig");
@@ -143,6 +144,19 @@ pub fn pickedLine(app: *const App, sheet: *const sheets.Sheet) ?struct { panel: 
 fn scopeOf(app: *const App) making.Scope {
     const see = plan_ctl.planSee(app);
     return .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch };
+}
+
+/// The count of `line` with the goal narrowing lifted, found by its label and goal because the
+/// lines themselves change with the narrowing; null where the wide lines hold no such line.
+fn wideCount(b: *const tickets.Board, scope: making.Scope, panel: making.Panel, line: making.Line) ?usize {
+    var wide = scope;
+    wide.goal = null;
+    var all: making.Lines = undefined;
+    making.lines(b, wide, panel, &all);
+    for (all.items[0..all.n]) |l| {
+        if (l.epic == line.epic and std.mem.eql(u8, l.label, line.label)) return l.count;
+    }
+    return null;
 }
 
 /// What the counts are narrowed to, `babylon` or `no goal` or `bus · babylon`; empty for all.
@@ -372,12 +386,10 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     tw.print(" {s} \u{b7} {d}", .{ line.label, found.total }) catch {};
     // narrowed to a goal, the list says of how many and to what, so a small count is not read as all
     if (scope.goal != null and line_at.panel != .goals) {
-        var wide = scope;
-        wide.goal = null;
-        var all: making.Lines = undefined;
-        making.lines(b, wide, line_at.panel, &all);
-        var narrow_buf: [64]u8 = undefined;
-        tw.print(" of {d} \u{b7} \u{25c6} {s}", .{ all.items[@min(line_at.line, all.n -| 1)].count, narrowedTo(app, &narrow_buf) }) catch {};
+        if (wideCount(b, scope, line_at.panel, line)) |of| {
+            var narrow_buf: [64]u8 = undefined;
+            tw.print(" of {d} \u{b7} \u{25c6} {s}", .{ of, narrowedTo(app, &narrow_buf) }) catch {};
+        }
     }
     tw.writeAll(" ") catch {};
     const title = tw.buffered();
@@ -646,4 +658,28 @@ test "the panels fold to the head line when the list would get under its least r
     try std.testing.expect(!tall.folded);
     const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 15 }, &need).?;
     try std.testing.expect(short.folded);
+}
+
+test "the wide count of a narrowed line is found by its label, and none where no such line is" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Aaa","short":"Aaa","status":"doing","phase":"building"},
+        \\{"id":2,"repo":"arena","title":"Bbb","short":"Bbb","status":"doing","phase":"building"},
+        \\{"id":10,"repo":"arena","kind":"epic","status":"doing","title":"goal A"},
+        \\{"id":20,"repo":"arena","kind":"epic","status":"doing","title":"goal B"}],
+        \\"plan":{"now":[],"next":[],"ideas":[],"goals":[
+        \\{"epic":10,"title":"goal A","total":1,"landed":0,"steps":[{"ticket":1,"state":"building"}]},
+        \\{"epic":20,"title":"goal B","total":1,"landed":0,"steps":[{"ticket":2,"state":"building"}]}]}}
+    );
+    defer board.deinit();
+    const narrowed: making.Scope = .{ .goal = 1 };
+    var ls: making.Lines = undefined;
+    making.lines(&board, narrowed, .where, &ls);
+    var building: ?making.Line = null;
+    for (ls.items[0..ls.n]) |l| if (std.mem.eql(u8, l.label, "building")) {
+        building = l;
+    };
+    try std.testing.expectEqual(@as(usize, 1), building.?.count);
+    try std.testing.expectEqual(@as(?usize, 2), wideCount(&board, narrowed, .where, building.?));
+    try std.testing.expectEqual(@as(?usize, null), wideCount(&board, narrowed, .where, .{ .label = "no such line" }));
 }
