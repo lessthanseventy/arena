@@ -62,6 +62,11 @@ pub const Line = struct {
     paused: bool = false,
     landed: u32 = 0,
     total: u32 = 0,
+    /// A goal's depth in the tree, 0 at the top; a parent goal has child goals, and is `folded`
+    /// when they are left out of the lines.
+    depth: u8 = 0,
+    parent: bool = false,
+    folded: bool = false,
 };
 
 pub const max_lines = 96;
@@ -230,6 +235,8 @@ pub const Scope = struct {
     /// The goal the counts and the list are narrowed to: its place in `plan.goals`, or `no_goal` for
     /// tickets in none; the goals panel ignores it so another goal can be picked.
     goal: ?u16 = null,
+    /// Which parent goals of the goals panel the human opened or folded, under `tree_key`.
+    folds: *const Folds = &no_folds,
     /// The second ages and days are counted from, for the panels that bucket by when.
     epoch: i64 = 0,
 
@@ -328,8 +335,8 @@ pub const goal_none = std.math.maxInt(u32);
 
 /// What `View.making_goal` holds for goals-panel line `line`: the goal's epic, `goal_none` for the
 /// line of no goal, 0 for everything.
-pub fn goalEpic(b: *const tickets.Board, repos: []const []const u8, line: usize) u32 {
-    const at = goalAt(b, repos, line) orelse return 0;
+pub fn goalEpic(b: *const tickets.Board, scope: Scope, line: usize) u32 {
+    const at = goalAt(b, scope, line) orelse return 0;
     if (at == no_goal) return goal_none;
     return b.plan().?.goals[at].epic;
 }
@@ -344,10 +351,10 @@ pub fn goalOfEpic(b: *const tickets.Board, epic: u32) ?u16 {
 }
 
 /// The goal line `line` of the goals panel is, as `Scope.goal` has it: none for everything.
-fn goalAt(b: *const tickets.Board, repos: []const []const u8, line: usize) ?u16 {
+fn goalAt(b: *const tickets.Board, scope: Scope, line: usize) ?u16 {
     if (line == 0) return null;
     var which: [max_lines]usize = undefined;
-    const n = openGoals(b, .{ .repos = repos }, &which);
+    const n = openGoals(b, scope, &which);
     if (line == n + 1) return no_goal;
     return if (line <= n) @intCast(which[line - 1]) else null;
 }
@@ -410,17 +417,70 @@ fn goalIn(b: *const tickets.Board, given: *const tickets.Plan, goal: tickets.Goa
     return false;
 }
 
-/// The open goals in scope, by their place among the plan's; the line after them is for what
-/// is in no goal.
-fn openGoals(b: *const tickets.Board, scope: Scope, out: *[max_lines]usize) usize {
-    const given = b.plan() orelse return 0;
-    var n: usize = 0;
-    for (given.goals, 0..) |goal, i| {
-        if (!isOpen(goal) or !goalIn(b, given, goal, scope) or n == out.len) continue;
-        out[n] = i;
-        n += 1;
+/// What the goals panel's own folds are kept under: a parent's fold holds under any filter.
+pub const tree_key: u64 = 1;
+
+/// Past this many goal lines the panel is short of room, and a parent goal starts folded.
+pub const fold_over = 6;
+
+const Walk = struct {
+    b: *const tickets.Board,
+    given: *const tickets.Plan,
+    scope: Scope,
+    /// Every parent unfolded, whatever the panel's fold says.
+    all: bool,
+    many: bool = false,
+    out: *[max_lines]usize,
+    depth: *[max_lines]u8,
+    n: usize = 0,
+
+    fn visit(w: *Walk, gi: usize, level: u8) void {
+        const goal = w.given.goals[gi];
+        if (w.n == max_lines or level > 8 or !isOpen(goal) or !goalIn(w.b, w.given, goal, w.scope)) return;
+        w.out[w.n] = gi;
+        w.depth[w.n] = level;
+        w.n += 1;
+        if (!w.all and !w.unfolded(goal)) return;
+        for (goal.children) |child| if (placeOf(w.given, child)) |ci| w.visit(ci, level + 1);
     }
-    return n;
+
+    fn unfolded(w: *Walk, goal: tickets.Goal) bool {
+        return w.scope.folds.get(tree_key, goal.epic) orelse !w.many;
+    }
+
+    fn tops(w: *Walk) void {
+        w.n = 0;
+        for (w.given.goals, 0..) |goal, i| {
+            const parent = goal.goal orelse {
+                w.visit(i, 0);
+                continue;
+            };
+            if (placeOf(w.given, parent) == null) w.visit(i, 0);
+        }
+    }
+};
+
+fn placeOf(given: *const tickets.Plan, epic: u32) ?usize {
+    for (given.goals, 0..) |goal, i| if (goal.epic == epic) return i;
+    return null;
+}
+
+/// The open goals in scope in the board's tree order, a parent before its children, by their place
+/// among the plan's and how deep each is; `all` leaves no parent folded. The line after them is for
+/// what is in no goal.
+fn goalTree(b: *const tickets.Board, scope: Scope, all: bool, out: *[max_lines]usize, depth: *[max_lines]u8) usize {
+    const given = b.plan() orelse return 0;
+    var w: Walk = .{ .b = b, .given = given, .scope = scope, .all = true, .out = out, .depth = depth };
+    w.tops();
+    w.many = w.n > fold_over;
+    w.all = all;
+    w.tops();
+    return w.n;
+}
+
+fn openGoals(b: *const tickets.Board, scope: Scope, out: *[max_lines]usize) usize {
+    var depth: [max_lines]u8 = undefined;
+    return goalTree(b, scope, false, out, &depth);
 }
 
 fn inGoals(given: *const tickets.Plan, ticket: u32) bool {
@@ -441,13 +501,16 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
         .where => for (where_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
         .goals => {
             var which: [max_lines]usize = undefined;
-            const n = openGoals(b, scope, &which);
+            var depth: [max_lines]u8 = undefined;
+            const n = goalTree(b, scope, false, &which, &depth);
             out.add(.{ .label = "everything", .count = countOf(b, scope, panel, 0, &found) });
             for (which[0..n], 0..) |gi, i| {
                 const goal = given.goals[gi];
                 var moving: usize = 0;
                 for (goal.steps) |step| moving += @intFromBool(inNow(given, step.ticket));
-                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i + 1, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused or @import("tabs.zig").pausedWhy(given, b, goal) != null, .landed = goal.landed, .total = goal.total });
+                const parent = goal.children.len > 0;
+                const folded = parent and (i + 1 == n or depth[i + 1] <= depth[i]);
+                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i + 1, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused or @import("tabs.zig").pausedWhy(given, b, goal) != null, .landed = goal.landed, .total = goal.total, .depth = depth[i], .parent = parent, .folded = folded });
             }
             out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n + 1, &found) });
         },
@@ -534,7 +597,7 @@ fn before(_: void, a: Entry, c: Entry) bool {
 
 /// Entry `e`'s goal and how far along it is: in flight by its stage, then next, then the rest.
 fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
-    for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == e.ticket) {
+    for (given.goals, 0..) |goal, gi| if (goal.children.len == 0) for (goal.steps, 0..) |step, si| if (step.ticket == e.ticket) {
         e.goal = @intCast(gi);
         e.step = @intCast(si);
     };
@@ -562,9 +625,11 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         },
         .goals => {
             var which: [max_lines]usize = undefined;
-            const n = openGoals(b, scope, &which);
+            var depth: [max_lines]u8 = undefined;
+            const n = goalTree(b, scope, line == 0, &which, &depth);
             for (which[0..n], 1..) |gi, at| {
                 if (line != 0 and line != at) continue;
+                if (line == 0 and given.goals[gi].children.len > 0) continue;
                 for (given.goals[gi].steps) |step| {
                     if (!stepOpen(step) or !scope.has(repoOf(b, given, step.ticket))) continue;
                     stepEntry(b, given, out, step.ticket, step.short orelse "", epoch);
@@ -965,9 +1030,9 @@ test "a goal picked narrows the counts and the list to its tickets, no goal to t
     var found: Found = .{};
     collect(&b, .{ .goal = 0 }, 0, .where, 1, &found);
     try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
-    try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, &.{}, 1));
-    try std.testing.expectEqual(goal_none, goalEpic(&b, &.{}, 2));
-    try std.testing.expectEqual(@as(u32, 0), goalEpic(&b, &.{}, 0));
+    try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, .{}, 1));
+    try std.testing.expectEqual(goal_none, goalEpic(&b, .{}, 2));
+    try std.testing.expectEqual(@as(u32, 0), goalEpic(&b, .{}, 0));
     try std.testing.expectEqual(@as(?u16, 0), goalOfEpic(&b, 9));
     try std.testing.expectEqual(@as(?u16, no_goal), goalOfEpic(&b, goal_none));
     try std.testing.expectEqual(@as(?u16, null), goalOfEpic(&b, 77));
@@ -979,7 +1044,7 @@ test "the goal picked stays that goal when the repo changes the goals panel's li
     );
     defer b.deinit();
     // B is line 2 of all repos, and line 1 of babylon's goals: its epic is what is kept
-    try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, &.{}, 2));
+    try std.testing.expectEqual(@as(u32, 9), goalEpic(&b, .{}, 2));
     try std.testing.expectEqual(@as(?u16, 1), goalOfEpic(&b, 9));
     var ls: Lines = undefined;
     lines(&b, .{ .repos = &.{"babylon"}, .goal = goalOfEpic(&b, 9) }, .where, &ls);
@@ -1113,4 +1178,77 @@ test "a fold is kept under its filter and does not apply under another" {
     f.set(everything, 8, true);
     try std.testing.expectEqual(@as(?bool, true), f.get(everything, 8));
     try std.testing.expectEqual(@as(?bool, null), f.get(one_goal, 8));
+}
+
+const tree_board =
+    \\{"tickets":[{"id":21,"repo":"arena","title":"A","status":"doing","phase":"building"},{"id":22,"repo":"babylon","title":"B","status":"todo"}],"plan":{"now":[{"ticket":21,"repo":"arena","title":"A","state":"building"}],"next":[{"ticket":22,"repo":"babylon","title":"B","why":""}],"goals":[
+    \\{"epic":10,"title":"Lanes","goal":null,"children":[11,12],"total":2,"landed":0,"steps":[{"ticket":21,"state":"building"},{"ticket":22,"state":"next"}]},
+    \\{"epic":11,"title":"In arena","goal":10,"children":[],"repo":"arena","total":1,"landed":0,"steps":[{"ticket":21,"state":"building"}]},
+    \\{"epic":12,"title":"In babylon","goal":10,"children":[],"repo":"babylon","total":1,"landed":0,"steps":[{"ticket":22,"state":"next"}]},
+    \\{"epic":30,"title":"Alone","total":0,"landed":0,"steps":[]}],"ideas":[]}}
+;
+
+test "the goals panel lists the tree in the board's order, each line at its depth, an old board's goals flat" {
+    var b = try tickets.Board.parse(std.testing.allocator, tree_board);
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .goals, &ls);
+    const want = [_][]const u8{ "everything", "Lanes", "In arena", "In babylon", "Alone", "no goal" };
+    try std.testing.expectEqual(want.len, ls.n);
+    for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
+    const depths = [_]u8{ 0, 0, 1, 1, 0, 0 };
+    for (depths, ls.slice()) |d, line| try std.testing.expectEqual(d, line.depth);
+    try std.testing.expect(ls.items[1].parent and !ls.items[1].folded and !ls.items[2].parent);
+    try std.testing.expectEqual(@as(u32, 2), ls.items[1].total);
+}
+
+test "a ticket in a child goal is counted once: by the parent, by its leaf, and by everything" {
+    var b = try tickets.Board.parse(std.testing.allocator, tree_board);
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .goals, &ls);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[0].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[1].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[2].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[3].count);
+    var found: Found = undefined;
+    found = .{};
+    collect(&b, .{}, 0, .goals, 0, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(u16, 1), found.items[0].goal);
+    try std.testing.expectEqual(@as(u16, 2), found.items[1].goal);
+}
+
+test "a parent folded by the human folds its children out of the lines, and the lines after it keep their places" {
+    var closed: Folds = .{};
+    closed.set(tree_key, 10, false);
+    var b = try tickets.Board.parse(std.testing.allocator, tree_board);
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{ .folds = &closed }, .goals, &ls);
+    const want = [_][]const u8{ "everything", "Lanes", "Alone", "no goal" };
+    try std.testing.expectEqual(want.len, ls.n);
+    for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
+    try std.testing.expect(ls.items[1].folded);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[0].count);
+    try std.testing.expectEqual(@as(u32, 30), goalEpic(&b, .{ .folds = &closed }, 2));
+    try std.testing.expectEqual(@as(u32, 11), goalEpic(&b, .{}, 2));
+}
+
+test "a short panel keeps its parents open and a long one starts them folded" {
+    var json: [4096]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&json);
+    w.writeAll("{\"tickets\":[],\"plan\":{\"now\":[],\"next\":[],\"ideas\":[],\"goals\":[{\"epic\":1,\"title\":\"P\",\"children\":[2,3,4,5,6,7,8],\"total\":7,\"steps\":[]}") catch unreachable;
+    for (2..9) |i| w.print(",{{\"epic\":{d},\"title\":\"c{d}\",\"goal\":1,\"total\":1,\"steps\":[]}}", .{ i, i }) catch unreachable;
+    w.writeAll("]}}") catch unreachable;
+    var b = try tickets.Board.parse(std.testing.allocator, w.buffered());
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .goals, &ls);
+    try std.testing.expect(ls.items[1].folded);
+    try std.testing.expectEqual(@as(usize, 3), ls.n);
+    var opened: Folds = .{};
+    opened.set(tree_key, 1, true);
+    lines(&b, .{ .folds = &opened }, .goals, &ls);
+    try std.testing.expectEqual(@as(usize, 10), ls.n);
 }

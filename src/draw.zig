@@ -819,6 +819,8 @@ pub fn stepHue(r: theme.Roles, state: []const u8) struct { word: []const u8, lea
 }
 
 pub fn goalHue(b: *const tickets.Board, r: theme.Roles, goal: tickets.Goal) color.RGB {
+    if (goal.repo) |repo| return repoHue(r, repo).hue;
+    if (goal.children.len > 0) return r.dim;
     for (b.cards()) |card| if (card.id == goal.epic) return repoHue(r, card.repo).hue;
     for (goal.steps) |step| for (b.cards()) |card| if (card.id == step.ticket) return repoHue(r, card.repo).hue;
     return r.dim;

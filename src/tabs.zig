@@ -53,6 +53,10 @@ pub const See = struct {
     /// The goal heads of Making's list the human opened or closed.
     folds: *const making.Folds = &making.no_folds,
 
+    pub fn scope(see: See) making.Scope {
+        return .{ .repos = see.repos, .find = see.find, .goal = see.goal, .folds = see.folds, .epoch = see.epoch };
+    }
+
     fn inScope(see: See, repo: ?[]const u8) bool {
         if (see.repos.len == 0) return true;
         for (see.repos) |r| if (std.mem.eql(u8, r, repo orelse "")) return true;
@@ -507,7 +511,7 @@ pub fn machineEntry(b: *const tickets.Board, row: sheets.Row) ?machine.Entry {
 fn panelThings(s: *sheets.Sheet, b: *const tickets.Board, panels: []const making.Panel, see: See) void {
     var ls: making.Lines = undefined;
     for (panels) |panel| {
-        making.lines(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch }, panel, &ls);
+        making.lines(b, see.scope(), panel, &ls);
         for (ls.slice(), 0..) |line, i| {
             s.add(.{ .kind = .line, .pick = 0, .item = lineItem(panel, i), .text = line.label, .count = line.count, .under = line.epic });
         }

@@ -546,6 +546,28 @@ fn seeOf(app: *const App, tab: tabs.Tab) tabs.See {
     return .{ .repos = planScope(app), .find = app.findText() };
 }
 
+/// The epic of the parent goal that row `row` is, when it is a line of Making's goals panel.
+pub fn parentLine(app: *const App, row: *const sheets.Row) ?u32 {
+    if (row.kind != .line or row.win != .rail or tabShown(app) != .making or app.home.?.deep) return null;
+    const at = tabs.lineRow(row.*);
+    if (at.panel != .goals) return null;
+    var ls: making.Lines = undefined;
+    making.lines(&app.board.?, planSee(app).scope(), .goals, &ls);
+    if (at.line >= ls.n or !ls.items[at.line].parent) return null;
+    return ls.items[at.line].epic;
+}
+
+/// Parent goal `epic` folded if it was open, open if it was folded, kept while arena runs.
+fn foldGoal(app: *App, epic: u32) void {
+    app.dirty = true;
+    var ls: making.Lines = undefined;
+    making.lines(&app.board.?, planSee(app).scope(), .goals, &ls);
+    const folded = for (ls.slice()) |line| {
+        if (line.epic == epic) break line.folded;
+    } else return;
+    app.folds.set(making.tree_key, epic, folded);
+}
+
 /// Whether `tab` is drawn as panels over a list, under a repo row: Making, Want and Made.
 pub fn hasPanels(tab: tabs.Tab) bool {
     return tab == .making or tab == .want or tab == .made;
@@ -563,7 +585,7 @@ pub fn keepGoal(app: *App) void {
         if (row.kind != .line) return;
         break :blk tabs.lineRow(row.*);
     };
-    if (at.panel == .goals) view.making_goal = making.goalEpic(&app.board.?, planSee(app).repos, at.line);
+    if (at.panel == .goals) view.making_goal = making.goalEpic(&app.board.?, planSee(app).scope(), at.line);
 }
 
 /// The repos Making's repo row lists after "all": the scope's, else every repo of the board.
@@ -1099,6 +1121,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
         .{ "G", .give },     .{ "w", .to_next }, .{ "H", .handoff },
     };
     for (keyed) |pair| if (std.mem.eql(u8, key, pair[0])) return modal_ctl.act(app, pair[1]);
+    if (is(key, &.{"z"})) if (picked) |row| if (parentLine(app, row)) |epic| return foldGoal(app, epic);
     if (is(key, &.{ "\r", " " })) {
         const row = picked orelse return;
         if (row.kind == .need) return win_move.open(app, row);

@@ -143,8 +143,7 @@ pub fn pickedLine(app: *const App, sheet: *const sheets.Sheet) ?struct { panel: 
 }
 
 fn scopeOf(app: *const App) making.Scope {
-    const see = plan_ctl.planSee(app);
-    return .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch };
+    return plan_ctl.planSee(app).scope();
 }
 
 /// The count of `line` with the goal narrowing lifted, found by its label and goal because the
@@ -336,6 +335,7 @@ fn headGoals(app: *const App, w: *Writer, r: theme.Roles, x_from: usize, y: u16,
     making.lines(b, scope, .goals, &ls);
     var x = x_from;
     for (ls.slice()) |line| {
+        if (line.depth > 0) continue;
         const gi = goalOfEpic(given, line.epic orelse continue) orelse continue;
         const goal = given.goals[gi];
         var buf: [16]u8 = undefined;
@@ -647,7 +647,13 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
             try bench.say(w, inner_x + inner_w -| (right_w + 8), y, "paused", r.you, bg, false);
             label_room -|= 7;
         }
-        try draw.sayCut(w, inner_x + 2, y, line.label, label_room, if (line.count == 0 and line.moving == null) r.dim else hue, bg, false);
+        const ink = if (line.count == 0 and line.moving == null) r.dim else hue;
+        const indent = @as(usize, line.depth) * 2;
+        label_room -|= indent;
+        if (line.parent) {
+            try bench.say(w, inner_x + 2 + indent, y, if (line.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
+            try draw.sayCut(w, inner_x + 4 + indent, y, line.label, label_room -| 2, ink, bg, false);
+        } else try draw.sayCut(w, inner_x + 2 + indent, y, line.label, label_room, ink, bg, false);
     }
 }
 

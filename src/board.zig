@@ -647,6 +647,11 @@ pub const Goal = struct {
     landed: u32 = 0,
     total: u32 = 0,
     steps: []Step = &.{},
+    /// The goal it is a child of, null at the top; `children` are its own child goals, `repo` the
+    /// leaf's repo. `steps`, `landed` and `total` are the whole subtree's.
+    goal: ?u32 = null,
+    children: []u32 = &.{},
+    repo: ?[]const u8 = null,
     /// `one_session` or `per_step` when the goal is a stack, null when it is not.
     stack: ?[]const u8 = null,
     /// Open steps, none of them in next or moving.

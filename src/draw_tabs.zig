@@ -979,6 +979,7 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
             },
             .line => if (!view.deep) {
                 add(out, &n, "⏎", "into the list", "\r");
+                if (plan_ctl.parentLine(app, row)) |_| add(out, &n, "z", "fold", "z");
                 add(out, &n, "h l", "panel", "l");
                 if (plan_ctl.hasPanels(plan_ctl.tabShown(app))) add(out, &n, "[ ]", "repo", "]");
             },
