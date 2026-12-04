@@ -6219,6 +6219,9 @@ test "settling the need whose card is open with a drive need next puts the plan 
     try plan_ctl.setBoard(&app, head ++ drive ++ tail);
     try std.testing.expectEqual(tabs.Tab.want, view.tab);
     try std.testing.expectEqual(@as(?u32, null), view.detail);
+    // put back: the pick is on the rail row it was on before it went onto the needs
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
 }
 
 test "a card's open interview lists its questions and y answers it as the Your move row's y does" {
