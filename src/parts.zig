@@ -114,6 +114,12 @@ pub fn smallRoom(cells: usize) usize {
     return cells / small_text.cells * small_text.letters;
 }
 
+/// The cells `letters` letters take at seven tenths of the size: a last run of fewer letters
+/// still fills a run's cells.
+pub fn smallCells(letters: usize) usize {
+    return (letters + small_text.letters - 1) / small_text.letters * small_text.cells;
+}
+
 /// `s` at (`x`, `y`) at one and a half times the size, on that row and the one under it. Only
 /// for a terminal that sizes text.
 pub fn sayBig(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB, at: Stacked) !void {
