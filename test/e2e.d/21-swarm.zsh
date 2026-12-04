@@ -95,11 +95,12 @@ key n
 check "n asks for a name at the foot" await shows '❯ +⏎ save  esc drop'
 key -l "my sweep"
 key Enter
-check "⏎ runs babylon session new with the name" await last 'session new bounty --name my sweep'
+check "⏎ runs babylon session new with the name" await eval "grep -qx 'session new bounty --name my sweep' $tmp/babylon"
+check "and goes to the window it started" await last 'session open new00099'
 : >$tmp/babylon
 key n
 key Enter
-check "an empty name skips --name" await last 'session new bounty'
+check "an empty name skips --name" await eval "grep -qx 'session new bounty' $tmp/babylon"
 check "and passes none" eval "! grep -q -- '--name' $tmp/babylon"
 sed -i 's/"sessions":\[.*\],"sessions_archived"/"sessions":[],"sessions_archived"/' $tmp/run/babylon/board.json
 check "an empty sessions panel says n starts one" await shows 'n starts one'

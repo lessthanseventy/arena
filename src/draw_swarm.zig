@@ -724,11 +724,17 @@ pub fn sendField(app: *App, prompt: menu.Prompt) bool {
         app.endWords();
         const name = std.mem.trim(u8, prompt.text(), " ");
         const project_name = projectOf(app).name;
-        if (name.len == 0) {
-            _ = app.runMarked("sent", &.{ "babylon", "session", "new", project_name }, false, null) catch {};
-        } else {
-            _ = app.runMarked("sent", &.{ "babylon", "session", "new", project_name, "--name", name }, false, null) catch {};
-        }
+        const out = (if (name.len == 0)
+            sessionDo(app, &.{ "new", project_name })
+        else
+            sessionDo(app, &.{ "new", project_name, "--name", name })) orelse return true;
+        defer app.gpa.free(out);
+        // babylon opens the window detached: the move is `session open` on the id it prints
+        const said = "a Claude started in ";
+        const at = std.mem.indexOf(u8, out, said) orelse return true;
+        var ids = std.mem.tokenizeAny(u8, out[at + said.len ..], " \n");
+        const id = ids.next() orelse return true;
+        _ = app.runMarked("sent", &.{ "babylon", "session", "open", id }, false, null) catch {};
         return true;
     }
     if (!std.mem.eql(u8, verb, "name") and !std.mem.eql(u8, verb, "group")) return false;

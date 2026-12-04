@@ -1,6 +1,7 @@
 #!/bin/sh
-# `babylon session list PROJECT --archived` prints two archived sessions; every other verb prints nothing.
+# `session list PROJECT --archived` prints two archived sessions, `session new` the id it started; every other verb prints nothing.
 case "$*" in
+"session new "*) echo "a Claude started in new00099" ;;
 *"list "*--archived*) printf 'arch0001 ★ old probe · bounties · stopped\narch0002 dead end · stopped\n' ;;
 esac
 exit 0
