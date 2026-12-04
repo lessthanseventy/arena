@@ -652,6 +652,8 @@ pub const Line = struct {
     note: []const u8 = "",
     /// A ticket of the process nothing is working on now: its row is drawn dim.
     idle: bool = false,
+    /// The state is a running gate's words with its bar: drawn cyan and not cut short.
+    gate: bool = false,
 };
 
 /// Room for the words a row's line prints.
@@ -746,6 +748,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             const item = given.now[row.item];
             const stage = item.stage orelse "";
             if (cardOf(b, item.ticket)) |card| if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = item.repo, .name = item.name(), .state = flag.text, .time = sheets.ago(&words.time, item.since, epoch) };
+            var gating = false;
             const state: []const u8 = if (item.paused)
                 "paused"
             else if (item.stalled) |why|
@@ -758,9 +761,11 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                 std.fmt.bufPrint(&words.state, "handed on \u{2192} #{d}", .{b.movedOnFrom(item.pane.?, item.ticket).?.id}) catch "handed on"
             else if (queuedAt(b, item.ticket)) |place|
                 std.fmt.bufPrint(&words.state, "gate slot, {d}{s}", .{ place, if (place == 1) "st" else if (place == 2) "nd" else if (place == 3) "rd" else "th" }) catch "queued"
-            else if (std.mem.eql(u8, stage, "verifying"))
-                gateSaid(cardOf(b, item.ticket), &words.state)
-            else if (std.mem.eql(u8, stage, "reviewing"))
+            else if (std.mem.eql(u8, stage, "verifying")) gate: {
+                const said = gateSaid(cardOf(b, item.ticket), &words.state);
+                gating = said.ptr == &words.state;
+                break :gate said;
+            } else if (std.mem.eql(u8, stage, "reviewing"))
                 "review"
             else if (stage.len > 0)
                 stage
@@ -768,7 +773,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                 "Claude"
             else if (std.mem.eql(u8, item.state, "landing")) "landing" else if (draining(b)) "finishing" else "being made";
             const since = if (cardOf(b, item.ticket)) |card| card.runningSince() orelse item.since else item.since;
-            return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, since, epoch) };
+            return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, since, epoch), .gate = gating };
         },
         .next => {
             const item = given.next[row.item];

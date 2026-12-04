@@ -350,6 +350,7 @@ fn stateHue(r: theme.Roles, mark: tabs.Mark) @TypeOf(r.text) {
 /// a thing still being made can have failed its gate; else the mark's.
 fn stateInk(r: theme.Roles, line: tabs.Line) @TypeOf(r.text) {
     if (std.mem.startsWith(u8, line.state, "failed") or std.mem.startsWith(u8, line.state, "sent back")) return r.failed;
+    if (line.gate) return r.checking;
     return stateHue(r, line.mark);
 }
 
@@ -710,7 +711,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     // a state as long as a sentence would run over the name and out of the list
     var state_buf: [96]u8 = undefined;
     var ended = line;
-    ended.state = draw.clipMark(&state_buf, line.state, @max(width / 3, 8));
+    ended.state = draw.clipMark(&state_buf, line.state, if (line.gate) 48 else @max(width / 3, 8));
     var right_buf: [128]u8 = undefined;
     const right = rightOf(ended, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
@@ -1103,6 +1104,7 @@ test "a failed stage is red on a row still being made, what is held is the human
     try std.testing.expectEqual(r.failed, stateInk(r, .{ .mark = .moving, .state = "failed" }));
     try std.testing.expectEqual(r.building, stateInk(r, .{ .mark = .moving, .state = "reviewing" }));
     try std.testing.expectEqual(r.you, stateInk(r, .{ .mark = .held, .state = "paused" }));
+    try std.testing.expectEqual(r.checking, stateInk(r, .{ .mark = .moving, .state = "check 7m of ~6m", .gate = true }));
     try std.testing.expectEqual(r.you, wordHue(r, "stuck: idle 12m"));
     try std.testing.expectEqual(r.text, wordHue(r, "a reply is refused like a write's"));
     try std.testing.expectEqual(r.failed, wordHue(r, "sent back · the gate"));
