@@ -113,7 +113,7 @@ pub const Scope = struct {
     }
 };
 
-/// The steps of a ticket's way to main in the order the human chose, then the two off the path.
+/// The steps of a ticket's way to main in the order the human chose.
 const where_labels = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
 
 const where_up_next = 0;
@@ -136,7 +136,6 @@ fn rowOf(card: *const tickets.Card) ?usize {
     if (eql(u8, phase, "verifying")) return 4;
     if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return 5;
     if (eql(u8, phase, "installed")) return where_installed;
-    if (eql(u8, phase, "held_human") and card.waiting_on != null) return 1;
     if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) 1 else where_up_next;
     return null;
 }
@@ -686,7 +685,7 @@ test "a repo narrows every panel to its tickets" {
     try std.testing.expectEqual(@as(usize, 2), all);
 }
 
-test "where it is lists the steps in the order a ticket passes them, the two off the line last" {
+test "where it is lists the steps in the order a ticket passes them, none off the line last" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
     );
