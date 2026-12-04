@@ -6233,7 +6233,7 @@ test "a landed ticket's card reads all four stages done and an install for its n
     defer app.deinit();
     try plan_ctl.setBoard(&app,
         \\{"tickets":[{"id":701,"repo":"arena","status":"try","stage":"installing","title":"Landed"},{"id":702,"repo":"arena","status":"doing","title":"Building"}],
-        \\"plan":{"now":[{"ticket":701,"repo":"arena","title":"Landed","state":"building","stage":"installing","session":{"said":"<task-notification> <summary>Stop hook feedback</summary>"}},
+        \\"plan":{"now":[{"ticket":701,"repo":"arena","title":"Landed","state":"installing","stage":"installing","session":{"said":"<task-notification> <summary>Stop hook feedback</summary>"}},
         \\{"ticket":702,"repo":"arena","title":"Building","state":"building","session":{"said":"<task-notification> <summary>Stop hook feedback</summary>"}}],
         \\"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}}}
     );

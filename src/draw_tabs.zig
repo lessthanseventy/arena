@@ -1144,7 +1144,7 @@ test "a ticket being made is at one of four stages: building, in review, in the 
     try std.testing.expectEqual(S{ .at = 2, .how = .moving }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "verifying" }));
     try std.testing.expectEqual(S{ .at = 3, .how = .yours }, stageOf(.{ .ticket = 1, .state = "landing", .stage = "held" }));
     try std.testing.expectEqual(S{ .at = 1, .how = .failed }, stageOf(.{ .ticket = 1, .state = "building", .stage = "failed" }));
-    try std.testing.expectEqual(S{ .at = stages, .how = .moving }, stageOf(.{ .ticket = 1, .state = "building", .stage = "installing" }));
+    try std.testing.expectEqual(S{ .at = stages, .how = .moving }, stageOf(.{ .ticket = 1, .state = "installing", .stage = "installing" }));
 }
 
 test "a goal's title is big only when it fits two big lines, else plain with its rest uncut" {

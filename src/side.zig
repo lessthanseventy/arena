@@ -63,13 +63,14 @@ fn claudeLine(app: *const App, lines: *sheets.Lines, item: tickets.NowItem) []co
     return lines.print("{s} · {s}:{d}", .{ word, at.session.name, win.index });
 }
 
-/// `text` without its `<…>` runs (a hook's injected markup), its spaces closed up, in `buf`.
+/// `text` without its `<…>` runs (a hook's injected markup), its spaces closed up, in `buf`. A
+/// tag opens on `<` and a letter or `/`, so a builder's "a < b" keeps its `<`.
 fn untagged(buf: []u8, text: []const u8) []const u8 {
     var n: usize = 0;
     var in_tag = false;
     var space = true;
-    for (text) |c| {
-        if (c == '<') in_tag = true;
+    for (text, 0..) |c, i| {
+        if (c == '<' and i + 1 < text.len and (std.ascii.isAlphabetic(text[i + 1]) or text[i + 1] == '/')) in_tag = true;
         if (in_tag) {
             if (c == '>') in_tag = false;
             continue;
@@ -88,6 +89,7 @@ test "a now line drops tag text and keeps the words between the tags" {
     var buf: [64]u8 = undefined;
     try std.testing.expectEqualStrings("Stop hook feedback", untagged(&buf, "<task-notification> <summary>Stop hook feedback</summary> </task-notification>"));
     try std.testing.expectEqualStrings("a b", untagged(&buf, "a <x\ny> b <unclosed"));
+    try std.testing.expectEqualStrings("if a < b then", untagged(&buf, "if a < b then"));
 }
 
 /// The lines of the thing `row` is, `ww` cells wide; none for a thing whose right is its rows.
