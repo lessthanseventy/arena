@@ -382,6 +382,13 @@ fresh() {
   outer kill-server 2>/dev/null
   [[ -n $inner_pid ]] && kill $inner_pid 2>/dev/null
   inner kill-server 2>/dev/null
+  # a server still dying answers the new world's first call on its socket with "server exited
+  # unexpectedly": wait for both to be gone and take their sockets away before starting
+  local p i
+  for p in $outer_pid $inner_pid; do
+    for i in {1..100}; do kill -0 $p 2>/dev/null || break; zselect -t 50; done
+  done
+  rm -f ${TMUX_TMPDIR:-/tmp}/tmux-$UID/{$in,$out}
   [[ -n $sizer ]] && exec {sizer}>&-
   # the world is all of $tmp but the stubs and the projects dir
   setopt local_options extended_glob
