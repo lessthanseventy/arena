@@ -161,9 +161,9 @@ pub fn paint(app: *App, w: *Writer) !void {
     const pick = list[@min(view.decided_pick, list.len - 1)];
     var id_buf: [24]u8 = undefined;
     const refusal = app.refusalOf(std.fmt.bufPrint(&id_buf, "reopen:{d}", .{pick.ticket}) catch "");
-    if (refusal) |why| {
-        try draw.sayCut(w, x0, foot, why, inner, r.failed, r.panel, false);
-    } else if (view.reopening_ask) |ask| {
+    if (view.reopening_ask) |ask| {
         try bench.say(w, x0, foot, std.fmt.bufPrint(&foot_buf, " reopen ask #{d}? R again ", .{ask}) catch foot_text, r.accent, r.panel, true);
+    } else if (refusal) |why| {
+        try draw.sayCut(w, x0, foot, why, inner, r.failed, r.panel, false);
     } else try bench.say(w, x0, foot, foot_text, r.dim, r.panel, false);
 }
