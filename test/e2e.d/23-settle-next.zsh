@@ -32,3 +32,19 @@ settle_board none
 board_read
 check "settling the last closes the card" await gone '╭─ #934 '
 check "and the plan is back on Want, on the row it left for the needs" await shows "▌ everything"
+settle_board 934+935
+board_read
+click ${(z)$(spot "Making")}
+check "Tab shows Making" await shows 'where it is'
+key l
+key j j j j j j
+check "Making's installed is picked" await shows '▌ installed'
+click ${(z)$(spot '#934  First')}
+check "a click on the needs strip opens that need's card" await shows '╭─ #934 '
+settle_board 935
+board_read
+check "settling it opens the next need's card" await shows '╭─ #935 '
+settle_board none
+board_read
+check "settling the last closes the card" await gone '╭─ #935 '
+check "and Making still has installed picked" await shows '▌ installed'

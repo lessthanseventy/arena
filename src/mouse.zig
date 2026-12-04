@@ -59,6 +59,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
     }
 
     const view = &app.home.?;
+    if (m.leftPress()) plan_ctl.markPlace(app);
     if (!view.boxed()) view.aside = false;
     // a card open beside the column stays; a press on the column's rows gives the column the keys
     if (view.boxed() and m.leftPress() and m.y < app.view_h and m.x >= app.term_w - app.view_w and app.sideShown() and !view.aside) {

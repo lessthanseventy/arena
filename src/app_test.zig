@@ -6075,6 +6075,13 @@ test "settling the need whose card is open opens the next need's card, and the l
     view.plan_pick = sheet.pickRange(.rail).?.first;
     view.want_pick = 2;
     view.lately_pick = 3;
+    view.making_goal = 7;
+    view.making_repo = 2;
+    view.plan_repo = 0;
+    view.deep_kind = .line;
+    view.deep_ticket = 4;
+    view.deep_item = 1;
+    view.deep_back = 3;
     const was = view.*;
 
     try app.homeKey("k");
@@ -6096,5 +6103,9 @@ test "settling the need whose card is open opens the next need's card, and the l
     try std.testing.expectEqual(was.want_pick, view.want_pick);
     try std.testing.expectEqual(was.lately_pick, view.lately_pick);
     try std.testing.expectEqual(was.making_repo, view.making_repo);
-    try std.testing.expectEqual(was.making_goal, view.making_goal);
+    try std.testing.expectEqual(@as(u32, 7), view.making_goal);
+    try std.testing.expectEqual(@as(usize, 2), view.making_repo);
+    try std.testing.expectEqual(@as(?u32, 4), view.deep_ticket);
+    try std.testing.expectEqual(@as(usize, 1), view.deep_item);
+    try std.testing.expectEqual(@as(usize, 3), view.deep_back);
 }
