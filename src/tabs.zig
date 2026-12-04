@@ -776,6 +776,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .entry => {
             const id = row.ticket orelse 0;
             if (cardOf(b, id)) |card| if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = card.repo, .name = card.name(), .state = flag.text };
+            if (cardOf(b, id)) |card| if (card.waiting_on) |on| return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = on.say(&words.state) };
             for (given.next, 0..) |item, at| if (item.ticket == id) return describe(b, .{ .kind = .next, .item = at, .ticket = id }, epoch, words);
             for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == id) {
                 return describe(b, .{ .kind = .step, .item = gi, .part = @intCast(si), .ticket = id }, epoch, words);

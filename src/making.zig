@@ -143,6 +143,16 @@ fn rowOf(card: *const tickets.Card) ?usize {
 /// A tag drawn red (a ticket sent back) or amber (one that needs the human).
 pub const Flag = struct { red: bool, text: []const u8 };
 
+/// Whether a `held_human` ticket waits on the human: an ask, a hold or words that name them; a wait
+/// on a run is babylon's `held_human` too, but nothing waits on the human for it.
+fn needsYou(card: *const tickets.Card) bool {
+    const why = if (card.phase_detail) |d| d.why orelse "" else "";
+    if (std.mem.eql(u8, why, "ask") or std.mem.eql(u8, why, "hold")) return true;
+    const on = card.waiting_on orelse return true;
+    const words = on.@"for" orelse return on.ticket == null;
+    return std.mem.startsWith(u8, words, "ask #") or std.mem.startsWith(u8, words, "the human") or std.mem.startsWith(u8, words, "hold");
+}
+
 /// The flag of a ticket sent back from its gate or review, with its cause from the stage note, or
 /// held for the human, with why; none for any other. Babylon's `stops` counts waits with send-backs,
 /// so no count is said.
@@ -154,7 +164,7 @@ pub fn flagOf(card: *const tickets.Card, buf: []u8) ?Flag {
         const cause = if (note.len > 0) note else "sent back";
         return .{ .red = true, .text = cause };
     }
-    if (eql(u8, phase, "held_human")) {
+    if (eql(u8, phase, "held_human") and needsYou(card)) {
         const why = if (card.phase_detail) |d| d.why orelse "" else "";
         return .{ .red = false, .text = std.fmt.bufPrint(buf, "needs you{s}{s}", .{ if (why.len > 0) ": " else "", why }) catch "needs you" };
     }
@@ -610,7 +620,7 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
         \\{"id":6,"repo":"arena","title":"F","status":"doing","phase":"held_human","phase_detail":{"why":"ask"}},
         \\{"id":7,"repo":"arena","title":"G","status":"doing","claimed_by":"%1","phase":"fixing","stage_note":"red gate: lane_test\nmore","stops":3},
         \\{"id":10,"repo":"arena","title":"J","status":"todo","phase":"fixing","stage_note":"review: 2 to change"},
-        \\{"id":11,"repo":"arena","title":"K","status":"doing","claimed_by":"%2","phase":"building","waiting_on":{"for":"run #190 (e2e)"}},
+        \\{"id":11,"repo":"arena","title":"K","status":"doing","claimed_by":"%2","phase":"held_human","phase_detail":{"why":"words"},"waiting_on":{"for":"run #190 (e2e)"}},
         \\{"id":12,"repo":"arena","title":"L","status":"doing","claimed_by":"%3","phase":"held_human","phase_detail":{"why":"ask"},"waiting_on":{"for":"ask #12"}},
         \\{"id":13,"repo":"arena","title":"M","status":"todo","phase":"fixing","stage_note":"red gate: smoke"},
         \\{"id":8,"repo":"arena","title":"H","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":240,"run":300},"progress":{"done":7,"total":null,"unit":"credo"},"usual_s":360,"train":[9]}},
@@ -648,6 +658,9 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     const red = tabs.describe(&b, tabs.entryRow(b.plan().?, 7, null), 0, &words);
     try std.testing.expectEqual(tabs.Mark.not_right, red.mark);
     try std.testing.expectEqualStrings("red gate: lane_test", red.state);
+    const run = tabs.describe(&b, tabs.entryRow(b.plan().?, 11, null), 0, &words);
+    try std.testing.expectEqual(tabs.Mark.waiting, run.mark);
+    try std.testing.expectEqualStrings("\u{25f7} waiting for run #190 (e2e)", run.state);
     const in_goal = tabs.describe(&b, tabs.entryRow(b.plan().?, 13, null), 0, &words);
     try std.testing.expectEqual(tabs.Mark.not_right, in_goal.mark);
     try std.testing.expectEqualStrings("red gate: smoke", in_goal.state);
