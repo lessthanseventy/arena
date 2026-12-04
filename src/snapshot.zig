@@ -117,6 +117,9 @@ test "Making's repo row keeps every repo's name in it, dropping the sparklines w
     ;
     const got = try render(gpa, std.testing.io, board, parts.palette, Screen.making, 140, 40, 1_795_000_000);
     defer gpa.free(got);
-    for ([_][]const u8{ " all ", " arena ", " babylon ", " ficciones ", " asterion ", " tlon ", " menard " }) |name| try std.testing.expect(std.mem.indexOf(u8, got, name) != null);
+    const at = std.mem.indexOf(u8, got, " all · ").?;
+    const start = if (std.mem.lastIndexOfScalar(u8, got[0..at], '\n')) |nl| nl + 1 else 0;
+    const row = got[start .. at + (std.mem.indexOfScalar(u8, got[at..], '\n') orelse got.len - at)];
+    for ([_][]const u8{ " arena ", " babylon ", " ficciones ", " asterion ", " tlon ", " menard " }) |name| try std.testing.expect(std.mem.indexOf(u8, row, name) != null);
     try std.testing.expect(std.mem.indexOf(u8, got, "▇") == null);
 }
