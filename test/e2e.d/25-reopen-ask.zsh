@@ -16,6 +16,8 @@ BOARD
 reopen_board
 board_read
 plan_home
+menu p n
+key Enter
 click ${(z)$(spot '#934  First')}
 check "a card shows its reopenable answered ask" await shows 'R ✓ asked #7 Ship it.: yes'
 check "and its R reopen ask button" see 'R reopen ask'
@@ -25,6 +27,8 @@ check "and sends nothing" holds eval '! last "reopen-ask 7"'
 key R
 check "R again has babylon reopen that ask" await last 'reopen-ask 7'
 key Escape
+click ${(z)$(spot '#935  Second')}
+await shows '▌ ▲ #935'
 click ${(z)$(spot '#935  Second')}
 check "an ask babylon would refuse is not offered" gone 'Old one'
 key R R

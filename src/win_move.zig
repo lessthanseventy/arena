@@ -174,10 +174,11 @@ pub fn press(app: *App, i: u8) !void {
 test "an item that needs the human draws its ▲ mark and its text in the needs-you window" {
     var board = try tickets.Board.parse(std.testing.allocator, draw_test.project_board);
     defer board.deinit();
-    var shot = try draw_test.planGridOn(&board, 140, .making);
+    var shot = try draw_test.planGridHome(&board, 140, draw_test.inNeeds());
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = &shot.grid;
-    const slot = plan_ctl.planSlot(&shot.app, .move);
-    const row = draw_test.rowWith(g, slot, "babylon asks: B?").?;
-    try std.testing.expect(g.find(row, slot.x, slot.x + slot.w, "▲") != null);
+    const row = for (2..38) |y| {
+        if (g.find(y, 0, 120, "babylon asks: B?") != null) break y;
+    } else return error.NoRow;
+    try std.testing.expect(g.find(row, 0, 140, "▲") != null);
 }

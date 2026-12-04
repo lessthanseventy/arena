@@ -223,7 +223,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         // the row is found in the layout drawn, with the column open: closing it widens the plan
         const reopens = open.detail != null or app.itemNeed() != null;
         var sheet: sheets.Sheet = undefined;
-        const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
+        const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y) orelse @import("draw_tabs.zig").listRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
         // a press on bare board is a focus change: only the help and legend, which hold no place, close
         if (under == null) {
             open.help = false;

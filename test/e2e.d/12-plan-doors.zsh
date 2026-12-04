@@ -65,7 +65,7 @@ outer new-window -t o \
 check "arena with no session named opens home: the plan alone, its head saying the orchestrator's state" see '◆ +babylon'
 check "and no column beside it" gone '╭─ ○ orchestrator'
 check "the orchestrator in the plan's head" see '◆ orch idle'
-check "on Making, the pick named in its frame: for what, the goals first" see 'for what › '
+check "on Making, the pick named in its frame: for what, the goals first" see '│▌ everything'
 menu p o
 check "o opens the orchestrator's drawer over the plan" see '╭─ ○ orchestrator · idle '
 check "with the keys, in insert" await orch_lit

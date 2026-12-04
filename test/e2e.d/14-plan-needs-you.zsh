@@ -9,7 +9,7 @@ board_json <<'BOARD'
 BOARD
 lists
 key b
-see 'nothing needs you'
+see 'needs you +0'
 cp $tmp/run/babylon/board.json $tmp/board.foot
 foot_json=$(<$tmp/board.foot)
 foot_json=${foot_json/'{"tickets":['/'{"tickets":[{"id":934,"repo":"arena","title":"Foot","kind":"ticket","status":"try","stage":"landed","priority":"med","blocked_by":[],"checks":[{"n":1,"text":"the row says which of the two is which","result":null}]},'}
@@ -18,6 +18,9 @@ print -r -- "${foot_json%\}}"',"needs_you":[{"id":"try:934","kind":"try","ticket
 '"actions":[{"key":"x","label":"close untried","argv":["babylon","tried","934","skip"]}]},'\
 '{"id":"push:arena:abc:0","kind":"push","ticket":null,"repo":"arena","text":"▲ arena: 2 unpushed","actions":[{"key":"⏎","label":"push","argv":["babylon","push","arena"]}]}]}' >$tmp/run/babylon/board.json
 outer resize-window -t o -x 121 -y 40
+await shows 'needs you +2'
+menu p n
+key Enter
 click ${(z)$(spot '#934  Foot')}
 check "a click on a Your move item opens its card in the middle column" await shows 'q close'
 check "with its check and its y" shows 'y ✓ it works'
@@ -30,9 +33,9 @@ check "while its install runs the card says it installs first" await shows 'inst
 check "and offers no it works" gone 'y ✓ it works'
 cp $tmp/board.installed $tmp/run/babylon/board.json
 check "once installed the card offers it works again" await shows 'y ✓ it works'
-check "and the frame stays beside it, as the rail alone" shows 'Want ─ Making ─ Made ─ Lately ─+╮ +│'
+check "and the frame stays beside it, as the rail alone" shows 'Want ─ Making ─ Made ─ Lately ─+╮ +┌'
 check "while the Needs you line stays, the open one marked" shows '▸▲ #934'
-see '2 need you .*#934  Foot.*\+1'
+see 'needs you +2'
 check "and no close untried anywhere" gone 'close untried'
 : >$tmp/babylon
 key y
@@ -50,11 +53,13 @@ check "the item's row still there" shows '#934  Foot'
 key j
 check "j moves the pick off the first Needs you item" gone '│▌ ▲ #934'
 menu p n
-check "menu p n lands the pick back on Needs you" see '│▌ ▲ #934'
+check "menu p n lands the pick back on the needs-you line" see '▌ needs you +2'
 click ${(z)$(spot '#934  Foot')}
-check "and a click opens it again" await shows 'q close'
+check "a click on its row picks it" await shows '▌ ▲ #934'
 click ${(z)$(spot '#934  Foot')}
-check "and the same click closes it" gone 'q close'
+check "and a click on the picked row opens it again" await shows 'q close'
+key Escape
+check "and Esc closes it" gone 'q close'
 cp $tmp/board.foot $tmp/run/babylon/board.json
 gone '#934'
 left_json=${foot_json/'"status":"try","stage":"landed"'/'"status":"done"'}
@@ -70,6 +75,8 @@ check "and asks no reopen" gone 'reopen #934'
 key q
 cp $tmp/board.foot $tmp/run/babylon/board.json
 gone '#934'
+key h
+key h
 outer resize-window -t o -x 121 -y 24
 print -r -- '' >$tmp/.config/ficciones/theme/palette.sh
 cp $tmp/board.slots $tmp/run/babylon/board.json
@@ -285,6 +292,8 @@ outer resize-window -t o -x 200 -y 40
 key M-b
 see 'go to pane'
 orch_before=$(inner capture-pane -p -t orchestrator:orch)
+menu p n
+key Enter
 key z
 key Enter
 check "⏎ on an item whose action has no command opens its ticket's pane" await shows 'esc back'

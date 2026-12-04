@@ -358,7 +358,6 @@ pub const App = struct {
     /// The plan as it was when its pick was last on something other than a need: where the human
     /// goes back to when the last need is settled.
     came_from: ?model.HomeView = null,
-    came_needs: usize = 0,
     /// The subagent a click on its row asked its Claude to show.
     pick: ?Pick = null,
     want_list: bool = true,
@@ -3472,6 +3471,7 @@ pub const App = struct {
         view.giving = null;
         view.alone = false;
         view.focus = .plan;
+        if (fresh) plan_ctl.pickNeedsOnOpen(app);
         app.reflow();
     }
 
@@ -3551,7 +3551,7 @@ pub const App = struct {
     /// on Your move's first item or its last, or on the one of `ticket` when it has one.
     pub fn toFeed(app: *App, key: []const u8, ticket: ?u32) !void {
         const view = &app.home.?;
-        if (plan_ctl.planShown(app) and app.workbench()) return app.toMove(key, ticket);
+        if (plan_ctl.planShown(app) and app.workbench()) return app.toMove();
         if (ticket == null and !app.sided()) try app.openDrawer();
         if (!app.sided()) return;
         app.top_tab = .move;
@@ -3570,19 +3570,10 @@ pub const App = struct {
         }
     }
 
-    /// `]` or `[` on the plan: the pick on Your move's first item or its last, or on the one of
-    /// `ticket` when it has one; the plan has the keys.
-    fn toMove(app: *App, key: []const u8, ticket: ?u32) !void {
-        const view = &app.home.?;
-        view.focus = .plan;
-        app.dirty = true;
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return;
-        const range = sheet.pickRange(.move) orelse return;
-        view.plan_pick = if (anyKey(key, &.{"["})) range.first + range.n - 1 else range.first;
-        if (ticket) |id| for (sheet.rows[0..sheet.n]) |row| {
-            if (row.win == .move and row.kind == .need and row.ticket == id) view.plan_pick = row.pick orelse continue;
-        };
+    /// `]` or `[` on the plan: Making's `needs you` line picked; the plan has the keys.
+    fn toMove(app: *App) void {
+        app.home.?.focus = .plan;
+        plan_ctl.openNeeds(app);
     }
 
     /// A key at home: a box over the plan takes it, else the drawer's, else the plan's.

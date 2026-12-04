@@ -17,6 +17,8 @@ board_json <<BOARD
 BOARD
 board_read
 plan_home
+menu p n
+key Enter
 click ${(z)$(spot '#934  asks')}
 check "a card lists each question with its options" await shows '2. Who sees it'
 check "the recommended option is marked" see '2\* all'
@@ -26,6 +28,8 @@ key Tab Tab
 key 1
 key Enter
 check "⏎ sends every pick, the question left alone as recommended" await last 'call answer_ask {"id":9,"choices":[2,2,1]}'
+click ${(z)$(spot '#935  asks')}
+await shows '▌ ▲ #935'
 click ${(z)$(spot '#935  asks')}
 await shows '2. Who sees it'
 key y

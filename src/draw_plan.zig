@@ -48,7 +48,7 @@ const plan_ctl = @import("plan_ctl.zig");
 const statusline = @import("statusline.zig");
 const making = @import("making.zig");
 
-const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips };
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [64]u8, gauge: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips };
 
 /// The head's pieces, in order: the restart chip, the unpushed chip (only while a release is
 /// built), auto, the machine, Your move, what is in flight, today, what was decided for the
@@ -199,7 +199,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = machine_text, .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim, .chips = machine_chips },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
             .{ .text = claudes_text, .style = if (flying > 0) .{} else dim },
-            .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
+            .{ .text = todayPiece(b, given.landed_today.count, bufs), .style = dim },
             .{ .text = decided_text, .style = dim },
             .{ .text = orchPiece(app, &bufs.orch), .style = dim },
             .{ .text = "≡", .style = dim },
@@ -218,6 +218,25 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         head.pieces[head_orch].text = @import("text.zig").clip(head.pieces[head_orch].text, app.boardW() -| head.start -| 3);
     }
     return head;
+}
+
+/// Today's landings, then the release being built and how far it is, where the plan has no line
+/// of its own for the gauge.
+fn todayPiece(b: *const tickets.Board, landed: usize, bufs: *PlanHeadBufs) []const u8 {
+    const rel = b.release() orelse return std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{landed}) catch "";
+    return std.fmt.bufPrint(&bufs.today, "✓ {d} today · {s} {s}", .{ landed, rel.name, rel.progress(&bufs.gauge) }) catch "";
+}
+
+test "the top bar's today piece says the release and its progress after the landings, and the landings alone without a release" {
+    var bufs: PlanHeadBufs = undefined;
+    var none = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[]}");
+    defer none.deinit();
+    try std.testing.expectEqualStrings("✓ 4 today", todayPiece(&none, 4, &bufs));
+    var rel = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"release":{"name":"R1","tried":300,"to_try":63,"total":446}}
+    );
+    defer rel.deinit();
+    try std.testing.expectEqualStrings("✓ 4 today · R1 363/446  81%", todayPiece(&rel, 4, &bufs));
 }
 
 /// What the statusline's auto chip says: the slots in use and the repos holding them.

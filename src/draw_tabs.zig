@@ -115,8 +115,6 @@ fn topOf(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, body: 
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, view: model.HomeView) !void {
     var y: u16 = 2;
     while (y < app.view_h) : (y += 1) try bench.fill(w, 0, y, app.boardW(), r.ground);
-    try needs(app, w, r, sheet);
-    try working(app, w, r, sheet);
     try tabFrame(app, w, r, sheet, view);
     if (app.sent_refused) |why| {
         try footSay(w, frame(app, sheet), why, "✗", r.failed, r.panel);
@@ -125,85 +123,6 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     };
     var ask_buf: [240]u8 = undefined;
     if (plan_ctl.askingText(app, &ask_buf)) |question| try footSay(w, frame(app, sheet), question, "?", r.on_accent, r.accent);
-}
-
-/// The line of what is being made, under Needs you: how many, then each in babylon's order with
-/// its mark, name, state and time, as many as fit, and `+K` for the rest.
-fn working(app: *App, w: *Writer, r: theme.Roles, _: *const sheets.Sheet) !void {
-    const rect = plan_ctl.workSlot(app);
-    if (rect.h == 0 or rect.w < 24) return;
-    const b = &app.board.?;
-    const now = (b.plan() orelse return).now;
-    if (now.len == 0) return bench.say(w, rect.x + 2, rect.y, "· no one working", r.dim, r.ground, false);
-    var head_buf: [32]u8 = undefined;
-    const head = std.fmt.bufPrint(&head_buf, "{d} working", .{now.len}) catch "";
-    try bench.say(w, rect.x + 1, rect.y, head, r.building, r.ground, true);
-    const end = rect.x + rect.w -| 2;
-    var x = rect.x + 1 + cellCount(head);
-    for (now, 0..) |_, at| {
-        var words: tabs.Words = .{};
-        var line = tabs.describe(b, .{ .kind = .now, .item = at }, app.epoch, &words);
-        var state_buf: [64]u8 = undefined;
-        line.state = draw.clipMark(&state_buf, line.state, 14);
-        var time_buf: [16]u8 = undefined;
-        if (line.time.len > 0) line.time = std.fmt.bufPrint(&time_buf, "{s:>5}", .{line.time}) catch line.time;
-        var more_buf: [16]u8 = undefined;
-        const left = now.len - at - 1;
-        const more = if (left > 0) std.fmt.bufPrint(&more_buf, " · +{d}", .{left}) catch "" else "";
-        const tail = cellCount(line.state) + cellCount(line.time) + 2;
-        const least = 5 + @as(usize, @min(cellCount(line.name), 12)) + tail;
-        if (x + least + cellCount(more) > end) {
-            var rest_buf: [16]u8 = undefined;
-            return bench.say(w, x, rect.y, std.fmt.bufPrint(&rest_buf, " · +{d}", .{left + 1}) catch "", r.dim, r.ground, false);
-        }
-        try bench.say(w, x, rect.y, " · ", r.dim, r.ground, false);
-        const held = line.mark == .held;
-        try bench.say(w, x + 3, rect.y, tabs.glyph(line.mark), if (held) r.you else draw.repoHue(r, line.repo).hue, r.ground, true);
-        const room: usize = @min(cellCount(line.name), (end -| cellCount(more)) -| (x + 5 + tail));
-        try draw.sayCut(w, x + 5, rect.y, line.name, room, r.text, r.ground, false);
-        x += 5 + @min(room, cellCount(line.name)) + 1;
-        try bench.say(w, x, rect.y, line.state, stateInk(r, line), r.ground, false);
-        x += cellCount(line.state) + 1;
-        try bench.say(w, x, rect.y, line.time, r.dim, r.ground, false);
-        x += cellCount(line.time);
-    }
-}
-
-fn needs(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet) !void {
-    const rect = plan_ctl.planSlot(app, .move);
-    if (rect.h == 0 or rect.w < 24) return;
-    const count = app.board.?.needsYou().len;
-    if (count == 0) {
-        const untried = tabs.untriedCount(&app.board.?);
-        var quiet_buf: [96]u8 = undefined;
-        var rel_buf: [32]u8 = undefined;
-        var rel_said: [48]u8 = undefined;
-        const rel = if (app.board.?.release()) |rel| std.fmt.bufPrint(&rel_said, " · {s} {s}", .{ rel.name, rel.progress(&rel_buf) }) catch "" else "";
-        const quiet = if (untried == 0)
-            std.fmt.bufPrint(&quiet_buf, "✓ nothing needs you{s}", .{rel}) catch ""
-        else
-            std.fmt.bufPrint(&quiet_buf, "✓ nothing needs you · {d} landed and not tried yet, in Made{s}", .{ untried, rel }) catch "";
-        return draw.sayCut(w, rect.x + 2, rect.y, quiet, rect.w -| 3, r.dim, r.ground, false);
-    }
-    var head_buf: [32]u8 = undefined;
-    const head = std.fmt.bufPrint(&head_buf, "{d} need{s} you ·", .{ count, if (count == 1) "s" else "" }) catch "";
-    try bench.say(w, rect.x + 1, rect.y, head, r.you, r.ground, true);
-    var more_buf: [16]u8 = undefined;
-    const more = if (count > 1) std.fmt.bufPrint(&more_buf, "· +{d}", .{count - 1}) catch "" else "";
-    const end = rect.x + rect.w -| 2;
-    if (more.len > 0) try bench.say(w, end -| cellCount(more), rect.y, more, r.dim, r.ground, false);
-    const x = rect.x + 2 + cellCount(head);
-    const ww = (end -| cellCount(more) -| 1) -| x;
-    app.grab.pane(.{ .x = @intCast(x), .y = rect.y, .w = @intCast(ww), .h = 1 });
-    bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
-    defer bench.tap = null;
-    try win_move.paint(app, w, r, sheet, shownNeed(app, sheet), rect.y, x, ww, true);
-}
-
-/// The row of Needs you its one line shows: the picked item, else the first.
-fn shownNeed(app: *const App, sheet: *const sheets.Sheet) usize {
-    if (sheet.rowOf(app.home.?.plan_pick)) |at| if (sheet.rows[at].win == .move) return at;
-    return sheet.span(.move).start;
 }
 
 /// Words across the frame's foot, whole, behind `mark`: the last of their lines in the border's
@@ -1069,11 +988,6 @@ const leader_key = "\x00";
 
 /// The index in `sheet` of the row of Needs you or of the rail drawn at (`x`, `y`).
 pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize {
-    const move = plan_ctl.planSlot(app, .move);
-    if (move.h > 0 and y == move.y and x + 2 < move.x + move.w) {
-        const at = shownNeed(app, sheet);
-        return if (at < sheet.n and sheet.rows[at].kind == .need) at else null;
-    }
     const f = frame(app, sheet);
     if (makingLayout(app, sheet) != null or machineLayout(app, sheet) != null) return null;
     if (y <= f.y or y + 1 >= f.y + f.h or x <= f.x or x > f.x + f.rail) return null;
@@ -1081,6 +995,12 @@ pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize
     const mine = sheet.span(win);
     const at = topOf(app, sheet, win, f.body()) + (y - f.y - 1);
     return if (at < mine.len) mine.start + at else null;
+}
+
+/// The index in `sheet` of the row Making's list draws at (`x`, `y`).
+pub fn listRowAt(app: *App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize {
+    const lay = makingLayout(app, sheet) orelse return null;
+    return draw_making.listRowAt(app, sheet, lay, x, y);
 }
 
 /// What the frame's left lists: everything that needs the human while the pick is on one of
@@ -1103,8 +1023,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         const again = view.plan_pick == pick;
         view.plan_pick = pick;
         app.dirty = true;
-        if (row.kind == .need and (again or row.win == .move)) if (try win_move.go(app, &row)) return;
-        if (row.win == .move) return win_move.open(app, &row);
+        if (row.kind == .need and again) if (try win_move.go(app, &row)) return;
         const kept_idea = row.kind == .idea and sheets.Sheet.ideaState(app.board.?.plan().?.ideas[row.item]) == .idea;
         if (row.kind == .backlog or kept_idea) {
             _ = try app.openDetail(row.ticket orelse return);

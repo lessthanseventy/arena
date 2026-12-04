@@ -561,11 +561,15 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     const given = b.plan() orelse return;
     const from = out.n;
     collectLine(b, scope, epoch, panel, line, out);
+    if (panel == .where and line == where_needs) {
+        out.flat = true;
+        return;
+    }
     for (out.items[from..out.n]) |*entry| {
         settle(b, given, entry);
         entry.active = active(b, entry.ticket);
     }
-    out.flat = (panel == .where and (line == where_needs or line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
+    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     if (panel == .where) groupEntries(b, out, from, line);
     for (out.items[from..out.n]) |*e| {
@@ -1239,6 +1243,23 @@ test "the needs-you line counts and lists the human's items under the repo and g
     try std.testing.expectEqual(@as(?usize, 0), found.items[0].need);
     try std.testing.expectEqual(@as(?usize, 2), found.items[1].need);
     try std.testing.expectEqual(@as(u32, 0), found.items[1].ticket);
+}
+
+test "the needs-you line keeps the board's order, whatever its tickets are doing" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":3,"repo":"arena","title":"idle","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+        \\{"id":4,"repo":"arena","title":"busy","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"claimed_by":"%1","branch":"t4"}],
+        \\"needs_you":[
+        \\{"id":"a","kind":"ask","ticket":3,"repo":"arena","text":"first"},
+        \\{"id":"b","kind":"ask","ticket":4,"repo":"arena","text":"second"}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_needs, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(?usize, 0), found.items[0].need);
+    try std.testing.expectEqual(@as(?usize, 1), found.items[1].need);
 }
 
 test "a fold is kept under its filter and does not apply under another" {

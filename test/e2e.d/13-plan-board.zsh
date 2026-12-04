@@ -90,10 +90,10 @@ check "and the list is that repo's rows, each with the repo as a column" see '#9
 key h
 key '['
 
-outer resize-window -t o -x 200 -y 24
+outer resize-window -t o -x 200 -y 20
 check "on a short screen the panels fold to the head line and the list keeps its rows" gone '╭─ where it is'
 see '#7 +Lights'
-outer resize-window -t o -x 121 -y 24
+outer resize-window -t o -x 121 -y 22
 
 key Tab
 check "Tab shows Made as panels: verdicts, not tried by goal, landed by day" see '╭─ verdicts ─'
@@ -179,7 +179,7 @@ key Tab
 outer resize-window -t o -x 200 -y 40
 click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a goal's line picks it, the pane below holding its tickets" see 'Ship the lanes · 2'
-outer resize-window -t o -x 121 -y 24
+outer resize-window -t o -x 121 -y 22
 key Enter
 check "⏎ steps into the pane: the goal's head is picked, its tickets under it" see '▌▾ ◆ Ship the lanes'
 key j
@@ -341,7 +341,7 @@ click ${(z)$(spot 'Wire the lanes')}
 check "a click on a ticket of the pane steps into it with the pick on that ticket" see '▌. #704'
 mouse 65 150 ${${(z)$(spot 'Wire the lanes')}[2]} M
 check "the wheel over the card of the ticket gone into leaves the pick on it" see '▌. #704'
-outer resize-window -t o -x 121 -y 24
+outer resize-window -t o -x 121 -y 22
 key h
 mouse 35 118 1 M
 key Tab
@@ -387,9 +387,13 @@ mouse 35 118 1 M
 
 cp $tmp/board.tabs $tmp/run/babylon/board.json
 sed 's/"title":"First building","state":"building"/&,"stalled":"idle 9m"/' $tmp/board.tabs >$tmp/run/babylon/board.json
-check "a stalled ticket is a stuck item in needs you" await shows '▲ #701 +stuck: its Claude has stopped'
+await shows '▲ 1 '
+menu p n
+key Enter
+check "a stalled ticket is a stuck item in Making's needs-you list" await shows '▲ #701 +stuck: its Claude has stopped'
 cp $tmp/board.tabs $tmp/run/babylon/board.json
 check "and it leaves when the ticket stops being stalled" gone 'stuck: its Claude'
+key h
 
 key /
 key -l Light
@@ -434,7 +438,7 @@ key Escape
 
 outer resize-window -t o -x 105 -y 40
 check "at half the screen the tabs are still one frame, in the column" await shows "$plan_up"
-outer resize-window -t o -x 121 -y 24
+outer resize-window -t o -x 121 -y 22
 key M-b
 see '^ ◆ plan'
 lists

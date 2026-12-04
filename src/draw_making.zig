@@ -730,6 +730,47 @@ fn repoSpans(app: *const App, lay: Layout, out: *[64]Span) usize {
     return n;
 }
 
+/// The list's lines as drawn: `disp` filled in `buf`, `top` the first one shown, `first` the
+/// pick of the list's first row.
+fn listShown(app: *App, sheet: *const sheets.Sheet, lay: Layout, buf: *[disp_max]Disp) ?struct { disp: []const Disp, top: usize, first: usize } {
+    const view = &app.home.?;
+    const line_at = pickedLine(app, sheet) orelse return null;
+    var found: making.Found = .{};
+    making.collect(&app.board.?, scopeOf(app), app.epoch, line_at.panel, line_at.line, &found);
+    const rows = lay.list.h - 2;
+    const first = (sheet.pickRange(.rail) orelse return null).first;
+    const pick_at = if (view.deep) view.plan_pick -| first else 0;
+    const fold = foldOf(app, scopeOf(app), line_at);
+    const disp = buf[0..display(&found, app.board.?.plan().?, fold, rows, buf)];
+    return .{ .disp = disp, .top = listTop(app, disp, view.deep, pick_at, rows), .first = first };
+}
+
+/// The screen row the list draws pick `pick` on.
+pub fn listY(app: *App, sheet: *const sheets.Sheet, lay: Layout, pick: usize) ?u16 {
+    var buf: [disp_max]Disp = undefined;
+    const shown = listShown(app, sheet, lay, &buf) orelse return null;
+    for (shown.disp[shown.top..], shown.top..) |d, di| {
+        if (d == .sub or pickOf(shown.disp, di) != pick -| shown.first) continue;
+        if (di - shown.top >= lay.list.h - 2) return null;
+        return lay.list.y + 1 + @as(u16, @intCast(di - shown.top));
+    }
+    return null;
+}
+
+/// The index in `sheet` of the row the list draws at (`x`, `y`), for a click with a card open.
+pub fn listRowAt(app: *App, sheet: *const sheets.Sheet, lay: Layout, x: u16, y: u16) ?usize {
+    const pane = lay.list;
+    if (x <= pane.x or x + 1 >= pane.x + pane.w or y <= pane.y or y + 1 >= pane.y + pane.h) return null;
+    var buf: [disp_max]Disp = undefined;
+    const shown = listShown(app, sheet, lay, &buf) orelse return null;
+    const di = shown.top + (y - pane.y - 1);
+    if (di >= shown.disp.len) return null;
+    const at = pickOf(shown.disp, di) orelse return null;
+    const mine = sheet.span(.rail);
+    for (sheet.rows[mine.start..][0..mine.len], mine.start..) |row, i| if (row.pick == shown.first + at) return i;
+    return null;
+}
+
 /// A click inside Making's body: a name of the repo row, a line of a panel, a ticket of the
 /// list under. Whether it was one.
 pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) !bool {
@@ -807,7 +848,11 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         const again = !on_mark and view.plan_pick == first + i;
         view.plan_pick = first + i;
         app.dirty = true;
-        if (again) if (sheet.picked(view.plan_pick)) |row| try plan_ctl.planAct(app, row, "\r");
+        const row = sheet.picked(view.plan_pick) orelse return true;
+        if (!again) return true;
+        if (row.kind == .need) {
+            if (!try win_move.go(app, row)) try win_move.open(app, row);
+        } else try plan_ctl.planAct(app, row, "\r");
         return true;
     }
     return false;

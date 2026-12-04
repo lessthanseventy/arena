@@ -13,6 +13,7 @@ const win_repos = @import("win_repos.zig");
 const win_move = @import("win_move.zig");
 const win_scope = @import("win_scope.zig");
 const tabs = @import("tabs.zig");
+const draw_test = @import("draw_test.zig");
 const making_mod = @import("making.zig");
 const side = @import("side.zig");
 const draw_tabs = @import("draw_tabs.zig");
@@ -1430,7 +1431,7 @@ test "the plan's pick lights its ticket's Your move item dim in the feed, and th
     // moving in the feed moves the plan's pick to the ticket's row, when it has one
     view.pick = 0;
     try std.testing.expect(try win_feed.press(&app, "j"));
-    try eq(@as(usize, 4), view.plan_pick);
+    try eq(@as(usize, 1), view.plan_pick);
 }
 
 test "a click on an idea in Want's list picks it" {
@@ -1827,13 +1828,14 @@ test "⏎ on the landed goal's item in Needs you opens Making with the pick on i
         \\"plan":{"driving":14,"goals":[{"epic":326,"title":"board","landed":1,"total":2,"steps":[{"ticket":760,"state":"todo"}]}]}}
     );
     defer app.board.?.deinit();
+    app.home = draw_test.inNeeds();
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try std.testing.expectEqual(sheets.Kind.need, sheet.picked(app.home.?.plan_pick).?.kind);
     var got: [2048]u8 = undefined;
     try plan_ctl.planKey(&app, "1");
     try expectSent(sent, &got, "babylon drive 326");
-    try std.testing.expectEqual(tabs.Tab.want, app.home.?.tab);
+    try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
 
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
@@ -1900,7 +1902,7 @@ test "⏎ on the picked Your move item runs its first action without opening it"
     app.roles = @import("parts.zig").roles();
     app.board = try tickets.Board.parse(std.testing.allocator, push_board);
     defer app.board.?.deinit();
-    app.home = .{ .focus = .plan };
+    app.home = draw_test.inNeeds();
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [1024]u8 = undefined;
@@ -1972,7 +1974,7 @@ test "a click on a draft's modal: a step picks it, y go runs adopt once, off it 
     app.view_h = 40;
     app.board = try tickets.Board.parse(std.testing.allocator, draft_board);
     defer app.board.?.deinit();
-    app.home = .{ .focus = .plan };
+    app.home = draw_test.inNeeds();
     const eq = std.testing.expectEqual;
     const view = &app.home.?;
 
@@ -2015,7 +2017,7 @@ test "⏎ on a draft's row on Plan opens the draft modal, and e edits the step p
     app.view_h = 40;
     app.board = try tickets.Board.parse(std.testing.allocator, draft_board);
     defer app.board.?.deinit();
-    app.home = .{ .focus = .plan };
+    app.home = draw_test.inNeeds();
     const view = &app.home.?;
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, 830), view.draft);
@@ -2050,7 +2052,7 @@ fn sendbackApp(sent: std.Io.File, plan: bool) !App {
         return app;
     }
     app.roles = @import("parts.zig").roles();
-    app.home = .{ .focus = .plan };
+    app.home = draw_test.inNeeds();
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     app.home.?.plan_pick = for (0..sheet.picks) |i| {
@@ -3852,7 +3854,7 @@ fn needsBoard(buf: []u8, n: usize) ![]const u8 {
     return w.buffered();
 }
 
-test "Needs you is one line whatever it holds, a row to each item, and ] goes to its first item" {
+test "N goes to Making's needs you line, and its list has a row to each item" {
     const eq = std.testing.expectEqual;
     for ([_]usize{ 0, 3, 8 }) |n| {
         var buf: [4096]u8 = undefined;
@@ -3863,17 +3865,64 @@ test "Needs you is one line whatever it holds, a row to each item, and ] goes to
         app.roles = @import("parts.zig").roles();
         app.board = try tickets.Board.parse(std.testing.allocator, try needsBoard(&buf, n));
         defer app.board.?.deinit();
-        app.home = .{ .focus = .plan };
-        try eq(@as(u16, 1), plan_ctl.planSlot(&app, .move).h);
-        if (n == 0) continue;
-
-        app.home.?.plan_pick = 5 % n;
-        try plan_ctl.planDo(&app, "]");
-        try eq(@as(usize, 0), app.home.?.plan_pick);
+        app.home = .{ .focus = .plan, .tab = .want };
+        try plan_ctl.planDo(&app, "N");
+        if (n == 0) {
+            try eq(tabs.Tab.want, app.home.?.tab);
+            continue;
+        }
+        try eq(tabs.Tab.making, app.home.?.tab);
         var sheet: sheets.Sheet = undefined;
         try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-        try eq(@as(usize, n), sheet.span(.move).len);
-        try eq(@as(usize, n), sheet.pickRange(.move).?.n);
+        const at = tabs.lineRow(sheet.picked(app.home.?.plan_pick).?.*);
+        try eq(making_mod.Panel.where, at.panel);
+        try eq(making_mod.where_needs, at.line);
+        try plan_ctl.planKey(&app, "\r");
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        var needs: usize = 0;
+        for (sheet.rows[0..sheet.n]) |row| needs += @intFromBool(row.kind == .need);
+        try eq(n, needs);
+    }
+}
+
+test "] and [ go to Making's needs you line too, from wherever the pick is, and not to an item" {
+    for ([_][]const u8{ "]", "[" }) |key| {
+        var buf: [4096]u8 = undefined;
+        var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+        app.term_w = 200;
+        app.view_w = 60;
+        app.view_h = 40;
+        app.roles = @import("parts.zig").roles();
+        app.board = try tickets.Board.parse(std.testing.allocator, try needsBoard(&buf, 3));
+        defer app.board.?.deinit();
+        app.home = .{ .focus = .plan, .tab = .made };
+        try app.toFeed(key, null);
+        try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        const row = sheet.picked(app.home.?.plan_pick).?.*;
+        try std.testing.expectEqual(sheets.Kind.line, row.kind);
+        try std.testing.expectEqual(making_mod.where_needs, tabs.lineRow(row).line);
+    }
+}
+
+test "a plan opened on Making picks the needs-you line when something waits on the human, and not when nothing does" {
+    for ([_]usize{ 0, 3 }) |n| {
+        var buf: [4096]u8 = undefined;
+        var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+        app.term_w = 200;
+        app.view_w = 60;
+        app.view_h = 40;
+        app.roles = @import("parts.zig").roles();
+        app.board = try tickets.Board.parse(std.testing.allocator, try needsBoard(&buf, n));
+        defer app.board.?.deinit();
+        try app.goHome();
+        try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        const row = sheet.picked(app.home.?.plan_pick).?.*;
+        const on_needs = row.kind == .line and tabs.lineRow(row).panel == .where and tabs.lineRow(row).line == making_mod.where_needs;
+        try std.testing.expectEqual(n > 0, on_needs);
     }
 }
 
@@ -3902,21 +3951,20 @@ test "a to-try item in Your move opens in the middle column by click and by spac
     defer app.detail_asked.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     const view = &app.home.?;
     const eq = std.testing.expectEqual;
     var got: [4096]u8 = undefined;
     var sheet: sheets.Sheet = undefined;
-    const rect = plan_ctl.planSlot(&app, .move);
-    const item: keys.Mouse = .{ .code = 0, .x = rect.x + 24, .y = rect.y, .release = false };
+    const item = try movePoint(&app, 0);
 
     // space on the item opens its card; the item's row and the one under it stay, the item marked open
     try plan_ctl.planKey(&app, " ");
     try eq(@as(?u32, 1105), view.detail);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(usize, 2), sheet.span(.move).len);
-    try std.testing.expect(win_move.isOpen(&app, sheet.rows[sheet.span(.move).start]));
-    try std.testing.expect(!win_move.isOpen(&app, sheet.rows[sheet.span(.move).start + 1]));
+    try eq(@as(usize, 2), sheet.span(.rail).len);
+    try std.testing.expect(win_move.isOpen(&app, sheet.rows[sheet.span(.rail).start]));
+    try std.testing.expect(!win_move.isOpen(&app, sheet.rows[sheet.span(.rail).start + 1]));
 
     // the card has the checks and their y and n, and no close untried
     var buttons: [16]App.ModalButton = undefined;
@@ -3943,15 +3991,15 @@ test "a to-try item in Your move opens in the middle column by click and by spac
     try modal_ctl.modalKey(&app, "\x1b");
     try eq(@as(?u32, null), view.detail);
 
-    // a click opens it, the same click closes it, and another opens it again
+    // a click opens it, Esc closes it, and another click opens it again
     try std.testing.expect(try mouse.homeMouse(&app, item));
     try eq(@as(?u32, 1105), view.detail);
-    try std.testing.expect(try mouse.homeMouse(&app, item));
+    try modal_ctl.modalKey(&app, "\x1b");
     try eq(@as(?u32, null), view.detail);
     try std.testing.expect(try mouse.homeMouse(&app, item));
     try eq(@as(?u32, 1105), view.detail);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(usize, 2), sheet.span(.move).len);
+    try eq(@as(usize, 2), sheet.span(.rail).len);
     try eq(@as(?u32, 1105), sheet.picked(view.plan_pick).?.ticket);
 
     // x on the item's own row closes nothing untried
@@ -3960,20 +4008,17 @@ test "a to-try item in Your move opens in the middle column by click and by spac
     try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "'skip'") == null);
 }
 
-/// The click on Needs you's line with item `item` picked, so the line shows it: with the middle
-/// column open or not.
+/// The click on the row of item `item` in Making's `needs you` list.
 fn movePoint(app: *App, item: usize) !keys.Mouse {
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(app, &sheet));
-    const mine = sheet.span(.move);
+    const lay = draw_tabs.makingLayout(app, &sheet) orelse return error.TestUnexpectedResult;
+    const mine = sheet.span(.rail);
     for (sheet.rows[mine.start..][0..mine.len]) |row| if (row.kind == .need and row.item == item) {
-        app.home.?.plan_pick = row.pick.?;
+        const y = draw_making.listY(app, &sheet, lay, row.pick.?) orelse return error.TestUnexpectedResult;
+        return .{ .code = 0, .x = lay.list.x + 10, .y = y, .release = false };
     };
-    const rect = plan_ctl.planSlot(app, .move);
-    const x = rect.x + 24;
-    const at = plan_ctl.planRowAt(app, &sheet, x, rect.y) orelse return error.TestUnexpectedResult;
-    if (sheet.rows[at].kind != .need or sheet.rows[at].item != item) return error.TestUnexpectedResult;
-    return .{ .code = 0, .x = x, .y = rect.y, .release = false };
+    return error.TestUnexpectedResult;
 }
 
 test "a click on a Your move row opens that row's item, with nothing open, a card open or an item open in the middle column" {
@@ -4003,10 +4048,13 @@ test "a click on a Your move row opens that row's item, with nothing open, a car
     defer app.detail_asked.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     const view = &app.home.?;
     const eq = std.testing.expectEqual;
 
+    // with nothing open a click picks the row, and a click on the picked row opens it
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 3)));
+    try eq(@as(?u32, null), view.detail);
     try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 3)));
     try eq(@as(?u32, 1203), view.detail);
     try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 6)));
@@ -4058,7 +4106,7 @@ test "with a draft, an ask, two tries and arena's own stuck row, each Your move 
     defer app.detail_asked.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     app.normal = false;
     try plan_ctl.syncWaiting(&app);
     const view = &app.home.?;
@@ -4071,6 +4119,7 @@ test "with a draft, an ask, two tries and arena's own stuck row, each Your move 
     try eq(@as(?u32, 1427), view.draft);
     try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
     try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
+    try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 1)));
     try eq(@as(?u32, null), view.draft);
     try eq(@as(?u32, 1437), view.detail);
     try std.testing.expect(try mouse.homeMouse(&app, try movePoint(&app, 0)));
@@ -4081,7 +4130,7 @@ test "with a draft, an ask, two tries and arena's own stuck row, each Your move 
     // by key: space and ⏎ on each row, the pick moved by j
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    const first = sheet.pickRange(.move).?.first;
+    const first = sheet.pickRange(.rail).?.first;
     for ([_][]const u8{ " ", "\r" }) |key| {
         view.plan_pick = first;
         try app.homeKey(key);
@@ -4116,12 +4165,12 @@ test "the plan's pick stays on its Your move item when one above it leaves, so t
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     app.normal = false;
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    view.plan_pick = sheet.pickRange(.move).?.first + 1;
+    view.plan_pick = sheet.pickRange(.rail).?.first + 1;
     try app.homeKey(" ");
     try std.testing.expectEqual(@as(?u32, 1427), view.draft);
 
@@ -4138,7 +4187,7 @@ test "the plan's pick stays on its Your move item when one above it leaves, so t
     try std.testing.expectEqualStrings("ask:89", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
 }
 
-test "the plan's pick stays on its thing when Needs you grows above it, takes the list's last when its own leaves, and the tab's first thing when Needs you empties" {
+test "the pick stays on its item when Making's needs-you list grows above it, takes the list's last when its own leaves, and the list holds no row when it empties" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -4158,6 +4207,46 @@ test "the plan's pick stays on its thing when Needs you grows above it, takes th
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
+    app.home = draw_test.inNeeds();
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.rail).?.first;
+    try std.testing.expectEqualStrings("ask:89", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
+
+    try plan_ctl.setBoard(&app, head ++ tried ++ "," ++ ask ++ tail);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqualStrings("ask:89", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
+
+    view.plan_pick = sheet.pickRange(.rail).?.first + 1;
+    try plan_ctl.setBoard(&app, head ++ tried ++ tail);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqualStrings("try:1452", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
+
+    try plan_ctl.setBoard(&app, head ++ tail);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expect(sheet.pickRange(.rail) == null);
+}
+
+test "the plan's pick stays on its thing gone into when a need comes and when it goes" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const head =
+        \\{"tickets":[],"backlog":[{"id":1427,"repo":"babylon","kind":"epic","title":"Stacks","status":"backlog"},
+        \\{"id":1428,"repo":"babylon","kind":"epic","title":"Rails","status":"backlog"}],"needs_you":[
+    ;
+    const ask = "{\"id\":\"ask:89\",\"kind\":\"ask\",\"ticket\":1437,\"repo\":\"babylon\",\"text\":\"#1437 babylon  asks: Which?\",\"actions\":[{\"key\":\"1\",\"label\":\"One\",\"argv\":[\"babylon\",\"answer\",\"89\",\"1\"]}]}";
+    const tail =
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":1427,"title":"Stacks","state":"idea","steps":0},
+        \\{"epic":1428,"title":"Rails","state":"idea","steps":0}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    var app = try tryApp(sent, head ++ tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.roles = @import("parts.zig").roles();
     app.home.?.focus = .plan;
     const view = &app.home.?;
     view.tab = .want;
@@ -4169,20 +4258,13 @@ test "the plan's pick stays on its thing when Needs you grows above it, takes th
     view.plan_pick = sheet.pickRange(.rail).?.first + 1;
     try std.testing.expectEqual(@as(?u32, 1428), sheet.picked(view.plan_pick).?.ticket);
 
-    try plan_ctl.setBoard(&app, head ++ tried ++ "," ++ ask ++ tail);
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqual(sheets.Window.rail, sheet.picked(view.plan_pick).?.win);
-    try std.testing.expectEqual(@as(?u32, 1428), sheet.picked(view.plan_pick).?.ticket);
-
-    view.plan_pick = sheet.pickRange(.move).?.first + 1;
-    try plan_ctl.setBoard(&app, head ++ tried ++ tail);
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqualStrings("try:1452", app.board.?.needsYou()[sheet.picked(view.plan_pick).?.item].id);
-
-    try plan_ctl.setBoard(&app, head ++ tail);
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqual(sheets.Window.rail, sheet.picked(view.plan_pick).?.win);
-    try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
+    for ([_][]const u8{ head ++ ask ++ tail, head ++ tail }) |text| {
+        try plan_ctl.setBoard(&app, text);
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        try std.testing.expectEqual(sheets.Window.rail, sheet.picked(view.plan_pick).?.win);
+        try std.testing.expectEqual(@as(?u32, 1428), sheet.picked(view.plan_pick).?.ticket);
+        try std.testing.expect(view.deep);
+    }
 }
 
 test "what is open on a thing the board no longer has closes: a draft, an item's card, a goal gone into" {
@@ -4205,12 +4287,12 @@ test "what is open on a thing the board no longer has closes: a draft, an item's
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     app.normal = false;
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    view.plan_pick = sheet.pickRange(.move).?.first;
+    view.plan_pick = sheet.pickRange(.rail).?.first;
     try app.homeKey(" ");
     try std.testing.expectEqual(@as(?u32, 1427), view.draft);
     try plan_ctl.setBoard(&app, head ++ push ++ no_ideas ++ tail);
@@ -4423,21 +4505,21 @@ test "a Claude waiting in its pane is a Your move item after babylon's, ⏎ show
     app.home = .{ .focus = .plan };
     try std.testing.expect(try win_feed.act(&app, .{ .line = 0, .ticket = 7, .need = 1 }, "\r"));
     try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
-    // the plan's own list of what needs you opens it the same way
-    app.home = .{ .focus = .plan, .plan_pick = 1 };
+    // Making's needs-you list opens it the same way
+    app.home = draw_test.inNeeds();
     app.term_w = 120;
     app.view_w = 120;
     app.view_h = 30;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    app.home.?.plan_pick = sheet.pickRange(.rail).?.first + 1;
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
     // and so does a click on the row already picked
-    app.home = .{ .focus = .plan, .plan_pick = 1 };
-    var sheet: sheets.Sheet = undefined;
+    app.home = draw_test.inNeeds();
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    const row_y = for (2..30) |y| {
-        if (plan_ctl.planRowAt(&app, &sheet, 8, @intCast(y))) |at| if (sheet.rows[at].pick == 1) break @as(u16, @intCast(y));
-    } else return error.NoRow;
-    try plan_ctl.planClick(&app, .{ .code = 0, .x = 8, .y = row_y, .release = false });
+    app.home.?.plan_pick = sheet.pickRange(.rail).?.first + 1;
+    try plan_ctl.planClick(&app, try movePoint(&app, 1));
     try std.testing.expectEqual(@as(?u32, 5), app.home.?.claude);
     var got: [128]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
@@ -4834,7 +4916,7 @@ test "a digest in Your move opens in the middle column with its doc, scrolls, an
     defer app.out.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
 
@@ -4842,7 +4924,7 @@ test "a digest in Your move opens in the middle column with its doc, scrolls, an
     try std.testing.expect(view.item_open);
     try std.testing.expectEqual(@as(?u32, null), view.detail);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expect(win_move.isOpen(&app, sheet.rows[sheet.span(.move).start]));
+    try std.testing.expect(win_move.isOpen(&app, sheet.rows[sheet.span(.rail).start]));
 
     var shot: Writer.Allocating = .init(std.testing.allocator);
     defer shot.deinit();
@@ -4879,7 +4961,7 @@ test "a push item in Your move opens in the middle column asking for its repo's 
     defer app.out.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     app.projects_dir = "/srv/code";
     const view = &app.home.?;
     var got: [4096]u8 = undefined;
@@ -4922,7 +5004,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
         app.repos_pushing.deinit(std.testing.allocator);
     }
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     app.projects_dir = "/srv/code";
     const view = &app.home.?;
     var got: [16384]u8 = undefined;
@@ -5147,7 +5229,7 @@ test "one status ask per repo is out at a time, and an answer that cannot be rea
     defer app.board.?.deinit();
     defer for (app.repo_git[0..app.repo_git_n]) |g| std.testing.allocator.free(g.text);
     app.roles = @import("parts.zig").roles();
-    app.home.?.focus = .plan;
+    app.home = draw_test.inNeeds();
     app.board_dir = dir;
     app.projects_dir = "/srv/code";
     app.repos_next = std.math.maxInt(i64);
@@ -5763,8 +5845,10 @@ test "an answered comment in Needs you closes on y, and r takes words and replie
         \\"plan":{"now":[],"next":[]}}
     );
     defer app.board.?.deinit();
+    app.home = draw_test.inNeeds();
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    app.home.?.plan_pick = sheet.pickRange(.rail).?.first;
     try std.testing.expectEqual(sheets.Kind.need, sheet.picked(app.home.?.plan_pick).?.kind);
     var got: [2048]u8 = undefined;
     try plan_ctl.planKey(&app, "r");
@@ -6164,15 +6248,7 @@ test "esc typed into a working Claude is held for a second esc within a second, 
     try std.testing.expect(app.report_said == null);
 }
 
-test "settling the need whose card is open opens the next need's card, and the last one puts the plan back where it was" {
-    try settleBack(.line, 4, true);
-}
-
-test "settling the last need drops a thing gone into that the board no longer has" {
-    try settleBack(.goal, 999, false);
-}
-
-fn settleBack(deep_kind: sheets.Kind, deep_ticket: u32, deep_held: bool) !void {
+test "settling the need whose card is open opens the next need's card, and the last one closes it with the pick still in Making's needs-you list" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -6195,51 +6271,68 @@ fn settleBack(deep_kind: sheets.Kind, deep_ticket: u32, deep_held: bool) !void {
     defer app.detail.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
+    app.home = draw_test.inNeeds();
     const view = &app.home.?;
-    view.focus = .plan;
-    view.tab = .making;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     view.plan_pick = sheet.pickRange(.rail).?.first;
-    view.want_pick = 2;
-    view.lately_pick = 3;
-    view.making_goal = 7;
-    view.making_repo = 2;
-    view.plan_repo = 0;
-    view.deep = true;
-    view.deep_kind = deep_kind;
-    view.deep_ticket = deep_ticket;
-    view.deep_item = 1;
-    view.deep_back = 3;
-    const was = view.*;
-
-    try app.homeKey("k");
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    view.plan_pick = sheet.pickRange(.move).?.first;
     try app.homeKey(" ");
     try std.testing.expectEqual(@as(?u32, 5), view.detail);
 
     try plan_ctl.setBoard(&app, head ++ ask ++ tail);
     try std.testing.expectEqual(@as(?u32, 9), view.detail);
-    try std.testing.expectEqual(was.tab, view.tab);
+    try std.testing.expectEqual(tabs.Tab.making, view.tab);
 
     try plan_ctl.setBoard(&app, head ++ tail);
     try std.testing.expectEqual(@as(?u32, null), view.detail);
-    try std.testing.expectEqual(was.tab, view.tab);
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
-    try std.testing.expectEqual(deep_held, view.deep);
-    try std.testing.expectEqual(was.want_pick, view.want_pick);
-    try std.testing.expectEqual(was.lately_pick, view.lately_pick);
-    try std.testing.expectEqual(was.making_repo, view.making_repo);
-    try std.testing.expectEqual(@as(u32, 7), view.making_goal);
-    try std.testing.expectEqual(@as(usize, 2), view.making_repo);
-    try std.testing.expectEqual(@as(?u32, deep_ticket), view.deep_ticket);
-    try std.testing.expectEqual(@as(usize, 1), view.deep_item);
-    try std.testing.expectEqual(@as(usize, 3), view.deep_back);
+    try std.testing.expectEqual(tabs.Tab.making, view.tab);
+    try std.testing.expect(view.deep);
 }
 
-test "settling the need whose card is open with a drive need next puts the plan back and does not jump to Making" {
+test "settling the last need puts the plan back on the needs-you line it went into from, every other tab's place kept" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const head =
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"alpha","status":"doing","phase":"building"},
+        \\{"id":5,"repo":"arena","title":"shipped","status":"done"}],"needs_you":[
+    ;
+    const tried = "{\"id\":\"try:5\",\"kind\":\"try\",\"ticket\":5,\"repo\":\"arena\",\"text\":\"#5 arena  to try\",\"actions\":[]}";
+    const tail =
+        \\],"plan":{"now":[{"ticket":1,"repo":"arena","title":"alpha","state":"building"}],"next":[],"goals":[],
+        \\"made":[{"ticket":5,"repo":"arena","short":"shipped","verdict":"works"}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    var app = try tryApp(sent, head ++ tried ++ tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.detail.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.roles = @import("parts.zig").roles();
+    const view = &app.home.?;
+    view.focus = .plan;
+    view.tab = .making;
+    view.want_pick = 2;
+    view.lately_pick = 3;
+    plan_ctl.pickNeedsOnOpen(&app);
+    const on_line = view.plan_pick;
+    try app.homeKey("\r");
+    try std.testing.expect(view.deep);
+    try app.homeKey(" ");
+    try std.testing.expectEqual(@as(?u32, 5), view.detail);
+
+    try plan_ctl.setBoard(&app, head ++ tail);
+    try std.testing.expectEqual(@as(?u32, null), view.detail);
+    try std.testing.expect(!view.deep);
+    try std.testing.expectEqual(on_line, view.plan_pick);
+    try std.testing.expectEqual(tabs.Tab.making, view.tab);
+    try std.testing.expectEqual(@as(usize, 2), view.want_pick);
+    try std.testing.expectEqual(@as(usize, 3), view.lately_pick);
+}
+
+test "settling the need whose card is open with a drive need next closes the card and does not jump to Making's first goal" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -6262,24 +6355,18 @@ test "settling the need whose card is open with a drive need next puts the plan 
     defer app.detail.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     app.roles = @import("parts.zig").roles();
+    app.home = draw_test.inNeeds();
     const view = &app.home.?;
-    view.focus = .plan;
-    view.tab = .want;
     var sheet: sheets.Sheet = undefined;
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     view.plan_pick = sheet.pickRange(.rail).?.first;
-    try app.homeKey("k");
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    view.plan_pick = sheet.pickRange(.move).?.first;
     try app.homeKey(" ");
     try std.testing.expectEqual(@as(?u32, 5), view.detail);
 
     try plan_ctl.setBoard(&app, head ++ drive ++ tail);
-    try std.testing.expectEqual(tabs.Tab.want, view.tab);
+    try std.testing.expectEqual(tabs.Tab.making, view.tab);
     try std.testing.expectEqual(@as(?u32, null), view.detail);
-    // put back: the pick is on the rail row it was on before it went onto the needs
-    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
+    try std.testing.expectEqual(@as(?u32, null), view.claude);
 }
 
 test "a card's open interview lists its questions and y answers it as the Your move row's y does" {

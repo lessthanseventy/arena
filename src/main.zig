@@ -1237,6 +1237,7 @@ test {
     _ = @import("snapshot.zig");
     _ = @import("picture.zig");
     _ = @import("draw.zig");
+    _ = @import("draw_plan.zig");
     _ = @import("menard_feed.zig");
     _ = @import("app_test.zig");
     _ = @import("draw_test.zig");

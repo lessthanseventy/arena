@@ -17,11 +17,12 @@ BOARD
 settle_board 934+935
 board_read
 plan_home
-key j j
-check "Want is shown, its for-what panel picked on everything" await shows '▌ everything'
+check "Making is shown, its needs-you line picked by default" await shows "▌ needs you"
 key j
-check "a row below it is picked" see '▌ no goal'
-key k k
+check "a row below it is picked" see "▌ up next"
+menu p n
+key Enter
+key j
 key Enter
 check "⏎ on a need opens its card" await shows '╭─ #935 '
 settle_board 934
@@ -31,20 +32,22 @@ check "and not the settled ticket's" gone '╭─ #935 '
 settle_board none
 board_read
 check "settling the last closes the card" await gone '╭─ #934 '
-check "and the plan is back on Want, on the row it left for the needs" await shows "▌ everything"
+check "and the plan stays on the needs-you line it went to, with no card open" await shows "▌ needs you"
 settle_board 934+935
 board_read
 click ${(z)$(spot "Making")}
 check "Tab shows Making" await shows 'where it is'
 key l
-key j j j j j j
+key j j j j j j j
 check "Making's installed is picked" await shows '▌ installed'
-click ${(z)$(spot '#934  First')}
-check "a click on the needs strip opens that need's card" await shows '╭─ #934 '
+menu p n
+key Enter
+click ${(z)$(spot "#934  First")}
+check "a second click on a need in Making's needs-you list opens its card" await shows '╭─ #934 '
 settle_board 935
 board_read
 check "settling it opens the next need's card" await shows '╭─ #935 '
 settle_board none
 board_read
 check "settling the last closes the card" await gone '╭─ #935 '
-check "and Making still has installed picked" await shows '▌ installed'
+check "and Making stays on the needs-you line it went to" await shows "▌ needs you"

@@ -99,42 +99,31 @@ pub const window_chrome = 2;
 /// The blank rows between two windows of a column; it comes out of the lower window's height.
 pub const gap = 1;
 
-/// Under this many rows the plan has no line for what is being made: the frame needs them.
-const work_from = 12;
-
-/// Where `win` sits on a plan area `w` by `h` cells: Needs you's one line atop, the line of what
-/// is being made under it, then the tabs' frame a blank row below to the foot.
+/// Where `win` sits on a plan area `w` by `h` cells: the tabs' frame fills it; Needs you's line
+/// and the line of what is being made are not drawn, so their slots hold no rows.
 pub fn slot(win: Window, w: u16, h: u16) Rect {
-    const move_h: u16 = @min(1, h);
-    const top = @min(move_h + work(w, h).h + gap, h);
     return switch (win) {
-        .move => .{ .x = 0, .y = 0, .w = w, .h = move_h },
+        .move => .{ .x = 0, .y = 0, .w = w, .h = 0 },
         .work => work(w, h),
-        .rail => .{ .x = 0, .y = top, .w = w, .h = h - top },
+        .rail => .{ .x = 0, .y = 0, .w = w, .h = h },
     };
 }
 
-/// Where the line of what is being made sits: under Needs you, and nowhere on a short plan.
-pub fn work(w: u16, h: u16) Rect {
-    return .{ .x = 0, .y = 1, .w = w, .h = if (h >= work_from) 1 else 0 };
+/// Where the line of what is being made sat: it is not drawn, so it holds no rows.
+pub fn work(w: u16, _: u16) Rect {
+    return .{ .x = 0, .y = 0, .w = w, .h = 0 };
 }
 
-test "Needs you is one line atop, what is being made the line under it, and the tabs' frame a blank row below to the foot" {
+test "the tabs' frame fills the plan, with no line over it" {
     const eq = std.testing.expectEqual;
-    for ([_][2]u16{ .{ 220, 49 }, .{ 110, 49 }, .{ 120, 22 } }) |size| {
-        const move = slot(.move, size[0], size[1]);
-        const made = work(size[0], size[1]);
+    for ([_][2]u16{ .{ 220, 49 }, .{ 110, 49 }, .{ 120, 22 }, .{ 120, 10 } }) |size| {
         const rail = slot(.rail, size[0], size[1]);
-        try eq(@as(u16, 0), move.y);
-        try eq(@as(u16, 1), move.h);
-        try eq(move.y + move.h, made.y);
-        try eq(@as(u16, 1), made.h);
-        try eq(made.y + made.h + gap, rail.y);
-        try eq(size[1], rail.y + rail.h);
+        try eq(@as(u16, 0), slot(.move, size[0], size[1]).h);
+        try eq(@as(u16, 0), work(size[0], size[1]).h);
+        try eq(@as(u16, 0), rail.y);
+        try eq(size[1], rail.h);
         try eq(size[0], rail.w);
     }
-    try eq(@as(u16, 0), work(120, 10).h);
-    try eq(@as(u16, 2), slot(.rail, 120, 10).y);
 }
 
 /// The first of `len` rows a window of `body` rows shows, the row at `at` kept in view with the
@@ -259,13 +248,6 @@ pub const Sheet = struct {
         s.from = s.n;
     }
 
-    /// Needs you's rows: an item each, or a line saying there is none.
-    pub fn needRows(s: *Sheet, b: *const tickets.Board) void {
-        s.begin(.move);
-        for (b.needsYou(), 0..) |need, at| s.add(.{ .kind = .need, .pick = 0, .ticket = need.ticket, .item = at });
-        if (s.n == s.from) s.add(.{ .kind = .note, .style = .dim, .text = "✓ nothing needs you" });
-    }
-
     pub const IdeaState = enum { idea, planning, draft };
 
     /// An idea's state as one of the three drawn; one babylon names otherwise is a plain idea.
@@ -323,23 +305,4 @@ pub fn ago(buf: []u8, since: ?[]const u8, epoch: i64) []const u8 {
     if (mins < 60) return std.fmt.bufPrint(buf, "{d}m", .{mins}) catch "";
     if (mins < 24 * 60) return std.fmt.bufPrint(buf, "{d}h{d:0>2}", .{ @divFloor(mins, 60), @mod(mins, 60) }) catch "";
     return std.fmt.bufPrint(buf, "{d}d", .{@divFloor(mins, 24 * 60)}) catch "";
-}
-
-test "Needs you's rows are its items, picked first, or one line saying there is none" {
-    var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"needs_you":[{"id":"a","kind":"ask","ticket":3,"repo":"arena","text":"asks"}]}
-    );
-    defer b.deinit();
-    var s: Sheet = undefined;
-    s.reset();
-    s.needRows(&b);
-    try std.testing.expectEqual(@as(usize, 1), s.picks);
-    try std.testing.expectEqual(Kind.need, s.rows[0].kind);
-    try std.testing.expectEqual(Window.move, s.rows[0].win);
-    var none = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[]}");
-    defer none.deinit();
-    s.reset();
-    s.needRows(&none);
-    try std.testing.expectEqual(@as(usize, 0), s.picks);
-    try std.testing.expectEqualStrings("✓ nothing needs you", s.rows[0].text);
 }

@@ -4,6 +4,8 @@ const vt = @import("ghostty-vt");
 const App = @import("app.zig").App;
 const draw = @import("draw.zig");
 const tickets = @import("board.zig");
+const tabs = @import("tabs.zig");
+const making = @import("making.zig");
 const Theme = @import("theme.zig").Theme;
 const Roles = @import("theme.zig").Roles;
 
@@ -37,12 +39,11 @@ pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palett
                 .making => .making,
                 .machine => .machine,
                 else => .made,
-            }, .alone = false, .plan_pick = if (app.board) |*b| b.needsYou().len else 0 };
+            }, .alone = false };
             app.side_folded = true;
         },
-        // Needs you is the plan's top box: Making, cut after that box
         .needs => {
-            app.home = .{ .alone = false };
+            app.home = .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, making.where_needs) };
             app.side_folded = true;
         },
     }
@@ -66,7 +67,6 @@ pub fn render(gpa: std.mem.Allocator, io: std.Io, board_text: []const u8, palett
     while (lines.next()) |line| {
         const shown = std.mem.trimEnd(u8, line, " ");
         try out.writer.print("{s}\n", .{shown});
-        if (screen == .needs and std.mem.startsWith(u8, std.mem.trimStart(u8, shown, " "), "└")) break;
     }
     return out.toOwnedSlice();
 }

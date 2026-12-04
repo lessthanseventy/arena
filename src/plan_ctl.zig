@@ -176,7 +176,6 @@ pub fn markPlace(app: *App) void {
     const row = sheet.picked(view.plan_pick) orelse return;
     if (row.kind == .need) return;
     app.came_from = view.*;
-    app.came_needs = needCount(&sheet);
 }
 
 /// The need whose card was open is settled: the card of the next need opens, and with none left
@@ -193,11 +192,10 @@ fn afterSettle(app: *App) !void {
     };
     const saved = app.came_from orelse return;
     app.came_from = null;
-    const needs = if (planSheet(app, &sheet)) needCount(&sheet) else 0;
     inline for (.{ "tab", "want_pick", "making_pick", "made_pick", "lately_pick", "machine_pick", "deep", "deep_kind", "deep_ticket", "deep_item", "deep_back", "plan_repo", "making_repo", "making_goal" }) |field| {
         @field(view, field) = @field(saved, field);
     }
-    view.plan_pick = saved.plan_pick -| app.came_needs + needs;
+    view.plan_pick = saved.plan_pick;
     if (view.deepThing()) |d| if (!tabs.holds(&app.board.?, d)) {
         view.deep = false;
     };
@@ -384,7 +382,8 @@ fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
     app.normal = false;
     app.dirty = true;
     app.find_len = 0;
-    if (app.home == null) app.home = .{};
+    const fresh = app.home == null;
+    if (fresh) app.home = .{};
     const view = &app.home.?;
     view.help = false;
     view.detail = null;
@@ -393,6 +392,7 @@ fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
     view.alone = false;
     view.focus = .plan;
     if (tab) |t| showTab(app, t);
+    if (fresh and tab == null and id == null) pickNeedsOnOpen(app);
     if (id) |n| if (!pickPlanTicket(app, n)) {
         _ = try app.openDetail(n);
     };
@@ -481,7 +481,6 @@ fn railOf(app: *const App, tab: tabs.Tab, deep: ?tabs.Deep, sheet: *sheets.Sheet
     if (!planShown(app)) return false;
     const b = &app.board.?;
     sheet.reset();
-    sheet.needRows(b);
     sheet.begin(.rail);
     tabs.rail(sheet, b, tab, deep, planSee(app));
     return true;
@@ -634,12 +633,10 @@ pub fn showTab(app: *App, to: tabs.Tab) void {
     const from = tabShown(app);
     if (from == to) return;
     app.wheel_top = @splat(null);
-    var sheet: sheets.Sheet = undefined;
-    const needs = if (planSheet(app, &sheet)) needCount(&sheet) else 0;
     leaveDeep(view);
-    if (view.plan_pick >= needs) view.tabPick(from).* = view.plan_pick - needs;
+    view.tabPick(from).* = view.plan_pick;
     view.tab = to;
-    if (view.plan_pick >= needs) view.plan_pick = needs + view.tabPick(to).*;
+    view.plan_pick = view.tabPick(to).*;
     view.detail = null;
     view.giving = null;
     view.into = null;
@@ -661,8 +658,32 @@ pub fn openMaking(app: *App) void {
     app.dirty = true;
 }
 
-fn needCount(sheet: *const sheets.Sheet) usize {
-    return if (sheet.pickRange(.move)) |range| range.n else 0;
+/// Making shown with the pick on `needs you`, the first line of "where it is".
+pub fn openNeeds(app: *App) void {
+    if (app.board.?.needsYou().len == 0) return;
+    showTab(app, .making);
+    leaveDeep(&app.home.?);
+    pickNeedsLine(app);
+}
+
+/// A plan just opened on Making picks the needs-you line when something waits on the human.
+pub fn pickNeedsOnOpen(app: *App) void {
+    const board = if (app.board) |*b| b else return;
+    if (board.needsYou().len == 0 or app.home.?.tab != .making) return;
+    pickNeedsLine(app);
+}
+
+fn pickNeedsLine(app: *App) void {
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    if (planSheet(app, &sheet)) for (sheet.rows[0..sheet.n]) |row| if (row.kind == .line) {
+        const at = tabs.lineRow(row);
+        if (at.panel == .where and at.line == making.where_needs) {
+            view.plan_pick = row.pick.?;
+            break;
+        }
+    };
+    app.dirty = true;
 }
 
 pub fn deepOf(row: sheets.Row) tabs.Deep {
@@ -1042,10 +1063,13 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"??"})) view.legend = true;
     if (is(key, &.{ "\t", "\x1b[Z" })) return showTab(app, tabShown(app).step(is(key, &.{"\t"}), machineShown(app)));
     // straight to a pane, from anywhere in the plan
-    if (is(key, &.{ "N", "T" })) {
-        const win: sheets.Window = if (is(key, &.{"N"})) .move else .rail;
-        if (sheet.pickRange(win)) |range| {
-            if (win == .rail) leaveDeep(view);
+    if (is(key, &.{"N"})) {
+        openNeeds(app);
+        return app.toSide();
+    }
+    if (is(key, &.{"T"})) {
+        if (sheet.pickRange(.rail)) |range| {
+            leaveDeep(view);
             view.plan_pick = range.first;
             return app.toSide();
         }
