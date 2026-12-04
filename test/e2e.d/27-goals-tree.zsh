@@ -24,7 +24,6 @@ see '│    Lanes in arena +0/1'
 see '│    Lanes in babylon +0/1'
 check "the head over the panels names top-level goals only" gone 'Lanes 0/2 · Lanes in arena'
 check "everything counts each ticket once" see 'everything +2 '
-screen >$CAPTURE
 key j
 check "the foot says z folds a parent line" see 'z fold'
 key z
