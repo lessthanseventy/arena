@@ -35,7 +35,7 @@ pub const Live = struct { pane: u32, subs: []const []const u8 };
 
 /// What a row is of; `at` is the place in the list it names (the made files, the sessions or the
 /// board's needs_you).
-pub const Kind = enum { file, folder, session, agent, need };
+pub const Kind = enum { file, folder, session, agent, need, heading };
 
 pub const Row = struct {
     kind: Kind,
@@ -46,6 +46,7 @@ pub const Row = struct {
     since: ?[]const u8 = null,
     /// The state word of a session, or the kind of a need.
     state: []const u8 = "",
+    pinned: bool = false,
 };
 
 pub const max_rows = 64;
@@ -170,8 +171,30 @@ pub fn rows(b: *const tickets.Board, project: tickets.Project, live: []const Liv
                 out.add(.{ .kind = .need, .label = if (need.text.len > 0) need.text else need.about, .at = i, .state = need.kind });
             }
         },
-        .sessions => for (project.sessions, 0..) |s, i| out.add(.{ .kind = .session, .label = sessionName(s), .at = i, .since = s.last_at, .state = if (s.state.len > 0) s.state else "stopped" }),
+        .sessions => sessionRows(project.sessions, out),
     }
+}
+
+fn sessionRow(s: tickets.KeptSession, i: usize) Row {
+    return .{ .kind = .session, .label = sessionName(s), .at = i, .since = s.last_at, .state = if (s.state.len > 0) s.state else "stopped", .pinned = s.pinned };
+}
+
+/// The pinned sessions, then each group under its heading, then the rest, each part in the board's order.
+fn sessionRows(sessions: []const tickets.KeptSession, out: *Rows) void {
+    for (sessions, 0..) |s, i| if (s.pinned) out.add(sessionRow(s, i));
+    for (sessions, 0..) |s, i| {
+        if (s.pinned or s.group.len == 0) continue;
+        var seen = false;
+        for (sessions[0..i]) |before| {
+            if (!before.pinned and std.mem.eql(u8, before.group, s.group)) seen = true;
+        }
+        if (seen) continue;
+        out.add(.{ .kind = .heading, .label = s.group });
+        for (sessions[i..], i..) |t, j| {
+            if (!t.pinned and std.mem.eql(u8, t.group, s.group)) out.add(sessionRow(t, j));
+        }
+    }
+    for (sessions, 0..) |s, i| if (!s.pinned and s.group.len == 0) out.add(sessionRow(s, i));
 }
 
 pub fn sessionName(s: tickets.KeptSession) []const u8 {
@@ -227,4 +250,24 @@ test "running holds the working sessions with their subagents under them, and co
     const c = counts(&b, project, &live);
     try std.testing.expectEqual(Counts{ .working = 1, .agents = 2, .needs = 1 }, c);
     try std.testing.expectEqual(@as(?usize, 0), lead(project));
+}
+
+test "sessions list the pinned first, each group under its heading, then the rest" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"p","type":"swarm","repos":["r"],"sessions":[
+        \\{"id":"s1","name":"loose","state":"stopped"},
+        \\{"id":"s2","name":"in a","group":"a","state":"stopped"},
+        \\{"id":"s3","name":"pin","pinned":true,"group":"a","state":"working"},
+        \\{"id":"s4","name":"in a too","group":"a","state":"stopped"},
+        \\{"id":"s5","name":"in b","group":"b","state":"stopped"}]}]}
+    );
+    defer b.deinit();
+    var out: Rows = .{};
+    rows(&b, b.projects()[0], &.{}, .sessions, &out);
+    const want = [_][]const u8{ "pin", "a", "in a", "in a too", "b", "in b", "loose" };
+    try std.testing.expectEqual(want.len, out.n);
+    for (want, out.slice()) |label, row| try std.testing.expectEqualStrings(label, row.label);
+    try std.testing.expect(out.items[0].pinned);
+    try std.testing.expectEqual(Kind.heading, out.items[1].kind);
+    try std.testing.expectEqual(@as(usize, 1), out.items[2].at);
 }
