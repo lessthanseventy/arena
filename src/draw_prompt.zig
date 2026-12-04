@@ -316,7 +316,12 @@ pub fn wordsLine(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Curso
     var buf: [256]u8 = undefined;
     var label_buf: [64]u8 = undefined;
     const closing = std.mem.startsWith(u8, prompt.item(), "close:");
-    const label = if (prompt.what != .why)
+    // the swarm's name, group and new-session lines are .why too, their targets `name:ID` and
+    // the like: only a ticket's number is named as a why
+    const ticket = prompt.item().len > 0 and for (prompt.item()) |c| {
+        if (!std.ascii.isDigit(c)) break false;
+    } else true;
+    const label = if (prompt.what != .why or !(closing or ticket))
         "❯ "
     else if (closing)
         std.fmt.bufPrint(&label_buf, "why close #{s}? ", .{prompt.item()["close:".len..]}) catch "why close? "
