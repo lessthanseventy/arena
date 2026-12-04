@@ -4,6 +4,7 @@
 case "$*" in
 "session new "*)
 	pane=$(tmux -L "$E2E_IN" new-window -d -P -F '#{pane_id}' -t beta: sh)
+	echo "$pane" >"$E2E_TMP/new_pane"
 	echo "a Claude started in new00099 in pane $pane"
 	;;
 *"list "*--archived*) printf 'arch0001 ★ old probe · bounties · stopped\narch0002 dead end · stopped\n' ;;

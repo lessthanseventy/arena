@@ -97,6 +97,8 @@ key -l "my sweep"
 key Enter
 check "⏎ runs babylon session new with the name" await eval "grep -qx 'session new bounty --name my sweep' $tmp/babylon"
 check "and goes to the window it started, by the pane babylon says" await in_session beta
+# the very pane the stub opened, so an earlier section leaving the client in beta cannot pass it
+check "on the pane babylon opened" await eval '[[ $(inner list-clients -F "#{pane_id}") == $(<$tmp/new_pane) ]]'
 check "(not through session open, which would resume a second Claude)" eval "! grep -q 'session open' $tmp/babylon"
 : >$tmp/babylon
 key n
