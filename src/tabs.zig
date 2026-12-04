@@ -1256,7 +1256,7 @@ test "a row of Making's list is tagged with its own goal and stack step, not the
     const waiting = describe(&b, entryRow(b.plan().?, 3, null), 0, &words);
     try std.testing.expectEqualStrings("mine", waiting.tag);
     try std.testing.expectEqualStrings("step 2 of 2", waiting.note);
-    try std.testing.expect(std.mem.startsWith(u8, waiting.state, "waits on #1") or std.mem.startsWith(u8, waiting.state, "after"));
+    try std.testing.expectEqualStrings("waits on #1", waiting.state);
     const free = describe(&b, entryRow(b.plan().?, 1, null), 0, &words);
     try std.testing.expectEqualStrings("other", free.tag);
     try std.testing.expectEqualStrings("", free.note);

@@ -71,6 +71,9 @@ pub const Entry = struct {
     /// alone; `head` is what the box over them says.
     group: u32 = 0,
     head: []const u8 = "",
+    /// The place in the gate line of its group's first ticket, its own when it rides alone: boxes
+    /// and lone tickets stay in the line's order.
+    lead: u32 = 0,
 };
 
 pub const no_goal = std.math.maxInt(u16);
@@ -338,6 +341,12 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     out.flat = panel == .where and (line == where_reviewed or line == where_verifying);
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     if (panel == .where) groupEntries(b, out, from, line);
+    for (out.items[from..out.n]) |*e| {
+        e.lead = e.order;
+        if (e.group != 0) for (out.items[from..out.n]) |o| if (o.group == e.group) {
+            e.lead = @min(e.lead, o.order);
+        };
+    }
     std.sort.insertion(Entry, out.items[from..out.n], {}, inLine);
 }
 
@@ -373,6 +382,7 @@ fn headFor(out: *Found, comptime fmt: []const u8, args: anytype) []const u8 {
 }
 
 fn inLine(_: void, a: Entry, c: Entry) bool {
+    if (a.lead != c.lead) return a.lead < c.lead;
     if (a.group != c.group) return if (a.group == 0 or c.group == 0) a.group != 0 else a.group < c.group;
     return a.order < c.order;
 }
@@ -851,6 +861,20 @@ test "tickets of one batch or one gate run share a box head; one that rides alon
     try std.testing.expectEqual(queued.items[0].group, queued.items[1].group);
     try std.testing.expectEqual(@as(u32, 0), queued.items[2].group);
     try std.testing.expectEqualStrings("", queued.items[2].head);
+    var lone = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":2,"batch":2}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":3,"batch":2}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer lone.deinit();
+    var ordered: Found = .{};
+    collect(&lone, .{}, 0, .where, where_reviewed, &ordered);
+    try std.testing.expectEqual(@as(u32, 1), ordered.items[0].ticket);
+    try std.testing.expectEqual(@as(u32, 0), ordered.items[0].group);
+    try std.testing.expectEqual(@as(u32, 2), ordered.items[1].ticket);
+    try std.testing.expectEqual(@as(u32, 3), ordered.items[2].ticket);
     var running: Found = .{};
     collect(&b, .{}, 0, .where, where_verifying, &running);
     try std.testing.expectEqualStrings("one gate run \u{b7} 2 tickets \u{b7} 5m", running.items[0].head);
