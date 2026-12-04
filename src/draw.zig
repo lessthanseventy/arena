@@ -884,7 +884,7 @@ pub fn goalChips(w: *Writer, r: theme.Roles, b: *const tickets.Board, goal: tick
         taken += width;
         shown = i + 1;
     }
-    var x = right - taken;
+    var x = right -| taken;
     for (0..shown) |i| {
         if (totals.total[i] == 0) continue;
         var buf: [24]u8 = undefined;
