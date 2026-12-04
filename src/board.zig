@@ -754,6 +754,9 @@ pub const Idea = struct {
     }
 };
 
+/// The hours a landings sparkline shows: the newest of the seven babylon sends, the hour so far last.
+pub const landed_hours = 6;
+
 pub const LandedToday = struct { count: u32 = 0, newest: []u32 = &.{} };
 
 /// A thing that landed, as Made lists it: its ticket's short name, what changed in plain words
@@ -965,6 +968,7 @@ const File = struct {
     decided_for: []Decided = &.{},
     release: ?Release = null,
     machine: ?Machine = null,
+    landed_hourly: ?std.json.ArrayHashMap([]u32) = null,
     suggestions: []Suggestion = &.{},
     pulse: []PulseEvent = &.{},
     events: []Event = &.{},
@@ -1554,6 +1558,20 @@ pub const Board = struct {
     /// This computer's heat, slots and units; none when no project is the computer.
     pub fn machine(b: *const Board) ?Machine {
         return b.parsed.value.machine;
+    }
+
+    /// Landings an hour for the sparklines: the last `landed_hours` hours, oldest first, of
+    /// `repo` or, with none, of all repos summed. Null while babylon's board has no
+    /// `landed_hourly`; a repo it does not list landed nothing.
+    pub fn landedHours(b: *const Board, repo: ?[]const u8) ?[landed_hours]u32 {
+        const given = b.parsed.value.landed_hourly orelse return null;
+        var out: [landed_hours]u32 = @splat(0);
+        for (given.map.keys(), given.map.values()) |name, counts| {
+            if (repo) |only| if (!std.mem.eql(u8, only, name)) continue;
+            const shown = counts[counts.len -| landed_hours..];
+            for (shown, landed_hours - shown.len..) |n, i| out[i] += n;
+        }
+        return out;
     }
 
     /// The release being landed, when babylon names one.
@@ -2277,7 +2295,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
@@ -2288,6 +2306,20 @@ test "babylon's golden board parses, with every field arena reads in it but thos
             return error.TestExpectedEqual;
         }
     }
+}
+
+test "landings an hour are the last six of babylon's seven, per repo or summed, and none while the board lacks them" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"landed_hourly":{"arena":[9,0,1,2,3,4,5],"babylon":[0,0,0,0,0,1,1],"menard":[0,0,0,0,0,0,0]}}
+    );
+    defer b.deinit();
+    try std.testing.expectEqualSlices(u32, &.{ 0, 1, 2, 3, 4, 5 }, &b.landedHours("arena").?);
+    try std.testing.expectEqualSlices(u32, &.{ 0, 0, 0, 0, 0, 0 }, &b.landedHours("nobody").?);
+    try std.testing.expectEqualSlices(u32, &.{ 0, 1, 2, 3, 5, 6 }, &b.landedHours(null).?);
+    var bare = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
+    defer bare.deinit();
+    try std.testing.expectEqual(@as(?[landed_hours]u32, null), bare.landedHours(null));
+    try std.testing.expectEqual(@as(?[landed_hours]u32, null), bare.landedHours("arena"));
 }
 
 test "a card's answered asks are read, and the first babylon would reopen is found" {

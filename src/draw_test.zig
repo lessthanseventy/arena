@@ -3441,3 +3441,34 @@ test "Making's list heads every goal at one size and nests a goal split per repo
     try std.testing.expect(shot.grid.find(long + 1, 0, 120, "next #21") != null);
     try std.testing.expect(shot.grid.find(long, 0, 120, "not even close") == null);
 }
+
+test "Plan's head draws the landings chip with the hours as blocks once the board has landed_hourly, and the plain count without" {
+    const with = try planHeadDrawn("\"landed_hourly\":{\"arena\":[0,0,1,2,3,4,5],\"babylon\":[0,0,0,0,0,1,1]},");
+    defer std.testing.allocator.free(with);
+    try std.testing.expect(std.mem.indexOf(u8, with, "✓ 7 today ▁▃▄▅▇█") != null);
+    const without = try planHeadDrawn("");
+    defer std.testing.allocator.free(without);
+    try std.testing.expect(std.mem.indexOf(u8, without, "✓ 7 today") != null);
+    try std.testing.expect(std.mem.indexOf(u8, without, "▁") == null);
+}
+
+fn planHeadDrawn(field: []const u8) ![]u8 {
+    const json = try std.fmt.allocPrint(std.testing.allocator,
+        \\{{"tickets":[],"needs_you":[],{s}"plan":{{"now":[],"next":[],"landed_today":{{"count":7,"newest":[]}}}}}}
+    , .{field});
+    defer std.testing.allocator.free(json);
+    var board = try tickets.Board.parse(std.testing.allocator, json);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.roles = bench.roles();
+    app.statusline = true;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    app.term_w = 160;
+    app.view_w = 160;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    return std.testing.allocator.dupe(u8, out.buffered());
+}

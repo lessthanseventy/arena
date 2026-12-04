@@ -48,7 +48,7 @@ const plan_ctl = @import("plan_ctl.zig");
 const statusline = @import("statusline.zig");
 const making = @import("making.zig");
 
-const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [64]u8, gauge: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips };
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [64]u8, gauge: [32]u8, release: [48]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips, today_chips: statusline.Chips };
 
 /// The head's pieces, in order: the restart chip, the unpushed chip (only while a release is
 /// built), auto, the machine, Your move, what is in flight, today, what was decided for the
@@ -178,6 +178,8 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         var auto_chips: ?*const statusline.Chips = null;
         var machine_text: []const u8 = if (chips) machinePiece(app) else "";
         var machine_chips: ?*const statusline.Chips = null;
+        var today_text = todayPiece(b, given.landed_today.count, bufs);
+        var today_chips: ?*const statusline.Chips = null;
         if (app.statusline and app.roles != null) {
             if (pause == null) if (app.auto()) |state| if (!state.drain.on) {
                 const glyph = bench.spinner(app.now, app.motion);
@@ -186,6 +188,13 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
                 auto = bufs.auto_chips.plain();
                 auto_chips = &bufs.auto_chips;
             };
+            if (b.landedHours(null)) |hours| {
+                const release = if (b.release()) |rel| rel.progress(&bufs.gauge) else "";
+                const named = if (b.release()) |rel| std.fmt.bufPrint(&bufs.release, "{s} {s}", .{ rel.name, release }) catch "" else "";
+                statusline.landed(&bufs.today_chips, given.landed_today.count, hours, named);
+                today_text = bufs.today_chips.plain();
+                today_chips = &bufs.today_chips;
+            }
             if (chips) {
                 statusline.machine(&bufs.machine_chips, machineIn(app, b, given), bench.spinner(app.now, app.motion), try_.compact);
                 machine_text = bufs.machine_chips.plain();
@@ -199,7 +208,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = machine_text, .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim, .chips = machine_chips },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
             .{ .text = claudes_text, .style = if (flying > 0) .{} else dim },
-            .{ .text = todayPiece(b, given.landed_today.count, bufs), .style = dim },
+            .{ .text = today_text, .style = dim, .chips = today_chips },
             .{ .text = decided_text, .style = dim },
             .{ .text = orchPiece(app, &bufs.orch), .style = dim },
             .{ .text = "≡", .style = dim },
@@ -283,6 +292,7 @@ fn chipInk(app: *const App, r: theme.Roles, tone: statusline.Tone) struct { fg: 
         .gate => .{ .fg = r.checking, .bg = r.raised },
         .cpu => .{ .fg = r.building, .bg = r.raised },
         .over => .{ .fg = r.you, .bg = r.raised },
+        .landed => .{ .fg = r.landed, .bg = r.raised },
         .repo => |i| .{ .fg = r.repo[i], .bg = r.raised },
     };
 }

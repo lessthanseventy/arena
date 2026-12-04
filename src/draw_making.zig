@@ -692,12 +692,37 @@ fn repoRow(app: *const App, w: *Writer, r: theme.Roles, lay: Layout) !void {
         var buf: [48]u8 = undefined;
         const label = std.fmt.bufPrint(&buf, " {s} ", .{name}) catch "";
         const hue = draw.repoHue(r, if (i == 0) null else name).hue;
-        try draw.sayCut(w, span.x, y, label, span.w, if (on) r.on_accent else if (i == 0) r.text else hue, if (on) r.accent else r.panel, on);
+        const name_w: u16 = @intCast(cellCount(label));
+        try draw.sayCut(w, span.x, y, label, name_w, if (on) r.on_accent else if (i == 0) r.text else hue, if (on) r.accent else r.panel, on);
+        if (i > 0) if (app.board.?.landedHours(name)) |hours| {
+            var blocks: [6 * 3]u8 = undefined;
+            const total = sum(&hours);
+            const tail = std.fmt.bufPrint(&buf, "{s} {d:>2}", .{ bench.blocks(&blocks, &hours, landedMax(app), tickets.landed_hours), total }) catch "";
+            try bench.say(w, span.x + name_w, y, tail, if (total > 0) r.landed else r.dim, r.panel, false);
+        };
         x = span.x + span.w + 2;
     }
     const hint = "[ ] repo";
     const room_end = lay.list.x + lay.wide();
     if (x + hint.len + 2 < room_end) try bench.say(w, room_end -| (hint.len + 1), y, hint, r.dim, r.panel, false);
+}
+
+/// A repo's landings sparkline: a cell an hour, a space, its count in two cells, and a space after.
+const landed_tail = tickets.landed_hours + 4;
+
+fn sum(hours: []const u32) u32 {
+    var n: u32 = 0;
+    for (hours) |h| n += h;
+    return n;
+}
+
+/// The most any repo landed in an hour, which the repos' sparklines are all scaled to.
+fn landedMax(app: *const App) u32 {
+    var most: u32 = 0;
+    for (plan_ctl.repoRow(app)) |name| {
+        for (app.board.?.landedHours(name) orelse continue) |h| most = @max(most, h);
+    }
+    return most;
 }
 
 const Span = struct { x: u16, w: u16 };
@@ -711,7 +736,8 @@ fn repoSpans(app: *const App, lay: Layout, out: *[64]Span) usize {
     var i: usize = 0;
     while (i <= names.len and n < out.len) : (i += 1) {
         const name = if (i == 0) "all" else names[i - 1];
-        const wd: u16 = @intCast(cellCount(name) + 2);
+        const tail: u16 = if (i > 0 and app.board.?.landedHours(name) != null) landed_tail else 0;
+        const wd: u16 = @intCast(cellCount(name) + 2 + tail);
         if (x + wd > end) break;
         out[n] = .{ .x = x, .w = wd };
         n += 1;

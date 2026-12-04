@@ -89,3 +89,15 @@ test "a snapshot of the fixture board matches its golden file at each screen" {
         try std.testing.expectEqualStrings(case[1], got);
     }
 }
+
+test "Making's repo row draws no landings sparklines while the board lacks landed_hourly, and does not move" {
+    const gpa = std.testing.allocator;
+    const full = @embedFile("fixtures/snapshot-board.json");
+    const cut = std.mem.indexOf(u8, full, ",\"landed_hourly\"").?;
+    const bare = try std.fmt.allocPrint(gpa, "{s}}}", .{full[0..cut]});
+    defer gpa.free(bare);
+    const got = try render(gpa, std.testing.io, bare, parts.palette, Screen.making, 140, 40, 1_795_000_000);
+    defer gpa.free(got);
+    try std.testing.expect(std.mem.indexOf(u8, got, " all ·  arena ·  babylon  ") != null);
+    for ([_][]const u8{ "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }) |block| try std.testing.expect(std.mem.indexOf(u8, got, block) == null);
+}
