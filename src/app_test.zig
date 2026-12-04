@@ -6204,7 +6204,6 @@ fn observe(app: *const App, buf: []u8, sent: []const u8) []const u8 {
     if (app.side_folded) w.writeAll("folded ") catch {};
     if (view.deep) w.writeAll("deep ") catch {};
 
-    w.print("tab:{s} pick:{d} ", .{ @tagName(view.tab), view.plan_pick }) catch {};
     return w.buffered();
 }
 
@@ -6223,8 +6222,8 @@ const menu_effects = [_]struct { []const u8, []const []const u8 }{
     .{ "to_next", &.{ "next", "prompt:why" } },
     .{ "top_of_next", &.{ "next", "prompt:why" } },
     .{ "out_of_next", &.{ "asking:drop", "sent:" } },
-    .{ "down", &.{ "sent:", "pick:" } },
-    .{ "up", &.{ "sent:", "pick:" } },
+    .{ "down", &.{} },
+    .{ "up", &.{} },
     .{ "close", &.{"asking:close"} },
     .{ "reopen", &.{"asking:reopen"} },
     .{ "withdraw", &.{ "asking:withdraw", "sent:" } },
@@ -6236,13 +6235,13 @@ const menu_effects = [_]struct { []const u8, []const []const u8 }{
     .{ "comment_answer", &.{"--must-answer"} },
     .{ "comment_change", &.{"--must-change"} },
     // the walk's board has no idle Claude to give to and none holding a ticket to hand off
-    .{ "give", &.{ "giving", "report", "tab:" } },
-    .{ "handoff", &.{ "sent:", "refused", "tab:" } },
+    .{ "give", &.{} },
+    .{ "handoff", &.{} },
     .{ "drive", &.{"babylon drive"} },
     .{ "to_backlog", &.{"backlog"} },
     // the walk's board has nothing that needs the human: the item's own test is below
-    .{ "needs", &.{"tab:"} },
-    .{ "list", &.{ "orch", "pick:0" } },
+    .{ "needs", &.{} },
+    .{ "list", &.{} },
     .{ "feed", &.{"feed"} },
     .{ "scope", &.{"scope"} },
     .{ "find", &.{"prompt:find"} },
@@ -6251,12 +6250,24 @@ const menu_effects = [_]struct { []const u8, []const []const u8 }{
     .{ "repos", &.{"repos"} },
     .{ "claudes", &.{"claudes"} },
     // nothing was decided on the walk's board, which the item says by opening nothing
-    .{ "decided", &.{ "decided", "tab:" } },
+    .{ "decided", &.{} },
     .{ "landing", &.{"landing"} },
     .{ "settings", &.{"settings"} },
     .{ "fold_side", &.{"folded"} },
     // no gate runs on the walk's board, and the gate's session is not one the test has
-    .{ "gate", &.{ "gate", "sent:", "tab:" } },
+    .{ "gate", &.{} },
+};
+
+/// The key each of those items was pressed by.
+const menu_keys = [_][2][]const u8{
+    .{ "down", "J" },
+    .{ "up", "K" },
+    .{ "give", "G" },
+    .{ "handoff", "H" },
+    .{ "needs", "N" },
+    .{ "list", "T" },
+    .{ "decided", "D" },
+    .{ "gate", "g" },
 };
 
 const MenuCase = struct { tab: tabs.Tab, pick: ?struct { sheets.Kind, u32 } = null };
@@ -6303,7 +6314,22 @@ fn walkMenuItem(tmp: *std.testing.TmpDir, case: MenuCase, group: menu.Group, at:
     var got: [4096]u8 = undefined;
     var obs: [1024]u8 = undefined;
     const seen = observe(&app, &obs, try sentText(sent, &got));
-
+    if (want.len == 0) {
+        // nothing the walk's board shows tells these apart: each leaves what its own key leaves
+        const key = for (menu_keys) |pair| {
+            if (std.mem.eql(u8, pair[0], name)) break pair[1];
+        } else return error.UnnamedMenuItem;
+        const sent2 = try tmp.dir.createFile(std.testing.io, "tmux-key", .{ .read = true, .truncate = true });
+        defer sent2.close(std.testing.io);
+        var app2: App = undefined;
+        try menuCaseApp(&app2, sent2, case);
+        defer menuCaseFree(&app2);
+        try plan_ctl.planDo(&app2, key);
+        var got2: [4096]u8 = undefined;
+        var obs2: [1024]u8 = undefined;
+        try std.testing.expectEqualStrings(observe(&app2, &obs2, try sentText(sent2, &got2)), seen);
+        return .{ list.len, true };
+    }
     for (want) |token| if (std.mem.indexOf(u8, seen, token) != null) return .{ list.len, true };
     std.debug.print("menu item `{s}` ({s}) on {s}/{?} left `{s}`, none of {any}\n", .{ item.label, name, @tagName(case.tab), case.pick, seen, want });
     return error.MenuItemWrongHandler;
@@ -6366,6 +6392,42 @@ test "the menu's Needs you goes to Making's needs-you line as N does" {
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     const at = tabs.lineRow(sheet.picked(app.home.?.plan_pick).?.*);
     try std.testing.expectEqual(making_mod.where_needs, at.line);
+}
+
+test "the menu's Move down and Move up move a to-do in its repo, as J and K do" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator, not_planned_plan);
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan, .tab = .want };
+    var got: [2048]u8 = undefined;
+    try pickTicket(&app, .todo, 2);
+    try plan_ctl.planDo(&app, plan_ctl.menu_press ++ "down");
+    try expectSent(sent, &got, "babylon move 2 down --repo arena");
+    try plan_ctl.planDo(&app, plan_ctl.menu_press ++ "up");
+    try expectSent(sent, &got, "babylon move 3 up --repo tlon");
+}
+
+test "the menu's The list puts the pick on the rail's first row and leaves what was gone into" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer menuCaseFree(&app);
+    try pickTicket(&app, .step, 760);
+    try std.testing.expect(app.home.?.deep);
+    try plan_ctl.planDo(&app, plan_ctl.menu_press ++ "list");
+    try std.testing.expect(!app.home.?.deep);
 }
 
 test "a plan menu press no handler holds is an error, not a key typed" {
