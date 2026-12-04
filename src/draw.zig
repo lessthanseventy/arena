@@ -659,8 +659,28 @@ fn reportSaid(app: *App, w: *Writer, text: []const u8) !void {
     try w.print("\x1b[{d};{d}H{s}", .{ app.view_h, ox + 1, clipMark(&cb, text, app.view_w) });
 }
 
+/// A goal ref in bold and the ref under the pointer underlined, drawn over what the frame drew;
+/// the grab keeps no colour of the cells, so both take the goal's hue.
+fn refCues(app: *App, w: *Writer) !void {
+    var found: [64]@import("grab.zig").Ref = undefined;
+    const n = app.grab.refs(&found);
+    const hover = app.grab.refAt(.{ .x = app.pointer.x, .y = app.pointer.y });
+    for (found[0..n]) |ref| {
+        const under = if (hover) |h| h.x == ref.x and h.y == ref.y else false;
+        if (!ref.goal and !under) continue;
+        var style = ink(app, "violet", 5);
+        style.flags.bold = ref.goal;
+        if (under) style.flags.underline = .single;
+        var pen: Pen = .{};
+        try w.print("\x1b[{d};{d}H", .{ ref.y + 1, ref.x + 1 });
+        try pen.set(w, style, null);
+        try w.print("{s}\x1b[0m", .{ref.text});
+    }
+}
+
 /// The cells the mouse has picked, drawn inverted over what the frame drew.
 fn grabOverlay(app: *App, w: *Writer) !void {
+    try refCues(app, w);
     if (app.ref_on) |at| {
         var found: [64]@import("grab.zig").Ref = undefined;
         if (at < app.grab.refs(&found)) {

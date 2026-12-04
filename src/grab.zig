@@ -355,6 +355,17 @@ fn nextRef(text: []const u8, from: usize) ?Found {
     return null;
 }
 
+test "a wide character before a ref shifts its span left by a cell, as a selection's does" {
+    const gpa = std.testing.allocator;
+    var g: Grab = .{};
+    defer g.deinit(gpa);
+    g.begin();
+    g.pane(.{ .x = 0, .y = 0, .w = 40, .h = 1 });
+    try g.row(gpa, 0, 0, "世 #7", null);
+    try std.testing.expectEqual(@as(u32, 7), g.refAt(.{ .x = 2, .y = 0 }).?.id);
+    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 4, .y = 0 }));
+}
+
 test "a ref is the #N of drawn text, a goal's with its ◆, and part of no word" {
     const gpa = std.testing.allocator;
     var g: Grab = .{};

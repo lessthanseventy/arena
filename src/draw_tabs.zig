@@ -1000,6 +1000,7 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
     if (plan_ctl.tabShown(app) == .machine) for (app.actions.slice()) |*a| {
         if (actions.keyOf(a.id())) |key| add(out, &n, key, a.label(), key);
     };
+    // Named always: the foot is drawn before the body, so the frame's refs are not known yet.
     if (app.ref_on != null) {
         add(out, &n, "⏎", "go to it", "\r");
         add(out, &n, "space", "peek", " ");

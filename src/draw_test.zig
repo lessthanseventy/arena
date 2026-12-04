@@ -2951,6 +2951,35 @@ test "a Making row nothing works on is drawn dim, one a Claude works on in the t
     }
 }
 
+test "a goal ref is drawn bold and a ref under the pointer underlined, the rest as before" {
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"orchestrator":{"on":true,"running":true},"pulse":[
+        \\{"at":"2026-11-29T19:08:00Z","ticket":9,"why":"","project":null,"what":"#9 to done"},
+        \\{"at":"2026-11-29T19:07:00Z","ticket":8,"why":"","project":null,"what":"#8 to done, ◆ #12"}]}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 140;
+    app.top_tab = .pulse;
+    try frame(&app, &out, .all);
+    const left = app.term_w - app.view_w;
+    app.pointer = .{ .x = left + 2 + 6, .y = win_top.feed_y };
+    out = .fixed(&buf);
+    try frame(&app, &out, .all);
+    const drawn = out.buffered();
+    const hover = std.mem.indexOf(u8, drawn, "#9\x1b[0m") orelse return error.NoCue;
+    const hover_sgr = drawn[std.mem.lastIndexOf(u8, drawn[0..hover], "\x1b[").?..hover];
+    try std.testing.expect(std.mem.indexOf(u8, hover_sgr, ";4") != null);
+    const goal = std.mem.indexOf(u8, drawn, "◆ #12\x1b[0m") orelse return error.NoCue;
+    const goal_sgr = drawn[std.mem.lastIndexOf(u8, drawn[0..goal], "\x1b[").?..goal];
+    try std.testing.expect(std.mem.indexOf(u8, goal_sgr, ";1") != null);
+    try std.testing.expect(std.mem.indexOf(u8, goal_sgr, ";4") == null);
+    try std.testing.expect(std.mem.indexOf(u8, drawn, "#8\x1b[0m") == null);
+}
+
 test "a #N in the pulse's lines and in the feed's items is recorded where it is drawn, a target on the column" {
     var buf: [65536]u8 = undefined;
     var out: Writer = .fixed(&buf);

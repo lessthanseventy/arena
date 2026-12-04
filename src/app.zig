@@ -471,6 +471,8 @@ pub const App = struct {
     reports_dir: ?[]const u8 = null,
     /// The ticket of the plan row the pointer is over, to light its step line on an open stack card.
     plan_hover_ticket: ?u32 = null,
+    /// Where the ref under the pointer starts, to redraw its underline when it changes.
+    ref_hover: ?u32 = null,
     /// Bytes for the terminal arena runs in, written inside the next frame.
     out: std.ArrayList(u8) = .empty,
     /// A piece of a pane's output without what it passes to the terminal, between `Pass` and the pane.
@@ -1320,6 +1322,11 @@ pub const App = struct {
             }
         };
         app.hoverPlan(m.x, m.y);
+        const ref_at: ?u32 = if (app.grab.refAt(.{ .x = m.x, .y = m.y })) |r| @as(u32, r.y) << 16 | r.x else null;
+        if (ref_at != app.ref_hover) {
+            app.ref_hover = ref_at;
+            app.dirty = true;
+        }
         const over = app.lookUnder(m.x, m.y);
         if (std.meta.eql(over, app.look_rest)) return;
         app.look_rest = over;

@@ -6411,7 +6411,7 @@ test "# puts the keys on a ref, # again on the next, ⏎ goes to it, and esc let
     try std.testing.expectEqual(@as(u32, 9), view.making_goal);
 }
 
-test "a ref drawn in an open card is hovered, clicked and reached by R and ⏎ as on the plan, the card changing to it" {
+test "a ref drawn in an open card is hovered, clicked and reached by # and ⏎ as on the plan, the card changing to it" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -6472,7 +6472,7 @@ fn hasFootKey(foot: []const keybar.Key, key: []const u8, label: []const u8) bool
     return false;
 }
 
-test "a ref in a Claude pane's own text is not hovered, and esc in a card's withdraw prompt still cancels it" {
+test "a ref in a Claude pane's own text is not hovered" {
     var app = try refsApp();
     defer app.board.?.deinit();
     defer app.grab.deinit(std.testing.allocator);
@@ -6484,7 +6484,14 @@ test "a ref in a Claude pane's own text is not hovered, and esc in a card's with
     try app.grab.row(std.testing.allocator, 4, 5, "fixes #2", null);
     app.hoverLook(.{ .code = 35, .x = 4 + 7, .y = 5, .release = false });
     try std.testing.expectEqual(@as(?App.Look, null), app.look_rest);
+}
 
+test "esc in a card's withdraw prompt cancels it while a ref is picked" {
+    var app = try refsApp();
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    app.side_folded = true;
+    app.now = 1000;
     app.home.?.detail = 1;
     app.home.?.withdrawing = true;
     app.ref_on = 0;
