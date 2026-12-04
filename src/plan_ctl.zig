@@ -175,6 +175,7 @@ pub fn markPlace(app: *App) void {
     const row = sheet.picked(view.plan_pick) orelse return;
     if (row.kind == .need) return;
     app.came_from = view.*;
+    app.came_needs = needCount(&sheet);
 }
 
 /// The need whose card was open is settled: the card of the next need opens, and with none left
@@ -190,11 +191,11 @@ fn afterSettle(app: *App) !void {
     };
     const saved = app.came_from orelse return;
     app.came_from = null;
-    const back = view.back;
-    view.* = saved;
-    view.back = back;
-    view.detail = null;
-    view.item_open = false;
+    const needs = if (planSheet(app, &sheet)) needCount(&sheet) else 0;
+    inline for (.{ "tab", "want_pick", "making_pick", "made_pick", "lately_pick", "machine_pick", "deep", "deep_kind", "deep_ticket", "deep_item", "deep_back", "plan_repo", "making_repo", "making_goal" }) |field| {
+        @field(view, field) = @field(saved, field);
+    }
+    view.plan_pick = saved.plan_pick -| app.came_needs + needs;
     if (view.deepThing()) |d| if (!tabs.holds(&app.board.?, d)) {
         view.deep = false;
     };

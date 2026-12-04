@@ -342,6 +342,7 @@ pub const App = struct {
     /// The plan as it was when its pick was last on something other than a need: where the human
     /// goes back to when the last need is settled.
     came_from: ?model.HomeView = null,
+    came_needs: usize = 0,
     /// The subagent a click on its row asked its Claude to show.
     pick: ?Pick = null,
     want_list: bool = true,

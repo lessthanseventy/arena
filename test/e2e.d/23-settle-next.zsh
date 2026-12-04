@@ -16,17 +16,19 @@ BOARD
 }
 settle_board 934+935
 board_read
-key BTab
-key l
-check "Want's backlog is picked before a need is opened" await shows '▌◇ #12 Someday'
-click ${(z)$(spot '#934  First')}
-check "a click on a need opens its card" await shows '╭─ #934 '
-settle_board 935
+plan_home
+key j j
+check "Want is shown, its for-what panel picked on everything" await shows '▌ everything'
+key j
+check "a row below it is picked" see '▌ no goal'
+key k k
+key Enter
+check "⏎ on a need opens its card" await shows '╭─ #935 '
+settle_board 934
 board_read
-check "settling it opens the next need's card" await shows '╭─ #935 '
-check "and not the settled ticket's" gone '╭─ #934 '
+check "settling it opens the next need's card" await shows '╭─ #934 '
+check "and not the settled ticket's" gone '╭─ #935 '
 settle_board none
 board_read
-check "settling the last closes the card" await gone '╭─ #935 '
-check "and the plan is back on Want's backlog" shows 'the backlog'
-check "with its pick on the row it was on" shows '▌◇ #12 Someday'
+check "settling the last closes the card" await gone '╭─ #934 '
+check "and the plan is back on Want, on the row it left for the needs" await shows "▌ everything"
