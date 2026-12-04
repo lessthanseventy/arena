@@ -282,6 +282,7 @@ fn switcherRow(b: *Box, row: App.Row, picked: bool) !void {
     try put(b.w, mark);
     try b.pen.set(b.w, base, null);
     try b.w.writeAll(" ");
+    const gone = row == .claude and app.landedTicket(row.claude.win) != null;
     var lead: usize = 2;
     if (repo) |name| {
         lead += 4;
@@ -297,7 +298,9 @@ fn switcherRow(b: *Box, row: App.Row, picked: bool) !void {
     }
     const tail = clipMark(&cb, right, inner -| lead -| 2);
     const room = inner -| lead -| cellCount(tail) -| 1;
+    if (gone and !picked) try b.pen.set(b.w, ink(app, "dim", 8), null);
     try fitted(b.w, label, room);
+    try b.pen.set(b.w, base, null);
     try b.w.writeAll(" ");
     try b.pen.set(b.w, if (picked) base else ink(app, "dim", 8), null);
     try b.w.writeAll(tail);

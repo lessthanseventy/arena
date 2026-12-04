@@ -4025,8 +4025,18 @@ pub const App = struct {
     pub const Row = union(enum) { claude: Agent, session: usize, new, hit: Hit };
     pub const max_rows = 128;
 
-    /// The sooner a Claude wants looking at, the lower: waiting, stalled, done, working, the rest.
-    fn claudeRank(win: *const Window) u8 {
+    /// The ticket id a Claude's branch names when that ticket has landed or closed: its card is
+    /// gone from the board or done. A Claude on `main` or on an open ticket has none.
+    pub fn landedTicket(app: *const App, win: *const Window) ?u32 {
+        const id = std.fmt.parseInt(u32, branchTicket(win.text(.branch)) orelse return null, 10) catch return null;
+        const card = app.ticketCard(id) orelse return id;
+        return if (card.status == .done) id else null;
+    }
+
+    /// The sooner a Claude wants looking at, the lower: waiting, stalled, done, working, the rest;
+    /// one whose ticket has landed is last.
+    fn claudeRank(app: *const App, win: *const Window) u8 {
+        if (app.landedTicket(win) != null) return 5;
         return switch (win.claude) {
             .waiting => 0,
             .stalled => 1,
@@ -4036,9 +4046,9 @@ pub const App = struct {
         };
     }
 
-    fn claudeBefore(_: void, a: Agent, b: Agent) bool {
-        const ra = claudeRank(a.win);
-        const rb = claudeRank(b.win);
+    fn claudeBefore(app: *const App, a: Agent, b: Agent) bool {
+        const ra = claudeRank(app, a.win);
+        const rb = claudeRank(app, b.win);
         return ra < rb or (ra == rb and urgency(a.win) > urgency(b.win));
     }
 
@@ -4046,7 +4056,9 @@ pub const App = struct {
     pub fn claudeLabel(app: *const App, buf: []u8, a: Agent) []const u8 {
         const win = a.win;
         const card = if (app.ticketKey(win)) |key| app.ticketCard(key.id) else null;
-        return (if (card) |c|
+        return (if (app.landedTicket(win)) |id|
+            std.fmt.bufPrint(buf, "#{d} landed · {s}", .{ id, if (win.detail().len > 0) win.detail() else win.name })
+        else if (card) |c|
             std.fmt.bufPrint(buf, "#{d} {s}", .{ c.id, c.title })
         else if (win.detail().len > 0)
             std.fmt.bufPrint(buf, "{s} · {s}", .{ win.name, win.detail() })
@@ -4066,7 +4078,7 @@ pub const App = struct {
             found[count] = .{ .session = si, .win = win };
             count += 1;
         };
-        std.sort.insertion(Agent, found[0..count], {}, claudeBefore);
+        std.sort.insertion(Agent, found[0..count], app, claudeBefore);
         var n: usize = 0;
         for ([_]u1{ 0, 1 }) |rank| for (found[0..count]) |a| {
             if (n == out.len) return n;

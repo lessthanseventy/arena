@@ -552,6 +552,39 @@ test "the switcher: s opens it, j k move, J K move a session, x asks, a typed ke
     try std.testing.expect(app.menu != null);
 }
 
+test "the switcher lists Claudes waiting first, and one whose ticket has landed last and says so" {
+    const gpa = std.testing.allocator;
+    var app: App = .{ .gpa = gpa, .io = undefined, .tmux_in = undefined };
+    app.board = try tickets.Board.parse(gpa,
+        \\{"tickets":[{"id":5,"repo":"arena","title":"Open one","status":"doing"},{"id":6,"repo":"arena","title":"Shut one","status":"done"}]}
+    );
+    defer app.board.?.deinit();
+    var landed: Window = .{ .id = 1, .claude = .waiting, .name = @constCast("t3010-gone-ticket") };
+    var shut: Window = .{ .id = 2, .claude = .waiting };
+    var open: Window = .{ .id = 3, .claude = .working };
+    var idle: Window = .{ .id = 4, .claude = .done };
+    try landed.know(gpa, 1, 0, 0, 0, 0, "\t\t\t\tt3010-gone-ticket");
+    try shut.know(gpa, 1, 0, 0, 0, 0, "\t\t\t\tt6-shut-one");
+    try open.know(gpa, 1, 0, 0, 0, 0, "\t\t\t\tt5-open-one");
+    try idle.know(gpa, 1, 0, 0, 0, 0, "\t\t\t\tmain");
+    defer for ([_]*Window{ &landed, &shut, &open, &idle }) |w| gpa.free(w.info);
+    var wins = [_]*Window{ &landed, &shut, &open, &idle };
+    var s: Session = .{ .id = 1, .name = @constCast("babylon") };
+    s.wins = .fromOwnedSlice(&wins);
+    var sessions = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&sessions);
+    var rows: [App.max_rows]App.Row = undefined;
+    const n = app.switcherRows("", &rows);
+    try std.testing.expectEqual(@as(usize, 6), n);
+    try std.testing.expectEqual(@as(u32, 4), rows[0].claude.win.id);
+    try std.testing.expectEqual(@as(u32, 3), rows[1].claude.win.id);
+    try std.testing.expectEqual(@as(u32, 1), rows[2].claude.win.id);
+    try std.testing.expectEqual(@as(u32, 2), rows[3].claude.win.id);
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("#3010 landed · t3010-gone-ticket", app.claudeLabel(&buf, rows[2].claude));
+    try std.testing.expectEqualStrings("#5 Open one", app.claudeLabel(&buf, rows[1].claude));
+}
+
 test "a gate modal's scroll stops at the last line of the output it scrolls" {
     const run =
         \\run submitted 2026-11-24T05:00:00Z
