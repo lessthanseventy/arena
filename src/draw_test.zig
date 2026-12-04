@@ -632,6 +632,46 @@ test "a card's popup in Workbench's look: a window with its ✕, the title whole
     try eq(r.raised, (try bench.probe(drawn, options[1].x, options[1].y)).bg);
 }
 
+test "an interview's card in Workbench lights each question's picked option once, the recommended until another is picked, and names the pick" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 100;
+    app.view_w = 100;
+    app.view_h = 30;
+    app.roles = bench.roles();
+    const r = app.roles.?;
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"tlon","title":"d","status":"doing","priority":"med","ask":{"id":9,"question":"Two things","options":[]}}],
+        \\"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"#4 tlon  asks: Two things\n1. A?\n2. B?",
+        \\"question_list":[{"question":"A?","options":["x","y","z"],"recommend":1},{"question":"B?","options":["x","y","z"],"recommend":2}],
+        \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{}"]}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 4 };
+    try modal_ctl.modalKey(&app, "3");
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const drawn = out.buffered();
+
+    var buttons: [48]App.ModalButton = undefined;
+    var seen: usize = 0;
+    for (modal_ctl.modalButtons(&app, &buttons)) |b| {
+        if (b.action != .answer) continue;
+        seen += 1;
+        const q = b.action.answer[0];
+        const lit = if (q == 0) b.action.answer[1] == 3 else b.action.answer[1] == 2;
+        try std.testing.expectEqual(if (lit) r.accent else r.raised, (try bench.probe(drawn, b.x, b.y)).bg);
+    }
+    try std.testing.expectEqual(@as(usize, 6), seen);
+    var head: App.CardHead = undefined;
+    modal_ctl.modalHead(&app, app.cardById(4).?, 70, false, &head);
+    var named = false;
+    for (head.lines[0..head.n]) |line| named = named or std.mem.indexOf(u8, line, "changed: z") != null;
+    try std.testing.expect(named);
+}
+
 test "the orchestrator's column in Workbench: Your move's three items are tiles led by their kind's chip, each with its buttons raised" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"orchestrator":{"on":true,"running":true},

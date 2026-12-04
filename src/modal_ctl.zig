@@ -317,7 +317,8 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
             if (iv.list.len > 0) {
                 for (iv.list, 0..) |q, i| {
                     const changed = iv.picked[i] != picks.recommended(q);
-                    head.wrapped(.dim, inner, 2, "{s}{d}. {s}{s}", .{ if (i == iv.focus) "\u{25b8} " else "  ", i + 1, q.question, if (changed) " \u{b7} changed" else "" });
+                    const now = if (changed and iv.picked[i] <= q.options.len) q.options[iv.picked[i] - 1] else "";
+                    head.wrapped(.dim, inner, 2, "{s}{d}. {s}{s}{s}", .{ if (i == iv.focus) "\u{25b8} " else "  ", i + 1, q.question, if (changed) " \u{b7} changed: " else "", now });
                     head.qrows[i] = head.n;
                     head.qn = i + 1;
                     head.add(.options, "", .{});
