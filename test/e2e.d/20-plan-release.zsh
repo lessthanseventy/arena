@@ -40,6 +40,7 @@ board_json <<BOARD
 $planless}
 BOARD
 check "↑ picks the ask above the panels" await eval 'key Up; zselect -t 50; shows "▌ ▲ #307"'
+check "with the ask picked, the foot does not offer to cut" gone 'c cut release'
 key c
 check "c answers the ask, as it did" await last 'answer 6 c'
 check "and cuts nothing" eval "! grep -q 'release cut' $tmp/babylon"
