@@ -1092,6 +1092,8 @@ test "golden board: Want's rail is the lines of its five panels in order, and ea
     try std.testing.expect(s.n > 0);
     try std.testing.expectEqual(sheets.Kind.line, s.rows[0].kind);
     try std.testing.expectEqual(making.Panel.ideas, lineRow(s.rows[0]).panel);
+    try std.testing.expectEqual(@as(usize, 0), lineRow(s.rows[0]).line);
+    try std.testing.expectEqualStrings("idea", s.rows[0].text);
     var seen: [making.want_panels.len]bool = @splat(false);
     var last: usize = 0;
     for (s.rows[0..s.n]) |row| {
