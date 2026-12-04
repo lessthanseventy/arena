@@ -1274,10 +1274,13 @@ pub const App = struct {
     fn lookUnder(app: *const App, x: u16, y: u16) ?Look {
         if (app.menu != null or app.prompt != null or app.overview != null) return null;
         if (app.home) |view| if (view.repos) return win_repos.lookAt(app, x, y);
-        if (app.home) |view| if (view.boxed() and view.detail == null) return null;
+        // under a box nothing peeks, as on main, but an open card's own refs do
+        if (app.home) |view| if (view.boxed()) {
+            if (view.detail == null) return null;
+            return if (app.grab.refAt(.{ .x = x, .y = y })) |ref| app.refLook(ref) else null;
+        };
         if (y == 0 and plan_ctl.planShown(app) and draw_plan.planHeadHit(app, x) == .machine) return .machine;
         if (app.grab.refAt(.{ .x = x, .y = y })) |ref| if (app.refLook(ref)) |look| return look;
-        if (app.home) |view| if (view.boxed()) return null;
         if (app.feedUnder(x, y)) |look| return look;
         if (plan_ctl.planShown(app)) {
             var sheet: sheets.Sheet = undefined;

@@ -195,7 +195,7 @@ test "a frame of the board with an orchestrator column draws at every width from
 test "the report's answer is drawn under the picked feed line" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
-        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: after #17?",
+        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
         \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}]}
     );
     defer board.deinit();
@@ -829,7 +829,7 @@ test "a ticket's peek names its branch" {
 test "auto is in Plan's head alone, with its tools; the orchestrator's column, the rail and the feed lack it" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
-        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: after #17?",
+        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
         \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}],
         \\"auto":{"on":true,"cap":6,"working":4,"idle":{"slots":2,"why":"next empty"},"tools":{"working":1,"cap":2}},
         \\"plan":{"now":[],"next":[]}}
@@ -3019,6 +3019,9 @@ test "a #N in the pulse's lines and in the feed's items is recorded where it is 
     const n = other.grab.refs(&all);
     try std.testing.expectEqual(@as(usize, 1), n);
     try std.testing.expectEqual(@as(u32, 17), all[0].id);
+    // the span textStart works out is where feedRow drew the #17
+    const drawn = try bench.Grid.init(out.buffered());
+    try std.testing.expectEqual(@as(?usize, all[0].x), drawn.find(all[0].y, 0, 120, "#17"));
 }
 
 test "Making's list, really drawn, records the #N of a row that waits on a ticket as a ref" {
