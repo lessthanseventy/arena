@@ -3257,7 +3257,7 @@ test "a goal head picked in Making's list shows the goal's rollup, its steps by 
     try std.testing.expect(ready);
 }
 
-test "a row's trailing facts and a Making panel's head are small text where the terminal sizes text, and plain where it does not" {
+test "a row's trailing facts are never sized text, and a Making panel's head is small text where the terminal sizes text and plain where it does not" {
     var board = try tickets.Board.parse(std.testing.allocator, two_goals);
     defer board.deinit();
     const small = "\x1b]66;n=7:d=10";
@@ -3304,7 +3304,7 @@ fn bigRun(bytes: []const u8, letters: []const u8) bool {
     return std.mem.startsWith(u8, bytes[start + 5 ..], "s=2");
 }
 
-test "where the terminal sizes text a folded goal's name and a picked ticket's title are big, and none is where it does not" {
+test "where the terminal sizes text a picked ticket's card title is big and a folded goal's name is not, and none is big where it does not" {
     var board = try tickets.Board.parse(std.testing.allocator, two_goals);
     defer board.deinit();
     // each case is the first four letters of the one thing it shows big
@@ -3338,7 +3338,8 @@ test "no sized text is drawn in Making's list, whichever row is picked, where th
         var app = try sizedFrame(&board, true, c.line, c.pick, &cells.writer);
         defer app.grab.deinit(gpa);
         // the panels' heads (row 5) are small capitals; under them the list's left columns have none,
-        // and the card beside it still draws sized text
+        // and the card beside it still draws sized text. Some run is recorded, so the tap is live.
+        try std.testing.expect(d.runs.items.len > 0);
         for (d.runs.items) |run| try std.testing.expect(run.y <= 5 or run.x >= 68);
     }
 }
