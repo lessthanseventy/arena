@@ -981,18 +981,22 @@ fn railOf(b: *const tickets.Board, tab: Tab, deep: ?Deep, see: See) sheets.Sheet
     return s;
 }
 
-test "golden board: Making's rail is each open goal, then what stands alone; a goal's rows are its steps in its order" {
+test "golden board: Making's rail is the lines of its panels, a line for each open goal among them; a goal's rows are its steps in its order" {
     var b = try goldenBoard();
     defer b.deinit();
     const s = railOf(&b, .making, null, .{});
-    try std.testing.expectEqual(sheets.Kind.goal, s.rows[0].kind);
-    try std.testing.expectEqual(@as(?u32, 1), s.rows[0].ticket);
-    try std.testing.expectEqual(sheets.Kind.alone, s.rows[s.n - 1].kind);
+    try std.testing.expectEqual(sheets.Kind.line, s.rows[0].kind);
+    try std.testing.expectEqual(making.Panel.goals, lineRow(s.rows[0]).panel);
+    try std.testing.expectEqualStrings("everything", s.rows[0].text);
+    try std.testing.expectEqual(making.Panel.where, lineRow(s.rows[s.n - 1]).panel);
+    const goal = for (s.rows[0..s.n]) |row| {
+        if (row.under == @as(?u32, 1)) break row;
+    } else return error.NoLineForTheGoal;
+    try std.testing.expectEqual(sheets.Kind.line, goal.kind);
+    try std.testing.expectEqual(making.Panel.goals, lineRow(goal).panel);
+    try std.testing.expectEqualStrings("The board has three tabs", goal.text);
+    try std.testing.expectEqual(@as(usize, 3), goal.count);
     var words: Words = .{};
-    const goal = describe(&b, s.rows[0], 0, &words);
-    try std.testing.expectEqualStrings("The board has three tabs", goal.name);
-    try std.testing.expectEqual(Mark.moving, goal.mark);
-    try std.testing.expect(goal.bar and goal.total == 3);
 
     const steps = railOf(&b, .making, .{ .kind = .goal, .ticket = 1 }, .{});
     try std.testing.expectEqual(@as(usize, 3), steps.n);
@@ -1066,8 +1070,8 @@ test "golden board: the scope keeps Made's lists to its repos, and the find line
     var in_clip: [8]?u32 = @splat(null);
     var n_game: usize = 0;
     var n_clip: usize = 0;
-    for (0..3) |line| {
-        const deep: Deep = .{ .kind = .line, .item = lineItem(.verdicts, line) };
+    for (0..4) |line| {
+        const deep: Deep = .{ .kind = .line, .item = lineItem(.days, line) };
         const game = railOf(&b, .made, deep, .{ .repos = &only_game });
         for (game.rows[0..game.n]) |row| if (row.kind == .made) {
             in_game[n_game] = row.ticket;
