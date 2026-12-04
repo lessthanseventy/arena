@@ -104,7 +104,8 @@ test "a pane's name is big only where the terminal sizes text, and keeps the row
     long.name("one two three four five six", 15, 0, true);
     try std.testing.expect(long.items[0].size == .plain);
     var three: sheets.Lines = .{};
-    three.name("aaaaaa bbbbbb cccccc", 15, 0, true);
+    // 16 cells, which the old cell count let through at 8 letters a line, but three words
+    three.name("aaaaaa bb cccccc", 15, 0, true);
     try std.testing.expect(three.items[0].size == .plain);
 }
 

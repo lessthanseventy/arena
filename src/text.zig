@@ -106,9 +106,10 @@ pub fn breakLine(text: []const u8, width: usize) Line {
 }
 
 /// Whether `text` is over at most two lines of `width` cells once broken at words: a cell
-/// count alone says yes to three short words that each take a line.
+/// count alone says yes to three short words that each take a line. No room (`width` 0) holds
+/// nothing, as `cells(text) <= 2 * width` said; `breakLine` would take a letter a line.
 pub fn fitsTwoLines(text: []const u8, width: usize) bool {
-    return breakLine(breakLine(text, width).rest, width).rest.len == 0;
+    return width > 0 and breakLine(breakLine(text, width).rest, width).rest.len == 0;
 }
 
 /// How far a continuation of `text` is indented: past its leading spaces and a list marker
@@ -158,6 +159,7 @@ test "two lines is what the word breaks leave, not what the cell count allows" {
     try std.testing.expect(fitsTwoLines("one", 10));
     try std.testing.expect(!fitsTwoLines("aaaaaa bbbbbb cccccc", 10));
     try std.testing.expect(!fitsTwoLines("aaaaaaaaaaaaaaaaaaaaaaaaa", 10));
+    try std.testing.expect(!fitsTwoLines("ab", 0));
 }
 
 test "a word longer than the width is the only thing split" {
