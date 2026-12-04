@@ -2,7 +2,7 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ╭─ Want 1  ─ Making ─ Made ─ Lately ─ Machine ──────────────────────────────────────────────────────────────────────────────────────────╮
  │ running 1 Claude · waiting 2 · arena 3/3 · babylon 0/3 · gate #1139 verifying now                   auto started 2 of 6 · 6 in flight │
- │  all ·  arena ▆▃█▇▅█ 32 ·  babylon ▁▃▂▄▃▂  9                                                                                 [ ] repo │
+ │  all ·  arena ▆▃█▇▅█  32 ·  babylon ▁▃▂▄▃▂   9                                                                               [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
  ││▌ everything                                                               17 ││  needs you                                        2 ││
  ││  The orchestrator's drawer has a foot of 3–6 suggestions it writes…  1/3 0/2 ││  up next                                          1 ││

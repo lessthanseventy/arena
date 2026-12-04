@@ -2,7 +2,7 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ╭─ Want 1  ─ Making ─ Made ─ Lately ─ Machine ──────────────────────────────────────────────────────────────────────────────────────────╮
  │                                                                                                     auto started 2 of 6 · 6 in flight │
- │  all ·  arena ▆▃█▇▅█ 32 ·  babylon ▁▃▂▄▃▂  9                                                                                 [ ] repo │
+ │  all ·  arena ▆▃█▇▅█  32 ·  babylon ▁▃▂▄▃▂   9                                                                               [ ] repo │
  │╭─ ideas ─────────────────╮╭─ will start ────────────╮╭─ parked ────────────────╮╭─ backlog ───────────────╮╭─ waits on ──────────────╮│
  ││▌ idea                 0 ││  next, in order       4 ││  parked               0 ││  everything           2 ││  next, waiting        1 ││
  ││  planning             0 ││  todo, not next       0 ││                         ││  no goal              2 ││  todo, waiting        0 ││

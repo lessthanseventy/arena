@@ -168,14 +168,14 @@ fn heat(c: *Chips, temp: u32, seen: []const u32, busy: bool) void {
 }
 
 /// Today's landings with the last hours' as blocks, `✓ 4 today ▁▂▃▄▅█`, then the release being
-/// built when there is one. Dim while nothing has landed today.
+/// built when there is one. Dim while nothing has landed today or in the hours shown.
 pub fn landed(c: *Chips, today: usize, hours: [parts_hours]u32, release: []const u8) void {
     c.reset();
     var most: u32 = 0;
     for (hours) |h| most = @max(most, h);
     var buf: [parts_hours * 3]u8 = undefined;
     c.say(.cap, "▐", .{});
-    c.say(if (today > 0) .landed else .dim, " ✓ {d} today {s} ", .{ today, parts.blocks(&buf, &hours, most, parts_hours) });
+    c.say(if (today > 0 or most > 0) .landed else .dim, " ✓ {s}{d} today {s} ", .{ padFor(@intCast(today), landed_wide), today, parts.blocks(&buf, &hours, most, parts_hours) });
     c.say(.cap, "▌", .{});
     if (release.len > 0) {
         c.say(.gap, " ", .{});
@@ -184,6 +184,9 @@ pub fn landed(c: *Chips, today: usize, hours: [parts_hours]u32, release: []const
 }
 
 const parts_hours = 6;
+
+/// The count pads to three digits, so a busier day does not widen the chip.
+const landed_wide = 999;
 
 pub const Machine = struct {
     /// Gates running.
@@ -284,13 +287,20 @@ test "the machine's chips keep their widths from idle to busy" {
 test "the landings chip draws the hours as blocks in landed green, dim when none landed, and the release after" {
     var c: Chips = .{};
     landed(&c, 4, .{ 0, 1, 2, 4, 3, 8 }, "R1 363/446  81%");
-    try std.testing.expectEqualStrings("▐ ✓ 4 today ▁▂▃▅▄█ ▌ R1 363/446  81%", c.plain());
+    try std.testing.expectEqualStrings("▐ ✓   4 today ▁▂▃▅▄█ ▌ R1 363/446  81%", c.plain());
     try std.testing.expectEqual(Tone.landed, toneOf(&c, 1));
     try std.testing.expectEqual(Tone.dim, toneOf(&c, 4));
     var idle: Chips = .{};
     landed(&idle, 0, @splat(0), "");
-    try std.testing.expectEqualStrings("▐ ✓ 0 today ▁▁▁▁▁▁ ▌", idle.plain());
+    try std.testing.expectEqualStrings("▐ ✓   0 today ▁▁▁▁▁▁ ▌", idle.plain());
     try std.testing.expectEqual(Tone.dim, toneOf(&idle, 1));
+
+    var busy: Chips = .{};
+    landed(&busy, 268, .{ 5, 9, 12, 20, 31, 40 }, "");
+    try std.testing.expectEqual(idle.cells, busy.cells);
+    var yesterday: Chips = .{};
+    landed(&yesterday, 0, .{ 0, 0, 0, 0, 0, 2 }, "");
+    try std.testing.expectEqual(Tone.landed, toneOf(&yesterday, 1));
 }
 
 test "a board without load or heat has no CPU or heat chip, and compact leaves heat out" {

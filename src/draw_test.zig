@@ -3445,7 +3445,7 @@ test "Making's list heads every goal at one size and nests a goal split per repo
 test "Plan's head draws the landings chip with the hours as blocks once the board has landed_hourly, and the plain count without" {
     const with = try planHeadDrawn("\"landed_hourly\":{\"arena\":[0,0,1,2,3,4,5],\"babylon\":[0,0,0,0,0,1,1]},");
     defer std.testing.allocator.free(with);
-    try std.testing.expect(std.mem.indexOf(u8, with, "✓ 7 today ▁▃▄▅▇█") != null);
+    try std.testing.expect(std.mem.indexOf(u8, with, "✓   7 today ▁▃▄▅▇█") != null);
     const without = try planHeadDrawn("");
     defer std.testing.allocator.free(without);
     try std.testing.expect(std.mem.indexOf(u8, without, "✓ 7 today") != null);

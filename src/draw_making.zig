@@ -684,7 +684,8 @@ fn repoRow(app: *const App, w: *Writer, r: theme.Roles, lay: Layout) !void {
     try bench.fill(w, lay.list.x, y, lay.wide(), r.panel);
     var x: usize = lay.list.x + 1;
     var spans: [64]Span = undefined;
-    const n = repoSpans(app, lay, &spans);
+    const tails = tailsFit(app, lay);
+    const n = repoSpans(app, lay, &spans, tails);
     for (spans[0..n], 0..) |span, i| {
         const on = i == view.making_repo;
         const name = if (i == 0) "all" else plan_ctl.repoRow(app)[i - 1];
@@ -694,10 +695,10 @@ fn repoRow(app: *const App, w: *Writer, r: theme.Roles, lay: Layout) !void {
         const hue = draw.repoHue(r, if (i == 0) null else name).hue;
         const name_w: u16 = @intCast(cellCount(label));
         try draw.sayCut(w, span.x, y, label, name_w, if (on) r.on_accent else if (i == 0) r.text else hue, if (on) r.accent else r.panel, on);
-        if (i > 0) if (app.board.?.landedHours(name)) |hours| {
+        if (i > 0 and tails) if (app.board.?.landedHours(name)) |hours| {
             var blocks: [6 * 3]u8 = undefined;
             const total = sum(&hours);
-            const tail = std.fmt.bufPrint(&buf, "{s} {d:>2}", .{ bench.blocks(&blocks, &hours, landedMax(app), tickets.landed_hours), total }) catch "";
+            const tail = std.fmt.bufPrint(&buf, "{s} {d:>3}", .{ bench.blocks(&blocks, &hours, landedMax(app), tickets.landed_hours), total }) catch "";
             try bench.say(w, span.x + name_w, y, tail, if (total > 0) r.landed else r.dim, r.panel, false);
         };
         x = span.x + span.w + 2;
@@ -707,8 +708,16 @@ fn repoRow(app: *const App, w: *Writer, r: theme.Roles, lay: Layout) !void {
     if (x + hint.len + 2 < room_end) try bench.say(w, room_end -| (hint.len + 1), y, hint, r.dim, r.panel, false);
 }
 
-/// A repo's landings sparkline: a cell an hour, a space, its count in two cells, and a space after.
-const landed_tail = tickets.landed_hours + 4;
+/// A repo's landings sparkline: a cell an hour, a space, its count in three cells, and a space after.
+const landed_tail = tickets.landed_hours + 5;
+
+/// Whether every repo's name fits the row with its sparkline: when one would be cut off, none
+/// draws its sparkline, so a name is never pushed out of the row, out of a click's reach or out of
+/// sight of the pick.
+fn tailsFit(app: *const App, lay: Layout) bool {
+    var spans: [64]Span = undefined;
+    return repoSpans(app, lay, &spans, true) == plan_ctl.repoRow(app).len + 1;
+}
 
 fn sum(hours: []const u32) u32 {
     var n: u32 = 0;
@@ -728,7 +737,7 @@ fn landedMax(app: *const App) u32 {
 const Span = struct { x: u16, w: u16 };
 
 /// Where each name of the repo row sits (`all` first): its first cell and its width.
-fn repoSpans(app: *const App, lay: Layout, out: *[64]Span) usize {
+fn repoSpans(app: *const App, lay: Layout, out: *[64]Span, tails: bool) usize {
     const names = plan_ctl.repoRow(app);
     var x: u16 = lay.list.x + 1;
     const end = lay.list.x + lay.wide() -| 10;
@@ -736,7 +745,7 @@ fn repoSpans(app: *const App, lay: Layout, out: *[64]Span) usize {
     var i: usize = 0;
     while (i <= names.len and n < out.len) : (i += 1) {
         const name = if (i == 0) "all" else names[i - 1];
-        const tail: u16 = if (i > 0 and app.board.?.landedHours(name) != null) landed_tail else 0;
+        const tail: u16 = if (tails and i > 0 and app.board.?.landedHours(name) != null) landed_tail else 0;
         const wd: u16 = @intCast(cellCount(name) + 2 + tail);
         if (x + wd > end) break;
         out[n] = .{ .x = x, .w = wd };
@@ -793,7 +802,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
     const view = &app.home.?;
     if (m.y == lay.repo_row) {
         var spans: [64]Span = undefined;
-        const n = repoSpans(app, lay, &spans);
+        const n = repoSpans(app, lay, &spans, tailsFit(app, lay));
         for (spans[0..n], 0..) |span, i| if (m.x >= span.x and m.x < span.x + span.w) {
             view.making_repo = i;
             app.dirty = true;

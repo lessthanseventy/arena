@@ -101,3 +101,22 @@ test "Making's repo row draws no landings sparklines while the board lacks lande
     try std.testing.expect(std.mem.indexOf(u8, got, " all ·  arena ·  babylon  ") != null);
     for ([_][]const u8{ "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }) |block| try std.testing.expect(std.mem.indexOf(u8, got, block) == null);
 }
+
+test "Making's repo row keeps every repo's name in it, dropping the sparklines when they would not all fit" {
+    const gpa = std.testing.allocator;
+    const board =
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"a","status":"doing","phase":"building"},
+        \\{"id":2,"repo":"babylon","title":"b","status":"doing","phase":"building"},
+        \\{"id":3,"repo":"ficciones","title":"c","status":"doing","phase":"building"},
+        \\{"id":4,"repo":"asterion","title":"d","status":"doing","phase":"building"},
+        \\{"id":5,"repo":"tlon","title":"e","status":"doing","phase":"building"},
+        \\{"id":6,"repo":"menard","title":"f","status":"doing","phase":"building"}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[]},
+        \\"landed_hourly":{"arena":[1,2,3,4,5,6,7],"babylon":[1,1,1,1,1,1,1],"ficciones":[0,0,0,0,0,0,0],"asterion":[0,0,0,0,0,0,1],"tlon":[0,0,0,0,0,0,0],"menard":[0,0,0,0,0,0,0]}}
+    ;
+    const got = try render(gpa, std.testing.io, board, parts.palette, Screen.making, 140, 40, 1_795_000_000);
+    defer gpa.free(got);
+    for ([_][]const u8{ " all ", " arena ", " babylon ", " ficciones ", " asterion ", " tlon ", " menard " }) |name| try std.testing.expect(std.mem.indexOf(u8, got, name) != null);
+    try std.testing.expect(std.mem.indexOf(u8, got, "▇") == null);
+}
