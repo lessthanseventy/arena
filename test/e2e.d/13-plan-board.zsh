@@ -126,6 +126,11 @@ check "in will start, a row put there by hand is marked pinned" see "#7 Lights .
 check "the row auto stops after says so" see "stops after"
 check "and the row under the line is past it" see "#9 Doors .*past the line"
 key Escape
+jq -c '.tickets += [{"id":901,"repo":"arena","title":"Chain head","status":"todo","blocked_by":[999]},{"id":902,"repo":"arena","title":"Chain tail","status":"todo","blocked_by":[901]}]' $tmp/board.want | board_json
+click ${(z)$(spot 'todo, waiting')}
+key Enter
+check "in a waits-on line a chain is a tree: the head first, its dependent indented under it" see '└ waits on #901'
+key Escape
 click ${(z)$(spot 'idea  ')}
 cp $tmp/board.want $tmp/run/babylon/board.json
 key Tab

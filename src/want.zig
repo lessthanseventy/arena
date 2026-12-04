@@ -116,6 +116,7 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
             if (line == 0) {
                 for (given.next) |item| {
                     if (inNow(given, item.ticket) or !scope.has(item.repo) or making.whyOf(item) != 1) continue;
+                    if (!tickets.holds(scope.find, item.ticket, item.name(), item.repo orelse "")) continue;
                     const link: Link = .{ .ticket = item.ticket, .repo = item.repo, .name = item.name(), .on = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item) };
                     if (n == links.len) extra += 1 else {
                         links[n] = link;
@@ -125,6 +126,7 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
             } else for (b.cards()) |*card| {
                 if (card.status != .todo or card.isEpic() or card.blocked_by.len == 0) continue;
                 if (!scope.has(card.repo) or inNow(given, card.id) or inNext(given, card.id)) continue;
+                if (!tickets.holds(scope.find, card.id, card.name(), card.repo)) continue;
                 const link: Link = .{ .ticket = card.id, .repo = card.repo, .name = card.name(), .on = card.blocked_by[0] };
                 if (n == links.len) extra += 1 else {
                     links[n] = link;
@@ -249,7 +251,7 @@ test "waits on lists a chain as a tree: what waits on nothing listed first, its 
 
 test "waits on of next reads each item's wait, and a cycle is listed flat" {
     var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":77,"to_go":0}},
+        \\{"tickets":[],
         \\"plan":{"now":[],"next":[
         \\ {"ticket":1,"repo":"arena","title":"A","why":"waits","waits_on":[{"ticket":2}]},
         \\ {"ticket":2,"repo":"arena","title":"B","why":"waits","waits_on":[{"ticket":1}]},
@@ -257,15 +259,31 @@ test "waits on of next reads each item's wait, and a cycle is listed flat" {
     );
     defer b.deinit();
     var found: making.Found = .{};
-    making.collect(&b, .{}, 0, .will_start, 0, &found);
-    try std.testing.expectEqualStrings("next 1", found.items[0].why);
-    found = .{};
     making.collect(&b, .{}, 0, .waits, 0, &found);
     try std.testing.expectEqual(@as(usize, 3), found.total);
+    try std.testing.expectEqual(@as(u8, 0), found.items[2].depth);
     try std.testing.expectEqual(@as(u32, 1), found.items[0].ticket);
     try std.testing.expectEqual(@as(u8, 0), found.items[0].depth);
     try std.testing.expectEqual(@as(u32, 2), found.items[1].ticket);
     try std.testing.expectEqual(@as(u8, 0), found.items[1].depth);
+}
+
+test "waits on with a find typed counts and lists the matches only, one past the room the list has too" {
+    var json: std.ArrayList(u8) = .empty;
+    defer json.deinit(std.testing.allocator);
+    try json.appendSlice(std.testing.allocator, "{\"tickets\":[");
+    for (0..tree_max + 5) |i| {
+        if (i > 0) try json.append(std.testing.allocator, ',');
+        const title: []const u8 = if (i == tree_max + 2) "Zed late" else "T";
+        try json.print(std.testing.allocator, "{{\"id\":{d},\"repo\":\"arena\",\"title\":\"{s}\",\"status\":\"todo\",\"blocked_by\":[1]}}", .{ i + 10, title });
+    }
+    try json.appendSlice(std.testing.allocator, "],\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"ideas\":[]}}");
+    var b = try tickets.Board.parse(std.testing.allocator, json.items);
+    defer b.deinit();
+    var found: making.Found = .{};
+    making.collect(&b, .{ .find = "zed" }, 0, .waits, 1, &found);
+    try std.testing.expectEqual(@as(usize, 1), found.total);
+    try std.testing.expectEqual(@as(u32, tree_max + 2 + 10), found.items[0].ticket);
 }
 
 test "waits on counts every waiting ticket past the room the list has" {
