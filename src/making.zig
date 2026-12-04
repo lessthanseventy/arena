@@ -731,7 +731,7 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
     } else if (eql(u8, phase, "verifying")) {
-        if (card.gate_run) |run| gateWords(&w, run, parts.live_glyphs);
+        if (card.gate_run) |run| gateWords(&w, run, false);
     } else if (eql(u8, phase, "install_queue")) {
         w.print("waits on {d} gate{s}", .{ detail.gates orelse 0, if ((detail.gates orelse 0) == 1) "" else "s" }) catch {};
     } else if (eql(u8, phase, "landing")) {

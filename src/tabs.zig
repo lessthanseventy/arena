@@ -659,10 +659,10 @@ pub const Line = struct {
 /// Room for the words a row's line prints.
 pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [40]u8 = undefined, tree: [120]u8 = undefined };
 
-/// A verifying row's state: `gate`, or with live glyphs the gate's stage, bar and time.
-fn gateSaid(card: ?*const tickets.Card, buf: []u8) []const u8 {
-    if (!parts.live_glyphs) return "gate";
-    const run = (card orelse return "gate").gate_run orelse return "gate";
+/// A verifying row's gate in words with its bar, when `live` and the card has a gate running.
+fn gateSaid(card: ?*const tickets.Card, buf: []u8, live: bool) ?[]const u8 {
+    if (!live) return null;
+    const run = (card orelse return null).gate_run orelse return null;
     var w: std.Io.Writer = .fixed(buf);
     making.gateWords(&w, run, true);
     return w.buffered();
@@ -762,9 +762,9 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             else if (queuedAt(b, item.ticket)) |place|
                 std.fmt.bufPrint(&words.state, "gate slot, {d}{s}", .{ place, if (place == 1) "st" else if (place == 2) "nd" else if (place == 3) "rd" else "th" }) catch "queued"
             else if (std.mem.eql(u8, stage, "verifying")) gate: {
-                const said = gateSaid(cardOf(b, item.ticket), &words.state);
-                gating = said.ptr == &words.state;
-                break :gate said;
+                const said = gateSaid(cardOf(b, item.ticket), &words.state, parts.live_glyphs);
+                gating = said != null;
+                break :gate said orelse "gate";
             } else if (std.mem.eql(u8, stage, "reviewing"))
                 "review"
             else if (stage.len > 0)
@@ -1200,6 +1200,22 @@ test "a row of next says it is pinned, where auto's stop line sits and what is p
     try std.testing.expectEqualStrings("waits on #1", describe(&b, row, 0, &words).state);
     row.depth = 2;
     try std.testing.expectEqualStrings("  \u{2514} waits on #1", describe(&b, row, 0, &words).state);
+}
+
+test "a verifying row's gate has its bar only when live and a gate is running" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":180,"run":200},"usual_s":360}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"verifying"}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var buf: [96]u8 = undefined;
+    const said = gateSaid(cardOf(&b, 1), &buf, true).?;
+    try std.testing.expect(std.mem.startsWith(u8, said, "check \u{2595}"));
+    try std.testing.expect(std.mem.endsWith(u8, said, "3m of ~6m"));
+    try std.testing.expectEqual(@as(?[]const u8, null), gateSaid(cardOf(&b, 1), &buf, false));
+    try std.testing.expectEqual(@as(?[]const u8, null), gateSaid(cardOf(&b, 2), &buf, true));
 }
 
 test "a row of Making's list is idle when nothing works on it, and a gate-queued row says its slot" {

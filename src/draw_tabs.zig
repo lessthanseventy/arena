@@ -676,6 +676,13 @@ fn shortSha(buf: []u8, line: []const u8) []const u8 {
     return buf[0..out];
 }
 
+/// The cells a row's state may take: a third of the row, and a gate's words with their bar up to
+/// 48 but never past what leaves the mark, the number and the name their cells.
+fn stateRoom(line: tabs.Line, width: usize) usize {
+    if (!line.gate) return @max(width / 3, 8);
+    return @max(@min(48, width -| 30), 8);
+}
+
 /// One row of the rail, or of a thing on the right, in the `width` cells from `x`: its pick bar,
 /// its mark in its repo's colour, its number and name, and on the right its bar and count, its
 /// state and how long, or its count.
@@ -711,7 +718,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     // a state as long as a sentence would run over the name and out of the list
     var state_buf: [96]u8 = undefined;
     var ended = line;
-    ended.state = draw.clipMark(&state_buf, line.state, if (line.gate) 48 else @max(width / 3, 8));
+    ended.state = draw.clipMark(&state_buf, line.state, stateRoom(line, width));
     var right_buf: [128]u8 = undefined;
     const right = rightOf(ended, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
@@ -1097,6 +1104,15 @@ test "a commit's forty digits are cut to seven and other words are left, and a l
     try std.testing.expectEqual(@as(usize, 10), leadOf("Done when: a request is refused"));
     try std.testing.expectEqual(@as(usize, 0), leadOf("the README calls these guards: not walls"));
     try std.testing.expectEqual(@as(usize, 0), leadOf("A long sentence that only much later has one: a colon"));
+}
+
+test "a gate row's words stay inside the row and leave its mark and name their cells" {
+    const gate: tabs.Line = .{ .gate = true };
+    try std.testing.expectEqual(@as(usize, 48), stateRoom(gate, 120));
+    try std.testing.expectEqual(@as(usize, 20), stateRoom(gate, 50));
+    try std.testing.expectEqual(@as(usize, 8), stateRoom(gate, 30));
+    for ([_]usize{ 40, 50, 60, 80 }) |width| try std.testing.expect(width - stateRoom(gate, width) >= 30 or stateRoom(gate, width) == 8);
+    try std.testing.expectEqual(@as(usize, 16), stateRoom(.{}, 48));
 }
 
 test "a failed stage is red on a row still being made, what is held is the human's colour, and words that mention failing are not red" {
