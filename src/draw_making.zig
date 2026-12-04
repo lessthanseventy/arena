@@ -645,10 +645,11 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         }
         if (panel == .goals and line.parent) if (line.epic) |epic| {
             const b = &app.board.?;
-            const given = b.plan() orelse return;
-            if (goalOfEpic(given, epic)) |gi| {
-                const taken = try draw.goalChips(w, r, b, given.goals[gi], inner_x + inner_w -| right_w, inner_w / 2, y);
-                right_w += taken;
+            if (b.plan()) |given| {
+                if (goalOfEpic(given, epic)) |gi| {
+                    const taken = try draw.goalChips(w, r, b, given.goals[gi], inner_x + inner_w -| right_w, inner_w / 2, y);
+                    right_w += taken;
+                }
             }
         };
         var label_room = inner_w -| (right_w + 3);
