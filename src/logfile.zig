@@ -52,7 +52,7 @@ fn tmpPath(buf: []u8, tmp: anytype) ![]const u8 {
     return buf[0..try tmp.dir.realPathFile(std.testing.io, ".", buf)];
 }
 
-test "a log call writes its line to arena.log under XDG_STATE_HOME, and nowhere else" {
+test "a log call writes its line to arena.log under XDG_STATE_HOME" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     var dir_buf: [std.fs.max_path_bytes]u8 = undefined;
