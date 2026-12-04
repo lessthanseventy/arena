@@ -143,18 +143,18 @@ fn rowOf(card: *const tickets.Card) ?usize {
 /// A tag drawn red (a ticket sent back) or amber (one that needs the human).
 pub const Flag = struct { red: bool, text: []const u8 };
 
-/// The flag of a ticket sent back from its gate or review, with its cause from the stage note and
-/// how often it has come back, or held for the human, with why; none for any other.
+/// The flag of a ticket sent back from its gate or review, with its cause from the stage note, or
+/// held for the human, with why; none for any other. Babylon's `stops` counts waits with send-backs,
+/// so no count is said.
 pub fn flagOf(card: *const tickets.Card, buf: []u8) ?Flag {
     const eql = std.mem.eql;
     const phase = card.phase orelse return null;
     if (eql(u8, phase, "fixing")) {
         const note = std.mem.sliceTo(card.stage_note, '\n');
         const cause = if (note.len > 0) note else "sent back";
-        const text = if (card.stops > 1) std.fmt.bufPrint(buf, "{s} \u{d7}{d}", .{ cause, card.stops }) catch cause else cause;
-        return .{ .red = true, .text = text };
+        return .{ .red = true, .text = cause };
     }
-    if (eql(u8, phase, "held_human") and card.waiting_on == null) {
+    if (eql(u8, phase, "held_human")) {
         const why = if (card.phase_detail) |d| d.why orelse "" else "";
         return .{ .red = false, .text = std.fmt.bufPrint(buf, "needs you{s}{s}", .{ if (why.len > 0) ": " else "", why }) catch "needs you" };
     }
@@ -391,11 +391,11 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
     var flag_buf: [96]u8 = undefined;
     if (flagOf(card, &flag_buf)) |flag| {
         w.writeAll(flag.text) catch {};
+    } else if (eql(u8, phase, "held_ticket")) {
+        if (detail.ticket) |t| w.print("on #{d}", .{t}) catch {} else w.writeAll("on a ticket") catch {};
     } else if (card.waiting_on) |on| {
         var said: [96]u8 = undefined;
         w.writeAll(on.say(&said)) catch {};
-    } else if (eql(u8, phase, "held_ticket")) {
-        if (detail.ticket) |t| w.print("on #{d}", .{t}) catch {} else w.writeAll("on a ticket") catch {};
     } else if (eql(u8, phase, "gate_queue")) {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
@@ -610,15 +610,17 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
         \\{"id":6,"repo":"arena","title":"F","status":"doing","phase":"held_human","phase_detail":{"why":"ask"}},
         \\{"id":7,"repo":"arena","title":"G","status":"doing","claimed_by":"%1","phase":"fixing","stage_note":"red gate: lane_test\nmore","stops":3},
         \\{"id":10,"repo":"arena","title":"J","status":"todo","phase":"fixing","stage_note":"review: 2 to change"},
-        \\{"id":11,"repo":"arena","title":"K","status":"doing","claimed_by":"%2","phase":"held_human","waiting_on":{"for":"run #190 (e2e)"}},
+        \\{"id":11,"repo":"arena","title":"K","status":"doing","claimed_by":"%2","phase":"building","waiting_on":{"for":"run #190 (e2e)"}},
+        \\{"id":12,"repo":"arena","title":"L","status":"doing","claimed_by":"%3","phase":"held_human","phase_detail":{"why":"ask"},"waiting_on":{"for":"ask #12"}},
+        \\{"id":13,"repo":"arena","title":"M","status":"todo","phase":"fixing","stage_note":"red gate: smoke"},
         \\{"id":8,"repo":"arena","title":"H","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":240,"run":300},"progress":{"done":7,"total":null,"unit":"credo"},"usual_s":360,"train":[9]}},
         \\{"id":9,"repo":"arena","title":"I","status":"done","stage":"verifying"}
-        \\],"plan":{"now":[{"ticket":9,"repo":"arena","title":"I","state":"landing","stage":"verifying"}],"next":[],"goals":[],"ideas":[],"made":[]}}
+        \\],"plan":{"now":[{"ticket":9,"repo":"arena","title":"I","state":"landing","stage":"verifying"}],"next":[{"ticket":13,"repo":"arena","title":"M","why":""}],"goals":[{"epic":50,"title":"Goal","total":1,"landed":0,"steps":[{"ticket":13,"state":"next"}]}],"ideas":[],"made":[]}}
     );
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_]usize{ 2, 4, 0, 1, 1, 2, 0 };
+    const want = [_]usize{ 3, 5, 0, 1, 1, 2, 0 };
     for (want, ls.slice()) |n, line| try std.testing.expectEqual(n, line.count);
     var found: Found = .{};
     collect(&b, .{}, 0, .where, 1, &found);
@@ -632,18 +634,23 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     try std.testing.expectEqualStrings("smoke 20s of ~45s", qw.buffered());
     found = .{};
     collect(&b, .{}, 0, .where, 0, &found);
-    try std.testing.expectEqual(@as(usize, 2), found.n);
-    try std.testing.expectEqualStrings("needs you: ask", found.items[0].why);
-    try std.testing.expectEqualStrings("review: 2 to change", found.items[1].why);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
+    try std.testing.expectEqualStrings("red gate: smoke", found.items[0].why);
+    try std.testing.expectEqualStrings("needs you: ask", found.items[1].why);
+    try std.testing.expectEqualStrings("review: 2 to change", found.items[2].why);
     found = .{};
     collect(&b, .{}, 0, .where, 1, &found);
-    try std.testing.expectEqualStrings("red gate: lane_test \u{d7}3", found.items[2].why);
+    try std.testing.expectEqualStrings("red gate: lane_test", found.items[2].why);
     try std.testing.expectEqualStrings("\u{25f7} waiting for run #190 (e2e)", found.items[3].why);
+    try std.testing.expectEqualStrings("needs you: ask", found.items[4].why);
     const tabs = @import("tabs.zig");
     var words: tabs.Words = undefined;
     const red = tabs.describe(&b, tabs.entryRow(b.plan().?, 7, null), 0, &words);
     try std.testing.expectEqual(tabs.Mark.not_right, red.mark);
-    try std.testing.expectEqualStrings("red gate: lane_test \u{d7}3", red.state);
+    try std.testing.expectEqualStrings("red gate: lane_test", red.state);
+    const in_goal = tabs.describe(&b, tabs.entryRow(b.plan().?, 13, null), 0, &words);
+    try std.testing.expectEqual(tabs.Mark.not_right, in_goal.mark);
+    try std.testing.expectEqualStrings("red gate: smoke", in_goal.state);
     const amber = tabs.describe(&b, tabs.entryRow(b.plan().?, 6, null), 0, &words);
     try std.testing.expectEqual(tabs.Mark.held, amber.mark);
     try std.testing.expectEqualStrings("needs you: ask", amber.state);

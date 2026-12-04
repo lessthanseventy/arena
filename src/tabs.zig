@@ -775,12 +775,12 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .line => return .{ .mark = .group, .name = row.text, .count = row.count },
         .entry => {
             const id = row.ticket orelse 0;
+            if (cardOf(b, id)) |card| if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = card.repo, .name = card.name(), .state = flag.text };
             for (given.next, 0..) |item, at| if (item.ticket == id) return describe(b, .{ .kind = .next, .item = at, .ticket = id }, epoch, words);
             for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == id) {
                 return describe(b, .{ .kind = .step, .item = gi, .part = @intCast(si), .ticket = id }, epoch, words);
             };
             const card = cardOf(b, id) orelse return .{ .name = nameOf(given, b, id) };
-            if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = card.repo, .name = card.name(), .state = flag.text };
             if (card.parked) |parked| return .{ .mark = .held, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "parked: {s}", .{parked.why}) catch "parked" };
             if (card.blocked_by.len > 0) return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "waits" };
             return .{ .mark = .none, .repo = card.repo, .name = card.name() };
