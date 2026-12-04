@@ -248,10 +248,15 @@ pub const Card = struct {
         return std.mem.eql(u8, card.stage orelse "", "installing");
     }
 
-    /// The first of its answered asks babylon would reopen.
-    pub fn reopenable(card: *const Card) ?Answered {
-        for (card.answered_asks) |a| if (a.refusal() == null) return a;
-        return null;
+    /// Its answered asks babylon would reopen, newest first, in `out`.
+    pub fn reopenables(card: *const Card, out: *[3]Answered) []Answered {
+        var n: usize = 0;
+        for (card.answered_asks) |a| {
+            if (a.refusal() != null or n == out.len) continue;
+            out[n] = a;
+            n += 1;
+        }
+        return out[0..n];
     }
 
     /// The pane holding it, as `%12`: the one that claimed it, else the one it was handed to.
@@ -2243,8 +2248,9 @@ test "a card's answered asks are read, and the first babylon would reopen is fou
     defer b.deinit();
     try std.testing.expectEqualStrings("the plan is adopted", b.cards()[0].answered_asks[0].refusal().?);
     try std.testing.expectEqualStrings("Old q", b.cards()[0].answered_asks[0].heading);
-    try std.testing.expectEqual(@as(u32, 6), b.cards()[0].reopenable().?.id);
-    try std.testing.expect(b.cards()[1].reopenable() == null);
+    var found: [3]Answered = undefined;
+    try std.testing.expectEqual(@as(u32, 6), b.cards()[0].reopenables(&found)[0].id);
+    try std.testing.expectEqual(@as(usize, 0), b.cards()[1].reopenables(&found).len);
     try std.testing.expectEqualStrings("ticket closed", b.decidedFor()[0].refusal().?);
     try std.testing.expect(b.decidedFor()[1].refusal() == null);
 }

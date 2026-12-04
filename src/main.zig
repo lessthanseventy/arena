@@ -354,7 +354,7 @@ fn checkRefusals(app: *App) !void {
     };
     for (b.decidedFor()) |done| {
         var id: [24]u8 = undefined;
-        try takeRefusal(app, std.fmt.bufPrint(&id, "reopen:{d}", .{done.ticket}) catch continue);
+        try takeRefusal(app, @import("win_decided.zig").refusalId(&id, done.ask));
     }
     try takeRefusal(app, "start");
     try takeRefusal(app, "move");

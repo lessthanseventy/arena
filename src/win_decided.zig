@@ -51,6 +51,7 @@ fn openTicket(app: *App, at: usize) !void {
 
 /// A key with the list open: `j` `k` pick, `⏎` or space the ticket's card, `esc` back.
 pub fn key(app: *App, pressed: []const u8) !void {
+    var id_buf: [24]u8 = undefined;
     const view = &app.home.?;
     app.dirty = true;
     const n = total(app);
@@ -60,6 +61,7 @@ pub fn key(app: *App, pressed: []const u8) !void {
         view.decided = false;
         return;
     }
+    for (app.board.?.decidedFor()) |done| app.dropRefusal(refusalId(&id_buf, done.ask));
     if (app_mod.anyKey(pressed, &.{"R"})) return reopenPicked(app);
     view.reopening_ask = null;
     if (isDown(pressed) or isUp(pressed)) {
@@ -67,6 +69,11 @@ pub fn key(app: *App, pressed: []const u8) !void {
         return;
     }
     if (isOpen(pressed) or app_mod.anyKey(pressed, &.{" "})) try openTicket(app, view.decided_pick);
+}
+
+/// Where babylon's refusal to reopen decided ask `ask` is kept.
+pub fn refusalId(buf: *[24]u8, ask: u32) []const u8 {
+    return std.fmt.bufPrint(buf, "reopen-ask:{d}", .{ask}) catch buf[0..0];
 }
 
 /// `R` on the picked row: asks, then on the second `R` has babylon reopen its ask; where babylon
@@ -77,7 +84,7 @@ fn reopenPicked(app: *App) !void {
     if (done.refusal()) |why| {
         view.reopening_ask = null;
         var id: [24]u8 = undefined;
-        try app.refuse(std.fmt.bufPrint(&id, "reopen:{d}", .{done.ticket}) catch return, why);
+        try app.refuse(refusalId(&id, done.ask), why);
         return;
     }
     if (view.reopening_ask != done.ask) {
@@ -85,7 +92,8 @@ fn reopenPicked(app: *App) !void {
         return;
     }
     view.reopening_ask = null;
-    try modal_ctl.reopenAsk(app, done.ticket, done.ask);
+    var id: [24]u8 = undefined;
+    try modal_ctl.reopenAsk(app, refusalId(&id, done.ask), done.ask);
 }
 
 /// The first row shown, so the picked one is in view.
@@ -158,11 +166,11 @@ pub fn paint(app: *App, w: *Writer) !void {
         y += 1;
     }
     var foot_buf: [64]u8 = undefined;
-    const pick = list[@min(view.decided_pick, list.len - 1)];
     var id_buf: [24]u8 = undefined;
-    const refusal = app.refusalOf(std.fmt.bufPrint(&id_buf, "reopen:{d}", .{pick.ticket}) catch "");
-    if (view.reopening_ask) |ask| {
-        try bench.say(w, x0, foot, std.fmt.bufPrint(&foot_buf, " reopen ask #{d}? R again ", .{ask}) catch foot_text, r.accent, r.panel, true);
+    const pick: ?tickets.Decided = if (list.len > 0) list[@min(view.decided_pick, list.len - 1)] else null;
+    const refusal = if (pick) |p| app.refusalOf(refusalId(&id_buf, p.ask)) else null;
+    if (pick != null and view.reopening_ask == pick.?.ask) {
+        try bench.say(w, x0, foot, std.fmt.bufPrint(&foot_buf, " reopen ask #{d}? R again ", .{pick.?.ask}) catch foot_text, r.accent, r.panel, true);
     } else if (refusal) |why| {
         try draw.sayCut(w, x0, foot, why, inner, r.failed, r.panel, false);
     } else try bench.say(w, x0, foot, foot_text, r.dim, r.panel, false);

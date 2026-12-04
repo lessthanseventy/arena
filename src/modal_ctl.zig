@@ -319,7 +319,8 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
         head.options = head.n;
         for (0..@min(ask.options.len, max_ask_options) + @intFromBool(interview != null) + @intFromBool(words)) |_| head.add(.options, "", .{});
     }
-    for (card.answered_asks) |a| if (a.refusal() == null) head.wrapped(.dim, inner, 2, "✓ asked {s}: {s}", .{ a.heading, a.answer });
+    var found: [3]tickets.Answered = undefined;
+    for (card.reopenables(&found), 0..) |a, i| head.wrapped(.dim, inner, 2, "{c} ✓ asked #{d} {s}: {s}", .{ reopen_keys[i], a.id, a.heading, a.answer });
     if (card.status == .done) {
         head.add(.dim, "", .{});
         head.add(.heading, "What changed for you", .{});
@@ -616,14 +617,18 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
         n += 1;
         x += close.width() + 1;
     }
-    if (modalCard(app)) |card| if (card.reopenable() != null and n < out.len and !keyTaken(out[0..n], "R")) {
-        const button: ModalButton = .{ .action = .reopen_ask, .key = "R", .label = "reopen ask", .x = x, .y = foot };
-        if (x + button.width() <= right) {
+    if (modalCard(app)) |card| {
+        var found: [3]tickets.Answered = undefined;
+        for (card.reopenables(&found), 0..) |_, i| {
+            const key = reopen_keys[i .. i + 1];
+            if (n == out.len or keyTaken(out[0..n], key)) continue;
+            const button: ModalButton = .{ .action = .{ .reopen_ask = @intCast(i) }, .key = key, .label = reopen_labels[i], .x = x, .y = foot };
+            if (x + button.width() > right) break;
             out[n] = button;
             n += 1;
             x += button.width() + 1;
         }
-    };
+    }
     if (modalCard(app)) |card| if (card.status == .done and n < out.len and !keyTaken(out[0..n], "r")) {
         const button: ModalButton = .{ .action = .{ .card = .reopen }, .key = "r", .label = "reopen", .x = x, .y = foot };
         if (x + button.width() <= right) {
@@ -774,14 +779,18 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             try act(app, card);
         },
         .reopen_no => view.reopening = false,
-        .reopen_ask => {
-            const ask = (modalCard(app) orelse return).reopenable() orelse return;
-            if (view.reopening_ask != ask.id) {
-                view.reopening_ask = ask.id;
+        .reopen_ask => |i| {
+            const card = modalCard(app) orelse return;
+            var found: [3]tickets.Answered = undefined;
+            const asks = card.reopenables(&found);
+            if (i >= asks.len) return;
+            if (view.reopening_ask != asks[i].id) {
+                view.reopening_ask = asks[i].id;
                 return;
             }
             view.reopening_ask = null;
-            try reopenAsk(app, view.detail orelse return, ask.id);
+            var id: [24]u8 = undefined;
+            try reopenAsk(app, std.fmt.bufPrint(&id, "reopen:{d}", .{card.id}) catch return, asks[i].id);
         },
         .option => |choice| {
             const asked = modalCard(app) orelse return;
@@ -906,19 +915,22 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
     }
 }
 
-/// Has babylon reopen ask `ask` of ticket `ticket`; its refusal, if any, is said on the card.
-pub fn reopenAsk(app: *App, ticket: u32, ask: u32) !void {
-    var id: [24]u8 = undefined;
+/// The keys of a card's answered asks that can be reopened, newest first, and their buttons' words.
+const reopen_keys = "REV";
+const reopen_labels = [3][]const u8{ "reopen ask", "reopen 2nd", "reopen 3rd" };
+
+/// Has babylon reopen ask `ask`; its refusal, if any, is kept under `id`.
+pub fn reopenAsk(app: *App, id: []const u8, ask: u32) !void {
     var ask_arg: [12]u8 = undefined;
-    _ = try app.runNeed(std.fmt.bufPrint(&id, "reopen:{d}", .{ticket}) catch return, &.{ "babylon", "reopen-ask", std.fmt.bufPrint(&ask_arg, "{d}", .{ask}) catch return });
+    _ = try app.runNeed(id, &.{ "babylon", "reopen-ask", std.fmt.bufPrint(&ask_arg, "{d}", .{ask}) catch return });
 }
 
 /// A key in the open modal: the keys of its buttons, `j` `k` to scroll and `q` to close.
 pub fn modalKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
-    if (!is(key, &.{"R"})) view.reopening_ask = null;
-    if (is(key, &.{"R"}) and !needHasKey(app, "R")) return pressModal(app, .reopen_ask);
+    if (!is(key, &.{ "R", "E", "V" })) view.reopening_ask = null;
+    for (reopen_keys, 0..) |_, i| if (is(key, &.{reopen_keys[i .. i + 1]}) and !needHasKey(app, reopen_keys[i .. i + 1])) return pressModal(app, .{ .reopen_ask = @intCast(i) });
     const was_withdrawing = view.withdrawing;
     view.withdrawing = false;
     if (view.reopening) return pressModal(app, if (is(key, &.{"y"})) .{ .card = .reopen } else .reopen_no);

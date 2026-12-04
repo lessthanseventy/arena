@@ -2684,6 +2684,48 @@ test "the decided list picks a row on a click, and a click on its foot's esc clo
     try std.testing.expect(!app.home.?.decided);
 }
 
+test "R on a decided row asks first, a refused row says why in the foot until the next key, and the list paints after its board loses every row" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"decided_for":[{"ask":3,"ticket":256,"text":"A: yes","reopen":"the plan is adopted"},{"ask":4,"ticket":256,"text":"B: no"}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.refusals.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan, .decided = true };
+    app.side_folded = true;
+    var out: std.Io.Writer = .fixed(try std.testing.allocator.alloc(u8, 1 << 17));
+    defer std.testing.allocator.free(out.buffer);
+
+    try win_decided.key(&app, "R");
+    try std.testing.expect(app.home.?.reopening_ask == null);
+    var id: [24]u8 = undefined;
+    try std.testing.expectEqualStrings("the plan is adopted", app.refusalOf(win_decided.refusalId(&id, 3)).?);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "the plan is adopted") != null);
+
+    try win_decided.key(&app, "j");
+    try std.testing.expect(app.refusalOf(win_decided.refusalId(&id, 3)) == null);
+    try win_decided.key(&app, "R");
+    try std.testing.expectEqual(@as(?u32, 4), app.home.?.reopening_ask);
+    out = .fixed(out.buffer);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "reopen ask #4? R again") != null);
+    try win_decided.key(&app, "k");
+    try std.testing.expect(app.home.?.reopening_ask == null);
+
+    var empty = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"plan":{"now":[],"next":[]}}
+    );
+    defer empty.deinit();
+    app.board = empty;
+    out = .fixed(out.buffer);
+    try planView(&app, &out, app.home.?);
+}
+
 test "the landing queue lists each repo's line in its order, a fixing ticket's why under its row and a held one in words, and picks on a click" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
