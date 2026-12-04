@@ -614,6 +614,7 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
     const given = b.plan() orelse return "";
     var w: std.Io.Writer = .fixed(buf);
     cpuWords(&w, b, given);
+    runningWords(&w, b, scope);
     for (repoNames(b, scope)) |repo| {
         var working: usize = 0;
         for (given.now) |item| working += @intFromBool(std.mem.eql(u8, item.repo orelse "", repo) and building(item));
@@ -623,7 +624,6 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
         if (cap) |c| w.print("{s} {d}/{d}", .{ repo, working, c }) catch break else w.print("{s} {d}", .{ repo, working }) catch break;
     }
     gateSlots(&w, given, scope, epoch);
-    runningWords(&w, b, scope);
     return w.buffered();
 }
 

@@ -219,9 +219,11 @@ key Enter
 check "a on a step asks which goal it goes into: j to no goal and ⏎ takes it out of its goal, through babylon" await last 'update 704 --epic none'
 key h
 key j
-check "j to the no-goal line, the pane listing what is in no goal" see 'no goal · 3'
+check "j to the no-goal line, the pane listing what is in no goal" see 'no goal · 6'
 key Enter
-check "⏎ steps into it, the pick on the first ticket" see '▌. #702 +Second landing'
+check "⏎ steps into it, the pick on the first ticket" see '▌. #707 +Parked one'
+key j j j
+check "and j goes down the rows, to the gate one" see '▌. #702 +Second landing'
 menu b g
 check "g on a pipeline row opens the gate's modal for its run" await shows '✗ gate +failed'
 key q
@@ -327,9 +329,9 @@ mouse 65 ${(z)$(spot 'Wire the lanes')} M
 check "and the wheel over the list leaves the pick and the focus where they were" see 'Ship the lanes · 2'
 click ${(z)$(spot 'Ship the lanes  ')}
 click ${(z)$(spot 'no goal')}
-check "and on another picks that" see 'no goal · 3'
+check "and on another picks that" see 'no goal · 6'
 click ${(z)$(spot 'no goal  ')}
-check "a second click on the picked line is its Enter: it steps into the pane" see '▌. #702'
+check "a second click on the picked line is its Enter: it steps into the pane" see '▌. #707'
 key h
 key k
 click ${(z)$(spot 'Wire the lanes')}
