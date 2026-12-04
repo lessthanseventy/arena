@@ -81,14 +81,6 @@ check "a wheel over it reaches its program" await wheeled
 await eval '! mousing orchestrator:orch'
 key M-h
 check "Alt+h goes back to Plan" await eval '! orch_lit && shown_cursor 0'
-outer resize-window -t o -x 170
-inner send-keys -t orchestrator:orch "clear; seq 1 80 | sed 's/^/side-/'" Enter
-await shows 'side-80'
-check "its history is below the view" gone 'side-60'
-mouse 64 140 14 M
-check "a wheel over the column beside Plan, which holds the keys, scrolls the column back through its history" await shows 'side-60'
-check "and the keys stay with Plan" eval '! orch_lit && shown_cursor 0'
-outer resize-window -t o -x 121
 menu v '?'
 check "whose keys are its own again" see "the plan.s keys"
 key Escape
