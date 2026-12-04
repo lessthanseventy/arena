@@ -3547,8 +3547,9 @@ pub const App = struct {
         if (anyKey(key, &.{"o"}) and app.drawerOpen()) return app.closeDrawer();
     }
 
-    /// `]` or `[` from the board: the column's feed takes the keys, in normal mode, with the pick
-    /// on Your move's first item or its last, or on the one of `ticket` when it has one.
+    /// `]` or `[` from the board: on the plan, the pick goes to Making's `needs you` line; else the
+    /// column's feed takes the keys, in normal mode, with the pick on its first item (`]`) or its
+    /// last (`[`), or on the one of `ticket` when it has one.
     pub fn toFeed(app: *App, key: []const u8, ticket: ?u32) !void {
         const view = &app.home.?;
         if (plan_ctl.planShown(app) and app.workbench()) return app.toMove();

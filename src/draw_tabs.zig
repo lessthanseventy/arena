@@ -986,7 +986,7 @@ pub fn wheelOver(app: *App, m: keys.Mouse) bool {
 /// What a click on the foot's menu key presses: Ctrl+Space, as a terminal sends it.
 const leader_key = "\x00";
 
-/// The index in `sheet` of the row of Needs you or of the rail drawn at (`x`, `y`).
+/// The index in `sheet` of the rail's row drawn at (`x`, `y`).
 pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize {
     const f = frame(app, sheet);
     if (makingLayout(app, sheet) != null or machineLayout(app, sheet) != null) return null;
