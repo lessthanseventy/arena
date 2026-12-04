@@ -575,6 +575,7 @@ pub fn showTab(app: *App, to: tabs.Tab) void {
     app.dirty = true;
     const from = tabShown(app);
     if (from == to) return;
+    app.wheel_top = @splat(null);
     var sheet: sheets.Sheet = undefined;
     const needs = if (planSheet(app, &sheet)) needCount(&sheet) else 0;
     leaveDeep(view);
