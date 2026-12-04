@@ -77,6 +77,17 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
             row.item = i;
             break;
         },
+        .entry => if (row.ticket) |id| if (app.cardById(id) == null) {
+            for (given.next, 0..) |item, i| if (item.ticket == id) {
+                row.kind = .next;
+                row.item = i;
+            };
+            if (row.kind == .entry) for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == id) {
+                row.kind = .step;
+                row.item = gi;
+                row.part = @intCast(si);
+            };
+        },
         else => {},
     }
     switch (row.kind) {

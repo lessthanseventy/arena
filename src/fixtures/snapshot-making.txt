@@ -17,18 +17,18 @@
  │╰──────────────────────────────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯│
  │╭─ everything · 17 ─────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││ The orchestrator's drawer has a foot of 3–6 suggestions it writes…  ━──── 1/3 ││                                                    ││
- ││   ○ #1142                                                         not in next ││                                                    ││
- ││   ○ #1143                                                      waits on #1142 ││                                                    ││
+ ││   ○ #1142                                    not in next · The orchestrator'… ││stage    waiting                                    ││
+ ││   ○ #1143                                 waits on #1142 · The orchestrator'… ││                                                    ││
  ││ Doing and Planning: Plan splits into a Doing screen (what's…       ━━─── 5/10 ││                                                    ││
- ││   ○ #1126                                                      waits on #1117 ││                                                    ││
- ││   ○ #1127                                                      waits on #1126 ││                                                    ││
- ││   ○ #1112                                                      waits on #1127 ││                                                    ││
- ││   ○ #1113                                                      waits on #1112 ││                                                    ││
- ││   ○ #1114                                                      waits on #1113 ││                                                    ││
+ ││   ○ #1126                                         waits on #1117 · Doing and… ││                                                    ││
+ ││   ○ #1127                                         waits on #1126 · Doing and… ││                                                    ││
+ ││   ○ #1112                                         waits on #1127 · Doing and… ││                                                    ││
+ ││   ○ #1113                                         waits on #1112 · Doing and… ││                                                    ││
+ ││   ○ #1114                                         waits on #1113 · Doing and… ││                                                    ││
  ││ stacks first-class                                                  ───── 0/3 ││                                                    ││
- ││   ◆ #1434 doing row                            arena   ◐○○○ being made    now ││                                                    ││
- ││   ◆ #1443 planning block                           arena   ●◌○○ queued    now ││                                                    ││
- ││   ○ #1460 stack fix                                    arena   waits on #1443 ││                                                    ││
+ ││   ◆ #1434 doing row      being made    now · stacks first-class · step 1 of 3 ││                                                    ││
+ ││   ◆ #1443 planning…  arena   queued    now · stacks first-class · step 2 of 3 ││                                                    ││
+ ││   ○ #1460 stack fix arena   waits on #1443 · stacks first-class · step 3 of 3 ││                                                    ││
  ││ no goal                                                                       ││                                                    ││
  ││   ○ #1144 One page: what arena is (docs/what-arena-is.md): four…     arena    ││                                                    ││
  ││   ○ #1129 A to-try card's y/n answer the first open check, not a…    arena    ││                                                    ││
