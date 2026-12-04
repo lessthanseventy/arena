@@ -430,7 +430,7 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
         try bench.fill(w, x, y + 1, width, bg);
         try bench.say(w, name_x, y, "\u{25c6}", hue, bg, true);
         try bench.sayBig(w, name_x + 2, y, name, hue, bg, .alone);
-        const after = name_x + 2 + (cellCount(name) * 3 + 1) / 2 + 1;
+        const after = name_x + 2 + bench.bigCells(cellCount(name)) + 1;
         try draw.sayCut(w, after, y + 1, sub, (x + width) -| after -| 1, r.dim, bg, false);
         return true;
     }

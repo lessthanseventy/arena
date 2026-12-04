@@ -3323,6 +3323,26 @@ test "where the terminal sizes text a folded goal's name and a picked ticket's t
     }
 }
 
+test "every goal's big name in Making's list survives the frame: its line beside it does not write over its cells" {
+    const Diff = @import("diff.zig").Diff;
+    const gpa = std.testing.allocator;
+    var board = try tickets.Board.parse(gpa, two_goals);
+    defer board.deinit();
+    var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
+    defer d.deinit();
+    var cells: Writer.Allocating = .init(gpa);
+    defer cells.deinit();
+    d.begin();
+    var app = try sizedFrame(&board, true, 0, 0, &cells.writer);
+    defer app.grab.deinit(gpa);
+    const drawn = d.runs.items.len;
+    try std.testing.expect(drawn >= 2);
+    var out: Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try d.write(&out.writer, cells.written(), 140, 38);
+    try std.testing.expectEqual(drawn, d.runs.items.len);
+}
+
 test "a fact takes three cells to each four letters or part of four where text is sized, its letters otherwise" {
     var board = try tickets.Board.parse(std.testing.allocator, two_goals);
     defer board.deinit();
