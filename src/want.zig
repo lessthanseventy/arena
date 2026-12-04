@@ -115,19 +115,72 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
                 out.add(card.id, card.repo, card.name(), "", .{});
             }
         },
-        .waits => if (line == 0) {
-            for (given.next) |item| {
-                if (inNow(given, item.ticket) or !scope.has(item.repo) or making.whyOf(item) != 1) continue;
-                const on: ?u32 = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item);
-                if (on) |t| out.add(item.ticket, item.repo, item.name(), "waits on #{d}", .{t}) else out.add(item.ticket, item.repo, item.name(), "waits on a ticket", .{});
+        .waits => {
+            var links: [tree_max]Link = undefined;
+            var n: usize = 0;
+            if (line == 0) {
+                for (given.next) |item| {
+                    if (inNow(given, item.ticket) or !scope.has(item.repo) or making.whyOf(item) != 1) continue;
+                    if (n == links.len) break;
+                    links[n] = .{ .ticket = item.ticket, .repo = item.repo, .name = item.name(), .on = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item) };
+                    n += 1;
+                }
+            } else for (b.cards()) |*card| {
+                if (card.status != .todo or card.isEpic() or card.blocked_by.len == 0) continue;
+                if (!scope.has(card.repo) or inNow(given, card.id) or inNext(given, card.id)) continue;
+                if (n == links.len) break;
+                links[n] = .{ .ticket = card.id, .repo = card.repo, .name = card.name(), .on = card.blocked_by[0] };
+                n += 1;
             }
-        } else for (b.cards()) |*card| {
-            if (card.status != .todo or card.isEpic() or card.blocked_by.len == 0) continue;
-            if (!scope.has(card.repo) or inNow(given, card.id) or inNext(given, card.id)) continue;
-            out.add(card.id, card.repo, card.name(), "waits on #{d}", .{card.blocked_by[0]});
+            waitTree(links[0..n], out);
         },
         else => {},
     }
+}
+
+const tree_max = 64;
+
+const Link = struct { ticket: u32, repo: ?[]const u8, name: []const u8, on: ?u32, done: bool = false };
+
+/// The waiting tickets as chains: a ticket that waits on nothing listed first, those waiting on it
+/// under it, indented by how far down the chain they are. Whatever a cycle leaves is added flat.
+fn waitTree(links: []Link, out: *making.Found) void {
+    for (links) |*root| {
+        const on = root.on orelse {
+            addLink(out, root, 0);
+            root.done = true;
+            walk(links, out, root.ticket, 1);
+            continue;
+        };
+        if (!listed(links, on)) {
+            addLink(out, root, 0);
+            root.done = true;
+            walk(links, out, root.ticket, 1);
+        }
+    }
+    for (links) |*rest| if (!rest.done) addLink(out, rest, 0);
+}
+
+fn listed(links: []const Link, ticket: u32) bool {
+    for (links) |l| if (l.ticket == ticket) return true;
+    return false;
+}
+
+fn walk(links: []Link, out: *making.Found, parent: u32, depth: usize) void {
+    for (links) |*l| {
+        if (l.done or l.on == null or l.on.? != parent) continue;
+        addLink(out, l, depth);
+        l.done = true;
+        walk(links, out, l.ticket, depth + 1);
+    }
+}
+
+const indent = "                                ";
+
+fn addLink(out: *making.Found, l: *const Link, depth: usize) void {
+    const pad = indent[0 .. @min(depth -| 1, indent.len / 2) * 2];
+    const mark: []const u8 = if (depth > 0) "\u{2514} " else "";
+    if (l.on) |t| out.add(l.ticket, l.repo, l.name, "{s}{s}waits on #{d}", .{ pad, mark, t }) else out.add(l.ticket, l.repo, l.name, "waits on a ticket", .{});
 }
 
 fn waitTicket(item: tickets.Next) ?u32 {
@@ -187,6 +240,27 @@ test "will start marks a human-placed row, the row the stop line sits after, and
     try std.testing.expectEqualStrings("next 1 \u{b7} pinned", found.items[0].why);
     try std.testing.expectEqualStrings("next 2 \u{b7} auto stops after", found.items[1].why);
     try std.testing.expectEqualStrings("next 3 \u{b7} past the line", found.items[2].why);
+}
+
+test "waits on lists a chain as a tree: what waits on nothing listed first, its dependents under it" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\ {"id":11,"repo":"arena","title":"Leaf","status":"todo","blocked_by":[12]},
+        \\ {"id":12,"repo":"arena","title":"Middle","status":"todo","blocked_by":[99]},
+        \\ {"id":13,"repo":"babylon","title":"Other chain","status":"todo","blocked_by":[98]},
+        \\ {"id":14,"repo":"babylon","title":"Sibling","status":"todo","blocked_by":[12]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: making.Found = .{};
+    making.collect(&b, .{}, 0, .waits, 1, &found);
+    try std.testing.expectEqual(@as(usize, 4), found.total);
+    try std.testing.expectEqual(@as(u32, 12), found.items[0].ticket);
+    try std.testing.expectEqual(@as(u32, 11), found.items[1].ticket);
+    try std.testing.expectEqualStrings("\u{2514} waits on #12", found.items[1].why);
+    try std.testing.expectEqual(@as(u32, 14), found.items[2].ticket);
+    try std.testing.expectEqual(@as(u32, 13), found.items[3].ticket);
+    try std.testing.expectEqualStrings("waits on #98", found.items[3].why);
 }
 
 test "backlog lines are the goals that hold some, then the rest" {
