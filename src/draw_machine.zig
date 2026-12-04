@@ -165,10 +165,7 @@ fn unitsBox(app: *const App, w: *Writer, r: theme.Roles, rect: Rect, picked: ?us
     for (units, 0..) |u, i| {
         const y: u16 = rect.y + 1 + @as(u16, @intCast(i));
         if (y + 1 >= rect.y + rect.h) break;
-        const lit = picked == i;
-        const bg = if (lit) r.raised else r.panel;
-        try bench.fill(w, inner_x, y, inner_w, bg);
-        if (lit) try bench.say(w, inner_x, y, "▌", if (deep) r.dim else r.accent, bg, true);
+        const bg = try bench.pickRow(w, r, inner_x, y, inner_w, if (picked != i) .none else if (deep) .resting else .focused);
         try unitRow(app, w, r, inner_x + 1, y, inner_w -| 2, u, bg);
     }
 }
@@ -213,9 +210,7 @@ fn unitRow(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: u16, room: 
 /// A row of the pane: an item with its mark and its action's key, or a unit.
 fn entry(app: *const App, w: *Writer, r: theme.Roles, pane: Rect, y: u16, e: machine.Entry, lit: bool) !void {
     const b = &app.board.?;
-    const bg = if (lit) r.raised else r.panel;
-    try bench.fill(w, pane.x + 1, y, pane.w -| 2, bg);
-    if (lit) try bench.say(w, pane.x + 1, y, "▌", r.accent, bg, true);
+    const bg = try bench.pickRow(w, r, pane.x + 1, y, pane.w -| 2, if (lit) .focused else .none);
     if (e.what == .unit) return unitRow(app, w, r, pane.x + 3, y, pane.w -| 5, machine.units(b)[e.what.unit], bg);
     const need = b.needsYou()[e.what.need];
     const failed = std.mem.eql(u8, need.kind, "install_failed");

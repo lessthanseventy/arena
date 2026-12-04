@@ -3114,7 +3114,7 @@ fn makingPicked(board: *tickets.Board) !Shot {
     return shot;
 }
 
-test "Making's picked line is a bar across its panel with a ▌ while the panel has the keys, and keeps its bar once the list under has them" {
+test "Making's picked line is the pick's bar across its panel with a ▌ while the panel has the keys, and a raised bar with no ▌ once the list under has them" {
     var board = try tickets.Board.parse(std.testing.allocator, grid_board);
     defer board.deinit();
     const r = bench.roles();
@@ -3125,8 +3125,47 @@ test "Making's picked line is a bar across its panel with a ▌ while the panel 
         try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
         const box = draw_tabs.makingLayout(&shot.app, &sheet).?.boxes[0];
         const y = box.y + 1;
-        for (box.x + 1..box.x + box.w - 1) |x| try std.testing.expectEqual(r.raised, shot.grid.bgs[y][x]);
-        try std.testing.expectEqual(@as(u21, '▌'), shot.grid.cps[y][box.x + 1]);
+        for (box.x + 1..box.x + box.w - 1) |x| try std.testing.expectEqual(if (deep) r.raised else r.pick, shot.grid.bgs[y][x]);
+        try std.testing.expectEqual(@as(u21, if (deep) ' ' else '▌'), shot.grid.cps[y][box.x + 1]);
         try std.testing.expectEqual(r.panel, shot.grid.bgs[y + 1][box.x + 3]);
     }
+}
+
+test "gone into a line of Making, one row of the list under is the pick's bar across the list with a ▌" {
+    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
+    defer board.deinit();
+    const r = bench.roles();
+    var shot = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const list = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
+    var marked: usize = 0;
+    for (list.y + 1..list.y + list.h - 1) |y| {
+        if (shot.grid.cps[y][list.x + 3] != '▌') continue;
+        marked += 1;
+        for (list.x + 3..list.x + list.w - 1) |x| try std.testing.expectEqual(r.pick, shot.grid.bgs[y][x]);
+    }
+    try std.testing.expectEqual(@as(usize, 1), marked);
+}
+
+test "Making narrowed to a goal says in the list's own title how many of all, and the goal" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Aaa","short":"Aaa","status":"doing","phase":"building"},
+        \\{"id":2,"repo":"arena","title":"Bbb","short":"Bbb","status":"doing","phase":"building"},
+        \\{"id":10,"repo":"arena","kind":"epic","status":"doing","title":"goal A"},
+        \\{"id":20,"repo":"arena","kind":"epic","status":"doing","title":"goal B"}],
+        \\"plan":{"now":[],"next":[],"ideas":[],"goals":[
+        \\{"epic":10,"title":"goal A","total":1,"landed":0,"steps":[{"ticket":1,"state":"building"}]},
+        \\{"epic":20,"title":"goal B","total":1,"landed":0,"steps":[{"ticket":2,"state":"building"}]}]}}
+    );
+    defer board.deinit();
+    var narrowed = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, 1), .making_goal = 10 });
+    defer narrowed.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&narrowed.grid, "building · 1 of 2 · ◆ goal A ") != null);
+    var all = try planGridInto(&board, 120, .making, .where, 1);
+    defer all.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&all.grid, "building · 2 ") != null);
+    try std.testing.expect(anyRow(&all.grid, " of 2") == null);
 }

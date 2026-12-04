@@ -54,6 +54,9 @@ pub const Roles = struct {
     panel: RGB,
     tile: RGB,
     raised: RGB,
+    /// The ground of the picked row in the area that has the keys: the panel tinted toward the
+    /// accent; an area without the keys rests its pick on `raised`.
+    pick: RGB,
     well: RGB,
     text: RGB,
     dim: RGB,
@@ -79,11 +82,12 @@ pub const Roles = struct {
         const blue = Theme.find(text, "BLUE") orelse babylon_blue;
         const raised = Theme.find(text, "SURFACE4") orelse return null;
         const dim = dimmed(grey, raised.mix(grey, pick_lift));
-        return .{
+        var r: Roles = .{
             .ground = Theme.find(text, "SURFACE0") orelse return null,
             .panel = Theme.find(text, "SURFACE2") orelse return null,
             .tile = tile,
             .raised = raised,
+            .pick = raised,
             .well = Theme.find(text, "BG") orelse return null,
             .text = grey,
             .dim = dim,
@@ -97,6 +101,23 @@ pub const Roles = struct {
             .failed = Theme.find(text, "RED") orelse return null,
             .landed = Theme.find(text, "MOSS") orelse return null,
         };
+        r.pick = r.pickGround();
+        return r;
+    }
+
+    /// The panel as far toward the accent as every colour words are said in stays over the
+    /// contrast floor on it: past it the terminal repaints them white or black. `raised` where no
+    /// tint stays over it (a pale accent on a mid ground).
+    fn pickGround(r: Roles) RGB {
+        const words = [_]RGB{ r.text, r.dim, r.accent, r.you, r.building, r.checking, r.failed, r.landed } ++ r.repo;
+        var t: f32 = 0.4;
+        while (t > 0.02) : (t -= 0.02) {
+            const c = r.panel.mix(r.accent, t);
+            for (words) |word| {
+                if (color.contrast(word, c) < color.floor) break;
+            } else return c;
+        }
+        return r.raised;
     }
 
     /// The "being made" blue when the palette has no BLUE: between cyan and violet, clear of both
@@ -190,6 +211,16 @@ const palettes = [_][]const u8{
     // zahir
     "PALETTE_AMBER=#4E3300\nPALETTE_BG=#F5EFE0\nPALETTE_CYAN=#09465A\nPALETTE_GREY=#4A4A4A\nPALETTE_INK=#FFF7DD\nPALETTE_LILAC=#3D354F\nPALETTE_MOSS=#365636\nPALETTE_PINK=#831252\nPALETTE_RED=#7D1A15\nPALETTE_SURFACE0=#EDE5D2\nPALETTE_SURFACE2=#E1D5BB\nPALETTE_SURFACE3=#D6C9AD\nPALETTE_SURFACE4=#C9B996\n",
 };
+
+test "on every palette the pick's ground stands off the panel and every colour of words reads on it as well as on raised" {
+    for (palettes) |text| {
+        const r = Roles.parse(text).?;
+        try std.testing.expect(!std.meta.eql(r.pick, r.panel));
+        for ([_]RGB{ r.text, r.dim, r.accent, r.you, r.building, r.checking, r.failed, r.landed } ++ r.repo) |word| {
+            try std.testing.expect(color.contrast(word, r.pick) >= @min(color.floor, color.contrast(word, r.raised)));
+        }
+    }
+}
 
 test "on every palette babylon's hue is far on the wheel from each state and from the amber, and readable" {
     for (palettes) |text| {

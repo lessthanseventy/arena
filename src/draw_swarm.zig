@@ -212,11 +212,9 @@ fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, ro
 
 fn row(app: *const App, w: *Writer, r: theme.Roles, rect: Rect, y: u16, rows: *const swarm.Rows, i: usize, lit: bool, lead_at: ?usize) !void {
     const it = rows.items[i];
-    const bg = if (lit) r.raised else r.panel;
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;
-    try bench.fill(w, inner_x, y, inner_w, bg);
-    if (lit and it.kind != .heading) try bench.say(w, inner_x, y, "▌", r.accent, bg, true);
+    const bg = try bench.pickRow(w, r, inner_x, y, inner_w, if (!lit) .none else if (it.kind == .heading) .resting else .focused);
     var age_buf: [8]u8 = undefined;
     const age = ageOf(&age_buf, app, it.since);
     var right: usize = 0;
@@ -299,9 +297,7 @@ fn bottom(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project, liv
                 const file = p.made[ids[i]];
                 const y = pane.y + 1 + @as(u16, @intCast(k));
                 const lit = deep and view.swarm_item == i;
-                const bg = if (lit) r.raised else r.panel;
-                try bench.fill(w, pane.x + 1, y, pane.w -| 2, bg);
-                if (lit) try bench.say(w, pane.x + 1, y, "▌", r.accent, bg, true);
+                const bg = try bench.pickRow(w, r, pane.x + 1, y, pane.w -| 2, if (lit) .focused else .none);
                 const age = ageOf(&age_buf, app, file.changed_at);
                 try bench.say(w, pane.x + pane.w -| (cellCount(age) + 3), y, age, r.dim, bg, false);
                 try draw.sayCut(w, pane.x + 3, y, if (file.title.len > 0) file.title else file.path, pane.w -| (cellCount(age) + 8), r.text, bg, false);
@@ -893,9 +889,7 @@ fn archivedBox(app: *App, w: *Writer, r: theme.Roles, rect: Rect, view: model.Ho
         const a = archivedAt(app, top + k) orelse break;
         const y = rect.y + 1 + @as(u16, @intCast(k));
         const lit = focused and view.swarm_arch == top + k;
-        const bg = if (lit) r.raised else r.panel;
-        try bench.fill(w, rect.x + 1, y, rect.w -| 2, bg);
-        if (lit) try bench.say(w, rect.x + 1, y, "▌", r.accent, bg, true);
+        const bg = try bench.pickRow(w, r, rect.x + 1, y, rect.w -| 2, if (lit) .focused else .none);
         try draw.sayCut(w, rect.x + 3, y, a.text, rect.w -| 5, r.dim, bg, false);
     }
 }

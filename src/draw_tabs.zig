@@ -765,9 +765,7 @@ pub fn rowLine(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: 
 
 /// `rowLine` with its repo's name in a column of `repo_w` cells before the state, when there is room for it.
 pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row, x: usize, y: u16, width: usize, lit: bool, repo_w: usize) !void {
-    const bg = if (lit) r.raised else r.panel;
-    try bench.fill(w, x, y, width, bg);
-    if (lit) try bench.say(w, x, y, "▌", if (app.columnFocused()) r.dim else r.accent, bg, true);
+    const bg = try bench.pickRow(w, r, x, y, width, if (!lit) .none else if (app.columnFocused()) .resting else .focused);
     switch (row.kind) {
         .blank => return,
         .head => return draw.sayCut(w, x + 1, y, row.text, width -| 2, r.dim, bg, true),

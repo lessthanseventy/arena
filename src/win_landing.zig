@@ -276,9 +276,7 @@ pub fn paint(app: *App, w: *Writer) !void {
 }
 
 fn paintTicket(app: *App, w: *Writer, r: @import("theme.zig").Roles, card: *const Card, picked: bool, x0: usize, y: u16, inner: usize) !void {
-    const bg = if (picked) r.raised else r.panel;
-    try bench.fill(w, x0 - 1, y, inner + 2, bg);
-    if (picked) try bench.say(w, x0 - 1, y, "▌", r.accent, bg, true);
+    const bg = try bench.pickRow(w, r, x0 - 1, y, inner + 2, if (picked) .focused else .none);
     var place: [8]u8 = undefined;
     const num = std.fmt.bufPrint(&place, "{d}", .{card.land_place}) catch "";
     try bench.say(w, x0 + 2 -| cellCount(num), y, num, r.dim, bg, false);

@@ -366,11 +366,21 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     making.collect(b, scope, app.epoch, line_at.panel, line_at.line, &found);
     const rows = pane.h - 2;
     try frameBox(w, r, pane, if (deep) r.text else r.dim);
-    var title_buf: [96]u8 = undefined;
-    const title = if (lay.folded)
-        std.fmt.bufPrint(&title_buf, " {s} \u{203a} {s} \u{b7} {d} ", .{ line_at.panel.title(), line.label, found.total }) catch ""
-    else
-        std.fmt.bufPrint(&title_buf, " {s} \u{b7} {d} ", .{ line.label, found.total }) catch "";
+    var title_buf: [160]u8 = undefined;
+    var tw: Writer = .fixed(&title_buf);
+    if (lay.folded) tw.print(" {s} \u{203a}", .{line_at.panel.title()}) catch {};
+    tw.print(" {s} \u{b7} {d}", .{ line.label, found.total }) catch {};
+    // narrowed to a goal, the list says of how many and to what, so a small count is not read as all
+    if (scope.goal != null and line_at.panel != .goals) {
+        var wide = scope;
+        wide.goal = null;
+        var all: making.Lines = undefined;
+        making.lines(b, wide, line_at.panel, &all);
+        var narrow_buf: [64]u8 = undefined;
+        tw.print(" of {d} \u{b7} \u{25c6} {s}", .{ all.items[@min(line_at.line, all.n -| 1)].count, narrowedTo(app, &narrow_buf) }) catch {};
+    }
+    tw.writeAll(" ") catch {};
+    const title = tw.buffered();
     try draw.sayCut(w, pane.x + 2, pane.y, title, pane.w -| 4, if (deep) r.accent else r.text, r.panel, true);
     const pick_at: usize = if (deep) blk: {
         const first = (sheet.pickRange(.rail) orelse break :blk 0).first;
@@ -462,10 +472,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         const i = top + k;
         if (i >= ls.n) break;
         const line = ls.items[i];
-        const lit = picked == i;
-        const bg = if (lit) r.raised else r.panel;
-        try bench.fill(w, inner_x, y, inner_w, bg);
-        if (lit) try bench.say(w, inner_x, y, "▌", if (deep) r.dim else r.accent, bg, true);
+        const bg = try bench.pickRow(w, r, inner_x, y, inner_w, if (picked != i) .none else if (deep) .resting else .focused);
         var right_w: usize = 0;
         var count_buf: [24]u8 = undefined;
         const count = if (line.moving) |m| std.fmt.bufPrint(&count_buf, "{d}/{d}", .{ m, line.count }) catch "" else std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";

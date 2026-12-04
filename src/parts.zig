@@ -161,6 +161,22 @@ pub fn fill(w: *Writer, x: usize, y: usize, width: usize, bg: RGB) !void {
     try spaces(w, width);
 }
 
+/// Whether a list's row is its pick, and whether its area has the keys.
+pub const Pick = enum { none, focused, resting };
+
+/// A list row's ground across `width` cells from (`x`, `y`), with the `▌` of the focused pick in
+/// its first cell. The ground for the row's words.
+pub fn pickRow(w: *Writer, r: Roles, x: usize, y: usize, width: usize, pick: Pick) !RGB {
+    const bg = switch (pick) {
+        .none => r.panel,
+        .focused => r.pick,
+        .resting => r.raised,
+    };
+    try fill(w, x, y, width, bg);
+    if (pick == .focused) try say(w, x, y, "▌", r.accent, bg, true);
+    return bg;
+}
+
 /// A tile's top row, its bevel's light edge: `width` cells of `▔` in `edge` on `bg`.
 pub fn bevel(w: *Writer, x: usize, y: usize, width: usize, edge: RGB, bg: RGB) !void {
     try moveTo(w, x, y);

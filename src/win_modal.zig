@@ -114,8 +114,8 @@ fn draftLine(app: *const App, w: *Writer, rect: App.ModalRect, row: u16, text: [
             .plain, .pick => r.text,
             .dim => r.dim,
         };
-        if (tone == .pick) try bench.say(w, rect.x + 1, y, "▌", r.accent, r.panel, true);
-        try bench.say(w, rect.x + 2, y, cut(text, inner), ink_of, r.panel, tone == .pick);
+        const bg = if (tone == .pick) try bench.pickRow(w, r, rect.x + 1, y, rect.w - 3, .focused) else r.panel;
+        try bench.say(w, rect.x + 2, y, cut(text, inner), ink_of, bg, tone == .pick);
         return;
     }
     var pen: Pen = .{};
@@ -362,8 +362,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
                 for (modal) |button| if (button.action == .pick and button.y == y) {
                     room = button.width() -| 3;
                 };
-                const ground = if (lit) r.raised else bg;
-                if (lit) try bench.fill(w, rect.x + 1, y, rect.w - 3, ground);
+                const ground = if (lit) try bench.pickRow(w, r, rect.x + 1, y, rect.w - 3, .focused) else bg;
                 var said: [512]u8 = undefined;
                 const shown = if (lit) std.fmt.bufPrint(&said, "{s}{s}", .{ if (head.more[at]) " " else "\u{25b8}", line }) catch line else line;
                 try bench.say(w, x0, y, cut(shown, room), if (lit) r.accent else if (settled) r.dim else r.text, ground, lit);
@@ -374,7 +373,8 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .sub => {
                 const lit = at - head.subs.? + 1 == app.home.?.sub_pick;
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
-                try bench.say(w, x0, y, cut(line, inner), if (lit) r.accent else r.text, bg, lit);
+                const ground = if (lit) try bench.pickRow(w, r, rect.x + 1, y, rect.w - 3, .focused) else bg;
+                try bench.say(w, x0, y, cut(line, inner), if (lit) r.accent else r.text, ground, lit);
             },
             .shell => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
@@ -395,8 +395,8 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .step => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), null);
                 const lit = win_detail.stepLit(app, win_detail.stepTicket(app, card.?, head.of[at]));
-                if (lit) try bench.fill(w, rect.x + 1, y, rect.w - 3, r.raised);
-                try bench.say(w, x0, y, cut(line, inner), if (lit) r.accent else r.text, if (lit) r.raised else bg, lit);
+                const ground = if (lit) try bench.pickRow(w, r, rect.x + 1, y, rect.w - 3, .focused) else bg;
+                try bench.say(w, x0, y, cut(line, inner), if (lit) r.accent else r.text, ground, lit);
             },
             .sheet => {
                 try app.grab.row(app.gpa, x0, y, cut(line, inner), head.joins[at]);

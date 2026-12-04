@@ -22,10 +22,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, 
     const need = app.board.?.needsYou()[row.item];
     const opened = isOpen(app, row);
     const picked = (lit and app.planRowLit(row)) or opened;
-    const mark = if (app.columnFocused()) r.dim else r.accent;
-    const bg = if (picked) r.raised else r.panel;
-    try bench.fill(w, x0, y, ww, bg);
-    if (picked) try bench.say(w, x0, y, "▌", mark, bg, true);
+    const bg = try bench.pickRow(w, r, x0, y, ww, if (!picked) .none else if (app.columnFocused()) .resting else .focused);
     if (opened) try bench.say(w, x0 + 1, y, "▸", r.accent, bg, true);
     const alone = feed.oneRepo(app.board.?.needsYou());
     const failed = isSendBack(need);

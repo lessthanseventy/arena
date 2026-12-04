@@ -197,9 +197,7 @@ pub fn paint(app: *App, w: *Writer) !void {
     for (top..total) |i| {
         if (y >= foot) break;
         const picked = i == view.claudes_pick;
-        const bg = if (picked) r.raised else r.panel;
-        try bench.fill(w, rect.x + 1, y, inner + 2, bg);
-        if (picked) try bench.say(w, rect.x + 1, y, "▌", r.accent, bg, true);
+        const bg = try bench.pickRow(w, r, rect.x + 1, y, inner + 2, if (picked) .focused else .none);
         switch (entryAt(app, i).?) {
             .ticket => |at| try paintTicket(app, w, r, given.now[at], x0, y, inner, bg),
             .fold => {
