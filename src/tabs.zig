@@ -780,6 +780,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
                 return describe(b, .{ .kind = .step, .item = gi, .part = @intCast(si), .ticket = id }, epoch, words);
             };
             const card = cardOf(b, id) orelse return .{ .name = nameOf(given, b, id) };
+            if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = card.repo, .name = card.name(), .state = flag.text };
             if (card.parked) |parked| return .{ .mark = .held, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "parked: {s}", .{parked.why}) catch "parked" };
             if (card.blocked_by.len > 0) return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "waits" };
             return .{ .mark = .none, .repo = card.repo, .name = card.name() };
@@ -808,6 +809,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         .now => {
             const item = given.now[row.item];
             const stage = item.stage orelse "";
+            if (cardOf(b, item.ticket)) |card| if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = item.repo, .name = item.name(), .state = flag.text, .time = sheets.ago(&words.time, item.since, epoch) };
             const state: []const u8 = if (item.paused)
                 "paused"
             else if (item.stalled) |why|

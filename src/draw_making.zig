@@ -99,12 +99,6 @@ pub fn layout(inner: Rect, need: [making.panels.len]Need) ?Layout {
     return out;
 }
 
-/// The row of the divider that sets the where-it-is lines off the path apart: there when the panel
-/// has the room for it on top of its lines.
-fn dividerAt(panel: making.Panel, lines_n: usize, rows: usize) ?usize {
-    return if (panel == .where and lines_n > making.where_off_path and rows > lines_n) making.where_off_path else null;
-}
-
 /// What each of Making's panels needs, by its longest line and how many it has.
 pub fn needs(app: *const App) [making.panels.len]Need {
     var out: [making.panels.len]Need = undefined;
@@ -118,7 +112,7 @@ pub fn needs(app: *const App) [making.panels.len]Need {
             else => 7,
         };
         for (ls.slice()) |line| wide = @max(wide, cellCount(line.label) + extra);
-        out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2 + @intFromBool(dividerAt(panel, ls.n, ls.n + 1) != null)) };
+        out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2) };
     }
     return out;
 }
@@ -356,15 +350,10 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;
     if (ls.n == 0) return;
-    const div = dividerAt(panel, ls.n, rows);
-    const top = if (div != null) 0 else topOf(picked orelse 0, ls.n, rows);
+    const top = topOf(picked orelse 0, ls.n, rows);
     for (0..rows) |k| {
         const y: u16 = rect.y + 1 + @as(u16, @intCast(k));
-        if (div == k) {
-            try draw.repeat(w, inner_x + 1, y, "─", inner_w -| 2, r.dim, r.panel);
-            continue;
-        }
-        const i = if (div) |d| (if (k > d) k - 1 else k) else top + k;
+        const i = top + k;
         if (i >= ls.n) break;
         const line = ls.items[i];
         const lit = picked == i;
@@ -406,9 +395,7 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
             0 => r.queued,
             1 => r.building,
             2, 3, 4, 5 => r.checking,
-            6 => r.landed,
-            7 => r.failed,
-            else => r.you,
+            else => r.landed,
         },
         else => r.text,
     };
@@ -483,11 +470,9 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         if (m.y < rect.y + 1) return true;
         const picked: ?usize = if (at) |a| (if (a.panel == panel) a.line else null) else null;
         const rows: usize = rect.h - 2;
-        const div = dividerAt(panel, ls.n, rows);
-        const top = if (div != null) 0 else topOf(picked orelse 0, ls.n, rows);
+        const top = topOf(picked orelse 0, ls.n, rows);
         const at_row = m.y - rect.y - 1;
-        if (div == at_row) return true;
-        const line = if (div) |d| (if (at_row > d) at_row - 1 else at_row) else top + at_row;
+        const line = top + at_row;
         if (line >= ls.n) return true;
         _ = plan_ctl.comeBack(app);
         var fresh: sheets.Sheet = undefined;

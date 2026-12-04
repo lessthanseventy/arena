@@ -114,10 +114,7 @@ pub const Scope = struct {
 };
 
 /// The steps of a ticket's way to main in the order the human chose, then the two off the path.
-const where_labels = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed", "fixing a red gate", "held" };
-
-/// The place of the first of the lines off the path, which the where-it-is panel sets apart.
-pub const where_off_path = 7;
+const where_labels = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
 
 const where_up_next = 0;
 
@@ -127,7 +124,8 @@ const where_reviewed = 3;
 const where_installed = 6;
 
 /// The line of `where_labels` a card's `phase` puts it on; none for a ticket outside the process.
-/// A ticket waiting on another stays in the step it is in, and says whom in its row.
+/// A ticket waiting on another, sent back or held for the human stays in the step its work is in
+/// (building while a Claude holds it, else up next), and says why in its row.
 fn rowOf(card: *const tickets.Card) ?usize {
     const eql = std.mem.eql;
     const phase = card.phase orelse return null;
@@ -138,8 +136,29 @@ fn rowOf(card: *const tickets.Card) ?usize {
     if (eql(u8, phase, "verifying")) return 4;
     if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return 5;
     if (eql(u8, phase, "installed")) return where_installed;
-    if (eql(u8, phase, "fixing")) return 7;
-    if (eql(u8, phase, "held_human")) return 8;
+    if (eql(u8, phase, "held_human") and card.waiting_on != null) return 1;
+    if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) 1 else where_up_next;
+    return null;
+}
+
+/// A tag drawn red (a ticket sent back) or amber (one that needs the human).
+pub const Flag = struct { red: bool, text: []const u8 };
+
+/// The flag of a ticket sent back from its gate or review, with its cause from the stage note and
+/// how often it has come back, or held for the human, with why; none for any other.
+pub fn flagOf(card: *const tickets.Card, buf: []u8) ?Flag {
+    const eql = std.mem.eql;
+    const phase = card.phase orelse return null;
+    if (eql(u8, phase, "fixing")) {
+        const note = std.mem.sliceTo(card.stage_note, '\n');
+        const cause = if (note.len > 0) note else "sent back";
+        const text = if (card.stops > 1) std.fmt.bufPrint(buf, "{s} \u{d7}{d}", .{ cause, card.stops }) catch cause else cause;
+        return .{ .red = true, .text = text };
+    }
+    if (eql(u8, phase, "held_human") and card.waiting_on == null) {
+        const why = if (card.phase_detail) |d| d.why orelse "" else "";
+        return .{ .red = false, .text = std.fmt.bufPrint(buf, "needs you{s}{s}", .{ if (why.len > 0) ": " else "", why }) catch "needs you" };
+    }
     return null;
 }
 
@@ -370,10 +389,14 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
     const detail = card.phase_detail orelse tickets.PhaseDetail{};
     const phase = card.phase orelse "";
     const eql = std.mem.eql;
-    if (eql(u8, phase, "held_ticket")) {
+    var flag_buf: [96]u8 = undefined;
+    if (flagOf(card, &flag_buf)) |flag| {
+        w.writeAll(flag.text) catch {};
+    } else if (card.waiting_on) |on| {
+        var said: [96]u8 = undefined;
+        w.writeAll(on.say(&said)) catch {};
+    } else if (eql(u8, phase, "held_ticket")) {
         if (detail.ticket) |t| w.print("on #{d}", .{t}) catch {} else w.writeAll("on a ticket") catch {};
-    } else if (eql(u8, phase, "held_human")) {
-        w.print("on you: {s}", .{detail.why orelse ""}) catch {};
     } else if (eql(u8, phase, "gate_queue")) {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
@@ -383,10 +406,8 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
         w.print("waits on {d} gate{s}", .{ detail.gates orelse 0, if ((detail.gates orelse 0) == 1) "" else "s" }) catch {};
     } else if (eql(u8, phase, "landing")) {
         w.writeAll("landing") catch {};
-    } else if (eql(u8, phase, "fixing")) {
-        w.writeAll("sent back") catch {};
     }
-    if (card.stops > 0 and !eql(u8, phase, "installed")) w.print("{s}stopped {d}\u{d7}", .{ if (w.buffered().len > 0) " \u{b7} " else "", card.stops }) catch {};
+    if (card.stops > 0 and !eql(u8, phase, "installed") and !eql(u8, phase, "fixing")) w.print("{s}stopped {d}\u{d7}", .{ if (w.buffered().len > 0) " \u{b7} " else "", card.stops }) catch {};
     const before_n = out.n;
     out.add(card.id, card.repo, card.name(), "{s}{s}{s}", .{ w.buffered(), if (w.buffered().len > 0 and how.len > 0) " \u{b7} " else "", how });
     if (out.n > before_n) out.items[before_n].order = detail.place orelse std.math.maxInt(u32);
@@ -588,7 +609,9 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
         \\{"id":4,"repo":"arena","title":"D","status":"review","stage":"verifying","phase":"landing"},
         \\{"id":5,"repo":"arena","title":"E","status":"done","phase":"install_queue","phase_detail":{"gates":2}},
         \\{"id":6,"repo":"arena","title":"F","status":"doing","phase":"held_human","phase_detail":{"why":"ask"}},
-        \\{"id":7,"repo":"arena","title":"G","status":"doing","phase":"fixing"},
+        \\{"id":7,"repo":"arena","title":"G","status":"doing","claimed_by":"%1","phase":"fixing","stage_note":"red gate: lane_test\nmore","stops":3},
+        \\{"id":10,"repo":"arena","title":"J","status":"todo","phase":"fixing","stage_note":"review: 2 to change"},
+        \\{"id":11,"repo":"arena","title":"K","status":"doing","claimed_by":"%2","phase":"held_human","waiting_on":{"for":"run #190 (e2e)"}},
         \\{"id":8,"repo":"arena","title":"H","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":240,"run":300},"progress":{"done":7,"total":null,"unit":"credo"},"usual_s":360,"train":[9]}},
         \\{"id":9,"repo":"arena","title":"I","status":"done","stage":"verifying"}
         \\],"plan":{"now":[{"ticket":9,"repo":"arena","title":"I","state":"landing","stage":"verifying"}],"next":[],"goals":[],"ideas":[],"made":[]}}
@@ -596,7 +619,7 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_]usize{ 0, 2, 0, 1, 1, 2, 0, 1, 1 };
+    const want = [_]usize{ 2, 4, 0, 1, 1, 2, 0 };
     for (want, ls.slice()) |n, line| try std.testing.expectEqual(n, line.count);
     var found: Found = .{};
     collect(&b, .{}, 0, .where, 1, &found);
@@ -609,8 +632,22 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     gateWords(&qw, .{ .stage = "smoke", .elapsed_s = .{ .stage = 20 }, .usual_s = 45 });
     try std.testing.expectEqualStrings("smoke 20s of ~45s", qw.buffered());
     found = .{};
-    collect(&b, .{}, 0, .where, 8, &found);
-    try std.testing.expectEqualStrings("on you: ask", found.items[0].why);
+    collect(&b, .{}, 0, .where, 0, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqualStrings("needs you: ask", found.items[0].why);
+    try std.testing.expectEqualStrings("review: 2 to change", found.items[1].why);
+    found = .{};
+    collect(&b, .{}, 0, .where, 1, &found);
+    try std.testing.expectEqualStrings("red gate: lane_test \u{d7}3", found.items[2].why);
+    try std.testing.expectEqualStrings("\u{25f7} waiting for run #190 (e2e)", found.items[3].why);
+    const tabs = @import("tabs.zig");
+    var words: tabs.Words = undefined;
+    const red = tabs.describe(&b, tabs.entryRow(b.plan().?, 7, null), 0, &words);
+    try std.testing.expectEqual(tabs.Mark.not_right, red.mark);
+    try std.testing.expectEqualStrings("red gate: lane_test \u{d7}3", red.state);
+    const amber = tabs.describe(&b, tabs.entryRow(b.plan().?, 6, null), 0, &words);
+    try std.testing.expectEqual(tabs.Mark.held, amber.mark);
+    try std.testing.expectEqualStrings("needs you: ask", amber.state);
 }
 
 test "installed counts the landed things that are live" {
@@ -656,7 +693,7 @@ test "where it is lists the steps in the order a ticket passes them, the two off
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed", "fixing a red gate", "held" };
+    const want = [_][]const u8{ "up next", "building", "reviewing", "reviewed", "verifying", "installing", "installed" };
     try std.testing.expectEqual(want.len, ls.n);
     for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
 }
