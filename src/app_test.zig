@@ -6691,3 +6691,25 @@ test "a jump to a ticket of a folded goal from Lately, which has no folds of its
     try eq(@as(?u32, 5), sheet.picked(view.plan_pick).?.ticket);
     try eq(sheets.Kind.now, sheet.picked(view.plan_pick).?.kind);
 }
+
+test "a jump from Lately to a landed step of a folded goal never reports success with the pick off the ticket" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 200;
+    app.view_w = 200;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"arena","title":"a","status":"todo","epic_id":8},{"id":5,"repo":"arena","title":"b","status":"todo","epic_id":9},{"id":6,"repo":"arena","title":"c","status":"done","epic_id":8}],"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":8,"title":"A","total":2,"landed":1,"steps":[{"ticket":4,"state":"todo"},{"ticket":6,"state":"landed"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":5,"state":"todo"}]}],
+        \\"made":[{"ticket":6,"short":"c","at":"2026-11-23T06:00:00Z","verdict":"untried"}],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan };
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    plan_ctl.showTab(&app, .lately);
+    if (plan_ctl.pickPlanTicket(&app, 6)) {
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        try std.testing.expectEqual(@as(?u32, 6), sheet.picked(view.plan_pick).?.ticket);
+    }
+}

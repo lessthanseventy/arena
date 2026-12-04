@@ -428,26 +428,36 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
             if (thing.pick == null or !tabs.opens(thing.kind)) continue;
             var rows: sheets.Sheet = undefined;
             rows.reset();
-            tabs.items(&rows, b, deepOf(thing), seeOf(app, tab), true);
-            if (!holdsTicket(app, &rows, id)) continue;
+            const see = seeOf(app, tab);
+            tabs.items(&rows, b, deepOf(thing), see, true);
+            if (!hasPick(&rows, id)) {
+                // a folded goal's step is a row once that head is open; a list that still lacks it is not the one
+                const head = foldedHeadHolding(app, &rows, id) orelse continue;
+                const at = tabs.lineOf(deepOf(thing));
+                const key = making.foldKey(see.repos, see.goal, at.panel, at.line);
+                app.folds.set(key, head.ticket.?, true);
+                rows.reset();
+                tabs.items(&rows, b, deepOf(thing), see, true);
+                if (!hasPick(&rows, id)) {
+                    app.folds.set(key, head.ticket.?, false);
+                    continue;
+                }
+            }
             showTab(app, tab);
             enterDeep(app, thing);
             var deep: sheets.Sheet = undefined;
-            if (!planSheet(app, &deep)) return true;
-            if (pickOf(&deep, id) == null and openGoalHolding(app, &deep, id)) {
-                if (!planSheet(app, &deep)) return true;
-            }
-            if (pickOf(&deep, id)) |pick| view.plan_pick = pick;
+            if (planSheet(app, &deep)) if (pickOf(&deep, id)) |pick| {
+                view.plan_pick = pick;
+            };
             return true;
         }
     }
     return false;
 }
 
-/// Whether the list `rows` has ticket `id` as a row to pick, or under a folded goal head.
-fn holdsTicket(app: *const App, rows: *const sheets.Sheet, id: u32) bool {
+fn hasPick(rows: *const sheets.Sheet, id: u32) bool {
     for (rows.rows[0..rows.n]) |row| if (row.ticket == id and row.pick != null) return true;
-    return foldedHeadHolding(app, rows, id) != null;
+    return false;
 }
 
 fn foldedHeadHolding(app: *const App, rows: *const sheets.Sheet, id: u32) ?sheets.Row {
@@ -457,18 +467,6 @@ fn foldedHeadHolding(app: *const App, rows: *const sheets.Sheet, id: u32) ?sheet
         for (given.goals[row.item].steps) |s| if (s.ticket == id) return row;
     }
     return null;
-}
-
-/// Opens the folded goal head in `rows`, the list gone into, whose steps hold ticket `id`, under
-/// the key that list is drawn with, so the pick can be on it. False when there is none.
-fn openGoalHolding(app: *App, rows: *const sheets.Sheet, id: u32) bool {
-    const d = app.home.?.deepThing() orelse return false;
-    if (d.kind != .line) return false;
-    const head = foldedHeadHolding(app, rows, id) orelse return false;
-    const see = planSee(app);
-    const at = tabs.lineOf(d);
-    app.folds.set(making.foldKey(see.repos, see.goal, at.panel, at.line), head.ticket.?, true);
-    return true;
 }
 
 fn pickOf(sheet: *const sheets.Sheet, id: u32) ?usize {
