@@ -251,6 +251,8 @@ pub const App = struct {
     look_off: ?Look = null,
     look_here: ?struct { x: u16, y: u16 } = null,
     look_drawn: i64 = 0,
+    /// The ref the keys are on, by its place among the frame's refs; ⏎ goes to it, space peeks it.
+    ref_on: ?usize = null,
     /// When the Claude in the middle column had its screen captured last.
     claude_at: i64 = 0,
     /// A command's pane started for the middle column, opened there once tmux lists it; and the
@@ -1248,7 +1250,20 @@ pub const App = struct {
     }
 
     /// The peek's target is the ticket's card or the Claude's window.
-    pub const Look = union(enum) { ticket: u32, window: u32, commit: struct { repo: u8, row: u16 }, machine };
+    pub const Look = union(enum) { ticket: u32, window: u32, commit: struct { repo: u8, row: u16 }, machine, goal: u32 };
+
+    /// The goal whose epic is `id`, as the plan counts it.
+    pub fn goalOf(app: *const App, id: u32) ?*const tickets.Goal {
+        const given = (app.board orelse return null).plan() orelse return null;
+        for (given.goals) |*goal| if (goal.epic == id) return goal;
+        return null;
+    }
+
+    /// What a ref names to peek: its goal's counts, or its ticket's card; none for one the board lacks.
+    pub fn refLook(app: *const App, ref: grab_mod.Ref) ?Look {
+        if (ref.goal and app.goalOf(ref.id) != null) return .{ .goal = ref.id };
+        return if (app.cardById(ref.id) != null) .{ .ticket = ref.id } else null;
+    }
 
     /// What a peek holds: the ticket and the Claude, either of which may be missing.
     pub const Peek = struct { card: ?*const tickets.Card, win: ?*const Window };
@@ -1257,8 +1272,10 @@ pub const App = struct {
     fn lookUnder(app: *const App, x: u16, y: u16) ?Look {
         if (app.menu != null or app.prompt != null or app.overview != null) return null;
         if (app.home) |view| if (view.repos) return win_repos.lookAt(app, x, y);
-        if (app.home) |view| if (view.boxed()) return null;
+        if (app.home) |view| if (view.boxed() and view.detail == null) return null;
         if (y == 0 and plan_ctl.planShown(app) and draw_plan.planHeadHit(app, x) == .machine) return .machine;
+        if (app.grab.refAt(.{ .x = x, .y = y })) |ref| if (app.refLook(ref)) |look| return look;
+        if (app.home) |view| if (view.boxed()) return null;
         if (app.feedUnder(x, y)) |look| return look;
         if (plan_ctl.planShown(app)) {
             var sheet: sheets.Sheet = undefined;
@@ -1377,7 +1394,7 @@ pub const App = struct {
                 const card = app.ticketCard(id) orelse return null;
                 return .{ .card = card, .win = modal_ctl.claudeOf(app, card) };
             },
-            .commit, .machine => return null,
+            .commit, .machine, .goal => return null,
             .window => |id| {
                 const a = app.agentById(id) orelse return null;
                 const card = if (std.fmt.parseInt(u32, branchTicket(a.win.text(.branch)) orelse "", 10)) |n| app.ticketCard(n) else |_| null;

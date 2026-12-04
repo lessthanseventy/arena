@@ -50,6 +50,8 @@ pub const Grab = struct {
     cur: u8 = 0,
     /// Set when the last window is a modal, drawn over everything else.
     modal: bool = false,
+    /// The windows (bit per index of `areas`) that show a program's own text, whose `#N` is no ref.
+    program: u8 = 0,
     /// The window `sel` is in: a drag stays in the one it began in.
     active: u8 = 0,
     sel: ?Selection = null,
@@ -82,6 +84,16 @@ pub const Grab = struct {
         g.bytes.clearRetainingCapacity();
         g.n_areas = 0;
         g.modal = false;
+        g.program = 0;
+    }
+
+    /// The window being recorded shows a program's own text: no `#N` in it is a ref.
+    pub fn programText(g: *Grab) void {
+        g.program |= @as(u8, 1) << @intCast(g.cur);
+    }
+
+    fn refable(g: *const Grab, r: Row) bool {
+        return g.program & (@as(u8, 1) << @intCast(r.pane)) == 0;
     }
 
     /// The frame drew a window over all the others, whose text lies in `area`.
@@ -91,11 +103,13 @@ pub const Grab = struct {
         g.n_areas = 1;
         g.cur = 0;
         g.modal = true;
+        g.program &= ~@as(u8, 1);
     }
 
     /// The frame drew one more window beside the others, whose text lies in `area`.
     pub fn pane(g: *Grab, area: Area) void {
         if (g.n_areas == max_panes) return;
+        g.program &= ~(@as(u8, 1) << @intCast(g.n_areas));
         g.areas[g.n_areas] = area;
         g.cur = g.n_areas;
         g.n_areas += 1;
@@ -267,7 +281,103 @@ pub const Grab = struct {
         g.click_y = p.y;
         return g.clicks;
     }
+
+    /// The `#N` or `◆ #N` drawn under `p`, in the window drawn last there.
+    pub fn refAt(g: *const Grab, p: Point) ?Ref {
+        const pane_at = g.paneAt(p) orelse return null;
+        for (g.rows.items) |r| {
+            if (r.pane != pane_at or r.y != p.y or p.x < r.x or !g.refable(r)) continue;
+            var from: usize = 0;
+            while (nextRef(g.slice(r), from)) |found| : (from = found.end) {
+                if (p.x >= r.x + found.start and p.x < r.x + found.end) return found.at(g, r);
+            }
+        }
+        return null;
+    }
+
+    /// Every ref drawn this frame, in reading order, as many as fit `out`.
+    pub fn refs(g: *const Grab, out: []Ref) usize {
+        var n: usize = 0;
+        for (g.rows.items) |r| {
+            if (!g.refable(r)) continue;
+            var from: usize = 0;
+            while (nextRef(g.slice(r), from)) |found| : (from = found.end) {
+                if (n == out.len) return n;
+                out[n] = found.at(g, r);
+                n += 1;
+            }
+        }
+        return n;
+    }
 };
+
+/// A ticket or goal named in drawn text: its cells, from the `◆` of a goal's, and what they say,
+/// kept until the next frame.
+pub const Ref = struct { id: u32, goal: bool, x: u16, y: u16, w: u16, text: []const u8 };
+
+const Found = struct {
+    id: u32,
+    goal: bool,
+    start: usize,
+    end: usize,
+
+    fn at(f: Found, g: *const Grab, r: Row) Ref {
+        return .{ .id = f.id, .goal = f.goal, .x = r.x + @as(u16, @intCast(f.start)), .y = r.y, .w = @intCast(f.end - f.start), .text = cellSlice(g.slice(r), f.start, f.end) };
+    }
+};
+
+/// The first ref of `text` at cell `from` or after: a `#` and its digits, not part of a word.
+fn nextRef(text: []const u8, from: usize) ?Found {
+    var cps: [256]u21 = undefined;
+    var n: usize = 0;
+    var it = std.unicode.Utf8View.initUnchecked(text).iterator();
+    while (it.nextCodepoint()) |c| {
+        if (n == cps.len) break;
+        cps[n] = c;
+        n += 1;
+    }
+    var i = from;
+    while (i < n) : (i += 1) {
+        if (cps[i] != '#') continue;
+        if (i > 0 and cps[i - 1] < 0x80 and std.ascii.isAlphanumeric(@intCast(cps[i - 1]))) continue;
+        var end = i + 1;
+        var id: u32 = 0;
+        while (end < n and cps[end] >= '0' and cps[end] <= '9') : (end += 1) {
+            id = std.math.mul(u32, id, 10) catch break;
+            id = std.math.add(u32, id, cps[end] - '0') catch break;
+        }
+        if (end == i + 1) continue;
+        if (end < n and cps[end] < 0x80 and std.ascii.isAlphanumeric(@intCast(cps[end]))) continue;
+        const goal = (i >= 1 and cps[i - 1] == 0x25c6) or (i >= 2 and cps[i - 1] == ' ' and cps[i - 2] == 0x25c6);
+        const start = if (!goal) i else if (cps[i - 1] == 0x25c6) i - 1 else i - 2;
+        return .{ .id = id, .goal = goal, .start = start, .end = end };
+    }
+    return null;
+}
+
+test "a ref is the #N of drawn text, a goal's with its ◆, and part of no word" {
+    const gpa = std.testing.allocator;
+    var g: Grab = .{};
+    defer g.deinit(gpa);
+    g.begin();
+    g.pane(.{ .x = 0, .y = 0, .w = 40, .h = 3 });
+    try g.row(gpa, 4, 1, "waits on #2881 · goal ◆ #2875", null);
+    try g.row(gpa, 4, 2, "abc#12 and #", null);
+    const on = g.refAt(.{ .x = 4 + 10, .y = 1 }).?;
+    try std.testing.expectEqual(@as(u32, 2881), on.id);
+    try std.testing.expect(!on.goal);
+    try std.testing.expectEqual(@as(u16, 13), on.x);
+    try std.testing.expectEqual(@as(u16, 5), on.w);
+    try std.testing.expectEqualStrings("#2881", on.text);
+    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 4 + 2, .y = 1 }));
+    const goal = g.refAt(.{ .x = 4 + 22, .y = 1 }).?;
+    try std.testing.expectEqual(@as(u32, 2875), goal.id);
+    try std.testing.expect(goal.goal);
+    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 4 + 4, .y = 2 }));
+    var all: [4]Ref = undefined;
+    try std.testing.expectEqual(@as(usize, 2), g.refs(&all));
+    try std.testing.expectEqual(@as(u32, 2875), all[1].id);
+}
 
 /// Whether `text` says something: a letter or digit, not a bar, a rule or an icon.
 fn readable(text: []const u8) bool {
@@ -366,4 +476,20 @@ test "presses on one cell soon after each other count up to three" {
     try std.testing.expectEqual(@as(u8, 3), g.press(1400, p));
     try std.testing.expectEqual(@as(u8, 1), g.press(2500, p));
     try std.testing.expectEqual(@as(u8, 1), g.press(2600, .{ .x = 5, .y = 4 }));
+}
+
+test "a program's own text in a window is no ref, though a plan's beside it is" {
+    const gpa = std.testing.allocator;
+    var g: Grab = .{};
+    defer g.deinit(gpa);
+    g.begin();
+    g.pane(.{ .x = 0, .y = 0, .w = 20, .h = 2 });
+    try g.row(gpa, 0, 0, "see #7", null);
+    g.pane(.{ .x = 20, .y = 0, .w = 20, .h = 2 });
+    g.programText();
+    try g.row(gpa, 20, 0, "fixes #8", null);
+    try std.testing.expectEqual(@as(u32, 7), g.refAt(.{ .x = 5, .y = 0 }).?.id);
+    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 27, .y = 0 }));
+    var all: [4]Ref = undefined;
+    try std.testing.expectEqual(@as(usize, 1), g.refs(&all));
 }

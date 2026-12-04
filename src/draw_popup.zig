@@ -229,6 +229,7 @@ pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
     var p: PeekRows = .{};
     if (look == .commit) return commitPeek(app, w, look.commit.repo, look.commit.row);
     if (look == .machine) return machinePeek(app, w);
+    if (look == .goal) return goalPeek(app, w, look.goal);
     const peek = app.peekOf(look) orelse return;
     var age_buf: [8]u8 = undefined;
     if (peek.card) |card| {
@@ -294,6 +295,23 @@ pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
         return peekBox(app, w, &p);
     };
     p.add(.head, "⏎ go   space open card   esc away", .{});
+    return peekBox(app, w, &p);
+}
+
+/// The peek of a goal: how many of its steps have landed, and the steps still to go.
+fn goalPeek(app: *App, w: *Writer, id: u32) !void {
+    const goal = app.goalOf(id) orelse return;
+    var p: PeekRows = .{};
+    p.add(.head, "◆ #{d} {s}", .{ goal.epic, goal.name() });
+    p.add(.plain, "{d} of {d} landed", .{ goal.landed, goal.total });
+    var shown: usize = 0;
+    for (goal.steps) |step| {
+        if (shown == 5) break;
+        const card = app.cardById(step.ticket) orelse continue;
+        p.add(.dim, "#{d} {s} · {s}", .{ step.ticket, card.title, step.state });
+        shown += 1;
+    }
+    p.add(.head, "⏎ go into it   esc away", .{});
     return peekBox(app, w, &p);
 }
 

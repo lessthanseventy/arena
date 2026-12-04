@@ -6301,3 +6301,146 @@ test "each board read takes the machine's load and heat for the sparklines, one 
     try std.testing.expectEqualSlices(u32, &.{ 20, 20, 22 }, app.load_seen.items());
     try std.testing.expectEqualSlices(u32, &.{ 90, 90, 95 }, app.heat_seen.items());
 }
+
+fn refsApp() !App {
+    var app = try tabsApp();
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator, tabs_board_with_goal);
+    return app;
+}
+
+const tabs_board_with_goal =
+    \\{"tickets":[
+    \\{"id":1,"repo":"arena","title":"alpha","status":"doing","phase":"building"},
+    \\{"id":2,"repo":"arena","title":"beta","status":"doing","phase":"building"},
+    \\{"id":3,"repo":"arena","title":"loose","status":"todo","phase":"up_next"},
+    \\{"id":4,"repo":"arena","title":"a step","status":"todo","epic_id":9},
+    \\{"id":9,"repo":"arena","title":"A goal","status":"todo"},
+    \\{"id":5,"repo":"arena","title":"shipped","status":"done"}],"plan":{"now":[
+    \\{"ticket":1,"repo":"arena","title":"alpha","state":"building"},
+    \\{"ticket":2,"repo":"arena","title":"beta","state":"building"}],"next":[],
+    \\"goals":[{"epic":9,"title":"A goal","total":2,"landed":0,"steps":[{"ticket":4,"state":"todo"}]}],
+    \\"made":[{"ticket":5,"repo":"arena","short":"shipped","verdict":"works"}],
+    \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"arena":1}}}}
+;
+
+/// Draws `text` as a window's row at (`x`, `y`) in the grab, as a frame would.
+fn drawnRow(app: *App, x: u16, y: u16, text: []const u8) !void {
+    app.grab.begin();
+    app.grab.pane(.{ .x = 0, .y = 0, .w = 190, .h = 38 });
+    try app.grab.row(std.testing.allocator, x, y, text, null);
+}
+
+test "a ref inside a row is what the pointer rests on and a click goes to, ahead of the row" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try refsApp();
+    app.io = std.testing.io;
+    app.tmux_in = sent;
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    app.side_folded = true;
+    app.now = 1000;
+    app.board_dir = "arena-test-board";
+    defer app.board_dir = null;
+    const view = &app.home.?;
+    var fs: sheets.Sheet = undefined;
+    _ = plan_ctl.planSheet(&app, &fs);
+    const lay = draw_tabs.makingLayout(&app, &fs).?;
+    const y = lay.list.y + 1;
+    try drawnRow(&app, lay.list.x + 2, y, "waits on #2 · goal ◆ #9");
+
+    app.hoverLook(.{ .code = 35, .x = lay.list.x + 2 + 10, .y = y, .release = false });
+    try std.testing.expectEqual(@as(?App.Look, .{ .ticket = 2 }), app.look_rest);
+    app.hoverLook(.{ .code = 35, .x = lay.list.x + 2 + 2, .y = y, .release = false });
+    try std.testing.expect(app.look_rest == null or app.look_rest.?.ticket != 2);
+
+    app.hoverLook(.{ .code = 35, .x = lay.list.x + 2 + 19, .y = y, .release = false });
+    try std.testing.expectEqual(@as(?App.Look, .{ .goal = 9 }), app.look_rest);
+
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = lay.list.x + 2 + 10, .y = y, .release = false }));
+    try std.testing.expectEqual(@as(?u32, 2), view.detail);
+    view.detail = null;
+
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = lay.list.x + 2 + 19, .y = y, .release = false }));
+    try std.testing.expectEqual(tabs.Tab.making, view.tab);
+    try std.testing.expectEqual(@as(u32, 9), view.making_goal);
+}
+
+test "R puts the keys on a ref, R again on the next, ⏎ goes to it, and esc lets go" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try refsApp();
+    app.io = std.testing.io;
+    app.tmux_in = sent;
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    app.side_folded = true;
+    app.board_dir = "arena-test-board";
+    defer app.board_dir = null;
+    const view = &app.home.?;
+    try drawnRow(&app, 4, 5, "waits on #2 · goal ◆ #9");
+    try plan_ctl.planKey(&app, "R");
+    try std.testing.expectEqual(@as(?usize, 0), app.ref_on);
+    try plan_ctl.planKey(&app, "R");
+    try std.testing.expectEqual(@as(?usize, 1), app.ref_on);
+    try plan_ctl.planKey(&app, "\x1b");
+    try std.testing.expectEqual(@as(?usize, null), app.ref_on);
+    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, " ");
+    try std.testing.expectEqual(@as(?App.Look, .{ .ticket = 2 }), app.look);
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expectEqual(@as(?usize, null), app.ref_on);
+    try std.testing.expectEqual(@as(?u32, 2), view.detail);
+    view.detail = null;
+    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, " ");
+    try std.testing.expectEqual(@as(?App.Look, .{ .goal = 9 }), app.look);
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expectEqual(tabs.Tab.making, view.tab);
+    try std.testing.expectEqual(@as(u32, 9), view.making_goal);
+}
+
+test "a ref drawn in an open card is hovered, clicked and reached by R and ⏎ as on the plan, the card changing to it" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try refsApp();
+    app.io = std.testing.io;
+    app.tmux_in = sent;
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    app.board_dir = "arena-test-board";
+    defer app.board_dir = null;
+    const view = &app.home.?;
+    view.detail = 1;
+    try drawnRow(&app, 4, 5, "waits #2 · goal ◆ #9");
+
+    app.hoverLook(.{ .code = 35, .x = 4 + 7, .y = 5, .release = false });
+    try std.testing.expectEqual(@as(?App.Look, .{ .ticket = 2 }), app.look_rest);
+
+    try modal_ctl.modalKey(&app, "R");
+    try modal_ctl.modalKey(&app, "\r");
+    try std.testing.expectEqual(@as(?u32, 2), view.detail);
+
+    view.detail = 1;
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = 4 + 7, .y = 5, .release = false }));
+    try std.testing.expectEqual(@as(?u32, 2), view.detail);
+
+    view.detail = 1;
+    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = 4 + 18, .y = 5, .release = false }));
+    try std.testing.expectEqual(@as(?u32, null), view.detail);
+    try std.testing.expectEqual(@as(u32, 9), view.making_goal);
+}

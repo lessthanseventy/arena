@@ -216,6 +216,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
                 try modal_ctl.pressModal(app, .{ .gate_step = @intCast(m.y - rect.y - 1) });
                 return true;
             }
+            if (app.grab.refAt(.{ .x = m.x, .y = m.y })) |ref| if (try plan_ctl.goToRef(app, ref)) return true;
             if (rect.contains(m.x, m.y)) return true;
         }
         // the row is found in the layout drawn, with the column open: closing it widens the plan

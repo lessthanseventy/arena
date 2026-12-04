@@ -661,6 +661,13 @@ fn reportSaid(app: *App, w: *Writer, text: []const u8) !void {
 
 /// The cells the mouse has picked, drawn inverted over what the frame drew.
 fn grabOverlay(app: *App, w: *Writer) !void {
+    if (app.ref_on) |at| {
+        var found: [64]@import("grab.zig").Ref = undefined;
+        if (at < app.grab.refs(&found)) {
+            const ref = found[at];
+            try w.print("\x1b[{d};{d}H\x1b[0;7m{s}\x1b[0m", .{ ref.y + 1, ref.x + 1, ref.text });
+        }
+    }
     if (!try app.grab.settle(app.gpa)) return;
     const sel = app.grab.sel.?;
     var i: usize = 0;

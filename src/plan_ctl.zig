@@ -12,6 +12,7 @@ const win_repos = @import("win_repos.zig");
 const win_settings = @import("win_settings.zig");
 const win_into = @import("win_into.zig");
 const tabs = @import("tabs.zig");
+const grab_mod = @import("grab.zig");
 const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const draw_swarm = @import("draw_swarm.zig");
@@ -829,6 +830,7 @@ fn planKeyIn(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (draw_swarm.on(app) and try draw_swarm.key(app, key)) return;
+    if (try refKey(app, key)) return;
     if (is(key, &.{page_down})) return paneScroll(app, app.side_page, true);
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);
     const moves = isDown(key) or isUp(key) or isBack(key) or is(key, &.{ "h", "l", "/", " ", "\t", "\x1b[Z", "\x1b[C", "\x1bOC", "\x1b[D", "\x1bOD", "]", "[" });
@@ -1299,7 +1301,79 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
     if (draw_swarm.on(app) and draw_swarm.fits(app)) return draw_swarm.click(app, m);
     var sheet: sheets.Sheet = undefined;
     if (m.y < 2 or !planSheet(app, &sheet)) return;
+    if (app.grab.refAt(.{ .x = m.x, .y = m.y })) |ref| if (try goToRef(app, ref)) return;
     try draw_tabs.click(app, &sheet, m);
+}
+
+/// A click, or ⏎ with the keys on it, goes to the ticket or goal a ref names: a ticket's card
+/// opens in place as space on its row does, a goal is gone into. False for one the board lacks.
+pub fn goToRef(app: *App, ref: grab_mod.Ref) !bool {
+    const look = app.refLook(ref) orelse return false;
+    switch (look) {
+        .goal => {
+            app.home.?.detail = null;
+            if (!enterGoal(app, ref.id)) return false;
+        },
+        else => {
+            if (!pickPlanTicket(app, ref.id)) return false;
+            _ = try app.openDetail(ref.id);
+        },
+    }
+    app.ref_on = null;
+    app.dirty = true;
+    return true;
+}
+
+/// Making narrowed to goal `id`, over every repo, the pick on its line of the goals panel.
+fn enterGoal(app: *App, id: u32) bool {
+    const view = &app.home.?;
+    showTab(app, .making);
+    leaveDeep(view);
+    view.making_repo = 0;
+    view.making_goal = id;
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return false;
+    for (sheet.rows[0..sheet.n]) |row| {
+        if (row.kind != .line or row.under != id or tabs.lineRow(row).panel != .goals) continue;
+        view.plan_pick = row.pick orelse continue;
+        return true;
+    }
+    return false;
+}
+
+/// `R` puts the keys on the next ref drawn, wrapping; with them on one, ⏎ goes to it, space
+/// peeks it and esc lets go. Any other key lets go and is the plan's own. Whether it took the key.
+pub fn refKey(app: *App, key: []const u8) !bool {
+    var found: [64]grab_mod.Ref = undefined;
+    const n = app.grab.refs(&found);
+    const is = anyKey;
+    // the Machine tab's shell action has the R
+    if (is(key, &.{"R"}) and tabShown(app) != .machine) {
+        app.ref_on = if (n == 0) null else if (app.ref_on) |at| (at + 1) % n else 0;
+        app.dirty = true;
+        return true;
+    }
+    const at = app.ref_on orelse return false;
+    if (at >= n) {
+        app.ref_on = null;
+        app.dirty = true;
+        return false;
+    }
+    if (is(key, &.{"\r"})) {
+        if (!try goToRef(app, found[at])) app.ref_on = null;
+        return true;
+    }
+    if (is(key, &.{" "})) {
+        if (app.refLook(found[at])) |look| {
+            app.look = look;
+            app.look_drawn = app.now;
+            app.dirty = true;
+        }
+        return true;
+    }
+    app.ref_on = null;
+    app.dirty = true;
+    return is(key, &.{"\x1b"});
 }
 
 /// A click on Plan's auto switch: off turns it on; on asks to turn it off, and a second click

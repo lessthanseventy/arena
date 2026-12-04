@@ -481,7 +481,10 @@ fn claudeBox(app: *App, w: *Writer, view: model.HomeView) !void {
     const foot = rect.y + rect.h - 1;
     const body_y = rect.y + 3;
     const rows_n: usize = foot -| body_y;
-    if (lay.pane > 0) app.grab.window(.{ .x = x0, .y = body_y, .w = lay.pane, .h = @intCast(rows_n) });
+    if (lay.pane > 0) {
+        app.grab.window(.{ .x = x0, .y = body_y, .w = lay.pane, .h = @intCast(rows_n) });
+        app.grab.programText();
+    }
     const panel_x = x0 + lay.pane + @as(u16, if (lay.pane > 0) 1 else 0);
 
     var pbuf: [192]u8 = undefined;

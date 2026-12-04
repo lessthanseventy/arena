@@ -1000,6 +1000,10 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
     if (plan_ctl.tabShown(app) == .machine) for (app.actions.slice()) |*a| {
         if (actions.keyOf(a.id())) |key| add(out, &n, key, a.label(), key);
     };
+    if (app.ref_on != null) {
+        add(out, &n, "⏎", "go to it", "\r");
+        add(out, &n, "space", "peek", " ");
+    } else if (plan_ctl.tabShown(app) != .machine) add(out, &n, "R", "refs", "R");
     if (app.side_more) add(out, &n, "pgdn", "more", plan_ctl.page_down);
     if (app.side_scroll > 0) add(out, &n, "pgup", "back", plan_ctl.page_up);
     return out[0..n];

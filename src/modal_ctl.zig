@@ -941,6 +941,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     // the gate's view names no reopen key, so none acts there
     if (!view.gate) for (reopen_keys, 0..) |_, i| if (is(key, &.{reopen_keys[i .. i + 1]}) and !needHasKey(app, reopen_keys[i .. i + 1])) return pressModal(app, .{ .reopen_ask = @intCast(i) });
     const was_withdrawing = view.withdrawing;
+    if (try plan_ctl.refKey(app, key)) return;
     view.withdrawing = false;
     if (view.reopening) return pressModal(app, if (is(key, &.{"y"})) .{ .card = .reopen } else .reopen_no);
     if (!view.gate and is(key, &.{" "})) if (modalCard(app)) |card| if (card.status == .done) {
