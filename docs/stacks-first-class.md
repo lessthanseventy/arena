@@ -39,7 +39,7 @@ facts has a home elsewhere (see "One home per fact"), and the panels rise into i
 `needs you` moves out of "where it is" (where #2899 put it as the first line) into its own box, so
 what waits on him shows without a pick. Its rows are the needs-you list #2899 draws, with the key
 that acts on each; a click or `⏎` acts. Empty, it is one dim line, `nothing needs you`, in a box of
-the same size (principle 10). It is the box his sketch left for him to fill: the look asks him.
+the same size (principle 10). It is the box his sketch left for him to fill, and he chose it (interview #306).
 
 ### At 200 × 55
 
@@ -106,7 +106,7 @@ Stack #2806 is picked in `building`, folded out. Its rollup and review fill the 
 ### At 110 × 51
 
 The three top boxes narrow. The bottom has two columns: the right one stacks the rollup over the
-review, and the review scrolls (`↓ 33 more`).
+review, and the review scrolls (`↓ 41 more`).
 
 ```
  ◆ babylon   ◆ all ▾                                        ↑ 12 unpushed   ◐ auto 2/4   ▲ 1   ✓ 22 today   ≡ 
@@ -158,7 +158,7 @@ review, and the review scrolls (`↓ 33 more`).
  ││                                                            ││ ✗ ride 2  changes asked · 1 must…     2m ││ 
  ││                                                            ││   test/babylon/try_page_test.exs         ││ 
  ││                                                            ││   :196  must change · open · reviewer    ││ 
- │╰────────────────────────────────────────────────────────────╯╰────────────────────────────── ↓ 33 more ─╯│ 
+ │╰────────────────────────────────────────────────────────────╯╰────────────────────────────── ↓ 41 more ─╯│ 
  ╰ ⌃space menu  h l  j k  h fold  V sort  space  ⏎ go  PgUp PgDn ────────────────────────────────── ? keys ─╯ 
 ```
 
@@ -175,8 +175,8 @@ line is its ride's own stage.
 - **The pips:** `●` landed, `◐` building, `◒` in review or the gate, `○` waiting. Past 12 steps they
   count instead: `●32 ◒1 ○2`. A lone ticket keeps its own four stage pips (`◐○○○`: build, review,
   gate, land); `▣` before a stack's pips tells the two apart.
-- **Folding:** `l` on a folded stack opens it and `h` folds it, as goal heads fold (#2803); a click
-  on `▸`/`▾` does the same. Elsewhere `h`/`l` still move between panels. Open, its steps show
+- **Folding:** `l` on a folded stack opens it and `h` folds it (goal heads fold with `⏎` and `z`
+  today, not `h`/`l`); a click on `▸`/`▾` does the same. Elsewhere `h`/`l` still move between panels. Open, its steps show
   beneath it, indented (principle 14): each its role mark, its place in the stack, `#N`, short
   name, its stage word and age. The fold is the human's: a board read never opens or closes it.
 - **Counting:** a stack counts 1 on its line in "where it is". `building · 3` is #2806, #2991 and
@@ -479,7 +479,7 @@ At 110 it is under the rollup and scrolls:
 │ ✗ ride 2  changes asked · 1 must…     2m │
 │   test/babylon/try_page_test.exs         │
 │   :196  must change · open · reviewer    │
-╰────────────────────────────── ↓ 33 more ─╯
+╰────────────────────────────── ↓ 41 more ─╯
 ```
 
 ## 6. One home per fact
@@ -811,9 +811,9 @@ a time, whole.
 | #3007 | the interview card |
 | #3008 `try` | one vocabulary, the duplicates above, an e2e section, his checks |
 
-## For his look
+## His answers (interview #306, 2026-12-04)
 
-1. **The second queue box.** This page makes it `needs you`. The other ways: the merge queue (what
-   lands next, in gate order, which #3013 will make a real queue), or `landed today`.
-2. **Where a stack sits** while its first steps build and the rest wait: here, on its
-   least-advanced step that has started (so #2991 is `building`, not `up next`).
+1. **The second queue box** is `needs you`: only what blocks work in flight (a builder's ask, a
+   held landing, a try that holds one, a restart), each row with its key, shown without a pick.
+2. **Where a stack sits** while its first steps build and the rest wait: on its least-advanced
+   step that has started (so #2991 is `building`, not `up next`).
