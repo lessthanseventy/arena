@@ -92,7 +92,7 @@ key Escape
 check "Esc puts the modal away" gone 'q close'
 zselect -t 10
 key Escape
-check "and Escape comes back out of the repo it went into" see '╭─ ideas ─'
+check "and Escape comes back out of the list it went into, to Want's panels" see '╭─ ideas ─'
 key Escape
 check "and Escape again leaves Plan open" holds shows "$plan_up"
 key M-b

@@ -224,8 +224,8 @@ fn footSay(w: *Writer, f: anytype, why: []const u8, mark: []const u8, fg: @Field
     }
 }
 
-/// Making's panels, where the frame is wide and tall enough to hold them: the tab is Making and
-/// the frame lists its things, not Needs you's or what is being made.
+/// Making's or Want's panels, where the frame is wide and tall enough to hold them: the tab is one
+/// of the two and the frame lists its things, not Needs you's or what is being made.
 pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.Layout {
     if (app.home == null or !plan_ctl.hasPanels(plan_ctl.tabShown(app)) or listed(app, sheet) != .rail) return null;
     const f = frame(app, sheet);

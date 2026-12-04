@@ -17,7 +17,7 @@ check "Enter keeps the find and gives Plan its keys" see '/ TLON'
 key Escape
 check "Escape clears it" gone '/ TLON'
 key h
-check "h comes back out of the repo to the tab's things" see '╭─ ideas ─'
+check "h comes back out of the list to the tab's panels" see '╭─ ideas ─'
 key q
 check "q at the tab's own things leaves Plan open" holds shows "$plan_up"
 key M-b
