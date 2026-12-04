@@ -54,7 +54,7 @@ check "and the foot's L is a click" await last 'session open lead0001'
 click ${(z)$(spot 'lead wp sweep')}
 click ${(z)$(spot 'lead wp sweep')}
 check "a click on a session, picked or not, sends no command" await shows '★ lead wp sweep'
-check "(nothing was asked of babylon)" eval "! grep -q 'session open' $tmp$tmp/babylon"
+check "(nothing was asked of babylon)" eval "! grep -q 'session open' $tmp/babylon"
 : >$tmp/babylon
 swarm_board true ',{"id":"grp00004","name":"scope notes","group":"bounties","pinned":false,"state":"stopped","pane":"","cwd":"/x","last_at":"2026-11-29T00:00:00Z"}'
 check "a group stands under its heading, the pinned above it and the loose after" await shows 'bounties'
@@ -78,7 +78,7 @@ check "u unarchives the one picked" await eval "grep -qx 'session unarchive arch
 key D
 check "D asks before it deletes, and says what stays" await shows 'Claude Code keeps its transcript'
 key Escape
-check "esc keeps it: nothing deleted" eval "! grep -q 'session delete' $tmp$tmp/babylon"
+check "esc keeps it: nothing deleted" eval "! grep -q 'session delete' $tmp/babylon"
 key D
 key Enter
 check "⏎ deletes it" await eval "grep -qx 'session delete arch0001' $tmp/babylon"
