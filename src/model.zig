@@ -284,6 +284,9 @@ pub const Session = struct {
     }
 };
 
+/// A box over the Swarm view: a session's card, or the question before one's record is deleted.
+pub const SwarmBox = enum { none, session, confirm };
+
 pub const HomeView = struct {
     /// Which has the keys and is lit: the board, or the orchestrator's column beside it.
     focus: enum { plan, orchestrator } = .plan,
@@ -409,6 +412,10 @@ pub const HomeView = struct {
     /// The made file read over the view, by a hash of its path (0 none): the list moves under it.
     swarm_read: u64 = 0,
     swarm_scroll: usize = 0,
+    /// The sessions panel lists the archived ones (`swarm_arch` the pick), or a box lies over the view.
+    swarm_archived: bool = false,
+    swarm_arch: usize = 0,
+    swarm_box: SwarmBox = .none,
     /// The scope chip's dropdown is open, its keys on row `scope_row` (0 all, then the picker's).
     scope_open: bool = false,
     scope_row: usize = 0,
@@ -452,6 +459,9 @@ pub const HomeView = struct {
         view.swarm_item = 0;
         view.swarm_read = 0;
         view.swarm_scroll = 0;
+        view.swarm_archived = false;
+        view.swarm_arch = 0;
+        view.swarm_box = .none;
     }
 
     /// Where tab `tab` keeps its pick while another is shown.

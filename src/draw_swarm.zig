@@ -11,6 +11,7 @@ const swarm = @import("swarm.zig");
 const draw = @import("draw.zig");
 const draw_making = @import("draw_making.zig");
 const keybar = @import("keybar.zig");
+const menu = @import("menu.zig");
 const keys = @import("keys.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const text_mod = @import("text.zig");
@@ -24,7 +25,7 @@ const cellCount = draw.cellCount;
 const Rect = draw_making.Rect;
 
 const bottom_h = 7;
-const sessions_h = 3;
+const sessions_h = 6;
 const top_h_least = 4;
 
 /// The project the plan is narrowed to when it is a Swarm or a Solo one, by its place in the board's.
@@ -159,15 +160,28 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles) !void {
     var rows: swarm.Rows = undefined;
     for (swarm.panels) |panel| {
         swarm.rows(b, p, live, panel, &rows);
-        try box(app, w, r, g.panel(panel), panel, &rows, p, view);
+        if (panel == .sessions and view.swarm_archived) {
+            try archivedBox(app, w, r, g.sessions, app.home.?);
+        } else {
+            if (panel == .sessions) {
+                const at = &app.home.?.swarm_sessions;
+                if (at.* < rows.n and rows.items[at.*].kind == .heading) at.* += 1;
+            }
+            try box(app, w, r, g.panel(panel), panel, &rows, p, app.home.?);
+        }
     }
     try bottom(app, w, r, g, p, live, view);
 
-    var key_list: [10]keybar.Key = undefined;
+    var key_list: [14]keybar.Key = undefined;
     var buf: [256]u8 = undefined;
     const said = keybar.write(&buf, "", keysOf(app, &key_list));
     try draw.sayCut(w, g.area.x + 1, g.foot, said, g.area.w -| 2, r.dim, r.panel, false);
     if (view.swarm_read != 0) try readModal(app, w, r, g, p);
+    switch (app.home.?.swarm_box) {
+        .none => {},
+        .session => try sessionCard(app, w, r, g, p),
+        .confirm => try confirmBox(app, w, r, g),
+    }
 }
 
 fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, rows: *const swarm.Rows, p: tickets.Project, view: model.HomeView) !void {
@@ -185,7 +199,7 @@ fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, ro
     const room: usize = rect.h - 2;
     const pick = @constCast(&view).swarmPick(panel).*;
     const top = std.math.sub(usize, pick + 1, room) catch 0;
-    const lead_at = leadOf(p);
+    const lead_at = if (panel == .sessions) null else leadOf(p);
     for (0..room) |k| {
         const i = top + k;
         if (i >= rows.n) break;
@@ -199,7 +213,7 @@ fn row(app: *const App, w: *Writer, r: theme.Roles, rect: Rect, y: u16, rows: *c
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;
     try bench.fill(w, inner_x, y, inner_w, bg);
-    if (lit) try bench.say(w, inner_x, y, "▌", r.accent, bg, true);
+    if (lit and it.kind != .heading) try bench.say(w, inner_x, y, "▌", r.accent, bg, true);
     var age_buf: [8]u8 = undefined;
     const age = ageOf(&age_buf, app, it.since);
     var right: usize = 0;
@@ -219,7 +233,7 @@ fn row(app: *const App, w: *Writer, r: theme.Roles, rect: Rect, y: u16, rows: *c
             try draw.sayCut(w, x, y, it.label, inner_w -| (right + 2), r.text, bg, false);
         },
         .session => {
-            const mark: []const u8 = if (lead_at != null and lead_at.? == it.at) "★ " else "  ";
+            const mark: []const u8 = if (it.pinned or (lead_at != null and lead_at.? == it.at)) "★ " else "  ";
             try bench.say(w, x, y, mark, r.accent, bg, false);
             x += 2;
             const state_w = cellCount(it.state);
@@ -227,6 +241,7 @@ fn row(app: *const App, w: *Writer, r: theme.Roles, rect: Rect, y: u16, rows: *c
             right += state_w + 2;
             try draw.sayCut(w, x, y, it.label, inner_w -| (right + 3), r.text, bg, false);
         },
+        .heading => try draw.sayCut(w, x, y, it.label, inner_w -| 2, r.accent, bg, true),
         .agent => {
             const last = i + 1 >= rows.n or rows.items[i + 1].kind != .agent;
             try bench.say(w, x + 2, y, if (last) "└ " else "├ ", r.dim, bg, false);
@@ -248,7 +263,7 @@ fn picked(app: *const App, p: tickets.Project, live: []const swarm.Live) ?Picked
     var rows: swarm.Rows = undefined;
     swarm.rows(b, p, live, view.swarm_panel, &rows);
     const at = @constCast(&view).swarmPick(view.swarm_panel).*;
-    if (at >= rows.n) return null;
+    if (at >= rows.n or rows.items[at].kind == .heading) return null;
     return .{ .panel = view.swarm_panel, .row = rows.items[at] };
 }
 
@@ -308,6 +323,7 @@ fn bottom(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project, liv
             };
             try bench.say(w, pane.x + 2, pane.y + 1, if (pane_id == 0) "not running  ⏎ resumes it" else "running in a pane arena does not show  ⏎ goes to it", r.dim, r.panel, false);
         },
+        .heading => {},
         .need => {
             const need = b_need(app, pk.row.at);
             try draw.sayCut(w, pane.x + 2, pane.y, " the question ", pane.w -| 4, r.text, r.panel, true);
@@ -360,7 +376,7 @@ fn readModal(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project) 
         }
     }
     view.swarm_scroll = @min(view.swarm_scroll, total -| rows);
-    var key_list: [10]keybar.Key = undefined;
+    var key_list: [14]keybar.Key = undefined;
     var buf: [200]u8 = undefined;
     try draw.sayCut(w, rect.x + 2, rect.y + rect.h - 2, keybar.write(&buf, "", modalKeys(&key_list)), room, r.dim, r.panel, false);
 }
@@ -393,17 +409,23 @@ fn readText(app: *App, p: tickets.Project, file: tickets.MadeFile) ?[]u8 {
     return std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(256 * 1024)) catch null;
 }
 
-fn modalKeys(out: *[10]keybar.Key) []keybar.Key {
+fn modalKeys(out: *[14]keybar.Key) []keybar.Key {
     out[0] = .{ .key = "esc", .label = "close", .press = "\x1b" };
     out[1] = .{ .key = "j k", .label = "scroll", .press = "j" };
     out[2] = .{ .key = "⏎", .label = "open", .press = "\r" };
     return out[0..3];
 }
 
-fn keysOf(app: *const App, out: *[10]keybar.Key) []keybar.Key {
+fn keysOf(app: *const App, out: *[14]keybar.Key) []keybar.Key {
     const view = app.home.?;
     var n: usize = 0;
     const p = projectOf(app);
+    switch (view.swarm_box) {
+        .session => return sessionBoxKeys(out),
+        .confirm => return confirmKeys(out),
+        .none => {},
+    }
+    if (view.swarm_archived) return archivedKeys(out);
     var live_buf: LiveBuf = .{};
     const live = live_buf.fill(app);
     const kind: ?swarm.Kind = if (picked(app, p, live)) |pk| pk.row.kind else null;
@@ -413,6 +435,7 @@ fn keysOf(app: *const App, out: *[10]keybar.Key) []keybar.Key {
         .folder => if (view.swarm_deep) "open" else "step in",
         .session, .agent => "go",
         .need => "ticket",
+        .heading => "",
     };
     if (kind != null) {
         out[n] = .{ .key = "⏎", .label = label, .press = "\r" };
@@ -422,6 +445,17 @@ fn keysOf(app: *const App, out: *[10]keybar.Key) []keybar.Key {
         out[n] = .{ .key = "space", .label = "read", .press = " " };
         n += 1;
     }
+    if (kind != null and kind.? == .session) {
+        const pinned = p.sessions[picked(app, p, live_buf.fill(app)).?.row.at].pinned;
+        out[n] = .{ .key = "space", .label = "open", .press = " " };
+        out[n + 1] = .{ .key = "r", .label = "name", .press = "r" };
+        out[n + 2] = .{ .key = "g", .label = "group", .press = "g" };
+        out[n + 3] = .{ .key = "p", .label = if (pinned) "unpin" else "pin", .press = "p" };
+        out[n + 4] = .{ .key = "a", .label = "archive", .press = "a" };
+        n += 5;
+    }
+    out[n] = .{ .key = "A", .label = "archived", .press = "A" };
+    n += 1;
     out[n] = .{ .key = "L", .label = if (leadOf(p) != null) "lead" else "no lead yet", .press = "L" };
     n += 1;
     out[n] = .{ .key = "j k", .label = "move", .press = "j" };
@@ -492,6 +526,7 @@ fn enter(app: *App) !void {
             app.dirty = true;
         },
         .session, .agent => try goSession(app, p, pk.row.at),
+        .heading => {},
         .need => if (b_need(app, pk.row.at).ticket) |id| {
             _ = try app.openDetail(id);
         },
@@ -547,9 +582,15 @@ pub fn key(app: *App, pressed: []const u8) !bool {
         if (isOpen(pressed)) try openFile(app, p, file);
         return true;
     }
+    const p = projectOf(app);
+    switch (view.swarm_box) {
+        .session => return sessionBoxKey(app, p, pressed),
+        .confirm => return confirmKey(app, p, pressed),
+        .none => {},
+    }
+    if (view.swarm_archived) return archivedKey(app, p, pressed);
     var live_buf: LiveBuf = .{};
     const live = live_buf.fill(app);
-    const p = projectOf(app);
     var rows: swarm.Rows = undefined;
     swarm.rows(&app.board.?, p, live, view.swarm_panel, &rows);
     const pick = view.swarmPick(view.swarm_panel);
@@ -559,7 +600,16 @@ pub fn key(app: *App, pressed: []const u8) !bool {
             const n = if (picked(app, p, live)) |pk| folderFiles(p, pk, &ids) else 0;
             view.swarm_item = if (isDown(pressed)) @min(view.swarm_item + 1, n -| 1) else view.swarm_item -| 1;
         } else {
+            const was = pick.*;
             pick.* = if (isDown(pressed)) @min(pick.* + 1, rows.n -| 1) else pick.* -| 1;
+            while (pick.* < rows.n and rows.items[pick.*].kind == .heading and pick.* != was) {
+                const next = if (isDown(pressed)) pick.* + 1 else pick.* -% 1;
+                if (next >= rows.n) {
+                    pick.* = was;
+                    break;
+                }
+                pick.* = next;
+            }
         }
         return true;
     }
@@ -591,11 +641,282 @@ pub fn key(app: *App, pressed: []const u8) !bool {
         try enter(app);
         return true;
     }
-    if (anyKey(pressed, &.{" "})) {
-        read(app);
+    if (anyKey(pressed, &.{"A"})) {
+        openArchived(app, p);
         return true;
     }
-    return false;
+    if (anyKey(pressed, &.{" "})) {
+        if (sessionPick(app, p) != null) view.swarm_box = .session else read(app);
+        return true;
+    }
+    return try sessionKey(app, p, pressed);
+}
+
+/// The place in `p.sessions` of the session the pick is on.
+fn sessionPick(app: *const App, p: tickets.Project) ?usize {
+    var live_buf: LiveBuf = .{};
+    const pk = picked(app, p, live_buf.fill(app)) orelse return null;
+    return if (pk.row.kind == .session) pk.row.at else null;
+}
+
+/// What `babylon session` ids go by: its first characters.
+fn shortId(s: tickets.KeptSession) []const u8 {
+    return s.id[0..@min(s.id.len, 8)];
+}
+
+/// `babylon session ARGS…` run to its end, its words kept in the foot when it fails.
+fn sessionDo(app: *App, args: []const []const u8) ?[]u8 {
+    var argv: [6][]const u8 = undefined;
+    argv[0] = "babylon";
+    argv[1] = "session";
+    for (args, 0..) |a, i| argv[2 + i] = a;
+    const used = argv[0 .. 2 + args.len];
+    app.noteSent(used);
+    const ran = std.process.run(app.gpa, app.io, .{ .argv = used }) catch {
+        say(app, "babylon would not run");
+        return null;
+    };
+    defer app.gpa.free(ran.stderr);
+    if (ran.term.success()) return ran.stdout;
+    app.gpa.free(ran.stdout);
+    say(app, text_mod.clip(std.mem.trim(u8, ran.stderr, " \n"), 120));
+    return null;
+}
+
+fn sessionDone(app: *App, args: []const []const u8) void {
+    if (sessionDo(app, args)) |out| app.gpa.free(out);
+}
+
+/// `r` and `g`: a line at the foot for the picked session's name or group, what it has in it.
+fn openField(app: *App, s: tickets.KeptSession, what: []const u8, was: []const u8) void {
+    var prompt: menu.Prompt = .{ .what = .why };
+    const target = std.fmt.bufPrint(&prompt.target, "{s}:{s}", .{ what, shortId(s) }) catch return;
+    prompt.target_len = target.len;
+    var keep = @min(was.len, 200);
+    while (keep < was.len and keep > 0 and was[keep] & 0xC0 == 0x80) keep -= 1;
+    @memcpy(prompt.buf[0..keep], was[0..keep]);
+    prompt.len = keep;
+    app.prompt = prompt;
+    app.normal = false;
+}
+
+/// Enter on that line: `babylon session name|group ID TEXT`, no TEXT clearing it. False when the
+/// line was not one of these.
+pub fn sendField(app: *App, prompt: menu.Prompt) bool {
+    const item = prompt.item();
+    const colon = std.mem.indexOfScalar(u8, item, ':') orelse return false;
+    const verb = item[0..colon];
+    if (!std.mem.eql(u8, verb, "name") and !std.mem.eql(u8, verb, "group")) return false;
+    app.endWords();
+    if (prompt.len == 0) sessionDone(app, &.{ verb, item[colon + 1 ..] }) else sessionDone(app, &.{ verb, item[colon + 1 ..], prompt.text() });
+    return true;
+}
+
+/// `r` `g` `p` `a` on the picked session.
+fn sessionKey(app: *App, p: tickets.Project, pressed: []const u8) !bool {
+    const s = p.sessions[sessionPick(app, p) orelse return false];
+    if (anyKey(pressed, &.{"r"})) {
+        openField(app, s, "name", s.name);
+    } else if (anyKey(pressed, &.{"g"})) {
+        openField(app, s, "group", s.group);
+    } else if (anyKey(pressed, &.{"p"})) {
+        sessionDone(app, &.{ if (s.pinned) "unpin" else "pin", shortId(s) });
+    } else if (anyKey(pressed, &.{"a"})) {
+        sessionDone(app, &.{ "archive", shortId(s) });
+    } else return false;
+    return true;
+}
+
+fn sessionBoxKeys(out: *[14]keybar.Key) []keybar.Key {
+    out[0] = .{ .key = "⏎", .label = "go", .press = "\r" };
+    out[1] = .{ .key = "r", .label = "name", .press = "r" };
+    out[2] = .{ .key = "g", .label = "group", .press = "g" };
+    out[3] = .{ .key = "p", .label = "pin", .press = "p" };
+    out[4] = .{ .key = "a", .label = "archive", .press = "a" };
+    out[5] = .{ .key = "esc", .label = "close", .press = "\x1b" };
+    return out[0..6];
+}
+
+fn sessionBoxKey(app: *App, p: tickets.Project, pressed: []const u8) !bool {
+    const view = &app.home.?;
+    const at = sessionPick(app, p) orelse {
+        view.swarm_box = .none;
+        return true;
+    };
+    if (anyKey(pressed, &.{ "\x1b", "q", " " })) {
+        view.swarm_box = .none;
+    } else if (isOpen(pressed)) {
+        view.swarm_box = .none;
+        try goSession(app, p, at);
+    } else {
+        view.swarm_box = .none;
+        if (!try sessionKey(app, p, pressed)) view.swarm_box = .session;
+    }
+    return true;
+}
+
+fn confirmKeys(out: *[14]keybar.Key) []keybar.Key {
+    out[0] = .{ .key = "⏎", .label = "delete it", .press = "\r" };
+    out[1] = .{ .key = "esc", .label = "keep it", .press = "\x1b" };
+    return out[0..2];
+}
+
+fn archivedKeys(out: *[14]keybar.Key) []keybar.Key {
+    out[0] = .{ .key = "u", .label = "unarchive", .press = "u" };
+    out[1] = .{ .key = "D", .label = "delete", .press = "D" };
+    out[2] = .{ .key = "j k", .label = "move", .press = "j" };
+    out[3] = .{ .key = "esc", .label = "back", .press = "\x1b" };
+    return out[0..4];
+}
+
+const Archived = struct { id: []const u8, text: []const u8 };
+
+/// The archived session on line `at` of what `babylon session list --archived` printed.
+fn archivedAt(app: *const App, at: usize) ?Archived {
+    var lines = std.mem.splitScalar(u8, app.kept_arch[0..app.kept_arch_len], '\n');
+    var i: usize = 0;
+    while (lines.next()) |line| {
+        if (line.len == 0) continue;
+        if (i == at) {
+            const gap = std.mem.indexOfScalar(u8, line, ' ') orelse line.len;
+            return .{ .id = line[0..gap], .text = std.mem.trim(u8, line[gap..], " ") };
+        }
+        i += 1;
+    }
+    return null;
+}
+
+fn archivedCount(app: *const App) usize {
+    var n: usize = 0;
+    while (archivedAt(app, n) != null) n += 1;
+    return n;
+}
+
+fn fetchArchived(app: *App, p: tickets.Project) void {
+    const out = sessionDo(app, &.{ "list", p.name, "--archived" }) orelse return;
+    defer app.gpa.free(out);
+    var n = @min(out.len, app.kept_arch.len);
+    while (n < out.len and n > 0 and out[n - 1] != '\n') n -= 1;
+    @memcpy(app.kept_arch[0..n], out[0..n]);
+    app.kept_arch_len = n;
+}
+
+/// `A`: the sessions panel lists the archived ones, or goes back to the kept.
+fn openArchived(app: *App, p: tickets.Project) void {
+    const view = &app.home.?;
+    if (view.swarm_archived) {
+        view.swarm_archived = false;
+        return;
+    }
+    fetchArchived(app, p);
+    view.swarm_archived = true;
+    view.swarm_arch = 0;
+    view.swarm_panel = .sessions;
+}
+
+fn archivedKey(app: *App, p: tickets.Project, pressed: []const u8) !bool {
+    const view = &app.home.?;
+    if (isDown(pressed)) view.swarm_arch = @min(view.swarm_arch + 1, archivedCount(app) -| 1);
+    if (isUp(pressed)) view.swarm_arch -|= 1;
+    if (anyKey(pressed, &.{ "\x1b", "q", "A", "h", "\x1b[D" })) view.swarm_archived = false;
+    if (anyKey(pressed, &.{"u"})) if (archivedAt(app, view.swarm_arch)) |a| {
+        var id: [8]u8 = undefined;
+        const short = a.id[0..@min(a.id.len, id.len)];
+        @memcpy(id[0..short.len], short);
+        sessionDone(app, &.{ "unarchive", id[0..short.len] });
+        fetchArchived(app, p);
+        view.swarm_arch = @min(view.swarm_arch, archivedCount(app) -| 1);
+    };
+    if (anyKey(pressed, &.{"D"}) and archivedAt(app, view.swarm_arch) != null) view.swarm_box = .confirm;
+    return true;
+}
+
+fn confirmKey(app: *App, p: tickets.Project, pressed: []const u8) !bool {
+    const view = &app.home.?;
+    if (isOpen(pressed)) {
+        view.swarm_box = .none;
+        if (archivedAt(app, view.swarm_arch)) |a| {
+            var id: [8]u8 = undefined;
+            const short = a.id[0..@min(a.id.len, id.len)];
+            @memcpy(id[0..short.len], short);
+            sessionDone(app, &.{ "delete", id[0..short.len] });
+            fetchArchived(app, p);
+            view.swarm_arch = @min(view.swarm_arch, archivedCount(app) -| 1);
+        }
+    } else if (anyKey(pressed, &.{ "\x1b", "q", "n" })) view.swarm_box = .none;
+    return true;
+}
+
+fn archivedBox(app: *App, w: *Writer, r: theme.Roles, rect: Rect, view: model.HomeView) !void {
+    const focused = view.swarm_panel == .sessions;
+    try draw_making.frameBox(w, r, rect, if (focused) r.text else r.dim);
+    try draw.sayCut(w, rect.x + 2, rect.y, " archived ", rect.w -| 4, r.accent, r.panel, true);
+    const n = archivedCount(app);
+    var count: [32]u8 = undefined;
+    const said = std.fmt.bufPrint(&count, " {d} ", .{n}) catch "";
+    try bench.say(w, rect.x + rect.w -| (cellCount(said) + 2), rect.y, said, if (n == 0) r.dim else r.text, r.panel, false);
+    const room: usize = rect.h - 2;
+    const top = std.math.sub(usize, view.swarm_arch + 1, room) catch 0;
+    if (n == 0) try bench.say(w, rect.x + 2, rect.y + 1, "none archived", r.dim, r.panel, false);
+    for (0..room) |k| {
+        const a = archivedAt(app, top + k) orelse break;
+        const y = rect.y + 1 + @as(u16, @intCast(k));
+        const lit = focused and view.swarm_arch == top + k;
+        const bg = if (lit) r.raised else r.panel;
+        try bench.fill(w, rect.x + 1, y, rect.w -| 2, bg);
+        if (lit) try bench.say(w, rect.x + 1, y, "▌", r.accent, bg, true);
+        try draw.sayCut(w, rect.x + 3, y, a.text, rect.w -| 5, r.dim, bg, false);
+    }
+}
+
+fn boxRect(g: Geo, h: u16) Rect {
+    const w: u16 = @min(g.area.w -| 4, 64);
+    return .{ .x = g.area.x + (g.area.w -| w) / 2, .y = g.area.y + (g.area.h -| h) / 2, .w = w, .h = h };
+}
+
+fn sessionCard(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project) !void {
+    const view = &app.home.?;
+    const at = sessionPick(app, p) orelse {
+        view.swarm_box = .none;
+        return;
+    };
+    const s = p.sessions[at];
+    const rect = boxRect(g, 10);
+    app.grab.cover();
+    try bench.window(w, r, rect.x, rect.y, rect.w, rect.h, swarm.sessionName(s), null, true);
+    const room = rect.w -| 4;
+    var line: [300]u8 = undefined;
+    var age_buf: [8]u8 = undefined;
+    const state = if (s.state.len > 0) s.state else "stopped";
+    const lines = [_][]const u8{
+        std.fmt.bufPrint(&line, "{s}{s}", .{ if (s.pinned) "★ pinned  " else "", state }) catch "",
+        std.fmt.bufPrint(line[100..], "group  {s}", .{if (s.group.len > 0) s.group else "none"}) catch "",
+        std.fmt.bufPrint(line[150..], "cwd    {s}", .{s.cwd}) catch "",
+        std.fmt.bufPrint(line[250..], "last   {s} ago", .{ageOf(&age_buf, app, s.last_at)}) catch "",
+    };
+    for (lines, 0..) |text, k| try draw.sayCut(w, rect.x + 2, rect.y + 1 + @as(u16, @intCast(k)), text, room, if (k == 0) stateInk(r, state) else r.text, r.panel, false);
+    try draw.sayCut(w, rect.x + 2, rect.y + 6, if (swarm.paneNumber(s.pane) != 0) "⏎ goes to its pane" else "⏎ resumes it in a new window", room, r.dim, r.panel, false);
+    var key_list: [14]keybar.Key = undefined;
+    var buf: [200]u8 = undefined;
+    try draw.sayCut(w, rect.x + 2, rect.y + rect.h - 2, keybar.write(&buf, "", sessionBoxKeys(&key_list)), room, r.dim, r.panel, false);
+}
+
+fn confirmBox(app: *App, w: *Writer, r: theme.Roles, g: Geo) !void {
+    const view = &app.home.?;
+    const a = archivedAt(app, view.swarm_arch) orelse {
+        view.swarm_box = .none;
+        return;
+    };
+    const rect = boxRect(g, 7);
+    app.grab.cover();
+    try bench.window(w, r, rect.x, rect.y, rect.w, rect.h, "delete this session?", null, true);
+    const room = rect.w -| 4;
+    try draw.sayCut(w, rect.x + 2, rect.y + 1, a.text, room, r.text, r.panel, true);
+    try draw.sayCut(w, rect.x + 2, rect.y + 2, "babylon forgets it: its name, group and pin.", room, r.text, r.panel, false);
+    try draw.sayCut(w, rect.x + 2, rect.y + 3, "Claude Code keeps its transcript.", room, r.dim, r.panel, false);
+    var key_list: [14]keybar.Key = undefined;
+    var buf: [200]u8 = undefined;
+    try draw.sayCut(w, rect.x + 2, rect.y + rect.h - 2, keybar.write(&buf, "", confirmKeys(&key_list)), room, r.dim, r.panel, false);
 }
 
 fn inside(rect: Rect, x: u16, y: u16) bool {
@@ -615,15 +936,28 @@ pub fn click(app: *App, m: keys.Mouse) !void {
             return;
         }
         if (m.y == rect.y + rect.h - 2 and m.x >= rect.x + 2) {
-            var key_list: [10]keybar.Key = undefined;
+            var key_list: [14]keybar.Key = undefined;
             const press = keybar.pressAt("", modalKeys(&key_list), m.x - rect.x - 2) orelse return;
+            _ = try key(app, press);
+        }
+        return;
+    }
+    if (view.swarm_box != .none) {
+        const rect = boxRect(g, if (view.swarm_box == .session) 10 else 7);
+        if (!inside(rect, m.x, m.y)) {
+            view.swarm_box = .none;
+            return;
+        }
+        if (m.y == rect.y + rect.h - 2 and m.x >= rect.x + 2) {
+            var key_list: [14]keybar.Key = undefined;
+            const press = keybar.pressAt("", if (view.swarm_box == .session) sessionBoxKeys(&key_list) else confirmKeys(&key_list), m.x - rect.x - 2) orelse return;
             _ = try key(app, press);
         }
         return;
     }
     if (m.y == g.foot) {
         if (m.x < g.area.x + 1) return;
-        var key_list: [10]keybar.Key = undefined;
+        var key_list: [14]keybar.Key = undefined;
         const press = keybar.pressAt("", keysOf(app, &key_list), m.x - g.area.x - 1) orelse return;
         _ = try key(app, press);
         return;
@@ -631,9 +965,26 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     const p = projectOf(app);
     var live_buf: LiveBuf = .{};
     const live = live_buf.fill(app);
+    if (view.swarm_archived and inside(g.sessions, m.x, m.y)) {
+        const rect = g.sessions;
+        view.swarm_panel = .sessions;
+        if (m.y == rect.y) {
+            if (m.x + 18 >= rect.x + rect.w) _ = try key(app, "A");
+        } else if (m.y + 1 < rect.y + rect.h) {
+            const room: usize = rect.h - 2;
+            const top = std.math.sub(usize, view.swarm_arch + 1, room) catch 0;
+            const at = top + (m.y - rect.y - 1);
+            if (at < archivedCount(app)) view.swarm_arch = at;
+        }
+        return;
+    }
     for (swarm.panels) |panel| {
         const rect = g.panel(panel);
         if (!inside(rect, m.x, m.y)) continue;
+        if (panel == .sessions and m.y == rect.y and m.x + 18 >= rect.x + rect.w) {
+            _ = try key(app, "A");
+            return;
+        }
         if (m.y == rect.y or m.y + 1 >= rect.y + rect.h) {
             view.swarm_panel = panel;
             view.swarm_deep = false;
@@ -650,6 +1001,7 @@ pub fn click(app: *App, m: keys.Mouse) !void {
             view.swarm_deep = false;
             return;
         }
+        if (rows.items[at].kind == .heading) return;
         const again = view.swarm_panel == panel and pick.* == at and !view.swarm_deep;
         view.swarm_panel = panel;
         view.swarm_deep = false;
@@ -680,7 +1032,7 @@ fn clickAgain(app: *App) !void {
     switch (pk.row.kind) {
         .file => read(app),
         .folder => try enter(app),
-        .session, .agent, .need => {},
+        .session, .agent, .need, .heading => {},
     }
 }
 

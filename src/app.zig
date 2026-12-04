@@ -202,6 +202,9 @@ pub const App = struct {
     /// What the board is narrowed to by `/`, kept after Enter.
     find: [200]u8 = undefined,
     find_len: usize = 0,
+    /// `babylon session list PROJECT --archived`, one session a line, while the archived are shown.
+    kept_arch: [4096]u8 = undefined,
+    kept_arch_len: usize = 0,
     /// The window picked in the overview, while it is open in place of the strip.
     overview: ?Spot = null,
     /// babylon's board, as its file was last read; null while there is none.
@@ -1885,6 +1888,7 @@ pub const App = struct {
     /// Enter on a why line: `babylon next N --why TEXT`, which adds the ticket at the bottom of
     /// next or, with it there, changes its why. Nothing typed runs nothing.
     pub fn sendWhy(app: *App, prompt: menu.Prompt) !void {
+        if (@import("draw_swarm.zig").sendField(app, prompt)) return;
         app.endWords();
         if (prompt.len == 0) return;
         if (std.mem.startsWith(u8, prompt.item(), "close:")) {
