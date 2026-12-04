@@ -6666,3 +6666,28 @@ test "a click on a head's fold mark toggles it and picks it, one on its name onl
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(@as(usize, 4), sheet.span(.rail).len);
 }
+
+test "a jump to a ticket of a folded goal from Lately, which has no folds of its own, lands on the ticket in Making's list" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 200;
+    app.view_w = 200;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"arena","title":"a","status":"doing","epic_id":8},{"id":5,"repo":"arena","title":"b","status":"doing","epic_id":9}],"plan":{"now":[{"ticket":4,"repo":"arena","title":"a","state":"building"},{"ticket":5,"repo":"arena","title":"b","state":"building"}],"next":[],
+        \\"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":4,"state":"building"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":5,"state":"building"}]}],
+        \\"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan };
+    const eq = std.testing.expectEqual;
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    plan_ctl.showTab(&app, .lately);
+    try std.testing.expect(plan_ctl.pickPlanTicket(&app, 5));
+    try eq(tabs.Tab.making, view.tab);
+    try std.testing.expect(view.deep);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(?u32, 5), sheet.picked(view.plan_pick).?.ticket);
+    try eq(sheets.Kind.now, sheet.picked(view.plan_pick).?.kind);
+}

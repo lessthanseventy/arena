@@ -3257,7 +3257,8 @@ test "with two goals in Making's list each head is folded to one with what the g
     try std.testing.expect(anyRow(&both.grid, "▸ ◆ Beta goal") != null);
     try std.testing.expect(anyRow(&both.grid, "1 building") != null);
     try std.testing.expect(anyRow(&both.grid, "1 waiting on #12") != null);
-    try std.testing.expect(anyRow(&both.grid, "alpha two") == null);
+    // the list's own columns: the rollup beside it lists the picked goal's steps
+    for (2..38) |y| try std.testing.expect(both.grid.find(y, 0, 68, "alpha two") == null);
 
     var one = try planGridInto(&board, 120, .making, .goals, 1);
     defer one.app.grab.deinit(std.testing.allocator);
@@ -3271,5 +3272,10 @@ test "a goal head picked in Making's list shows the goal's rollup, its steps by 
     var shot = try planGridInto(&board, 140, .making, .goals, 0);
     defer shot.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&shot.grid, "0 of 2 made") != null);
-    try std.testing.expect(anyRow(&shot.grid, "building") != null);
+    // the summary line of the folded list says "next #12"; only the rollup heads a group "ready"
+    var ready = false;
+    for (2..38) |y| if (shot.grid.find(y, 0, 120, "ready") != null) {
+        ready = true;
+    };
+    try std.testing.expect(ready);
 }

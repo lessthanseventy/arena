@@ -580,7 +580,7 @@ fn rollup(app: *App, w: *Writer, r: theme.Roles, card: Rect, goal: usize) !void 
     }
     var rows: sheets.Sheet = undefined;
     rows.reset();
-    tabs.items(&rows, b, .{ .kind = .goal, .item = goal }, plan_ctl.planSee(app), false);
+    tabs.items(&rows, b, .{ .kind = .goal, .ticket = g.epic, .item = goal }, plan_ctl.planSee(app), false);
     app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
     const f: draw_tabs.Frame = .{ .x = card.x -| 2, .y = card.y, .w = card.w + 2, .h = card.h -| extra, .rail = 0 };
     try draw_tabs.goalPane(app, w, r, f, .{ .kind = .goal, .item = goal }, &rows);
