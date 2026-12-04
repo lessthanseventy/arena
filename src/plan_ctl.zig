@@ -265,7 +265,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
     if (app.home != null and app.feedOf(&shown) and shown.itemCount() > 0) {
         app.home.?.pick = @min(app.home.?.pick, shown.itemCount() - 1);
     }
-    if (was_on_need and app.board != null and !cardOnNeed(app)) try afterSettle(app);
+    if (was_on_need and held.need() != null and app.board != null and !cardOnNeed(app)) try afterSettle(app);
     // a refusal goes with its item
     var i: usize = 0;
     while (i < app.refusals.items.len) {
