@@ -47,13 +47,24 @@
       {"epic": 14, "title": "The house is for personal life, not a software factory", "landed": 39, "total": 40,
        "steps": [{"ticket": 612, "state": "todo"}]},
       {"epic": 410, "title": "menard runs zig too", "landed": 2, "total": 7,
-       "steps": [{"ticket": 591, "state": "reviewing"}, {"ticket": 592, "state": "todo"}]}
+       "steps": [{"ticket": 591, "state": "reviewing"}, {"ticket": 592, "state": "todo"}]},
+      {"epic": 900, "title": "Lanes in every repo", "goal": null, "children": [901, 902], "repo": null, "landed": 1, "total": 3,
+       "steps": [{"ticket": 903, "state": "building"}, {"ticket": 904, "state": "todo"}]},
+      {"epic": 901, "title": "Lanes in arena", "goal": 900, "children": [], "repo": "arena", "landed": 1, "total": 2,
+       "steps": [{"ticket": 903, "state": "building"}]},
+      {"epic": 902, "title": "Lanes in babylon", "goal": 900, "children": [], "repo": "babylon", "landed": 0, "total": 1,
+       "steps": [{"ticket": 904, "state": "todo"}]}
     ],
     "landed_today": {"count": 23, "newest": [632, 754, 457, 748, 744]},
     "not_planned": {"count": 21, "follow_ups": 9, "by_repo": {"arena": 11, "babylon": 3, "ficciones": 1, "menard": 2, "tlon": 4}}
   },
   "backlog": [],
   "tickets": [
+    {"id": 900, "repo": "arena", "kind": "epic", "status": "doing", "priority": "med", "title": "Lanes in every repo", "inserted_at": "2026-11-23T03:00:00Z"},
+    {"id": 901, "repo": "arena", "kind": "epic", "status": "doing", "priority": "med", "epic_id": 900, "title": "Lanes in arena", "inserted_at": "2026-11-23T03:00:00Z"},
+    {"id": 902, "repo": "babylon", "kind": "epic", "status": "doing", "priority": "med", "epic_id": 900, "title": "Lanes in babylon", "inserted_at": "2026-11-23T03:00:00Z"},
+    {"id": 903, "repo": "arena", "status": "doing", "priority": "med", "epic_id": 901, "title": "Draw the lanes", "inserted_at": "2026-11-23T03:00:00Z"},
+    {"id": 904, "repo": "babylon", "status": "todo", "priority": "med", "epic_id": 902, "title": "Send the lanes", "inserted_at": "2026-11-23T03:00:00Z"},
     {"id": 326, "repo": "arena", "kind": "epic", "status": "doing", "priority": "high", "title": "The board, redesigned: an app, not a terminal dump", "inserted_at": "2026-11-22T03:00:00Z"},
     {"id": 500, "repo": "arena", "kind": "epic", "status": "doing", "priority": "high", "title": "The orchestrator is the front door", "inserted_at": "2026-11-22T20:00:00Z"},
     {"id": 14, "repo": "tlon", "kind": "epic", "status": "doing", "priority": "high", "title": "The house is for personal life, not a software factory", "inserted_at": "2026-11-20T22:15:53Z"},

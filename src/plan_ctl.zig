@@ -565,7 +565,7 @@ fn foldGoal(app: *App, epic: u32) void {
     const folded = for (ls.slice()) |line| {
         if (line.epic == epic) break line.folded;
     } else return;
-    app.folds.set(making.tree_key, epic, folded);
+    app.folds.set(making.treeKey(), epic, folded);
 }
 
 /// Whether `tab` is drawn as panels over a list, under a repo row: Making, Want and Made.

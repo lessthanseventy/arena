@@ -417,8 +417,11 @@ fn goalIn(b: *const tickets.Board, given: *const tickets.Plan, goal: tickets.Goa
     return false;
 }
 
-/// What the goals panel's own folds are kept under: a parent's fold holds under any filter.
-pub const tree_key: u64 = 1;
+/// What the goals panel's own folds are kept under, whatever the filter: no list's line is this
+/// far down, so no goal head's key is the same.
+pub fn treeKey() u64 {
+    return foldKey(&.{}, null, .goals, max_lines);
+}
 
 /// Past this many goal lines the panel is short of room, and a parent goal starts folded.
 pub const fold_over = 6;
@@ -445,7 +448,7 @@ const Walk = struct {
     }
 
     fn unfolded(w: *Walk, goal: tickets.Goal) bool {
-        return w.scope.folds.get(tree_key, goal.epic) orelse !w.many;
+        return w.scope.folds.get(treeKey(), goal.epic) orelse !w.many;
     }
 
     fn tops(w: *Walk) void {
@@ -459,6 +462,14 @@ const Walk = struct {
         }
     }
 };
+
+/// Whether a child goal of `goal` is open and in scope, so it is a line when the parent is unfolded.
+fn shownChild(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope, goal: tickets.Goal) bool {
+    for (goal.children) |child| if (placeOf(given, child)) |ci| {
+        if (isOpen(given.goals[ci]) and goalIn(b, given, given.goals[ci], scope)) return true;
+    };
+    return false;
+}
 
 fn placeOf(given: *const tickets.Plan, epic: u32) ?usize {
     for (given.goals, 0..) |goal, i| if (goal.epic == epic) return i;
@@ -508,7 +519,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
                 const goal = given.goals[gi];
                 var moving: usize = 0;
                 for (goal.steps) |step| moving += @intFromBool(inNow(given, step.ticket));
-                const parent = goal.children.len > 0;
+                const parent = shownChild(b, given, scope, goal);
                 const folded = parent and (i + 1 == n or depth[i + 1] <= depth[i]);
                 out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, i + 1, &found), .moving = moving, .epic = goal.epic, .paused = goal.paused or @import("tabs.zig").pausedWhy(given, b, goal) != null, .landed = goal.landed, .total = goal.total, .depth = depth[i], .parent = parent, .folded = folded });
             }
@@ -1221,7 +1232,7 @@ test "a ticket in a child goal is counted once: by the parent, by its leaf, and 
 
 test "a parent folded by the human folds its children out of the lines, and the lines after it keep their places" {
     var closed: Folds = .{};
-    closed.set(tree_key, 10, false);
+    closed.set(treeKey(), 10, false);
     var b = try tickets.Board.parse(std.testing.allocator, tree_board);
     defer b.deinit();
     var ls: Lines = undefined;
@@ -1248,7 +1259,20 @@ test "a short panel keeps its parents open and a long one starts them folded" {
     try std.testing.expect(ls.items[1].folded);
     try std.testing.expectEqual(@as(usize, 3), ls.n);
     var opened: Folds = .{};
-    opened.set(tree_key, 1, true);
+    opened.set(treeKey(), 1, true);
     lines(&b, .{ .folds = &opened }, .goals, &ls);
     try std.testing.expectEqual(@as(usize, 10), ls.n);
+}
+
+test "a parent none of whose children is a line is no fold: no mark, nothing for z to do" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[],"ideas":[],"goals":[
+        \\{"epic":1,"title":"P","children":[2],"total":2,"landed":1,"steps":[{"ticket":5,"state":"next"}]},
+        \\{"epic":2,"title":"Done child","goal":1,"children":[],"total":1,"landed":1,"steps":[]}]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .goals, &ls);
+    try std.testing.expectEqualStrings("P", ls.items[1].label);
+    try std.testing.expect(!ls.items[1].parent and !ls.items[1].folded);
 }

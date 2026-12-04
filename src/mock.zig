@@ -1630,11 +1630,11 @@ fn planning(sc: *Scene) void {
     const goals_h = rows * 6 / 10;
 
     var gy = sc.panel(1, 2, left - 1, goals_h, "goals", plan.goals.len, true);
-    const gx = 2;
-    const gw = left - 3;
     for (plan.goals, 0..) |goal, i| {
         if (gy + 1 >= 2 + goals_h) break;
-        const repo = if (sc.card(goal.epic)) |cd| cd.repo orelse "" else "";
+        const gx: usize = if (goal.goal != null) 4 else 2;
+        const gw = left - 1 - gx;
+        const repo = goal.repo orelse if (sc.card(goal.epic)) |cd| cd.repo orelse "" else "";
         const open = i != 1;
         const row_bg: ?RGB = if (i == 0) s.raised else null;
         if (i == 0) c.fill(gx, gy, gw, 1, s.raised);
@@ -1650,7 +1650,7 @@ fn planning(sc: *Scene) void {
         sc.bar(bx, gy, bw, goal.landed, goal.total, s.repoInk(repo));
         _ = c.print(bx + bw + 1, gy, label, .{ .fg = s.dim, .bg = row_bg }, 14);
         gy += 1;
-        if (!open) continue;
+        if (!open or goal.children.len > 0) continue;
         for (goal.steps) |step| {
             if (gy + 1 >= 2 + goals_h) break;
             const waits = step.waits_on.len > 0 and step.waits_on[0].ticket != null;
