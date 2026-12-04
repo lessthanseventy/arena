@@ -303,6 +303,7 @@ const BoardFile = struct {
             }
         };
         if (std.mem.eql(u8, clean.items, app.detail.items)) return clean.deinit(app.gpa);
+        app.logLine("read detail: {d} bytes, was {d}", .{ clean.items.len, app.detail.items.len });
         app.detail.deinit(app.gpa);
         app.detail = clean;
         app.dirty = true;
@@ -495,6 +496,35 @@ test "the repos view reads only its latest git request, whichever answer arrives
     file.checkDetail(&app);
     try std.testing.expectEqualStrings("second repo's commits\n", app.detail.items);
     try std.testing.expectEqual(@as(usize, 0), app.repos_asked.items.len);
+}
+
+test "two asks for one ticket's detail write to part files of their own" {
+    const io = std.testing.io;
+    const dir = "arena-test-detail-2658";
+    const cwd = std.Io.Dir.cwd();
+    try cwd.createDirPath(io, dir);
+    defer cwd.deleteTree(io, dir) catch {};
+    const sent = try cwd.createFile(io, dir ++ "/tmux", .{ .read = true });
+    defer sent.close(io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = sent, .board_dir = dir };
+    defer app.detail.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.pending.deinit(std.testing.allocator);
+    app.home = .{};
+    try std.testing.expect(try app.openDetail(7));
+    try std.testing.expect(try app.openDetail(7));
+
+    const text = try cwd.readFileAlloc(io, dir ++ "/tmux", std.testing.allocator, .limited(1 << 16));
+    defer std.testing.allocator.free(text);
+    var lines = std.mem.splitScalar(u8, text, '\n');
+    const first = lines.next().?;
+    const second = lines.next().?;
+    var path: [std.fs.max_path_bytes]u8 = undefined;
+    const target = app.detailPath(7, &path).?;
+    var want: [std.fs.max_path_bytes]u8 = undefined;
+    try std.testing.expect(std.mem.indexOf(u8, first, try std.fmt.bufPrint(&want, "'{s}.1.part'", .{target})) != null);
+    try std.testing.expect(std.mem.indexOf(u8, second, try std.fmt.bufPrint(&want, "'{s}.2.part'", .{target})) != null);
+    try std.testing.expect(std.mem.indexOf(u8, second, try std.fmt.bufPrint(&want, "'{s}.1.part'", .{target})) == null);
 }
 
 test "a refusal is looked for only when a refused file lies beside the board" {

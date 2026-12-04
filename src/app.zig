@@ -304,6 +304,9 @@ pub const App = struct {
     projects_dir: ?[]const u8 = null,
     /// The tickets whose detail babylon was asked to write and arena has yet to take in.
     detail_asked: std.ArrayList(u32) = .empty,
+    /// Counts the asks for a ticket's text, so each writes its own part file: two for one ticket
+    /// share a path, and an older one's `mv` would publish the newer one's file still empty.
+    ask_seq: u32 = 0,
     /// The ticket whose words the plan's right side shows under its fields, 0 for none, and those
     /// words once babylon has written them: empty while they are on their way.
     side_of: u32 = 0,
@@ -2928,14 +2931,17 @@ pub const App = struct {
         view.reopening = false;
         view.gate_pick = null;
         app.detail.clearRetainingCapacity();
+        app.logLine("open {s} of #{d}", .{ cmd, id });
         try app.askText(id, path, cmd, gate);
         return true;
     }
 
     fn askText(app: *App, id: u32, path: []const u8, comptime cmd: []const u8, gate: bool) !void {
+        app.ask_seq +%= 1;
+        const n = app.ask_seq;
         if (gate) {
-            try app.send(.ignore, silent("{{ babylon " ++ cmd ++ " {d}; echo --live; babylon detail {d}; }} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, id, path, path, path });
-        } else try app.send(.ignore, silent("babylon " ++ cmd ++ " {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
+            try app.send(.ignore, silent("{{ babylon " ++ cmd ++ " {d}; echo --live; babylon detail {d}; }} >'{s}.{d}.part' 2>&1; mv '{s}.{d}.part' '{s}'"), .{ id, id, path, n, path, n, path });
+        } else try app.send(.ignore, silent("babylon " ++ cmd ++ " {d} >'{s}.{d}.part' 2>&1; mv '{s}.{d}.part' '{s}'"), .{ id, path, n, path, n, path });
     }
 
     /// The open gate modal's run, asked for again while a stage of it runs, its text kept until
