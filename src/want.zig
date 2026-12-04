@@ -247,7 +247,7 @@ test "waits on lists a chain as a tree: what waits on nothing listed first, its 
     try std.testing.expectEqualStrings("waits on #98", found.items[3].why);
 }
 
-test "waits on of next reads each item's wait, a cycle is listed flat, and past the cap rows still count" {
+test "waits on of next reads each item's wait, and a cycle is listed flat" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":77,"to_go":0}},
         \\"plan":{"now":[],"next":[
