@@ -124,7 +124,7 @@ exception), and the reviewer is a `claude -p` whose output is read only after it
    because it holds the stage's end words (the review's whole output, the gate's summary), which
    history and the try page show as the result. Every reader of `run_stage` has to cope with a row
    that has not ended:
-   - board.ex `lane_wait`
+   - record.ex `lane_wait`, which board.ex and digest.ex call
    - events.ex, which skips `running` for gate and review already
    - history.ex
    - try_page.ex
