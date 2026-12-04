@@ -246,7 +246,8 @@ pub fn wheel(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
 /// on, none for the head of no goal), the line under a folded head that says what the goal is
 /// doing, or a ticket's place in the found ones and among what the keys can be on.
 const Disp = union(enum) {
-    head: struct { goal: u16, pick: ?usize, folded: bool },
+    head: struct { goal: u16, pick: ?usize, folded: bool, nested: bool },
+    parent: u16,
     sub: u16,
     row: struct { i: usize, pick: usize },
     gap,
@@ -265,6 +266,7 @@ fn pickOf(disp: []const Disp, di: usize) ?usize {
         .head => |h| h.pick,
         .row => |r| r.pick,
         .sub => if (di > 0) pickOf(disp, di - 1) else null,
+        .parent => null,
         else => null,
     };
 }
@@ -279,6 +281,7 @@ fn display(found: *const making.Found, given: *const @import("board.zig").Plan, 
 fn displayWith(found: *const making.Found, given: *const @import("board.zig").Plan, fold: making.Fold, gaps: bool, out: []Disp) usize {
     var n: usize = 0;
     var last: ?u16 = null;
+    var last_parent: ?u32 = null;
     var boxed: u32 = 0;
     var pick: usize = 0;
     for (found.slice(), 0..) |e, i| {
@@ -295,7 +298,14 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
                 n += 1;
             }
             const folded = making.isFolded(found, given, fold, e.goal);
-            out[n] = .{ .head = .{ .goal = e.goal, .pick = if (e.goal == making.no_goal) null else pick, .folded = folded } };
+            const parent_epic: ?u32 = if (e.goal == making.no_goal) null else given.goals[e.goal].goal;
+            const parent_at = if (parent_epic) |epic| goalOfEpic(given, epic) else null;
+            if (parent_epic != last_parent) if (parent_at) |pi| {
+                out[n] = .{ .parent = @intCast(pi) };
+                n += 1;
+            };
+            last_parent = parent_epic;
+            out[n] = .{ .head = .{ .goal = e.goal, .pick = if (e.goal == making.no_goal) null else pick, .folded = folded, .nested = parent_at != null } };
             n += 1;
             if (e.goal != making.no_goal) pick += 1;
             if (folded) {
@@ -399,7 +409,8 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
 
 /// A goal's head over its tickets in the list: a fold mark, its name in its colour, how far it has
 /// got. A folded one has a line under it of what the goal is doing. A list row is never sized
-/// text, so its text does not change size with the pick.
+/// text, so its text does not change size with the pick. A child goal is indented under its
+/// parent's line, with its repo.
 fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, head: anytype, lit: bool) !void {
     const goal = head.goal;
     const b = &app.board.?;
@@ -418,10 +429,28 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     var bw: Writer = .fixed(&bar_buf);
     for (0..5) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
     try bench.say(w, count_x -| 6, y, bw.buffered(), hue, bg, false);
-    const name_x = x + 3;
-    const room = (count_x -| 7) -| name_x;
+    const name_x = x + 3 + @as(usize, if (head.nested) 2 else 0);
+    var room = (count_x -| 7) -| name_x;
+    if (head.nested) if (g.repo) |repo| {
+        const chip = @min(cellCount(repo), 12);
+        try draw.sayCut(w, count_x -| (7 + chip), y, repo, chip, r.dim, bg, false);
+        room -|= chip + 1;
+    };
     try bench.say(w, name_x, y, "\u{25c6}", hue, bg, true);
     try draw.sayCut(w, name_x + 2, y, g.name(), room -| 2, hue, bg, true);
+}
+
+/// The line of a parent goal over its child goals' heads: its name and how far it has got.
+fn parentLine(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, goal: u16) !void {
+    const b = &app.board.?;
+    const g = (b.plan() orelse return).goals[goal];
+    try bench.fill(w, x, y, width, r.panel);
+    var buf: [24]u8 = undefined;
+    const count = std.fmt.bufPrint(&buf, "{d}/{d}", .{ g.landed, g.total }) catch "";
+    const count_x = x + width -| (cellCount(count) + 1);
+    try bench.say(w, count_x, y, count, if (g.total > 0 and g.landed == g.total) r.landed else r.text, r.panel, false);
+    try bench.say(w, x + 3, y, "\u{25c6}", draw.goalHue(b, r, g), r.panel, true);
+    try draw.sayCut(w, x + 5, y, g.name(), (count_x -| 1) -| (x + 5), draw.goalHue(b, r, g), r.panel, true);
 }
 
 /// The line under a folded head: what its goal is doing.
@@ -506,6 +535,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         const y: u16 = pane.y + 1 + @as(u16, @intCast(k));
         switch (disp[di]) {
             .head => |h| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, h, deep and h.pick == pick_at),
+            .parent => |goal| try parentLine(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .sub => |goal| try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .gap => {},
             .box => |i| {
@@ -734,7 +764,7 @@ pub fn listY(app: *App, sheet: *const sheets.Sheet, lay: Layout, pick: usize) ?u
     var buf: [disp_max]Disp = undefined;
     const shown = listShown(app, sheet, lay, &buf) orelse return null;
     for (shown.disp[shown.top..], shown.top..) |d, di| {
-        if (d == .sub or pickOf(shown.disp, di) != pick -| shown.first) continue;
+        if (d == .sub or d == .parent or pickOf(shown.disp, di) != pick -| shown.first) continue;
         if (di - shown.top >= lay.list.h - 2) return null;
         return lay.list.y + 1 + @as(u16, @intCast(di - shown.top));
     }
