@@ -899,8 +899,9 @@ fn sessionCard(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project
         std.fmt.bufPrint(line[100..], "group  {s}", .{if (s.group.len > 0) s.group else "none"}) catch "",
         std.fmt.bufPrint(line[150..], "cwd    {s}", .{s.cwd}) catch "",
         std.fmt.bufPrint(line[250..], "last   {s} ago", .{ageOf(&age_buf, app, s.last_at)}) catch "",
-        if (s.goal.len > 0) std.fmt.bufPrint(&goal, "goal   {s}", .{s.goal}) catch "" else "",
-        if (s.next.len > 0) std.fmt.bufPrint(&next, "next   {s}", .{s.next}) catch "" else "",
+        // Clipped to fit the buffer so a long goal or next is cut at the card's edge, not dropped.
+        if (s.goal.len > 0) std.fmt.bufPrint(&goal, "goal   {s}", .{s.goal[0..@min(s.goal.len, 280)]}) catch "" else "",
+        if (s.next.len > 0) std.fmt.bufPrint(&next, "next   {s}", .{s.next[0..@min(s.next.len, 280)]}) catch "" else "",
     }, 0..) |text, k| {
         if (k < 4 or text.len > 0) {
             lines[n] = text;
