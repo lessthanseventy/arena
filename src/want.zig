@@ -126,7 +126,7 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
             } else for (b.cards()) |*card| {
                 if (card.status != .todo or card.isEpic() or card.blocked_by.len == 0) continue;
                 if (!scope.has(card.repo) or inNow(given, card.id) or inNext(given, card.id)) continue;
-                if (!tickets.holds(scope.find, card.id, card.name(), card.repo)) continue;
+                if (!tickets.holds(scope.find, card.id, card.name(), card.repo orelse "")) continue;
                 const link: Link = .{ .ticket = card.id, .repo = card.repo, .name = card.name(), .on = card.blocked_by[0] };
                 if (n == links.len) extra += 1 else {
                     links[n] = link;
