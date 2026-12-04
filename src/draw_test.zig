@@ -3189,6 +3189,22 @@ test "gone into a line of Making, one row of the list under is the pick's bar ac
     try std.testing.expectEqual(@as(usize, 1), marked);
 }
 
+test "Making's needs-you line lists the human's items in the list, each with its mark and key, and the picked one's card says what it does" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"Aaa","short":"Aaa","status":"doing","phase":"held_human"}],
+        \\"needs_you":[{"id":"ask:1","kind":"hold","ticket":1,"repo":"arena","text":"▲ arena #1 held: wants a look","about":"Held at the gate for a look.",
+        \\"actions":[{"key":"l","label":"land","argv":["babylon","land","1"]}]}],
+        \\"plan":{"now":[],"next":[],"ideas":[],"goals":[]}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .making, .where, making_mod.where_needs);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "needs you") != null);
+    try std.testing.expect(anyRow(&shot.grid, "wants a look") != null);
+    try std.testing.expect(anyRow(&shot.grid, "l land") != null);
+    try std.testing.expect(anyRow(&shot.grid, "Held at the gate for a look.") != null);
+}
+
 test "Making narrowed to a goal says in the list's own title how many of all, and the goal" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
@@ -3201,10 +3217,10 @@ test "Making narrowed to a goal says in the list's own title how many of all, an
         \\{"epic":20,"title":"goal B","total":1,"landed":0,"steps":[{"ticket":2,"state":"building"}]}]}}
     );
     defer board.deinit();
-    var narrowed = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, 1), .making_goal = 10 });
+    var narrowed = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, 2), .making_goal = 10 });
     defer narrowed.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&narrowed.grid, "building · 1 of 2 · ◆ goal A ") != null);
-    var all = try planGridInto(&board, 120, .making, .where, 1);
+    var all = try planGridInto(&board, 120, .making, .where, 2);
     defer all.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&all.grid, "building · 2 ") != null);
     try std.testing.expect(anyRow(&all.grid, " of 2") == null);

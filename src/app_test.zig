@@ -3409,15 +3409,17 @@ test "on Making j and k move between lines, h and l between panels, ⏎ goes int
     try std.testing.expect(!view.deep);
     try eq(@as(usize, 0), view.plan_pick);
 
-    // right from the first panel's line: the same place in the next panel, where it is, its first line up next
+    // right from the first panel's line: the same place in the next panel, where it is, its first line needs you, and under it up next
     try plan_ctl.planKey(&app, "\x1b[C");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(@import("making.zig").Panel.where, tabs.lineRow(sheet.picked(view.plan_pick).?.*).panel);
+    try plan_ctl.planKey(&app, "j");
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(@as(?u32, 3), sheet.picked(view.plan_pick).?.ticket);
     try plan_ctl.planKey(&app, "\x1b[D");
     try std.testing.expect(!view.deep);
+    try plan_ctl.planKey(&app, "k");
     try plan_ctl.planKey(&app, "h");
     try eq(@as(usize, 0), view.plan_pick);
     try plan_ctl.planKey(&app, "\r");
@@ -3478,7 +3480,7 @@ test "the wheel over Making's list scrolls the list while the pick is on a panel
     defer app.board.?.deinit();
     app.side_folded = true;
     app.now = 1000;
-    app.view_h = 24;
+    app.view_h = 25;
     const view = &app.home.?;
     var fs: sheets.Sheet = undefined;
     _ = plan_ctl.planSheet(&app, &fs);

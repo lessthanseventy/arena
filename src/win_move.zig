@@ -17,7 +17,11 @@ const cellCount = draw.cellCount;
 const repoHue = draw.repoHue;
 
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, at: usize, y: u16, x0: usize, ww: usize, lit: bool) !void {
-    const row = sheet.rows[at];
+    return paintRow(app, w, r, sheet.rows[at], y, x0, ww, lit);
+}
+
+/// A needs-you item's row, from `row` alone: Making's list draws them in its own rows.
+pub fn paintRow(app: *App, w: *Writer, r: theme.Roles, row: sheets.Row, y: u16, x0: usize, ww: usize, lit: bool) !void {
     if (row.kind != .need) return;
     const need = app.board.?.needsYou()[row.item];
     const opened = isOpen(app, row);

@@ -16,6 +16,7 @@ const draw = @import("draw.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const tickets_mod = @import("board.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const win_move = @import("win_move.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -502,10 +503,8 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     tw.writeAll(" ") catch {};
     const title = tw.buffered();
     try draw.sayCut(w, pane.x + 2, pane.y, title, pane.w -| 4, if (deep) r.accent else r.text, r.panel, true);
-    const pick_at: usize = if (deep) blk: {
-        const first = (sheet.pickRange(.rail) orelse break :blk 0).first;
-        break :blk view.plan_pick -| first;
-    } else 0;
+    const pick_first: usize = if (deep) (if (sheet.pickRange(.rail)) |range| range.first else 0) else 0;
+    const pick_at: usize = if (deep) view.plan_pick -| pick_first else 0;
     if (found.n == 0) return bench.say(w, pane.x + 2, pane.y + 1, "nothing", r.dim, r.panel, false);
     var disp_buf: [disp_max]Disp = undefined;
     const given = b.plan() orelse return;
@@ -532,6 +531,12 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             },
             .row => |at_row| {
                 const i = at_row.i;
+                if (found.items[i].need) |need_at| {
+                    const need = b.needsYou()[need_at];
+                    const row: sheets.Row = .{ .kind = .need, .pick = if (deep) pick_first + at_row.pick else null, .ticket = need.ticket, .item = need_at };
+                    try win_move.paintRow(app, w, r, row, y, pane.x + 1, pane.w -| 2, deep and at_row.pick == pick_at);
+                    continue;
+                }
                 const grouped = found.items[i].group != 0;
                 var row = tabs.listRow(given, line_at.panel, found.items[i].ticket, null);
                 row.depth = found.items[i].depth;
@@ -548,8 +553,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     if (lay.card) |card| {
         const picked: ?sheets.Row = if (deep) (if (sheet.picked(view.plan_pick)) |row| row.* else null) else null;
         if (picked) |row| if (row.kind == .group) return rollup(app, w, r, card, row.item);
-        const shown: sheets.Row = if (picked) |row| row else tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
-        if (shown.ticket != null) {
+        const first_need: ?sheets.Row = if (found.items[0].need) |at_need| .{ .kind = .need, .ticket = b.needsYou()[at_need].ticket, .item = at_need } else null;
+        const shown: sheets.Row = if (picked) |row| row else first_need orelse tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
+        if (shown.ticket != null or shown.kind == .need) {
             app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
             try draw_tabs.cardPane(app, w, r, &shown, card.x, card.y + 1, card.w -| 1, card.h -| 2);
         }
@@ -666,9 +672,10 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
     return switch (panel) {
         .goals => if (line.epic) |epic| (if (goalOfEpic(b.plan() orelse return r.text, epic)) |gi| draw.goalHue(b, r, b.plan().?.goals[gi]) else r.text) else if (i == 0) r.text else r.dim,
         .where => switch (i) {
-            0 => r.queued,
-            1 => r.building,
-            2, 3, 4, 5 => r.checking,
+            making.where_needs => r.you,
+            1 => r.queued,
+            2 => r.building,
+            3, 4, 5, 6 => r.checking,
             else => r.landed,
         },
         .verdicts => switch (i) {
