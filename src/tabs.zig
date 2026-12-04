@@ -1117,6 +1117,19 @@ test "a row of Making's list is tagged with its own goal and stack step, not the
     try std.testing.expectEqualStrings("", free.note);
 }
 
+test "a stop line on a ticket that is not in next, or is in now, marks nothing but what was pinned" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":9,"to_go":0}},
+        \\"plan":{"now":[{"ticket":9,"repo":"arena","title":"N","state":"building"}],"next":[
+        \\ {"ticket":1,"repo":"arena","title":"A","set_by":"human"},
+        \\ {"ticket":2,"repo":"arena","title":"B"}],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var buf: [40]u8 = undefined;
+    try std.testing.expectEqualStrings("pinned", stopNote(&b, b.plan().?, 0, &buf));
+    try std.testing.expectEqualStrings("", stopNote(&b, b.plan().?, 1, &buf));
+}
+
 test "a row of next says it is pinned, where auto's stop line sits and what is past it; a chain's rows are indented" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":2,"to_go":2}},

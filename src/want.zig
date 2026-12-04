@@ -112,11 +112,12 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
         .waits => {
             var links: [tree_max]Link = undefined;
             var n: usize = 0;
+            var extra: usize = 0;
             if (line == 0) {
                 for (given.next) |item| {
                     if (inNow(given, item.ticket) or !scope.has(item.repo) or making.whyOf(item) != 1) continue;
                     const link: Link = .{ .ticket = item.ticket, .repo = item.repo, .name = item.name(), .on = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item) };
-                    if (n == links.len) addLink(out, &link, 0) else {
+                    if (n == links.len) extra += 1 else {
                         links[n] = link;
                         n += 1;
                     }
@@ -125,18 +126,20 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
                 if (card.status != .todo or card.isEpic() or card.blocked_by.len == 0) continue;
                 if (!scope.has(card.repo) or inNow(given, card.id) or inNext(given, card.id)) continue;
                 const link: Link = .{ .ticket = card.id, .repo = card.repo, .name = card.name(), .on = card.blocked_by[0] };
-                if (n == links.len) addLink(out, &link, 0) else {
+                if (n == links.len) extra += 1 else {
                     links[n] = link;
                     n += 1;
                 }
             }
             waitTree(links[0..n], out);
+            out.total += extra;
         },
         else => {},
     }
 }
 
-const tree_max = 64;
+/// As many as the list has room for: what is past it is counted, not drawn.
+const tree_max = sheets.max_rows;
 
 const Link = struct { ticket: u32, repo: ?[]const u8, name: []const u8, on: ?u32, done: bool = false };
 
@@ -259,11 +262,26 @@ test "waits on of next reads each item's wait, a cycle is listed flat, and past 
     found = .{};
     making.collect(&b, .{}, 0, .waits, 0, &found);
     try std.testing.expectEqual(@as(usize, 3), found.total);
-    var links: [tree_max + 2]Link = undefined;
-    for (&links, 0..) |*l, i| l.* = .{ .ticket = @intCast(i + 100), .repo = null, .name = "x", .on = 1 };
-    found = .{};
-    waitTree(&links, &found);
-    try std.testing.expectEqual(tree_max + 2, found.total);
+    try std.testing.expectEqual(@as(u32, 1), found.items[0].ticket);
+    try std.testing.expectEqual(@as(u8, 0), found.items[0].depth);
+    try std.testing.expectEqual(@as(u32, 2), found.items[1].ticket);
+    try std.testing.expectEqual(@as(u8, 0), found.items[1].depth);
+}
+
+test "waits on counts every waiting ticket past the room the list has" {
+    var json: std.ArrayList(u8) = .empty;
+    defer json.deinit(std.testing.allocator);
+    try json.appendSlice(std.testing.allocator, "{\"tickets\":[");
+    for (0..tree_max + 5) |i| {
+        if (i > 0) try json.append(std.testing.allocator, ',');
+        try json.print(std.testing.allocator, "{{\"id\":{d},\"repo\":\"arena\",\"title\":\"T\",\"status\":\"todo\",\"blocked_by\":[1]}}", .{i + 10});
+    }
+    try json.appendSlice(std.testing.allocator, "],\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"ideas\":[]}}");
+    var b = try tickets.Board.parse(std.testing.allocator, json.items);
+    defer b.deinit();
+    var found: making.Found = .{};
+    making.collect(&b, .{}, 0, .waits, 1, &found);
+    try std.testing.expectEqual(tree_max + 5, found.total);
 }
 
 test "backlog lines are the goals that hold some, then the rest" {
