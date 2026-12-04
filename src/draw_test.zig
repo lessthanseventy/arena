@@ -3370,3 +3370,49 @@ test "a panel's head is small capitals where the terminal sizes text, cut to its
     try std.testing.expect(std.mem.indexOf(u8, plain.buffered(), "\x1b]66;") == null);
     try std.testing.expect(std.mem.indexOf(u8, plain.buffered(), "Where it is") != null);
 }
+
+const split_goal =
+    \\{"tickets":[
+    \\{"id":11,"repo":"arena","title":"in arena","short":"in arena","status":"doing","phase":"building","epic_id":11},
+    \\{"id":12,"repo":"babylon","title":"in babylon","short":"in babylon","status":"todo","epic_id":12},
+    \\{"id":21,"repo":"arena","title":"beta one","short":"beta one","status":"todo","epic_id":2}],
+    \\"plan":{"now":[{"ticket":11,"repo":"arena","title":"in arena","state":"building"}],
+    \\"next":[{"ticket":12,"repo":"babylon","title":"in babylon","why":"","waits_on":[]},{"ticket":21,"repo":"arena","title":"beta one","why":"","waits_on":[]}],
+    \\"goals":[{"epic":10,"title":"A goal split per repo","children":[11,12],"total":2,"landed":0,"steps":[{"ticket":11,"state":"building"},{"ticket":12,"state":"next"}]},
+    \\{"epic":11,"title":"Arena part","goal":10,"children":[],"repo":"arena","total":1,"landed":0,"steps":[{"ticket":11,"state":"building"}]},
+    \\{"epic":12,"title":"Babylon part","goal":10,"children":[],"repo":"babylon","total":1,"landed":0,"steps":[{"ticket":12,"state":"next"}]},
+    \\{"epic":2,"title":"A rather long goal name that does not fit in the list at all, not even close","total":1,"landed":0,"steps":[{"ticket":21,"state":"next"}]}],
+    \\"ideas":[],"made":[]}}
+;
+
+test "Making's list heads every goal at one size and nests a goal split per repo under one parent line with its repo chips" {
+    var board = try tickets.Board.parse(std.testing.allocator, split_goal);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    // the goals panel above names it too: the list's lines are the last of each name
+    var parents: usize = 0;
+    var parent: usize = 0;
+    for (2..38) |y| if (shot.grid.find(y, 0, 120, "\u{25c6} A goal split per repo") != null) {
+        parents += 1;
+        parent = y;
+    };
+    try std.testing.expectEqual(@as(usize, 1), parents);
+    var arena: usize = 0;
+    var babylon: usize = 0;
+    var long: usize = 0;
+    for (2..38) |y| {
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Arena part") != null) arena = y;
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Babylon part") != null) babylon = y;
+        if (shot.grid.find(y, 0, 120, "\u{25c6} A rather long goal name") != null) long = y;
+    }
+    try std.testing.expect(arena != 0 and babylon != 0 and long != 0);
+    try std.testing.expect(parent < arena and arena < babylon);
+    // a child is indented past its parent's mark and carries its repo
+    try std.testing.expect(shot.grid.find(arena, 0, 120, "  ◆ Arena part") != null);
+    try std.testing.expect(shot.grid.find(babylon, 0, 120, "babylon") != null);
+    // a name too long for the row is cut with its mark, and its summary is on the row under it
+
+    try std.testing.expect(shot.grid.find(long + 1, 0, 120, "waiting") != null or shot.grid.find(long + 1, 0, 120, "next") != null);
+    try std.testing.expect(shot.grid.find(long, 0, 120, "not even close") == null);
+}
