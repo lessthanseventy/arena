@@ -244,7 +244,8 @@ pub fn wheel(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
 
 /// A line of the list: the head of a goal's tickets (with its place among what the keys can be
 /// on, none for the head of no goal), the line under a folded head that says what the goal is
-/// doing, or a ticket's place in the found ones and among what the keys can be on.
+/// doing, the line of a parent goal over its child goals' heads (never picked), or a ticket's
+/// place in the found ones and among what the keys can be on.
 const Disp = union(enum) {
     head: struct { goal: u16, pick: ?usize, folded: bool, nested: bool },
     parent: u16,
@@ -254,7 +255,9 @@ const Disp = union(enum) {
     box: usize,
 };
 
-const disp_max = sheets.max_rows * 3;
+/// A found ticket opens at most four lines: a gap, its goal's parent line, its goal's head, and
+/// the line under the head or the ticket's own row.
+const disp_max = sheets.max_rows * 4;
 
 fn foldOf(app: *const App, scope: making.Scope, at: anytype) making.Fold {
     return .{ .folds = &app.folds, .key = making.foldKey(scope.repos, scope.goal, at.panel, at.line) };
@@ -444,7 +447,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const inner_x = lay.list.x;
     const inner_w = lay.wide();
 
-    // the head: each goal's progress, the CPU, each repo's slots, and what auto started
+    // the head: the CPU, each repo's slots, and what auto started ("for what" has each goal's progress)
     var head_buf: [200]u8 = undefined;
     var auto_buf: [64]u8 = undefined;
     const auto_said = making.autoWords(b, &auto_buf);
