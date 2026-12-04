@@ -258,7 +258,7 @@ pub const where_needs = 0;
 
 const where_up_next = 1;
 
-const where_reviewed = 4;
+pub const where_reviewed = 4;
 
 const where_verifying = 5;
 
@@ -573,7 +573,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     }
     out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
     if (!out.flat) return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
-    if (panel == .where) groupEntries(b, out, from, line);
+    if (panel == .where) groupEntries(b, given, out, from, line);
     for (out.items[from..out.n]) |*e| {
         e.lead = e.order;
         if (e.group != 0) for (out.items[from..out.n]) |o| if (o.group == e.group) {
@@ -583,28 +583,58 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     std.sort.insertion(Entry, out.items[from..out.n], {}, inLine);
 }
 
-/// Sets `group` and `head` on the entries from `from` that ride together: those of a running gate
-/// and its train, and those of one coming batch of the gate line. One that rides alone has none.
-fn groupEntries(b: *const tickets.Board, out: *Found, from: usize, line: usize) void {
+/// Sets `group` and `head` on the entries from `from`: each running gate with its train, and in the
+/// reviewed list each repo's coming batch of its own gate line, a stack's queued steps as one group.
+/// The reviewed list is ordered repo by repo.
+fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, from: usize, line: usize) void {
     for (out.items[from..out.n]) |*e| {
         const card = cardOf(b, e.ticket) orelse continue;
         if (line == where_verifying) {
-            const run = card.gate_run orelse continue;
-            if (run.train.len == 0) continue;
             var key = e.ticket;
-            for (run.train) |t| key = @min(key, t);
+            var n: usize = 1;
+            if (card.gate_run) |run| {
+                for (run.train) |t| key = @min(key, t);
+                n += run.train.len;
+            }
             e.group = key;
-            e.head = headFor(out, "one gate run \u{b7} {d} tickets \u{b7} {f}", .{ run.train.len + 1, span(run.elapsed_s.run) });
-        } else if (card.gate_batch) |batch| {
-            var n: usize = 0;
-            for (out.items[from..out.n]) |o| n += @intFromBool((cardOf(b, o.ticket) orelse continue).gate_batch == batch);
-            if (n < 2) continue;
-            e.group = batch + 1_000_000;
-            e.head = if (batch == 1)
-                headFor(out, "next gate \u{b7} {d} tickets", .{n})
+            const s = if (n == 1) "" else "s";
+            e.head = if (card.gate_run) |run|
+                headFor(out, "gate run \u{b7} {d} ticket{s} \u{b7} {f}", .{ n, s, span(run.elapsed_s.run) })
             else
-                headFor(out, "gate batch {d} \u{b7} {d} tickets", .{ batch, n });
+                headFor(out, "gate run \u{b7} {d} ticket{s}", .{ n, s });
+        } else if (card.gate_batch) |batch| {
+            const repo = card.repo orelse "";
+            const sep = if (repo.len > 0) " \u{b7} " else "";
+            if (tickets.stackOf(given, card)) |gi| {
+                const epic = given.goals[gi].epic;
+                const count = tickets.stackCount(given, given.goals[gi]);
+                e.group = epic;
+                e.head = headFor(out, "{s}{s}stack #{d} \u{b7} {d} of {d} in", .{ repo, sep, epic, count.submitted, count.open });
+                continue;
+            }
+            var n: usize = 0;
+            for (out.items[from..out.n]) |o| {
+                const other = cardOf(b, o.ticket) orelse continue;
+                n += @intFromBool(other.gate_batch == batch and std.mem.eql(u8, other.repo orelse "", repo) and tickets.stackOf(given, other) == null);
+            }
+            e.group = 0x8000_0000 | ((std.hash.Fnv1a_32.hash(repo) & 0x7f_ffff) << 8) | (batch & 0xff);
+            e.head = if (batch == 1)
+                headFor(out, "{s}{s}next gate \u{b7} {d}", .{ repo, sep, n })
+            else
+                headFor(out, "{s}{s}then \u{b7} {d}", .{ repo, sep, n });
         }
+    }
+    if (line != where_reviewed) return;
+    for (out.items[from..out.n], 0..) |*e, i| {
+        var rank: u32 = 0;
+        for (out.items[from..][0..i], 0..) |o, j| {
+            if (std.mem.eql(u8, o.repo orelse "", e.repo orelse "")) {
+                rank = @intCast(j);
+                break;
+            }
+            rank = @intCast(j + 1);
+        }
+        e.order = rank * 1_000_000 + @min(e.order, 999_999);
     }
 }
 
@@ -653,7 +683,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         .where => if (line == where_needs) needEntries(b, given, scope, out) else for (b.cards()) |*card| {
             const row = rowOf(card) orelse continue;
             if (row != line or row == where_installed or card.isEpic() or !scope.has(card.repo) or !inGoal(scope, given, card.id)) continue;
-            cardEntry(out, card, epoch);
+            cardEntry(b, out, card, epoch);
         } else if (line == where_installed) for (given.made) |thing| {
             if (!thing.live or !scope.has(thing.repo) or !inGoal(scope, given, thing.ticket)) continue;
             out.add(thing.ticket, thing.repo, thing.short, "installed", .{});
@@ -722,7 +752,7 @@ fn needEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope
 
 /// A ticket of the process in the row of its phase, with the tag of what it waits on or how far its
 /// gate has got.
-fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
+fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, epoch: i64) void {
     var age: [16]u8 = undefined;
     const how = sheets.ago(&age, card.runningSince() orelse card.stage_at orelse card.claimed_at, epoch);
     var tag: [160]u8 = undefined;
@@ -738,6 +768,14 @@ fn cardEntry(out: *Found, card: *const tickets.Card, epoch: i64) void {
     } else if (card.waiting_on) |on| {
         var said: [96]u8 = undefined;
         w.writeAll(on.say(&said)) catch {};
+    } else if (eql(u8, phase, "gate_queue") and std.mem.indexOf(u8, card.stage_note, "its stack") != null) {
+        w.writeAll("waits on its stack") catch {};
+        if (b.plan()) |given| if (tickets.stackOf(given, card)) |gi| {
+            const count = tickets.stackCount(given, given.goals[gi]);
+            w.print(" \u{b7} {d} of {d} in", .{ count.submitted, count.open }) catch {};
+        };
+    } else if (eql(u8, phase, "gate_queue") and card.blocked_by.len > 0) {
+        w.print("waits on #{d}", .{card.blocked_by[0]}) catch {};
     } else if (eql(u8, phase, "gate_queue")) {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
@@ -781,7 +819,7 @@ pub fn gateWords(w: *std.Io.Writer, run: tickets.GateRun, with_bar: bool) void {
 }
 
 fn nowEntry(b: *const tickets.Board, out: *Found, item: tickets.NowItem, epoch: i64) void {
-    if (cardOf(b, item.ticket)) |card| if (card.phase != null) return cardEntry(out, card, epoch);
+    if (cardOf(b, item.ticket)) |card| if (card.phase != null) return cardEntry(b, out, card, epoch);
     var age: [16]u8 = undefined;
     const how = sheets.ago(&age, item.since, epoch);
     if (item.waiting_on) |on| {
@@ -1177,7 +1215,7 @@ test "the reviewed list is in the gate line's order, not grouped by goal" {
     try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
 }
 
-test "tickets of one batch or one gate run share a box head; one that rides alone has none" {
+test "tickets of one batch or one gate run share a box head; every gate run and batch has one" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
@@ -1191,10 +1229,9 @@ test "tickets of one batch or one gate run share a box head; one that rides alon
     defer b.deinit();
     var queued: Found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &queued);
-    try std.testing.expectEqualStrings("next gate \u{b7} 2 tickets", queued.items[0].head);
+    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 2", queued.items[0].head);
     try std.testing.expectEqual(queued.items[0].group, queued.items[1].group);
-    try std.testing.expectEqual(@as(u32, 0), queued.items[2].group);
-    try std.testing.expectEqualStrings("", queued.items[2].head);
+    try std.testing.expectEqualStrings("arena \u{b7} then \u{b7} 1", queued.items[2].head);
     var lone = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
@@ -1206,16 +1243,50 @@ test "tickets of one batch or one gate run share a box head; one that rides alon
     var ordered: Found = .{};
     collect(&lone, .{}, 0, .where, where_reviewed, &ordered);
     try std.testing.expectEqual(@as(u32, 1), ordered.items[0].ticket);
-    try std.testing.expectEqual(@as(u32, 0), ordered.items[0].group);
+    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 1", ordered.items[0].head);
     try std.testing.expectEqual(@as(u32, 2), ordered.items[1].ticket);
     try std.testing.expectEqual(@as(u32, 3), ordered.items[2].ticket);
     var running: Found = .{};
     collect(&b, .{}, 0, .where, where_verifying, &running);
-    try std.testing.expectEqualStrings("one gate run \u{b7} 2 tickets \u{b7} 5m", running.items[0].head);
+    try std.testing.expectEqualStrings("gate run \u{b7} 2 tickets \u{b7} 5m", running.items[0].head);
     try std.testing.expectEqual(@as(u32, 4), running.items[0].group);
     try std.testing.expectEqual(@as(u32, 5), running.items[1].ticket);
     try std.testing.expectEqual(@as(u32, 6), running.items[2].ticket);
-    try std.testing.expectEqual(@as(u32, 0), running.items[2].group);
+    try std.testing.expectEqualStrings("gate run \u{b7} 1 ticket \u{b7} 5s", running.items[2].head);
+    try std.testing.expectEqual(@as(u32, 6), running.items[2].group);
+}
+
+test "each repo's gate line is its own batches, a stack one group, and a held row says what holds it" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":2,"repo":"babylon","title":"B","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":2,"batch":2},"blocked_by":[9]},
+        \\{"id":4,"repo":"babylon","title":"D","status":"review","phase":"gate_queue","gate_batch":2,"epic_id":20,"stage_note":"waiting on its stack: #6 to be submitted","phase_detail":{"place":2,"batch":2}},
+        \\{"id":5,"repo":"babylon","title":"E","status":"review","phase":"gate_queue","gate_batch":3,"epic_id":20,"phase_detail":{"place":3,"batch":3}},
+        \\{"id":6,"repo":"babylon","title":"F","status":"doing","phase":"building","epic_id":20}
+        \\],"plan":{"now":[{"ticket":6,"state":"building"}],"next":[],"goals":[{"epic":20,"title":"S","stack":"one_session","total":3,"landed":0,"steps":[{"ticket":4,"state":"x"},{"ticket":5,"state":"x"},{"ticket":6,"state":"x"}]}],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqual(@as(usize, 5), found.n);
+    const want = [_]struct { u32, []const u8 }{
+        .{ 1, "arena \u{b7} next gate \u{b7} 1" },
+        .{ 3, "arena \u{b7} then \u{b7} 1" },
+        .{ 2, "babylon \u{b7} next gate \u{b7} 1" },
+        .{ 4, "babylon \u{b7} stack #20 \u{b7} 0 of 1 in" },
+        .{ 5, "babylon \u{b7} stack #20 \u{b7} 0 of 1 in" },
+    };
+    for (want, 0..) |w, i| {
+        try std.testing.expectEqual(w[0], found.items[i].ticket);
+        try std.testing.expectEqualStrings(w[1], found.items[i].head);
+    }
+    try std.testing.expect(std.mem.startsWith(u8, found.items[1].why, "waits on #9"));
+    try std.testing.expect(std.mem.startsWith(u8, found.items[3].why, "waits on its stack \u{b7} "));
+    var arena_only: Found = .{};
+    collect(&b, .{ .repos = &.{"arena"} }, 0, .where, where_reviewed, &arena_only);
+    try std.testing.expectEqual(@as(usize, 2), arena_only.n);
 }
 
 const active_board =

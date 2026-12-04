@@ -3046,6 +3046,30 @@ test "a #N in the pulse's lines and in the feed's items is recorded where it is 
     try std.testing.expectEqual(@as(?usize, all[0].x), drawn.find(all[0].y, 0, 120, "#17"));
 }
 
+test "Making's reviewed list draws each repo's own next gate, with only that repo's tickets under it" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":11,"repo":"arena","title":"arena one","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":12,"repo":"babylon","title":"babylon one","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":13,"repo":"babylon","title":"babylon two","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":2,"batch":1}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .making, .where, making_mod.where_reviewed);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const pane = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
+    const list: sheets.Rect = .{ .x = pane.x, .y = pane.y, .w = pane.w, .h = pane.h };
+    const arena_head = rowWith(&shot.grid, list, "arena \u{b7} next gate \u{b7} 1") orelse return error.NoArenaHead;
+    const babylon_head = rowWith(&shot.grid, list, "babylon \u{b7} next gate \u{b7} 2") orelse return error.NoBabylonHead;
+    const arena_row = rowWith(&shot.grid, list, "arena one") orelse return error.NoRow;
+    const first = rowWith(&shot.grid, list, "babylon one") orelse return error.NoRow;
+    const second = rowWith(&shot.grid, list, "babylon two") orelse return error.NoRow;
+    try std.testing.expect(arena_head < arena_row and arena_row < babylon_head);
+    try std.testing.expect(babylon_head < first and first < second);
+}
+
 test "Making's list, really drawn, records the #N of a row that waits on a ticket as a ref" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":1,"repo":"arena","title":"first","kind":"ticket","status":"doing","priority":"med","labels":[],"claimed_by":null,"branch":"t1","blocked_by":[],"epic_id":null},
