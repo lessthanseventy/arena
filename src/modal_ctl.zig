@@ -638,18 +638,18 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             x += button.width() + 1;
         }
     }
-        var drawn: [1]grab_mod.Ref = undefined;
-        if (n < out.len and app.grab.refs(&drawn) > 0) {
-            const button: ModalButton = if (app.ref_on != null)
-                .{ .action = .refs, .key = "⏎", .label = "go to it", .x = x, .y = foot }
-            else
-                .{ .action = .refs, .key = "#", .label = "refs", .x = x, .y = foot };
-            if (x + button.width() <= right) {
-                out[n] = button;
-                n += 1;
-                x += button.width() + 1;
-            }
+    var drawn: [1]grab_mod.Ref = undefined;
+    if (n < out.len and app.grab.refs(&drawn) > 0) {
+        const button: ModalButton = if (app.ref_on != null)
+            .{ .action = .refs, .key = "⏎", .label = "go to it", .x = x, .y = foot }
+        else
+            .{ .action = .refs, .key = "#", .label = "refs", .x = x, .y = foot };
+        if (x + button.width() <= right) {
+            out[n] = button;
+            n += 1;
+            x += button.width() + 1;
         }
+    }
     if (modalCard(app)) |card| if (card.status == .done and n < out.len and !keyTaken(out[0..n], "r")) {
         const button: ModalButton = .{ .action = .{ .card = .reopen }, .key = "r", .label = "reopen", .x = x, .y = foot };
         if (x + button.width() <= right) {
