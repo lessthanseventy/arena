@@ -16,6 +16,7 @@ const tabs = @import("tabs.zig");
 const making_mod = @import("making.zig");
 const side = @import("side.zig");
 const draw_tabs = @import("draw_tabs.zig");
+const draw_making = @import("draw_making.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const tmux_sync = @import("tmux_sync.zig");
@@ -3443,7 +3444,7 @@ test "a click on a tab in the frame's top border shows it, on a line of a panel 
     try std.testing.expect(view.deep);
 }
 
-test "the wheel over a box of Making moves the pick, as it does beside the frame" {
+test "the wheel over a box of Making that has all its lines in view moves nothing, not the pick" {
     var app = try tabsApp();
     defer app.board.?.deinit();
     app.side_folded = true;
@@ -3454,22 +3455,51 @@ test "the wheel over a box of Making moves the pick, as it does beside the frame
     const f = draw_tabs.frame(&app, &fs);
     const y = draw_tabs.makingLayout(&app, &fs).?.boxes[0].y + 2;
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 65, .x = f.x + f.rail + 6, .y = y, .release = false }));
-    try std.testing.expectEqual(@as(usize, 1), view.plan_pick);
-    app.now += 1000;
-    try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 64, .x = f.x + f.rail + 6, .y = y, .release = false }));
     try std.testing.expectEqual(@as(usize, 0), view.plan_pick);
+    try std.testing.expectEqual(@as(?usize, null), app.wheel_top[0]);
 }
 
-test "the wheel over Making's card of a ticket gone into scrolls the card, not the pick" {
+test "the wheel over Making's list scrolls the list while the pick is on a panel, and leaves the pick and the focus" {
+    var app = try tabsApp();
+    app.board.?.deinit();
+    var big: std.ArrayList(u8) = .empty;
+    defer big.deinit(std.testing.allocator);
+    try big.appendSlice(std.testing.allocator, "{\"tickets\":[");
+    for (1..13) |id| try big.print(std.testing.allocator, "{s}{{\"id\":{d},\"repo\":\"arena\",\"title\":\"t{d}\",\"status\":\"doing\",\"phase\":\"building\"}}", .{ if (id > 1) "," else "", id, id });
+    try big.appendSlice(std.testing.allocator, "],\"plan\":{\"now\":[");
+    for (1..13) |id| try big.print(std.testing.allocator, "{s}{{\"ticket\":{d},\"repo\":\"arena\",\"title\":\"t{d}\",\"state\":\"building\"}}", .{ if (id > 1) "," else "", id, id });
+    try big.appendSlice(std.testing.allocator, "],\"next\":[],\"goals\":[],\"made\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
+    app.board = try tickets.Board.parse(std.testing.allocator, big.items);
+    defer app.board.?.deinit();
+    app.side_folded = true;
+    app.now = 1000;
+    app.view_h = 24;
+    const view = &app.home.?;
+    var fs: sheets.Sheet = undefined;
+    _ = plan_ctl.planSheet(&app, &fs);
+    const lay = draw_tabs.makingLayout(&app, &fs).?;
+    // the list is shorter than its tickets, which a pick on the panel does not scroll to
+    try std.testing.expect(lay.list.h - 2 < 12);
+    const at: keys.Mouse = .{ .code = 65, .x = lay.list.x + 4, .y = lay.list.y + 1, .release = false };
+    try std.testing.expect(try mouse.homeMouse(&app, at));
+    try std.testing.expectEqual(@as(?usize, 3), app.wheel_top[draw_making.list_slot]);
+    try std.testing.expectEqual(@as(usize, 0), view.plan_pick);
+    try std.testing.expect(!view.deep);
+    try std.testing.expect(view.focus == .plan);
+    // a pick that moves gives the view back to following it
+    view.plan_pick = 1;
+    try std.testing.expectEqual(@as(usize, 0), draw_making.shownTop(&app, draw_making.list_slot, 0, 12, 1));
+}
+
+test "the wheel over Making's card scrolls the card with the pick on a panel, not gone into the ticket" {
     var app = try tabsApp();
     defer app.board.?.deinit();
     app.side_folded = true;
     app.now = 1000;
     const view = &app.home.?;
-    try plan_ctl.planKey(&app, "\r");
     var fs: sheets.Sheet = undefined;
     _ = plan_ctl.planSheet(&app, &fs);
-    try std.testing.expect(view.deep and fs.picked(view.plan_pick).?.ticket != null);
+    try std.testing.expect(!view.deep);
     app.side_more = true;
     const card = draw_tabs.makingLayout(&app, &fs).?.card.?;
     const pick = view.plan_pick;

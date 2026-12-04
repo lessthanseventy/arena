@@ -157,6 +157,71 @@ pub fn topOf(at: usize, n: usize, rows: usize) usize {
     return sheets.windowTop(at, n, rows, 0);
 }
 
+/// Slot of the list, or of the board's rail, in `App.wheel_top`; a panel's is its enum value.
+pub const list_slot = 15;
+
+/// The first row a part of `n` rows shows in a body of `rows`: where the wheel left it while the
+/// pick has not moved, else `natural`, which follows the pick.
+pub fn shownTop(app: *const App, slot: usize, natural: usize, n: usize, rows: usize) usize {
+    if (app.wheel_pick != app.home.?.plan_pick) return natural;
+    return if (app.wheel_top[slot]) |t| @min(t, n -| rows) else natural;
+}
+
+/// The wheel moves a part's view `by` rows, from where it shows now, without touching the pick.
+/// Nothing moves when all of it is in view.
+pub fn wheelTo(app: *App, slot: usize, shown: usize, n: usize, rows: usize, down: bool) void {
+    const pick = app.home.?.plan_pick;
+    if (app.wheel_pick != pick) {
+        app.wheel_top = @splat(null);
+        app.wheel_pick = pick;
+    }
+    if (n <= rows) return;
+    const to = if (down) @min(shown + wheel_rows, n - rows) else shown -| wheel_rows;
+    if (to == shown) return;
+    app.wheel_top[slot] = to;
+    app.dirty = true;
+}
+
+const wheel_rows = 3;
+
+fn within(rect: Rect, m: keys.Mouse) bool {
+    return m.x >= rect.x and m.x < rect.x + rect.w and m.y >= rect.y and m.y < rect.y + rect.h;
+}
+
+/// A vertical wheel step over Making's panels, list or card scrolls the one under the pointer,
+/// leaving the pick and the keys where they are. False where the layout draws none of them.
+pub fn wheel(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) bool {
+    const down = m.code & 1 != 0;
+    const scope = scopeOf(app);
+    const at = pickedLine(app, sheet);
+    if (!lay.folded) for (panelsOf(app), 0..) |panel, i| {
+        const rect = lay.boxes[i];
+        if (!within(rect, m)) continue;
+        var ls: making.Lines = undefined;
+        making.lines(&app.board.?, scope, panel, &ls);
+        const picked: ?usize = if (at) |a| (if (a.panel == panel) a.line else null) else null;
+        const rows: usize = rect.h -| 2;
+        const slot = @backingInt(panel);
+        wheelTo(app, slot, shownTop(app, slot, topOf(picked orelse 0, ls.n, rows), ls.n, rows), ls.n, rows, down);
+        return true;
+    };
+    if (lay.card) |card| if (within(card, m)) {
+        plan_ctl.paneScroll(app, wheel_rows, down);
+        return true;
+    };
+    if (!within(lay.list, m)) return false;
+    const line_at = at orelse return true;
+    var found: making.Found = .{};
+    making.collect(&app.board.?, scope, app.epoch, line_at.panel, line_at.line, &found);
+    const rows = lay.list.h -| 2;
+    const first = (sheet.pickRange(.rail) orelse return true).first;
+    const pick_at = if (app.home.?.deep) app.home.?.plan_pick -| first else 0;
+    var disp_buf: [sheets.max_rows * 2]Disp = undefined;
+    const disp = disp_buf[0..display(&found, rows, &disp_buf)];
+    wheelTo(app, list_slot, listTop(app, disp, app.home.?.deep, pick_at, rows), disp.len, rows, down);
+    return true;
+}
+
 /// A line of the list: the head of a goal's tickets, or a ticket's place in the found ones.
 const Disp = union(enum) { head: u16, row: usize, gap, box: usize };
 
@@ -195,10 +260,13 @@ fn displayWith(found: *const making.Found, gaps: bool, out: []Disp) usize {
 }
 
 /// The first line of the list shown, the ticket `pick_at` in view when the list is gone into.
-fn listTop(disp: []const Disp, deep: bool, pick_at: usize, rows: usize) usize {
-    if (!deep) return 0;
-    for (disp, 0..) |d, i| if (d == .row and d.row == pick_at) return topOf(i, disp.len, rows);
-    return 0;
+fn listTop(app: *const App, disp: []const Disp, deep: bool, pick_at: usize, rows: usize) usize {
+    const natural = natural: {
+        if (!deep) break :natural 0;
+        for (disp, 0..) |d, i| if (d == .row and d.row == pick_at) break :natural topOf(i, disp.len, rows);
+        break :natural 0;
+    };
+    return shownTop(app, list_slot, natural, disp.len, rows);
 }
 
 fn goalOfEpic(given: anytype, epic: ?u32) ?usize {
@@ -305,7 +373,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const disp = disp_buf[0..display(&found, rows, &disp_buf)];
     var repo_w: usize = 0;
     for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(cellCount(e.repo orelse ""), 12));
-    const top = listTop(disp, deep, pick_at, rows);
+    const top = listTop(app, disp, deep, pick_at, rows);
     app.grab.pane(.{ .x = pane.x + 1, .y = pane.y + 1, .w = pane.w -| 2, .h = @intCast(rows) });
     bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
     defer bench.tap = null;
@@ -378,7 +446,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;
     if (ls.n == 0) return;
-    const top = topOf(picked orelse 0, ls.n, rows);
+    const top = shownTop(app, @backingInt(panel), topOf(picked orelse 0, ls.n, rows), ls.n, rows);
     for (0..rows) |k| {
         const y: u16 = rect.y + 1 + @as(u16, @intCast(k));
         const i = top + k;
@@ -498,7 +566,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         if (m.y < rect.y + 1) return true;
         const picked: ?usize = if (at) |a| (if (a.panel == panel) a.line else null) else null;
         const rows: usize = rect.h - 2;
-        const top = topOf(picked orelse 0, ls.n, rows);
+        const top = shownTop(app, @backingInt(panel), topOf(picked orelse 0, ls.n, rows), ls.n, rows);
         const at_row = m.y - rect.y - 1;
         const line = top + at_row;
         if (line >= ls.n) return true;
@@ -526,7 +594,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         const pick_at = if (view.deep) view.plan_pick -| first else 0;
         var disp_buf: [sheets.max_rows * 2]Disp = undefined;
         const disp = disp_buf[0..display(&found, rows, &disp_buf)];
-        const di = listTop(disp, view.deep, pick_at, rows) + (m.y - pane.y - 1);
+        const di = listTop(app, disp, view.deep, pick_at, rows) + (m.y - pane.y - 1);
         if (di >= disp.len) return true;
         const i = switch (disp[di]) {
             .head, .gap, .box => return true,

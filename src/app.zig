@@ -324,6 +324,11 @@ pub const App = struct {
     side_scroll_of: u64 = 0,
     side_page: usize = 1,
     side_more: bool = false,
+    /// The first row the wheel scrolled each of Making's panels, then the list (or the board's
+    /// rail), to; held only while the plan's pick is `wheel_pick`, so a key that moves it takes
+    /// the view back to following it.
+    wheel_top: [16]?usize = @splat(null),
+    wheel_pick: usize = 0,
     side: std.ArrayList(u8) = .empty,
     /// The repos view's git requests not yet taken in, the latest of each repo (by name hash).
     repos_asked: std.ArrayList(RepoAsk) = .empty,

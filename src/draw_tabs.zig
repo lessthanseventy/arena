@@ -103,9 +103,12 @@ pub fn crumbTight(f: Frame, deep: bool, last_tab: tabs.Tab) bool {
 /// The first row of `win`'s that a body of `body` lines shows, the pick kept in view.
 fn topOf(app: *const App, sheet: *const sheets.Sheet, win: sheets.Window, body: usize) usize {
     const mine = sheet.span(win);
-    const at = sheet.rowOf(app.home.?.plan_pick) orelse return 0;
-    if (at < mine.start or at >= mine.start + mine.len) return 0;
-    return sheets.windowTop(at - mine.start, mine.len, body, 0);
+    const natural = natural: {
+        const at = sheet.rowOf(app.home.?.plan_pick) orelse break :natural 0;
+        if (at < mine.start or at >= mine.start + mine.len) break :natural 0;
+        break :natural sheets.windowTop(at - mine.start, mine.len, body, 0);
+    };
+    return draw_making.shownTop(app, draw_making.list_slot, natural, mine.len, body);
 }
 
 /// The plan's windows, under its head.
@@ -1023,19 +1026,27 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
     return out[0..n];
 }
 
-/// Whether (`x`, `y`) is in the plan's right pane. Where the tab draws its panels in its place,
-/// the wheel is the pick's, except over Making's card of a ticket gone into.
-pub fn overPane(app: *App, x: u16, y: u16) bool {
+/// A vertical wheel step at (`m.x`, `m.y`) scrolls the plan's part drawn there, whatever has the
+/// keys: a panel, the list, the rail, or the card or right pane. The pick stays. False where the
+/// plan draws nothing to scroll (and always for Machine, whose wheel is still the pick's).
+pub fn wheelOver(app: *App, m: keys.Mouse) bool {
     var sheet: sheets.Sheet = undefined;
     if (!plan_ctl.planShown(app) or !plan_ctl.planSheet(app, &sheet)) return false;
-    if (makingLayout(app, &sheet)) |lay| {
-        const card = lay.card orelse return false;
-        const row = sheet.picked(app.home.?.plan_pick) orelse return false;
-        return app.home.?.deep and row.ticket != null and x >= card.x and x < card.x + card.w and y >= card.y and y < card.y + card.h;
-    }
+    const down = m.code & 1 != 0;
+    if (makingLayout(app, &sheet)) |lay| return draw_making.wheel(app, &sheet, lay, m);
     if (machineLayout(app, &sheet) != null) return false;
     const f = frame(app, &sheet);
-    return x >= f.rightX() and x < f.rightX() + f.rightW() and y > f.y and y < f.y + f.h - 1;
+    if (m.x >= f.rightX() and m.x < f.rightX() + f.rightW() and m.y > f.y and m.y < f.y + f.h - 1) {
+        plan_ctl.paneScroll(app, 3, down);
+        return true;
+    }
+    if (m.x > f.x and m.x <= f.x + f.rail and m.y > f.y and m.y + 1 < f.y + f.h) {
+        const win = listed(app, &sheet);
+        const n = sheet.span(win).len;
+        draw_making.wheelTo(app, draw_making.list_slot, topOf(app, &sheet, win, f.body()), n, f.body(), down);
+        return true;
+    }
+    return false;
 }
 
 /// What a click on the foot's menu key presses: Ctrl+Space, as a terminal sends it.
