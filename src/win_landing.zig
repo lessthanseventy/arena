@@ -198,9 +198,7 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     if (m.x <= rect.x or m.x + 1 >= rect.x + rect.w) return;
     if (m.y == foot) {
         var list: [6]keybar.Key = undefined;
-        const at = m.x -| (rect.x + 2);
-        if (at >= app_mod.detailWidth(app.columnRoom()).inner) return;
-        const press = keybar.pressAt(" ", footKeys(&list), at) orelse return;
+        const press = keybar.pressAt(" ", footKeys(&list), m.x -| (rect.x + 2)) orelse return;
         return key(app, press);
     }
     if (m.y <= rect.y or m.y > foot) return;
