@@ -1,5 +1,6 @@
-//! The Claudes list in the middle column: the Claudes working on tickets, today's in-flight rows,
-//! then the Claudes with no ticket under a rule.
+//! The in-flight list in the middle column: a row per ticket in flight, with where to type, its
+//! Claude's tokens and whether it is stuck, then the Claudes with no ticket folded into one line
+//! that opens them.
 const std = @import("std");
 const color = @import("color.zig");
 const theme = @import("theme.zig");
@@ -21,8 +22,8 @@ const isUp = app_mod.isUp;
 const cellCount = draw.cellCount;
 const repoHue = draw.repoHue;
 
-/// A row of the list: a ticket in flight, or a Claude with none.
-const Entry = union(enum) { ticket: usize, other: app_mod.App.Agent };
+/// A row of the list: a ticket in flight, the fold of the Claudes with none, or one of them.
+const Entry = union(enum) { ticket: usize, fold, other: app_mod.App.Agent };
 
 fn tickets_n(app: *const App) usize {
     return (app.board orelse return 0).plan().?.now.len;
@@ -31,13 +32,17 @@ fn tickets_n(app: *const App) usize {
 /// How many rows the list holds.
 fn count(app: *const App) usize {
     var others: [App.max_others]App.Agent = undefined;
-    return tickets_n(app) + app.otherClaudes(&others).len;
+    const rest = app.otherClaudes(&others).len;
+    if (rest == 0) return tickets_n(app);
+    return tickets_n(app) + 1 + if (app.home.?.claudes_others) rest else 0;
 }
 
 fn entryAt(app: *const App, at: usize) ?Entry {
     const n = tickets_n(app);
     if (at < n) return .{ .ticket = at };
-    const other = app.otherAt(at - n) orelse return null;
+    if (at == n and app.otherAt(0) != null) return .fold;
+    if (!app.home.?.claudes_others) return null;
+    const other = app.otherAt(at - n - 1) orelse return null;
     return .{ .other = other };
 }
 
@@ -57,20 +62,24 @@ pub fn open(app: *App) !void {
     view.decided = false;
     view.landing = false;
     view.claudes_pick = 0;
+    view.claudes_others = false;
     view.focus = .plan;
     app.normal = false;
     app.dirty = true;
 }
 
-/// A key with the list open: `j` `k` pick, `⏎` the pane, space the card, `H` hands the ticket
-/// off, `esc` goes back to Doing.
+/// A key with the list open: `j` `k` pick, `⏎` the pane (or opens the fold of Claudes with no
+/// ticket), space the card, `H` hands the ticket off, `esc` folds them again, then goes back.
 pub fn key(app: *App, pressed: []const u8) !void {
     const view = &app.home.?;
     app.dirty = true;
     const total = count(app);
     view.claudes_pick = @min(view.claudes_pick, total -| 1);
     if (isBack(pressed)) {
-        view.claudes = false;
+        if (view.claudes_others) {
+            view.claudes_others = false;
+            view.claudes_pick = @min(view.claudes_pick, count(app) -| 1);
+        } else view.claudes = false;
         return;
     }
     if (isDown(pressed) or isUp(pressed)) {
@@ -94,6 +103,10 @@ pub fn key(app: *App, pressed: []const u8) !void {
                 return;
             }
             try plan_ctl.goNow(app, item);
+        },
+        .fold => if (enter) {
+            view.claudes_others = !view.claudes_others;
+            view.claudes_pick = @min(view.claudes_pick, count(app) -| 1);
         },
         .other => |claude| {
             if (enter) {
@@ -130,7 +143,9 @@ fn paintTicket(app: *App, w: *Writer, r: theme.Roles, item: tickets.NowItem, x0:
     const place = if (held) |at| std.fmt.bufPrint(&place_buf, "{s}:{d}", .{ at.session.name, at.session.wins.items[at.index].index }) catch "" else "";
     var right_buf: [160]u8 = undefined;
     const stage = if (item.paused) "⏸ paused" else if (item.waiting_on != null) "◷ waits" else item.stage orelse item.state;
-    const right = std.fmt.bufPrint(&right_buf, "{s}{s}  {s}  {s}", .{ if (item.stalled != null) "◇ stuck · " else "", stage, place, since }) catch "";
+    var tok_buf: [8]u8 = undefined;
+    const tokens = if (held) |at| draw.tokenCount(&tok_buf, at.session.wins.items[at.index].tokens) else "";
+    const right = std.fmt.bufPrint(&right_buf, "{s}{s}  {s}  {s}  {s}", .{ if (item.stalled != null) "◇ stuck · " else "", stage, tokens, place, since }) catch "";
     const right_x = x0 + ww -| cellCount(right);
     const title_x = x0 + 3 + cellCount(id);
     try bench.say(w, right_x, y, right, if (item.stalled != null) r.you else r.dim, bg, false);
@@ -167,39 +182,33 @@ pub fn paint(app: *App, w: *Writer) !void {
     const given = app.board.?.plan().?;
     var others: [App.max_others]App.Agent = undefined;
     const rest = app.otherClaudes(&others);
-    const total = given.now.len + rest.len;
+    const total = count(app);
     const inner = app_mod.detailWidth(app.columnRoom()).inner;
     const x0 = rect.x + 2;
     const foot = rect.y + rect.h - 1;
     app.grab.window(.{ .x = x0, .y = rect.y + 1, .w = inner, .h = rect.h -| 2 });
-    try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, "doing › Claudes", total, true);
+    try bench.window(w, r, rect.x, rect.y, rect.w - 1, rect.h + 1, "doing › in flight", given.now.len, true);
 
     const body = @as(usize, foot -| rect.y -| 1);
-    const lines = total + @as(usize, if (rest.len > 0) 1 else 0);
-    const pick_line = view.claudes_pick + @as(usize, if (rest.len > 0 and view.claudes_pick >= given.now.len) 1 else 0);
-    const top = @min((pick_line + 1) -| body, lines -| body);
+    const top = @min((view.claudes_pick + 1) -| body, total -| body);
     var y = rect.y + 1;
-    var line: usize = 0;
-    for (0..total) |i| {
-        if (i == given.now.len and rest.len > 0) {
-            if (line >= top and y < foot) {
-                var rule: [48]u8 = undefined;
-                const label = std.fmt.bufPrint(&rule, "── no ticket {d} ", .{rest.len}) catch "";
-                try bench.say(w, x0, y, label, r.dim, r.panel, false);
-                try draw.repeat(w, x0 + cellCount(label), y, "─", inner -| cellCount(label), r.dim, r.panel);
-                y += 1;
-            }
-            line += 1;
-        }
-        defer line += 1;
-        if (line < top or y >= foot) continue;
+    for (top..total) |i| {
+        if (y >= foot) break;
         const picked = i == view.claudes_pick;
         const bg = if (picked) r.raised else r.panel;
         try bench.fill(w, rect.x + 1, y, inner + 2, bg);
         if (picked) try bench.say(w, rect.x + 1, y, "▌", r.accent, bg, true);
-        if (i < given.now.len) try paintTicket(app, w, r, given.now[i], x0, y, inner, bg) else try paintOther(app, w, r, rest[i - given.now.len], x0, y, inner, bg);
+        switch (entryAt(app, i).?) {
+            .ticket => |at| try paintTicket(app, w, r, given.now[at], x0, y, inner, bg),
+            .fold => {
+                var line: [64]u8 = undefined;
+                const words = std.fmt.bufPrint(&line, "{s} {d} Claude{s} with no ticket", .{ if (view.claudes_others) "▾" else "▸", rest.len, if (rest.len == 1) "" else "s" }) catch "";
+                try bench.say(w, x0, y, words, r.dim, bg, false);
+            },
+            .other => |claude| try paintOther(app, w, r, claude, x0, y, inner, bg),
+        }
         y += 1;
     }
-    if (total == 0) try bench.say(w, x0, rect.y + 1, "no Claudes", r.dim, r.panel, false);
-    try bench.say(w, x0, foot, " ⏎ pane   space card   H hand off   esc back ", r.dim, r.panel, false);
+    if (total == 0) try bench.say(w, x0, rect.y + 1, "nothing in flight", r.dim, r.panel, false);
+    try bench.say(w, x0, foot, " ⏎ type   space card   H hand off   esc back ", r.dim, r.panel, false);
 }

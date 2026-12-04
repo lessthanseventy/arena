@@ -146,7 +146,7 @@ fn span(buf: []u8, s: u32) []const u8 {
 }
 
 /// A count of tokens in four cells at most: 840, 84k, 1.2M.
-fn tokenCount(buf: []u8, n: u32) []const u8 {
+pub fn tokenCount(buf: []u8, n: u32) []const u8 {
     if (n == 0) return "";
     return (if (n < 1000)
         std.fmt.bufPrint(buf, "{d}", .{n})

@@ -45,7 +45,7 @@ inner set -p -t alpha:one @arena_claude_since $(date +%s)
 inner new-window -d -t alpha: -n spare sh
 inner set -p -t alpha:spare @arena_claude_since $(date +%s)
 menu v c
-see 'no ticket 1'
+see '1 Claude with no ticket'
 key Escape
 inner kill-window -t alpha:spare
 $bin -L $in plan 7

@@ -50,14 +50,14 @@ const making = @import("making.zig");
 
 const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [32]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips };
 
-/// The head's pieces, in order: the restart and unpushed chips, which come and go, then auto,
-/// the machine, the Claudes, today, Your move, what was decided for the human, the orchestrator
-/// and the menu.
+/// The head's pieces, in order: the restart chip, the unpushed chip (only while a release is
+/// built), auto, the machine, Your move, what is in flight, today, what was decided for the
+/// human, the orchestrator and the menu.
 const head_chip_restart = 0;
 const head_chip_unpushed = 1;
 const head_auto = 2;
 const head_machine = 3;
-const head_claudes = 4;
+const head_claudes = 5;
 const head_decided = 7;
 const head_orch = 8;
 const head_menu = 9;
@@ -130,18 +130,16 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     var head: PlanHead = .{ .pieces = undefined, .keep = 0b11_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
     // what goes first: auto's tools, then the heat chip and the CPU sparkline, then pieces
     const tries = [_]struct { tools: bool, compact: bool, keep: u16 }{
-        .{ .tools = true, .compact = false, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .compact = false, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .compact = true, .keep = 0b10_0100_0111 },
-        .{ .tools = false, .compact = true, .keep = 0b10_0100_0100 },
+        .{ .tools = true, .compact = false, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .compact = false, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1001_1111 },
+        .{ .tools = false, .compact = true, .keep = 0b10_0001_0111 },
+        .{ .tools = false, .compact = true, .keep = 0b10_0001_0100 },
         .{ .tools = false, .compact = true, .keep = 0b10_0000_0100 },
     };
-    var agents: [64]App.Agent = undefined;
-    const claudes_text: []const u8 = if (app.agents(&agents) > 0)
-        std.fmt.bufPrint(&bufs.claudes, "⌸ {d} Claudes", .{app.agents(&agents)}) catch "⌸"
-    else
-        "";
+    const flying = given.now.len;
+    const claudes_text: []const u8 = std.fmt.bufPrint(&bufs.claudes, "{d} in flight", .{flying}) catch "";
     const restart_after = b.restartAfter();
     const chips = plan_ctl.machineChips(app);
     const restart_text: []const u8 = if (b.restart == null or !chips) "" else (if (restart_after.len > 0)
@@ -149,7 +147,10 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     else
         "↻ restarting");
     const stray = win_repos.anyStray(app);
-    const unpushed_text: []const u8 = if (b.unpushed() > 0)
+    // pushes are not nagged about until a release is being built; the repos view always says them
+    const unpushed_text: []const u8 = if (b.release() == null)
+        ""
+    else if (b.unpushed() > 0)
         std.fmt.bufPrint(&bufs.unpushed, "↑ {d} unpushed{s}", .{ b.unpushed(), if (stray) " · ● dirty" else "" }) catch "↑"
     else if (stray)
         "● dirty"
@@ -196,9 +197,9 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = unpushed_text, .style = dim },
             .{ .text = auto, .style = if (pause != null) yours(app) else if (app.auto() != null) autoOn(app) else dim, .chips = auto_chips },
             .{ .text = machine_text, .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim, .chips = machine_chips },
-            .{ .text = claudes_text, .style = dim },
-            .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
+            .{ .text = claudes_text, .style = if (flying > 0) .{} else dim },
+            .{ .text = std.fmt.bufPrint(&bufs.today, "✓ {d} today", .{given.landed_today.count}) catch "", .style = dim },
             .{ .text = decided_text, .style = dim },
             .{ .text = orchPiece(app, &bufs.orch), .style = dim },
             .{ .text = "≡", .style = dim },

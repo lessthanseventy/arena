@@ -326,6 +326,8 @@ pub const HomeView = struct {
     /// The Claudes list fills the middle column, and the one picked in it.
     claudes: bool = false,
     claudes_pick: usize = 0,
+    /// The Claudes with no ticket, folded into one line of the list, are opened under it.
+    claudes_others: bool = false,
     /// The list of what the orchestrator decided for the human fills the middle column, and the one picked.
     decided: bool = false,
     decided_pick: usize = 0,

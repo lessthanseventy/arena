@@ -4255,6 +4255,18 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try std.testing.expect(app.otherAt(0).?.win == &asks);
     try std.testing.expect(app.peekOf(.{ .window = 2 }).?.win == &asks);
 
+    // the Claudes with no ticket are one line; space on it opens nothing, ⏎ opens them under it
+    // and esc folds them again before it leaves the list
+    try app.homeKey(" ");
+    try std.testing.expect(app.home.?.claudes and app.popup == null);
+    try app.homeKey("\r");
+    try std.testing.expect(app.home.?.claudes_others);
+    try app.homeKey("\x1b");
+    try std.testing.expect(app.home.?.claudes and !app.home.?.claudes_others);
+    try app.homeKey("\r");
+    try app.homeKey("j");
+    try eq(@as(usize, 1), app.home.?.claudes_pick);
+
     try app.homeKey(" ");
     try eq(@as(?HomeView, null), app.home);
     try std.testing.expect(app.popup != null and app.popup.?.entry == 2);
@@ -4278,7 +4290,7 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try mouse.onMouse(&app, .{ .code = 0, .x = 0, .y = 0, .release = false });
     try std.testing.expect(app.popup == null);
 
-    app.home = .{ .focus = .plan, .claudes = true };
+    app.home = .{ .focus = .plan, .claudes = true, .claudes_others = true, .claudes_pick = 1 };
     try app.homeKey("\r");
     try std.testing.expect(!app.home.?.claudes);
     try std.testing.expect(app.home != null);
@@ -4869,7 +4881,7 @@ test "restart-pending and a repo's unpushed are chips on the head, not Your move
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
     defer sent.close(std.testing.io);
-    var app = try tryApp(sent, "{\"tickets\":[{\"id\":90,\"repo\":\"zeta\",\"title\":\"Third\",\"status\":\"doing\",\"checks\":[]},{\"id\":91,\"repo\":\"arena\",\"title\":\"First\",\"status\":\"done\",\"checks\":[]},{\"id\":92,\"repo\":\"tlon\",\"title\":\"Second\",\"status\":\"done\",\"checks\":[]}],\"needs_you\":[" ++
+    var app = try tryApp(sent, "{\"tickets\":[{\"id\":90,\"repo\":\"zeta\",\"title\":\"Third\",\"status\":\"doing\",\"checks\":[]},{\"id\":91,\"repo\":\"arena\",\"title\":\"First\",\"status\":\"done\",\"checks\":[]},{\"id\":92,\"repo\":\"tlon\",\"title\":\"Second\",\"status\":\"done\",\"checks\":[]}],\"release\":{\"name\":\"r1\"},\"needs_you\":[" ++
         "{\"id\":\"restart-pending\",\"kind\":\"human\",\"ticket\":null,\"repo\":\"babylon\",\"status\":true,\"text\":\"↻ restart pending: holding new gates until #12, #13 finish\",\"actions\":[]}," ++
         "{\"id\":\"push:arena:abc:0\",\"kind\":\"push\",\"ticket\":null,\"repo\":\"arena\",\"status\":true,\"text\":\"▲ arena: 2 unpushed\",\"actions\":[]}," ++
         "{\"id\":\"push:tlon:def:0\",\"kind\":\"push\",\"ticket\":null,\"repo\":\"tlon\",\"status\":true,\"text\":\"▲ tlon: 1 unpushed\",\"actions\":[]}," ++

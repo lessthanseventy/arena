@@ -2488,6 +2488,26 @@ test "Lately lists what the orchestrator did, a why said once" {
     try std.testing.expect(shot.grid.find(head + 3, 0, 60, "seven landed") == null);
 }
 
+test "the head reads ▲ N, N in flight, ✓ N today, and says unpushed commits only while a release is built" {
+    const need = "{\"id\":\"push:arena:abc:0\",\"kind\":\"push\",\"ticket\":null,\"repo\":\"arena\",\"status\":true,\"text\":\"▲ arena: 3 unpushed\",\"actions\":[]}";
+    const plan = "\"plan\":{\"now\":[{\"ticket\":1,\"repo\":\"arena\",\"state\":\"building\"},{\"ticket\":2,\"repo\":\"arena\",\"state\":\"building\"}],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":4,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}";
+    var plain = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"needs_you\":[" ++ need ++ "]," ++ plan);
+    defer plain.deinit();
+    var shot = try planGridOn(&plain, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(shot.grid.find(0, 0, 120, "unpushed") == null);
+    try std.testing.expect(shot.grid.find(0, 0, 120, "2 in flight") != null);
+    const at_in = shot.grid.find(0, 0, 120, "2 in flight").?;
+    const at_today = shot.grid.find(0, 0, 120, "✓ 4 today").?;
+    try std.testing.expect(at_in < at_today);
+
+    var built = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"release\":{\"name\":\"r1\"},\"needs_you\":[" ++ need ++ "]," ++ plan);
+    defer built.deinit();
+    var with_release = try planGridOn(&built, 120, .making);
+    defer with_release.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(with_release.grid.find(0, 0, 120, "↑ 3 unpushed") != null);
+}
+
 test "the plan's head says why the orchestrator's start failed, a reason of some length whole" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[],"orchestrator":{"on":true,"running":false,"failed":"no claude on PATH at all, none"},
@@ -2840,8 +2860,8 @@ test "with the statusline on, Plan's head draws auto's slots, the gates, the CPU
     app.statusline = true;
     app.load_seen.take(0, 20);
     app.heat_seen.take(0, 99);
-    app.term_w = 160;
-    app.view_w = 160;
+    app.term_w = 180;
+    app.view_w = 180;
     app.home = .{ .alone = false, .focus = .plan };
     app.side_folded = true;
     var buf: [1 << 17]u8 = undefined;
