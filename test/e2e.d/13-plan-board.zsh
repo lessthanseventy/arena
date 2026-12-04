@@ -40,7 +40,7 @@ check "the plan opens on Making: the tabs in the border of one frame, under it p
 check "the first panel says for what, each open goal and what is in no goal" see 'for what'
 check "the second says where the tickets are" see 'where it is'
 check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want ─ Making ─ Made ─ Lately ─+╮'
-check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ being made'
+check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ Claude'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
 check "the head counts what is working now by kind, apart from what waits" see 'running 1 gate · 1 review · 1 Claude · waiting 2'
 check "a ticket queued for the gate says its slot, a parked one what it waits on, an active one its work" see '#706 +Queued one.*gate slot, 2nd'
