@@ -3096,3 +3096,37 @@ test "a ref's cue keeps the ground the frame drew it on, and the inverse of a pi
         try std.testing.expectEqual(paint.inverse, std.mem.indexOf(u8, cue_sgr, ";7") != null);
     }
 }
+
+/// Making on `board` with the pick on the first line of "for what", the panel having the keys.
+fn makingPicked(board: *tickets.Board) !Shot {
+    var shot = try planGridOn(board, 120, .making);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const home = &shot.app.home.?;
+    home.plan_pick = while (home.plan_pick < sheet.n) : (home.plan_pick += 1) {
+        const at = @import("draw_making.zig").pickedLine(&shot.app, &sheet) orelse continue;
+        if (at.panel == .goals and at.line == 0) break home.plan_pick;
+    } else return error.NoGoalsLine;
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&shot.app, &out, shot.app.home.?);
+    shot.grid = try bench.Grid.init(out.buffered());
+    return shot;
+}
+
+test "Making's picked line is a bar across its panel with a ▌ while the panel has the keys, and keeps its bar once the list under has them" {
+    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
+    defer board.deinit();
+    const r = bench.roles();
+    for ([_]bool{ false, true }) |deep| {
+        var shot = if (deep) try planGridInto(&board, 120, .making, .goals, 0) else try makingPicked(&board);
+        defer shot.app.grab.deinit(std.testing.allocator);
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+        const box = draw_tabs.makingLayout(&shot.app, &sheet).?.boxes[0];
+        const y = box.y + 1;
+        for (box.x + 1..box.x + box.w - 1) |x| try std.testing.expectEqual(r.raised, shot.grid.bgs[y][x]);
+        try std.testing.expectEqual(@as(u21, '▌'), shot.grid.cps[y][box.x + 1]);
+        try std.testing.expectEqual(r.panel, shot.grid.bgs[y + 1][box.x + 3]);
+    }
+}
