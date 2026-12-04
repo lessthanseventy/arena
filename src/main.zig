@@ -46,6 +46,10 @@ var saved_tty: ?posix.termios = null;
 
 pub const panic = std.debug.FullPanic(panicRestoring);
 
+/// stderr is arena's screen: a library's log line (ghostty-vt's unimplemented modes) would be drawn
+/// over it, so logs go to a file. Tests keep std's logger, which fails a test on an unexpected error.
+pub const std_options: std.Options = if (@import("builtin").is_test) .{} else .{ .logFn = @import("logfile.zig").log };
+
 /// Where a stack trace looks for debug info kept apart from a binary: not debuginfod's cache,
 /// whose empty file for a library it found nothing for makes std's trace panic in mmap.
 pub fn std_options_elf_debug_info_search_paths(exe_path: []const u8) std.debug.ElfFile.DebugInfoSearchPaths {
@@ -1227,6 +1231,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
 }
 
 test {
+    _ = @import("logfile.zig");
     _ = @import("statusline.zig");
     _ = @import("app.zig");
     _ = @import("snapshot.zig");
