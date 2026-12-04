@@ -36,5 +36,5 @@
  ││   ◆ #1136 Plan #1135: Idea: a small…           ◌○○○ ◷ waiting for the…    now ││                                                    ││
  ││   ◆ #1117 A check row in Your move opens what… arena   ◐○○○ being made    now ││                                                    ││
  │╰──────────────────────────────────────────────────────────────────── ↓ 2 more ─╯╰────────────────────────────────────────────────────╯│
- ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo   R refs ────────────────────────────────────────────────────────────────────────╯
+ ╰ ⌃space menu   ⏎ into the list   h l panel   [ ] repo   # refs ────────────────────────────────────────────────────────────────────────╯
 

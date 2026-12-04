@@ -25,6 +25,7 @@ const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const leader = @import("leader.zig");
 const modal_ctl = @import("modal_ctl.zig");
+const keybar = @import("keybar.zig");
 const Writer = std.Io.Writer;
 const App = app_mod.App;
 const Session = model.Session;
@@ -6371,7 +6372,7 @@ test "a ref inside a row is what the pointer rests on and a click goes to, ahead
     try std.testing.expectEqual(@as(u32, 9), view.making_goal);
 }
 
-test "R puts the keys on a ref, R again on the next, ⏎ goes to it, and esc lets go" {
+test "# puts the keys on a ref, # again on the next, ⏎ goes to it, and esc lets go" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -6388,21 +6389,21 @@ test "R puts the keys on a ref, R again on the next, ⏎ goes to it, and esc let
     defer app.board_dir = null;
     const view = &app.home.?;
     try drawnRow(&app, 4, 5, "waits on #2 · goal ◆ #9");
-    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, "#");
     try std.testing.expectEqual(@as(?usize, 0), app.ref_on);
-    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, "#");
     try std.testing.expectEqual(@as(?usize, 1), app.ref_on);
     try plan_ctl.planKey(&app, "\x1b");
     try std.testing.expectEqual(@as(?usize, null), app.ref_on);
-    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, "#");
     try plan_ctl.planKey(&app, " ");
     try std.testing.expectEqual(@as(?App.Look, .{ .ticket = 2 }), app.look);
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(@as(?usize, null), app.ref_on);
     try std.testing.expectEqual(@as(?u32, 2), view.detail);
     view.detail = null;
-    try plan_ctl.planKey(&app, "R");
-    try plan_ctl.planKey(&app, "R");
+    try plan_ctl.planKey(&app, "#");
+    try plan_ctl.planKey(&app, "#");
     try plan_ctl.planKey(&app, " ");
     try std.testing.expectEqual(@as(?App.Look, .{ .goal = 9 }), app.look);
     try plan_ctl.planKey(&app, "\r");
@@ -6431,7 +6432,7 @@ test "a ref drawn in an open card is hovered, clicked and reached by R and ⏎ a
     app.hoverLook(.{ .code = 35, .x = 4 + 7, .y = 5, .release = false });
     try std.testing.expectEqual(@as(?App.Look, .{ .ticket = 2 }), app.look_rest);
 
-    try modal_ctl.modalKey(&app, "R");
+    try modal_ctl.modalKey(&app, "#");
     try modal_ctl.modalKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, 2), view.detail);
 
@@ -6443,4 +6444,50 @@ test "a ref drawn in an open card is hovered, clicked and reached by R and ⏎ a
     try std.testing.expect(try mouse.homeMouse(&app, .{ .code = 0, .x = 4 + 18, .y = 5, .release = false }));
     try std.testing.expectEqual(@as(?u32, null), view.detail);
     try std.testing.expectEqual(@as(u32, 9), view.making_goal);
+}
+
+test "# is a ref key on every tab, the Machine tab's R staying its shell action, and the foot names it" {
+    var app = try refsApp();
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    app.side_folded = true;
+    try drawnRow(&app, 4, 5, "waits on #2");
+    var keys_buf: [16]keybar.Key = undefined;
+    for ([_]tabs.Tab{ .making, .machine }) |tab| {
+        plan_ctl.showTab(&app, tab);
+        app.ref_on = null;
+        try std.testing.expect(hasFootKey(draw_tabs.keysOf(&app, null, app.home.?, &keys_buf), "#", "refs"));
+        try plan_ctl.planKey(&app, "#");
+        try std.testing.expectEqual(@as(?usize, 0), app.ref_on);
+        try std.testing.expect(hasFootKey(draw_tabs.keysOf(&app, null, app.home.?, &keys_buf), "⏎", "go to it"));
+    }
+    app.grab.begin();
+    app.ref_on = null;
+    try plan_ctl.planKey(&app, "#");
+    try std.testing.expectEqual(@as(?usize, null), app.ref_on);
+}
+
+fn hasFootKey(foot: []const keybar.Key, key: []const u8, label: []const u8) bool {
+    for (foot) |k| if (std.mem.eql(u8, k.key, key) and std.mem.eql(u8, k.label, label)) return true;
+    return false;
+}
+
+test "a ref in a Claude pane's own text is not hovered, and esc in a card's withdraw prompt still cancels it" {
+    var app = try refsApp();
+    defer app.board.?.deinit();
+    defer app.grab.deinit(std.testing.allocator);
+    app.side_folded = true;
+    app.now = 1000;
+    app.grab.begin();
+    app.grab.pane(.{ .x = 0, .y = 0, .w = 190, .h = 38 });
+    app.grab.programText();
+    try app.grab.row(std.testing.allocator, 4, 5, "fixes #2", null);
+    app.hoverLook(.{ .code = 35, .x = 4 + 7, .y = 5, .release = false });
+    try std.testing.expectEqual(@as(?App.Look, null), app.look_rest);
+
+    app.home.?.detail = 1;
+    app.home.?.withdrawing = true;
+    app.ref_on = 0;
+    try modal_ctl.modalKey(&app, "\x1b");
+    try std.testing.expect(!app.home.?.withdrawing);
 }

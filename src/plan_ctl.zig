@@ -226,6 +226,7 @@ fn closeGone(app: *App) bool {
 }
 
 pub fn setBoard(app: *App, text: ?[]const u8) !void {
+    app.ref_on = null;
     var failed: ?anyerror = null;
     var fresh: ?tickets.Board = if (text) |t| tickets.Board.parse(app.gpa, t) catch |err| no: {
         failed = err;
@@ -1341,15 +1342,14 @@ fn enterGoal(app: *App, id: u32) bool {
     return false;
 }
 
-/// `R` puts the keys on the next ref drawn, wrapping; with them on one, ⏎ goes to it, space
+/// `#` puts the keys on the next ref drawn, wrapping; with them on one, ⏎ goes to it, space
 /// peeks it and esc lets go. Any other key lets go and is the plan's own. Whether it took the key.
 pub fn refKey(app: *App, key: []const u8) !bool {
     var found: [64]grab_mod.Ref = undefined;
     const n = app.grab.refs(&found);
     const is = anyKey;
-    // the Machine tab's shell action has the R
-    if (is(key, &.{"R"}) and tabShown(app) != .machine) {
-        app.ref_on = if (n == 0) null else if (app.ref_on) |at| (at + 1) % n else 0;
+    if (is(key, &.{"#"}) and n > 0) {
+        app.ref_on = if (app.ref_on) |at| (at + 1) % n else 0;
         app.dirty = true;
         return true;
     }

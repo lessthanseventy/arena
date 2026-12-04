@@ -94,6 +94,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             return true;
         }
         if (m.leftPress() and try win_foot.click(app, m)) return true;
+        if (m.leftPress()) if (app.grab.refAt(.{ .x = m.x, .y = m.y })) |ref| if (try plan_ctl.goToRef(app, ref)) return true;
         if (try win_top.mouse(app, m)) return true;
         if (m.leftPress() and try win_feed.click(app, m)) return true;
 

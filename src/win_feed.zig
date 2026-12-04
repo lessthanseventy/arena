@@ -458,6 +458,35 @@ fn benchTryRow(app: *const App, w: *Writer, pen: *draw.Pen, r: theme.Roles, f: *
 
 /// Row `row` of the feed atop the orchestrator's column, `inner` cells wide: its line, or past
 /// them, the rule under it.
+/// How many cells of feed row `row` come before its text, as `feedRow` draws it; none when the
+/// row's text is not drawn as one run (a try's steps and buttons).
+pub fn textStart(app: *const App, f: *const feed.Feed, row: usize) ?usize {
+    const line = f.line(row);
+    if (app.roles != null) switch (line.kind) {
+        .item => {
+            const need = if (line.need) |at| app.board.?.needsYou()[at] else null;
+            const kind = if (need) |n| n.kind else "";
+            const eql = std.mem.eql;
+            var at: usize = 3;
+            if (eql(u8, kind, "ask")) at += cellCount("asks") + 2 else if (eql(u8, kind, "sent_back") or eql(u8, kind, "sendback")) at += cellCount("sent back") + 2 else if (eql(u8, kind, "proposal")) at += cellCount("proposal") + 2 else if (kind.len > 0) at += cellCount(kind) + 2;
+            if (need) |n| if (n.ticket) |id| if (std.mem.indexOfScalar(u8, line.text, '#') == null) {
+                var buf: [64]u8 = undefined;
+                at += cellCount(std.fmt.bufPrint(&buf, "#{d} {s} ", .{ id, n.repo }) catch "");
+            };
+            return at;
+        },
+        .refused, .flying => return 3,
+        .buttons, .move_head, .try_head, .try_title, .try_machine, .try_step, .try_buttons => return null,
+        else => {},
+    };
+    return switch (line.kind) {
+        .try_head, .try_title, .try_machine, .try_step, .try_buttons => null,
+        .item => 3,
+        .buttons, .refused, .flying => 7,
+        else => 1,
+    };
+}
+
 pub fn feedRow(app: *const App, w: *Writer, pen: *draw.Pen, f: *const feed.Feed, row: usize, inner: u16) !void {
     const dim = draw.ink(app, "dim", 8);
     if (row < f.count()) if (app.roles) |r| switch (f.line(row).kind) {

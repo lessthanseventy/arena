@@ -10,6 +10,7 @@ const draw = @import("draw.zig");
 const bench = @import("parts.zig");
 const text_mod = @import("text.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const grab_mod = @import("grab.zig");
 const app_mod = @import("app.zig");
 const App = app_mod.App;
 const CardHead = App.CardHead;
@@ -637,6 +638,18 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             x += button.width() + 1;
         }
     }
+        var drawn: [1]grab_mod.Ref = undefined;
+        if (n < out.len and app.grab.refs(&drawn) > 0) {
+            const button: ModalButton = if (app.ref_on != null)
+                .{ .action = .refs, .key = "⏎", .label = "go to it", .x = x, .y = foot }
+            else
+                .{ .action = .refs, .key = "#", .label = "refs", .x = x, .y = foot };
+            if (x + button.width() <= right) {
+                out[n] = button;
+                n += 1;
+                x += button.width() + 1;
+            }
+        }
     if (modalCard(app)) |card| if (card.status == .done and n < out.len and !keyTaken(out[0..n], "r")) {
         const button: ModalButton = .{ .action = .{ .card = .reopen }, .key = "r", .label = "reopen", .x = x, .y = foot };
         if (x + button.width() <= right) {
@@ -770,6 +783,7 @@ fn claudeKey(app: *const App, card: *const tickets.Card) []const u8 {
 pub fn pressModal(app: *App, action: ModalAction) !void {
     const view = &app.home.?;
     switch (action) {
+        .refs => _ = try plan_ctl.refKey(app, if (app.ref_on != null) "\r" else "#"),
         .close => {
             view.detail = null;
             app.checkCancel();
@@ -941,9 +955,9 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     // the gate's view names no reopen key, so none acts there
     if (!view.gate) for (reopen_keys, 0..) |_, i| if (is(key, &.{reopen_keys[i .. i + 1]}) and !needHasKey(app, reopen_keys[i .. i + 1])) return pressModal(app, .{ .reopen_ask = @intCast(i) });
     const was_withdrawing = view.withdrawing;
-    if (try plan_ctl.refKey(app, key)) return;
     view.withdrawing = false;
     if (view.reopening) return pressModal(app, if (is(key, &.{"y"})) .{ .card = .reopen } else .reopen_no);
+    if (!was_withdrawing and try plan_ctl.refKey(app, key)) return;
     if (!view.gate and is(key, &.{" "})) if (modalCard(app)) |card| if (card.status == .done) {
         view.body_open = !view.body_open;
         view.detail_scroll = 0;

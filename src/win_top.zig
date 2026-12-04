@@ -172,6 +172,45 @@ pub const Body = struct {
     pulse: ?*const Pulse = null,
 };
 
+/// What the column's slot draws as text, recorded for the frame's grab: each pulse line, and the
+/// feed's lines that are one run of text, at the cells `paint` puts them in, so a `#N` in either
+/// is a target.
+pub fn record(app: *App, left: u16) !void {
+    if (!app.topShown() or app.view_w < 6) return;
+    var f: feed.Feed = undefined;
+    var p: Pulse = undefined;
+    const body = bodyOf(app, &f, &p);
+    const rows = slot(app);
+    app.grab.pane(.{ .x = left + 1, .y = feed_y, .w = app.view_w - 2, .h = rows });
+    const inner: usize = app.view_w - 2;
+    for (0..rows) |line| {
+        const y: u16 = @intCast(line + feed_y);
+        var full: [512]u8 = undefined;
+        var cut: [512]u8 = undefined;
+        if (body.pulse) |pulse| {
+            const at = app.pulse_top + line;
+            if (at >= pulse.n) break;
+            const text = draw.clipMark(&cut, pulseSaid(&full, app, pulse.rows[at]), inner -| 2);
+            try app.grab.row(app.gpa, left + 2, y, text, null);
+        } else if (body.feed) |feed_| {
+            if (line >= feed_.count()) break;
+            const start = win_feed.textStart(app, feed_, line) orelse continue;
+            if (start + 1 >= inner) continue;
+            const text = draw.clipMark(&cut, feed_.line(line).text, inner - start - 1);
+            try app.grab.row(app.gpa, left + 1 + @as(u16, @intCast(start)), y, text, null);
+        }
+    }
+}
+
+/// A pulse row as its line says it: the time, its why and what it did.
+fn pulseSaid(buf: []u8, app: *const App, r: Row) []const u8 {
+    var time: [5]u8 = undefined;
+    return (if (r.why.len > 0)
+        std.fmt.bufPrint(buf, "{s} {s} → {s}", .{ clock(&time, app, r.at), r.why, r.what })
+    else
+        std.fmt.bufPrint(buf, "{s} {s}", .{ clock(&time, app, r.at), r.what })) catch buf[0..0];
+}
+
 /// The body of the tab shown, built once for the column.
 pub fn bodyOf(app: *const App, f: *feed.Feed, p: *Pulse) Body {
     if (current(app) == .pulse) {

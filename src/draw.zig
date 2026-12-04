@@ -701,6 +701,8 @@ pub fn screen(app: *App, w: *Writer, what: What) !?Cursor {
         try draw_strip.modeRow(app, w);
     } else if (app.home) |view| {
         draw_plan.column_cursor = null;
+        // recorded first: a window the plan draws over it takes its cells
+        if (app.sideShown() or app.sided()) try win_top.record(app, app.term_w - app.view_w);
         if (!app.columnAlone()) try draw_plan.planView(app, w, view);
         try draw_strip.modeRow(app, w);
         // the orchestrator's window beside it, once arena is in its session

@@ -938,7 +938,7 @@ fn rowWidth(app: *const App, row: sheets.Row) usize {
 }
 
 /// The keys of the bottom border, for the row picked.
-fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out: *[16]keybar.Key) []keybar.Key {
+pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out: *[16]keybar.Key) []keybar.Key {
     var n: usize = 0;
     const add = struct {
         fn one(list: *[16]keybar.Key, at: *usize, key: []const u8, label: []const u8, press: []const u8) void {
@@ -1003,7 +1003,7 @@ fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView, out
     if (app.ref_on != null) {
         add(out, &n, "⏎", "go to it", "\r");
         add(out, &n, "space", "peek", " ");
-    } else if (plan_ctl.tabShown(app) != .machine) add(out, &n, "R", "refs", "R");
+    } else add(out, &n, "#", "refs", "#");
     if (app.side_more) add(out, &n, "pgdn", "more", plan_ctl.page_down);
     if (app.side_scroll > 0) add(out, &n, "pgup", "back", plan_ctl.page_up);
     return out[0..n];

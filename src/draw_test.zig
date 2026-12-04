@@ -2950,3 +2950,38 @@ test "a Making row nothing works on is drawn dim, one a Claude works on in the t
         try std.testing.expectEqual(case.lit, (last_text orelse 0) > (last_dim orelse 0));
     }
 }
+
+test "a #N in the pulse's lines and in the feed's items is recorded where it is drawn, a target on the column" {
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"orchestrator":{"on":true,"running":true},"pulse":[
+        \\{"at":"2026-11-29T19:08:00Z","ticket":9,"why":"","project":null,"what":"#9 to done"}]}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 140;
+    app.top_tab = .pulse;
+    try frame(&app, &out, .all);
+    const left = app.term_w - app.view_w;
+    const at = app.grab.refAt(.{ .x = left + 2 + 6, .y = win_top.feed_y }) orelse return error.NoRef;
+    try std.testing.expectEqual(@as(u32, 9), at.id);
+    try std.testing.expect(app.grab.refAt(.{ .x = left + 2, .y = win_top.feed_y }) == null);
+
+    var asks = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[
+        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
+        \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}]}
+    );
+    defer asks.deinit();
+    var other = homeApp(&asks);
+    defer other.grab.deinit(std.testing.allocator);
+    other.top_tab = .move;
+    out = .fixed(&buf);
+    try frame(&other, &out, .all);
+    var all: [8]@import("grab.zig").Ref = undefined;
+    const n = other.grab.refs(&all);
+    try std.testing.expect(n >= 1);
+    try std.testing.expectEqual(@as(u32, 16), all[n - 1].id);
+}
