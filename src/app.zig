@@ -4544,7 +4544,7 @@ pub const App = struct {
                         app.home.?.focus = .plan;
                         try plan_ctl.planDo(app, item.press);
                         // a ticket is moved a place at a time: the menu stays for the next
-                        if (anyKey(item.press, &.{ "J", "K" })) app.openLeader(.ticket);
+                        if (anyKey(item.press, &.{ plan_ctl.menu_press ++ "down", plan_ctl.menu_press ++ "up" })) app.openLeader(.ticket);
                     },
                     .new_goal => {
                         if (app.home == null) try app.goHome();

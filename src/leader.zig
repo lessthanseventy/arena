@@ -89,13 +89,13 @@ const List = struct {
     }
 
     /// An item that presses `press` in the plan, to be had when `on`.
-    fn plan(l: *List, icon: []const u8, label: []const u8, key: u8, press: []const u8, on: bool) void {
-        l.add(.{ .icon = icon, .label = label, .key = key, .action = .plan, .press = press, .off = !on });
+    fn plan(l: *List, icon: []const u8, label: []const u8, key: u8, comptime name: []const u8, on: bool) void {
+        l.add(.{ .icon = icon, .label = label, .key = key, .action = .plan, .press = plan_ctl.menu_press ++ name, .off = !on });
     }
 
     /// `plan`, saying `why` when it is not to be had.
-    fn planOr(l: *List, icon: []const u8, label: []const u8, key: u8, press: []const u8, on: bool, why: []const u8) void {
-        l.add(.{ .icon = icon, .label = label, .key = key, .action = .plan, .press = press, .off = !on, .why = why });
+    fn planOr(l: *List, icon: []const u8, label: []const u8, key: u8, comptime name: []const u8, on: bool, why: []const u8) void {
+        l.add(.{ .icon = icon, .label = label, .key = key, .action = .plan, .press = plan_ctl.menu_press ++ name, .off = !on, .why = why });
     }
 
     fn sub(l: *List, label: []const u8, key: u8, group: menu.Group) void {
@@ -116,9 +116,9 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
                     .idea => "Plan it",
                     .need, .entry => "Open it",
                     else => "Start it",
-                }, '\r', "\r", true);
+                }, '\r', "enter", true);
             }
-            if (p.is(&.{ .now, .next, .todo, .step, .goal, .backlog, .made, .entry })) l.plan("▢", "Its card", ' ', " ", true);
+            if (p.is(&.{ .now, .next, .todo, .step, .goal, .backlog, .made, .entry })) l.plan("▢", "Its card", ' ', "card", true);
             const first = l.n;
             l.sub("Ticket", 't', .ticket);
             l.sub("Session", 's', .session);
@@ -127,61 +127,61 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.sub("Window", 'w', .window);
             l.sub("View", 'v', .view);
             l.sub("Babylon", 'b', .babylon);
-            l.plan("◈", "The orchestrator", 'o', "o", true);
+            l.plan("◈", "The orchestrator", 'o', "orchestrator", true);
             l.add(.{ .icon = "/", .label = "Go to anything", .key = '.', .action = .jump });
             out[first].group = first > 0;
             out[first + 4].column = true;
         },
         .ticket => {
             const moves = p.is(&.{ .next, .todo }) or p.in_next;
-            l.planOr("!", "Priority", 'p', "p", p.has(.priority), "only a ticket still open");
-            l.planOr("✎", "Edit", 'e', "e", p.has(.edit) or p.idea, "only a ticket not yet done");
-            l.planOr("→", "Into a goal", 'a', "a", p.has(.goal) and p.is(&.{ .step, .todo, .next, .entry }), "only a ticket to do");
-            l.planOr("○", "To to-do", 't', "t", p.has(.to_todo), "only from the backlog");
+            l.planOr("!", "Priority", 'p', "priority", p.has(.priority), "only a ticket still open");
+            l.planOr("✎", "Edit", 'e', "edit", p.has(.edit) or p.idea, "only a ticket not yet done");
+            l.planOr("→", "Into a goal", 'a', "into_goal", p.has(.goal) and p.is(&.{ .step, .todo, .next, .entry }), "only a ticket to do");
+            l.planOr("○", "To to-do", 't', "to_todo", p.has(.to_todo), "only from the backlog");
             if (p.is(&.{.made})) {
-                l.planOr("✔", "It works", 'y', "y", true, "");
-                l.planOr("✗", "It is not right", 'n', "n", true, "");
-            } else l.planOr("◇", "To next", 'n', "w", p.has(.to_next), "only a ticket to do");
-            l.planOr("◆", "To the top of next", 'N', "W", p.has(.to_next), "only a ticket to do");
-            l.planOr("−", "Out of next", 'o', "x", p.is(&.{.next}) or p.in_next, "it is not in next");
-            l.planOr("↓", "Move down", 'j', "J", moves, "only a row in next or to do");
-            l.planOr("↑", "Move up", 'k', "K", moves, "only a row in next or to do");
-            l.planOr("×", "Close", 'x', ">", p.has(.close), "only a ticket to do");
-            l.planOr("‹", "Reopen", 'r', "<", p.has(.reopen), "only a ticket that is done");
-            l.planOr("×", "Withdraw", 'w', "x", p.idea, "only an idea");
-            l.planOr("×", "Withdraw from the pipeline", 'd', "w", p.has(.pull), "only a ticket in the pipeline");
-            l.planOr("⇡", "Bump in the pipeline", 'b', "b", p.has(.bump), "only a ticket queued in the pipeline");
-            l.planOr("↶", if (app.undo) |*undo| undo.said() else "Put it back", 'u', "u", app.next_undo != null or app.undo != null, "nothing to put back");
-            l.planOr("+", "New ticket", '+', "+", p.goal or p.is(&.{.todo}), "pick a goal or a to-do");
-            l.planOr("✎", "Comment", 'c', "C", p.ticket, "only a ticket");
-            l.planOr("?", "Comment, must answer", 'q', "Q", p.ticket, "only a ticket");
-            l.planOr("!", "Comment, must change", 'f', "F", p.ticket, "only a ticket");
+                l.planOr("✔", "It works", 'y', "works", true, "");
+                l.planOr("✗", "It is not right", 'n', "not_right", true, "");
+            } else l.planOr("◇", "To next", 'n', "to_next", p.has(.to_next), "only a ticket to do");
+            l.planOr("◆", "To the top of next", 'N', "top_of_next", p.has(.to_next), "only a ticket to do");
+            l.planOr("−", "Out of next", 'o', "out_of_next", p.is(&.{.next}) or p.in_next, "it is not in next");
+            l.planOr("↓", "Move down", 'j', "down", moves, "only a row in next or to do");
+            l.planOr("↑", "Move up", 'k', "up", moves, "only a row in next or to do");
+            l.planOr("×", "Close", 'x', "close", p.has(.close), "only a ticket to do");
+            l.planOr("‹", "Reopen", 'r', "reopen", p.has(.reopen), "only a ticket that is done");
+            l.planOr("×", "Withdraw", 'w', "withdraw", p.idea, "only an idea");
+            l.planOr("×", "Withdraw from the pipeline", 'd', "pull", p.has(.pull), "only a ticket in the pipeline");
+            l.planOr("⇡", "Bump in the pipeline", 'b', "bump", p.has(.bump), "only a ticket queued in the pipeline");
+            l.planOr("↶", if (app.undo) |*undo| undo.said() else "Put it back", 'u', "undo", app.next_undo != null or app.undo != null, "nothing to put back");
+            l.planOr("+", "New ticket", '+', "new", p.goal or p.is(&.{.todo}), "pick a goal or a to-do");
+            l.planOr("✎", "Comment", 'c', "comment", p.ticket, "only a ticket");
+            l.planOr("?", "Comment, must answer", 'q', "comment_answer", p.ticket, "only a ticket");
+            l.planOr("!", "Comment, must change", 'f', "comment_change", p.ticket, "only a ticket");
             // a Made pick has "It works" and "It is not right" where the others have "To next"
             const made: usize = if (p.is(&.{.made})) 1 else 0;
             for ([_]usize{ 7, 9, 14, 16 }) |first| out[first + made].group = true;
         },
         .session => {
-            l.planOr("→", "Go to its pane", 'g', "\r", p.is(&.{.now}), "no Claude is on it");
+            l.planOr("→", "Go to its pane", 'g', "enter", p.is(&.{.now}), "no Claude is on it");
             // on whatever is picked: one that cannot be given or handed off says why
-            l.plan("⇢", "Give", 'G', "G", true);
-            l.plan("⇠", "Hand off", 'h', "H", true);
+            l.plan("⇢", "Give", 'G', "give", true);
+            l.plan("⇠", "Hand off", 'h', "handoff", true);
             l.add(.{ .icon = "/", .label = "Go to…", .key = '/', .action = .jump, .group = true });
             l.add(.{ .icon = "×", .label = "Close window", .key = 'x', .action = .close_window, .off = app.home != null, .why = "the plan is no window" });
         },
         .goal => {
-            l.planOr("▶", "Drive", 'd', "d", p.is(&.{.goal}), "pick a goal");
-            l.planOr("+", "New step", 's', "+", p.goal, "pick a goal or one of its steps");
-            l.planOr("◇", "Plan it", 'p', "\r", p.idea, "only an idea");
+            l.planOr("▶", "Drive", 'd', "drive", p.is(&.{.goal}), "pick a goal");
+            l.planOr("+", "New step", 's', "new", p.goal, "pick a goal or one of its steps");
+            l.planOr("◇", "Plan it", 'p', "enter", p.idea, "only an idea");
             const whole = p.is(&.{ .goal, .idea });
-            l.planOr("◇", "To next", 'N', "w", whole, "only a goal or an idea");
-            l.planOr("○", "To to-do", 't', "t", whole, "only a goal or an idea");
-            l.planOr("−", "To backlog", 'b', "b", whole, "only a goal or an idea");
+            l.planOr("◇", "To next", 'N', "to_next", whole, "only a goal or an idea");
+            l.planOr("○", "To to-do", 't', "to_todo", whole, "only a goal or an idea");
+            l.planOr("−", "To backlog", 'b', "to_backlog", whole, "only a goal or an idea");
             l.add(.{ .icon = "+", .label = "New goal", .key = 'n', .action = .new_goal, .group = true });
         },
         .pane => {
-            l.plan("▲", "Needs you", 'n', "N", true);
-            l.plan("≡", "The list", 'l', "T", true);
-            l.plan("◈", "The orchestrator", 'o', "o", true);
+            l.plan("▲", "Needs you", 'n', "needs", true);
+            l.plan("≡", "The list", 'l', "list", true);
+            l.plan("◈", "The orchestrator", 'o', "orchestrator", true);
             l.plan("▲", "The drawer's feed", 'f', "feed", true);
             const terminal = if (app.home) |view| view.claude != null or app.sideFocused() else true;
             if (app.normal) {
@@ -193,22 +193,22 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
         },
         .window => return &menu.main,
         .view => {
-            l.plan("◇", "Scope", 'r', "r", true);
-            l.plan("/", "Find", '/', "/", true);
-            l.plan("?", "The keys", '?', "?", true);
-            l.plan("≡", "What the marks mean", 'm', "??", true);
+            l.plan("◇", "Scope", 'r', "scope", true);
+            l.plan("/", "Find", '/', "find", true);
+            l.plan("?", "The keys", '?', "help", true);
+            l.plan("≡", "What the marks mean", 'm', "marks", true);
             l.add(.{ .icon = "▦", .label = "Overview", .key = 'o', .action = .overview, .group = true });
-            l.plan("↑", "The repos", 'u', "u", true);
-            l.plan("◈", "The Claudes", 'c', "c", true);
-            l.plan("◇", "What was decided for you", 'D', "D", true);
-            l.plan("⇉", "The landing queue", 'L', "L", true);
-            l.plan("⚙", "Settings", ',', ",", true);
-            l.plan("▏", "Fold the side", '`', "`", true);
+            l.plan("↑", "The repos", 'u', "repos", true);
+            l.plan("◈", "The Claudes", 'c', "claudes", true);
+            l.plan("◇", "What was decided for you", 'D', "decided", true);
+            l.plan("⇉", "The landing queue", 'L', "landing", true);
+            l.plan("⚙", "Settings", ',', "settings", true);
+            l.plan("▏", "Fold the side", '`', "fold_side", true);
         },
         .babylon => {
             l.add(.{ .icon = "◐", .label = if (app.auto() != null) "Auto off" else "Auto on", .key = 'a', .action = .auto });
-            l.plan("✓", "The gate", 'g', "g", true);
-            l.plan("↑", "Push, in the repos", 'p', "u", true);
+            l.plan("✓", "The gate", 'g', "gate", true);
+            l.plan("↑", "Push, in the repos", 'p', "repos", true);
             l.add(.{ .icon = "!", .label = "Report this", .key = '!', .action = .report, .group = true });
         },
     }

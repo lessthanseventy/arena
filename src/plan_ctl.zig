@@ -1048,6 +1048,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     app.asking = null;
+    if (std.mem.startsWith(u8, key, menu_press)) return planMenu(app, key[menu_press.len..]);
     if (is(key, &.{"u"}) and try undoNext(app)) return;
     if (is(key, &.{"u"})) if (app.undo) |undo| {
         return app.tellBabylon("{s}", .{undo.cmd()});
@@ -1095,48 +1096,19 @@ pub fn planDo(app: *App, key: []const u8) !void {
         leaveDeep(view);
         return stepRepo(app, is(key, &.{"]"}));
     }
-    if (is(key, &.{"+"})) {
-        if (deepEpic(view, picked)) |epic| return newTicketIn(app, epic);
-        if (picked) |row| if (row.kind == .todo) return newTicket(app);
-        return openGoal(app);
-    }
+    if (is(key, &.{"+"})) return newStep(app, picked);
     if (is(key, &.{"a"})) if (picked) |row| {
         if (row.kind == .step or row.kind == .todo or row.kind == .next or row.kind == .entry) if (row.ticket) |id| return win_into.open(app, id);
     };
     if (is(key, &.{"/"})) return app.openFind();
     if (is(key, &.{"\x1b"}) and app.find_len > 0) return app.clearFind();
     if (is(key, &.{"r"})) return win_scope.open(app);
-    if (is(key, &.{"d"})) if (picked) |row| {
-        if (row.kind == .goal) return drive(app, row.ticket.?);
-        if (row.kind == .line) if (row.under) |epic| return drive(app, epic);
-    };
-    if (is(key, &.{ "C", "Q", "F" })) if (pickedCard(app)) |card| {
-        if (!card.isEpic()) return openComment(app, card.id, if (is(key, &.{"Q"})) "--must-answer" else if (is(key, &.{"F"})) "--must-change" else "");
-    };
+    if (is(key, &.{"d"})) return driveRow(app, picked);
+    if (is(key, &.{ "C", "Q", "F" })) return commentPicked(app, key);
     if (is(key, &.{ "w", "t", "b" })) if (picked) |row| {
-        const epic = if (row.kind == .line) row.under else row.ticket;
-        if (row.kind == .goal or row.kind == .idea or (row.kind == .line and epic != null)) return moveGoal(app, epic.?, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog");
+        if (try moveWhole(app, row, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog")) return;
     };
-    if (is(key, &.{ "J", "K", "x", "e" })) {
-        const row = picked orelse return;
-        if (row.kind == .idea) return ideaKey(app, row, key);
-        if (row.kind == .todo and is(key, &.{ "J", "K" })) return moveTodo(app, &sheet, row, is(key, &.{"J"}));
-        if (row.kind == .backlog and is(key, &.{"x"})) return openClose(app, row.ticket orelse return);
-        const b = &app.board.?;
-        // a ticket of next listed in Making's pane is moved in next, the pick staying on its line
-        const listed = row.kind == .entry and sheets.nextPlace(b.plan().?, row.ticket.?) != null;
-        if (row.kind != .next and !listed) {
-            if (is(key, &.{"e"})) try modal_ctl.act(app, .edit);
-            return;
-        }
-        var kept = view.plan_pick;
-        for (b.next(), 0..) |item, at| {
-            if (item.ticket != row.ticket.?) continue;
-            if (is(key, &.{"e"})) _ = app.openWhy(item.ticket, item.why) else _ = try nextKey(app, at, if (listed) &kept else &view.plan_pick, key);
-            break;
-        }
-        return;
-    }
+    if (is(key, &.{ "J", "K", "x", "e" })) return rowKey(app, &sheet, key);
     if (is(key, &.{"W"})) if (pickedCard(app)) |card| {
         if (card.status == .todo) return toNext(app, card.id, true);
     };
@@ -1147,26 +1119,14 @@ pub fn planDo(app: *App, key: []const u8) !void {
     };
     for (keyed) |pair| if (std.mem.eql(u8, key, pair[0])) return modal_ctl.act(app, pair[1]);
     if (is(key, &.{"z"})) if (picked) |row| if (parentLine(app, row)) |epic| return foldGoal(app, epic);
-    if (is(key, &.{ "\r", " " })) {
-        const row = picked orelse return;
-        if (row.kind == .need) return win_move.open(app, row);
-        return planAct(app, row, key);
-    }
+    if (is(key, &.{ "\r", " " })) return enterPicked(app, picked, key);
     // at the tab's own things there is nothing to come back from: the plan stays
     if (isBack(key)) {
         _ = comeBack(app);
         return;
     }
     if (is(key, &.{"`"})) return app.foldSide();
-    if (is(key, &.{"g"})) {
-        if (picked) |row| {
-            if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) return app.openGate(row.ticket.?);
-            if (row.kind == .entry) for (app.board.?.plan().?.now) |item| {
-                if (item.ticket == row.ticket.? and isPipeline(item)) return app.openGate(item.ticket);
-            };
-        }
-        return app.gateModal();
-    }
+    if (is(key, &.{"g"})) return gatePicked(app, picked);
     if (is(key, &.{"u"})) return win_repos.open(app);
     if (is(key, &.{"c"})) return win_now.open(app);
     if (is(key, &.{"D"})) return win_decided.open(app);
@@ -1174,10 +1134,170 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"o"})) return app.openDrawer();
     if (is(key, &.{"O"})) return app.openOverview();
     if (is(key, &.{","})) return openSettings(app);
-    if (is(key, &.{ "]", "[", "feed" })) return app.toFeed(key, null);
+    if (is(key, &.{ "]", "[" })) return app.toFeed(key, null);
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and app.sided()) {
         view.focus = .orchestrator;
         if (app.sideDue()) app.normal = true;
+    }
+}
+
+/// The press of a leader-menu item: `menu_press` and the item's name. planDo handles it before
+/// any key, so a view that binds the item's old key cannot change what the item does.
+pub const menu_press = "menu:";
+
+/// What each plan menu item does, by name. Each is what its key does on the pick, called
+/// directly so no key handling of the view stands between.
+fn planMenu(app: *App, name: []const u8) !void {
+    const view = &app.home.?;
+    const is = anyKey;
+    if (is(name, &.{"undo"}) and try undoNext(app)) return;
+    if (is(name, &.{"undo"})) if (app.undo) |undo| {
+        return app.tellBabylon("{s}", .{undo.cmd()});
+    };
+    if (!is(name, &.{ "down", "up" })) app.next_undo = null;
+    if (is(name, &.{ "help", "marks" })) {
+        if (is(name, &.{"help"})) view.help = true else view.legend = true;
+        return;
+    }
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return;
+    view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
+    const picked = sheet.picked(view.plan_pick);
+    if (is(name, &.{"needs"})) {
+        openNeeds(app);
+        return app.toSide();
+    }
+    if (is(name, &.{"list"})) {
+        if (sheet.pickRange(.rail)) |range| {
+            leaveDeep(view);
+            view.plan_pick = range.first;
+            return app.toSide();
+        }
+        return;
+    }
+    if (is(name, &.{ "works", "not_right" })) {
+        const row = picked orelse return;
+        if (row.kind != .made) return;
+        return verdict(app, row.ticket orelse return, is(name, &.{"works"}));
+    }
+    if (is(name, &.{"new"})) return newStep(app, picked);
+    if (is(name, &.{"into_goal"})) {
+        const row = picked orelse return;
+        if (row.kind == .step or row.kind == .todo or row.kind == .next or row.kind == .entry) if (row.ticket) |id| return win_into.open(app, id);
+        return;
+    }
+    if (is(name, &.{"find"})) return app.openFind();
+    if (is(name, &.{"scope"})) return win_scope.open(app);
+    if (is(name, &.{"drive"})) return driveRow(app, picked);
+    if (is(name, &.{"comment"})) return commentPicked(app, "C");
+    if (is(name, &.{"comment_answer"})) return commentPicked(app, "Q");
+    if (is(name, &.{"comment_change"})) return commentPicked(app, "F");
+    if (is(name, &.{ "to_next", "to_todo", "to_backlog" })) {
+        const row = picked orelse return;
+        if (try moveWhole(app, row, if (is(name, &.{"to_next"})) "next" else if (is(name, &.{"to_todo"})) "todo" else "backlog")) return;
+        if (is(name, &.{"to_backlog"})) return;
+    }
+    if (is(name, &.{ "down", "up" })) return rowKey(app, &sheet, if (is(name, &.{"down"})) "J" else "K");
+    if (is(name, &.{ "out_of_next", "withdraw" })) return rowKey(app, &sheet, "x");
+    if (is(name, &.{"edit"})) return rowKey(app, &sheet, "e");
+    if (is(name, &.{"top_of_next"})) {
+        const card = pickedCard(app) orelse return;
+        if (card.status == .todo) return toNext(app, card.id, true);
+        return;
+    }
+    if (is(name, &.{ "pull", "bump" })) {
+        const card = pickedCard(app) orelse return;
+        if (card.status == .review) return modal_ctl.act(app, if (is(name, &.{"pull"})) .pull else .bump);
+        return;
+    }
+    const actions_by_name = [_]struct { []const u8, CardAction }{
+        .{ "priority", .priority }, .{ "close", .close },     .{ "reopen", .reopen },   .{ "to_todo", .to_todo },
+        .{ "give", .give },         .{ "to_next", .to_next }, .{ "handoff", .handoff },
+    };
+    for (actions_by_name) |pair| if (std.mem.eql(u8, name, pair[0])) return modal_ctl.act(app, pair[1]);
+    if (is(name, &.{ "enter", "card" })) return enterPicked(app, picked, if (is(name, &.{"enter"})) "\r" else " ");
+    if (is(name, &.{"fold_side"})) return app.foldSide();
+    if (is(name, &.{"gate"})) return gatePicked(app, picked);
+    if (is(name, &.{"repos"})) return win_repos.open(app);
+    if (is(name, &.{"claudes"})) return win_now.open(app);
+    if (is(name, &.{"decided"})) return win_decided.open(app);
+    if (is(name, &.{"landing"})) return win_landing.open(app);
+    if (is(name, &.{"orchestrator"})) return app.openDrawer();
+    if (is(name, &.{"settings"})) return openSettings(app);
+    if (is(name, &.{"feed"})) return app.toFeed("feed", null);
+    return error.UnknownMenuPress;
+}
+
+/// What `+` does on the pick: a step into the goal it is on or in, a to-do beside a to-do, else a goal.
+fn newStep(app: *App, picked: ?*const sheets.Row) !void {
+    const view = &app.home.?;
+    if (deepEpic(view, picked)) |epic| return newTicketIn(app, epic);
+    if (picked) |row| if (row.kind == .todo) return newTicket(app);
+    return openGoal(app);
+}
+
+/// A goal's drive; a picked line drives the goal it is under.
+fn driveRow(app: *App, picked: ?*const sheets.Row) !void {
+    const row = picked orelse return;
+    if (row.kind == .goal) return drive(app, row.ticket.?);
+    if (row.kind == .line) if (row.under) |epic| return drive(app, epic);
+}
+
+/// A comment on the picked ticket: `C` plain, `Q` must answer, `F` must change.
+fn commentPicked(app: *App, key: []const u8) void {
+    const card = pickedCard(app) orelse return;
+    if (card.isEpic()) return;
+    openComment(app, card.id, if (anyKey(key, &.{"Q"})) "--must-answer" else if (anyKey(key, &.{"F"})) "--must-change" else "");
+}
+
+/// The picked goal's, or kept idea's, open steps all moved to `to`; false when the row is neither.
+fn moveWhole(app: *App, row: *const sheets.Row, to: []const u8) !bool {
+    const epic = if (row.kind == .line) row.under else row.ticket;
+    if (row.kind == .goal or row.kind == .idea or (row.kind == .line and epic != null)) {
+        try moveGoal(app, epic.?, to);
+        return true;
+    }
+    return false;
+}
+
+/// Enter and space on the pick.
+fn enterPicked(app: *App, picked: ?*const sheets.Row, key: []const u8) !void {
+    const row = picked orelse return;
+    if (row.kind == .need) return win_move.open(app, row);
+    return planAct(app, row, key);
+}
+
+/// `g`: the gate of the picked ticket in the pipeline, else the gate's list.
+fn gatePicked(app: *App, picked: ?*const sheets.Row) !void {
+    if (picked) |row| {
+        if (row.kind == .now and isPipeline(app.board.?.plan().?.now[row.item])) return app.openGate(row.ticket.?);
+        if (row.kind == .entry) for (app.board.?.plan().?.now) |item| {
+            if (item.ticket == row.ticket.? and isPipeline(item)) return app.openGate(item.ticket);
+        };
+    }
+    return app.gateModal();
+}
+
+/// `J` `K` `x` `e` on the pick: move it, close it, withdraw it or edit it, by what it is.
+fn rowKey(app: *App, sheet: *sheets.Sheet, key: []const u8) !void {
+    const view = &app.home.?;
+    const is = anyKey;
+    const row = sheet.picked(view.plan_pick) orelse return;
+    if (row.kind == .idea) return ideaKey(app, row, key);
+    if (row.kind == .todo and is(key, &.{ "J", "K" })) return moveTodo(app, sheet, row, is(key, &.{"J"}));
+    if (row.kind == .backlog and is(key, &.{"x"})) return openClose(app, row.ticket orelse return);
+    const b = &app.board.?;
+    // a ticket of next listed in Making's pane is moved in next, the pick staying on its line
+    const listed = row.kind == .entry and sheets.nextPlace(b.plan().?, row.ticket.?) != null;
+    if (row.kind != .next and !listed) {
+        if (is(key, &.{"e"})) try modal_ctl.act(app, .edit);
+        return;
+    }
+    var kept = view.plan_pick;
+    for (b.next(), 0..) |item, at| {
+        if (item.ticket != row.ticket.?) continue;
+        if (is(key, &.{"e"})) _ = app.openWhy(item.ticket, item.why) else _ = try nextKey(app, at, if (listed) &kept else &view.plan_pick, key);
+        break;
     }
 }
 

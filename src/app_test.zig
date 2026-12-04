@@ -6172,6 +6172,103 @@ test "the ticket menu's group lines fall before the same items on a made row as 
     }
 }
 
+test "every enabled plan menu item presses the named action its label says, on every pick" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .made);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.clearSentRefused();
+    defer if (app.report_said) |said| std.testing.allocator.free(said);
+    const named = [_][2][]const u8{
+        .{ "Go to it", "enter" },
+        .{ "Plan it", "enter" },
+        .{ "Open it", "enter" },
+        .{ "Start it", "enter" },
+        .{ "Go to its pane", "enter" },
+        .{ "Its card", "card" },
+        .{ "The orchestrator", "orchestrator" },
+        .{ "Priority", "priority" },
+        .{ "Edit", "edit" },
+        .{ "Into a goal", "into_goal" },
+        .{ "To to-do", "to_todo" },
+        .{ "It works", "works" },
+        .{ "It is not right", "not_right" },
+        .{ "To next", "to_next" },
+        .{ "To the top of next", "top_of_next" },
+        .{ "Out of next", "out_of_next" },
+        .{ "Move down", "down" },
+        .{ "Move up", "up" },
+        .{ "Close", "close" },
+        .{ "Reopen", "reopen" },
+        .{ "Withdraw", "withdraw" },
+        .{ "Withdraw from the pipeline", "pull" },
+        .{ "Bump in the pipeline", "bump" },
+        .{ "Put it back", "undo" },
+        .{ "New ticket", "new" },
+        .{ "New step", "new" },
+        .{ "Comment", "comment" },
+        .{ "Comment, must answer", "comment_answer" },
+        .{ "Comment, must change", "comment_change" },
+        .{ "Give", "give" },
+        .{ "Hand off", "handoff" },
+        .{ "Drive", "drive" },
+        .{ "To backlog", "to_backlog" },
+        .{ "Needs you", "needs" },
+        .{ "The list", "list" },
+        .{ "The drawer's feed", "feed" },
+        .{ "Scope", "scope" },
+        .{ "Find", "find" },
+        .{ "The keys", "help" },
+        .{ "What the marks mean", "marks" },
+        .{ "The repos", "repos" },
+        .{ "The Claudes", "claudes" },
+        .{ "What was decided for you", "decided" },
+        .{ "The landing queue", "landing" },
+        .{ "Settings", "settings" },
+        .{ "Fold the side", "fold_side" },
+        .{ "The gate", "gate" },
+        .{ "Push, in the repos", "repos" },
+    };
+    var seen: usize = 0;
+    for ([_]struct { sheets.Kind, u32 }{ .{ .made, 77 }, .{ .todo, 2 }, .{ .goal, 500 }, .{ .step, 760 } }) |pick| {
+        for (std.enums.values(menu.Group)) |group| {
+            try pickTicket(&app, pick[0], pick[1]);
+            var out: [leader.max]menu.Item = undefined;
+            const list = leader.items(&app, group, &out);
+            for (list) |item| {
+                if (item.action != .plan or item.off) continue;
+                const name = for (named) |pair| {
+                    if (std.mem.eql(u8, pair[0], item.label)) break pair[1];
+                } else return error.UnnamedMenuItem;
+                try std.testing.expect(std.mem.startsWith(u8, item.press, plan_ctl.menu_press));
+                try std.testing.expectEqualStrings(name, item.press[plan_ctl.menu_press.len..]);
+                try plan_ctl.planDo(&app, item.press);
+                if (app.report_said) |said| std.testing.allocator.free(said);
+                app.report_said = null;
+                seen += 1;
+                try pickTicket(&app, pick[0], pick[1]);
+            }
+        }
+    }
+    try std.testing.expect(seen > 30);
+}
+
+test "a plan menu press no handler holds is an error, not a key typed" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    try std.testing.expectError(error.UnknownMenuPress, plan_ctl.planDo(&app, plan_ctl.menu_press ++ "no_such_item"));
+}
+
 fn leftApp(tmp: *std.testing.TmpDir, sent: *std.Io.File, extra: []const u8) !App {
     sent.* = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
     var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent.* };
