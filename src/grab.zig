@@ -298,16 +298,54 @@ pub const Grab = struct {
     /// Every ref drawn this frame, in reading order, as many as fit `out`.
     pub fn refs(g: *const Grab, out: []Ref) usize {
         var n: usize = 0;
-        for (g.rows.items) |r| {
-            if (!g.refable(r)) continue;
-            var from: usize = 0;
-            while (nextRef(g.slice(r), from)) |found| : (from = found.end) {
-                if (n == out.len) return n;
-                out[n] = found.at(g, r);
-                n += 1;
-            }
+        var it = g.refIter();
+        while (it.next()) |ref| : (n += 1) {
+            if (n == out.len) break;
+            out[n] = ref;
         }
         return n;
+    }
+
+    /// How many refs the frame drew.
+    pub fn refCount(g: *const Grab) usize {
+        var n: usize = 0;
+        var it = g.refIter();
+        while (it.next()) |_| n += 1;
+        return n;
+    }
+
+    /// The `n`th ref drawn this frame, from 0, in reading order.
+    pub fn refNth(g: *const Grab, n: usize) ?Ref {
+        var it = g.refIter();
+        var i: usize = 0;
+        while (it.next()) |ref| : (i += 1) if (i == n) return ref;
+        return null;
+    }
+
+    pub fn refIter(g: *const Grab) RefIter {
+        return .{ .g = g };
+    }
+};
+
+/// The refs of a frame, one at a time, in reading order.
+pub const RefIter = struct {
+    g: *const Grab,
+    row: usize = 0,
+    from: usize = 0,
+
+    pub fn next(it: *RefIter) ?Ref {
+        while (it.row < it.g.rows.items.len) : ({
+            it.row += 1;
+            it.from = 0;
+        }) {
+            const r = it.g.rows.items[it.row];
+            if (!it.g.refable(r)) continue;
+            if (nextRef(it.g.slice(r), it.from)) |found| {
+                it.from = found.end;
+                return found.at(it.g, r);
+            }
+        }
+        return null;
     }
 };
 
@@ -326,7 +364,8 @@ const Found = struct {
     }
 };
 
-/// The first ref of `text` at cell `from` or after: a `#` and its digits, not part of a word.
+/// The first ref of `text` at cell `from` or after: a `#` and its digits, not part of a word. A
+/// ticket's `#N` that starts the text is the row's own id, not a ref: the row's click is its.
 fn nextRef(text: []const u8, from: usize) ?Found {
     var cps: [256]u21 = undefined;
     var n: usize = 0;
@@ -349,10 +388,37 @@ fn nextRef(text: []const u8, from: usize) ?Found {
         if (end == i + 1) continue;
         if (end < n and cps[end] < 0x80 and std.ascii.isAlphanumeric(@intCast(cps[end]))) continue;
         const goal = (i >= 1 and cps[i - 1] == 0x25c6) or (i >= 2 and cps[i - 1] == ' ' and cps[i - 2] == 0x25c6);
+        if (!goal and i == 0) continue;
         const start = if (!goal) i else if (cps[i - 1] == 0x25c6) i - 1 else i - 2;
         return .{ .id = id, .goal = goal, .start = start, .end = end };
     }
     return null;
+}
+
+test "a ticket's #N that starts a row is the row's own id, not a ref" {
+    const gpa = std.testing.allocator;
+    var g: Grab = .{};
+    defer g.deinit(gpa);
+    g.begin();
+    g.pane(.{ .x = 0, .y = 0, .w = 40, .h = 3 });
+    try g.row(gpa, 0, 0, "#16 arena asks: after #17", null);
+    try g.row(gpa, 0, 1, "◆ #9 a goal", null);
+    try std.testing.expectEqual(@as(?Ref, null), g.refAt(.{ .x = 1, .y = 0 }));
+    try std.testing.expectEqual(@as(u32, 17), g.refAt(.{ .x = 24, .y = 0 }).?.id);
+    try std.testing.expectEqual(@as(u32, 9), g.refAt(.{ .x = 2, .y = 1 }).?.id);
+    try std.testing.expectEqual(@as(usize, 2), g.refCount());
+}
+
+test "every ref of a full screen is counted and reached by its place, past any fixed list" {
+    const gpa = std.testing.allocator;
+    var g: Grab = .{};
+    defer g.deinit(gpa);
+    g.begin();
+    g.pane(.{ .x = 0, .y = 0, .w = 40, .h = 100 });
+    for (0..100) |y| try g.row(gpa, 0, @intCast(y), "waits on #5", null);
+    try std.testing.expectEqual(@as(usize, 100), g.refCount());
+    try std.testing.expectEqual(@as(u16, 99), g.refNth(99).?.y);
+    try std.testing.expectEqual(@as(?Ref, null), g.refNth(100));
 }
 
 test "a wide character before a ref shifts its span left by a cell, as a selection's does" {

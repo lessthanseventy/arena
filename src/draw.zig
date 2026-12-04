@@ -660,15 +660,17 @@ fn reportSaid(app: *App, w: *Writer, text: []const u8) !void {
 }
 
 /// A goal ref in bold and the ref under the pointer underlined, drawn over what the frame drew;
-/// the grab keeps no colour of the cells, so both take the goal's hue.
+/// the grab keeps no colour of the cells, so both take the goal's hue on the panel's ground.
+/// Nothing is drawn while a peek, popup, prompt or menu is over the plan.
 fn refCues(app: *App, w: *Writer) !void {
-    var found: [64]@import("grab.zig").Ref = undefined;
-    const n = app.grab.refs(&found);
+    if (app.look != null or app.popup != null or app.prompt != null or app.menu != null) return;
     const hover = app.grab.refAt(.{ .x = app.pointer.x, .y = app.pointer.y });
-    for (found[0..n]) |ref| {
+    var it = app.grab.refIter();
+    while (it.next()) |ref| {
         const under = if (hover) |h| h.x == ref.x and h.y == ref.y else false;
         if (!ref.goal and !under) continue;
         var style = ink(app, "violet", 5);
+        if (app.roles) |r| style.bg_color = rgbStyle(r.panel).fg_color;
         style.flags.bold = ref.goal;
         if (under) style.flags.underline = .single;
         var pen: Pen = .{};
@@ -681,13 +683,14 @@ fn refCues(app: *App, w: *Writer) !void {
 /// The cells the mouse has picked, drawn inverted over what the frame drew.
 fn grabOverlay(app: *App, w: *Writer) !void {
     try refCues(app, w);
-    if (app.ref_on) |at| {
-        var found: [64]@import("grab.zig").Ref = undefined;
-        if (at < app.grab.refs(&found)) {
-            const ref = found[at];
-            try w.print("\x1b[{d};{d}H\x1b[0;7m{s}\x1b[0m", .{ ref.y + 1, ref.x + 1, ref.text });
+    if (app.ref_on) |at| if (app.look == null and app.popup == null and app.prompt == null and app.menu == null) {
+        if (app.grab.refNth(at)) |ref| {
+            var pen: Pen = .{};
+            try w.print("\x1b[{d};{d}H", .{ ref.y + 1, ref.x + 1 });
+            try pen.set(w, chip(app), null);
+            try w.print("{s}\x1b[0m", .{ref.text});
         }
-    }
+    };
     if (!try app.grab.settle(app.gpa)) return;
     const sel = app.grab.sel.?;
     var i: usize = 0;

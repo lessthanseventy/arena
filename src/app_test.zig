@@ -6358,7 +6358,7 @@ test "a ref inside a row is what the pointer rests on and a click goes to, ahead
     app.hoverLook(.{ .code = 35, .x = lay.list.x + 2 + 10, .y = y, .release = false });
     try std.testing.expectEqual(@as(?App.Look, .{ .ticket = 2 }), app.look_rest);
     app.hoverLook(.{ .code = 35, .x = lay.list.x + 2 + 2, .y = y, .release = false });
-    try std.testing.expect(app.look_rest == null or app.look_rest.?.ticket != 2);
+    try std.testing.expect(!std.meta.eql(app.look_rest, @as(?App.Look, .{ .ticket = 2 })));
 
     app.hoverLook(.{ .code = 35, .x = lay.list.x + 2 + 19, .y = y, .release = false });
     try std.testing.expectEqual(@as(?App.Look, .{ .goal = 9 }), app.look_rest);

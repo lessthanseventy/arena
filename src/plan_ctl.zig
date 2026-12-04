@@ -1345,8 +1345,7 @@ fn enterGoal(app: *App, id: u32) bool {
 /// `#` puts the keys on the next ref drawn, wrapping; with them on one, ⏎ goes to it, space
 /// peeks it and esc lets go. Any other key lets go and is the plan's own. Whether it took the key.
 pub fn refKey(app: *App, key: []const u8) !bool {
-    var found: [64]grab_mod.Ref = undefined;
-    const n = app.grab.refs(&found);
+    const n = app.grab.refCount();
     const is = anyKey;
     if (is(key, &.{"#"}) and n > 0) {
         app.ref_on = if (app.ref_on) |at| (at + 1) % n else 0;
@@ -1360,11 +1359,11 @@ pub fn refKey(app: *App, key: []const u8) !bool {
         return false;
     }
     if (is(key, &.{"\r"})) {
-        if (!try goToRef(app, found[at])) app.ref_on = null;
+        if (!try goToRef(app, app.grab.refNth(at).?)) app.ref_on = null;
         return true;
     }
     if (is(key, &.{" "})) {
-        if (app.refLook(found[at])) |look| {
+        if (app.refLook(app.grab.refNth(at).?)) |look| {
             app.look = look;
             app.look_drawn = app.now;
             app.dirty = true;

@@ -195,7 +195,7 @@ test "a frame of the board with an orchestrator column draws at every width from
 test "the report's answer is drawn under the picked feed line" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
-        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
+        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: after #17?",
         \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}]}
     );
     defer board.deinit();
@@ -829,7 +829,7 @@ test "a ticket's peek names its branch" {
 test "auto is in Plan's head alone, with its tools; the orchestrator's column, the rail and the feed lack it" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
-        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
+        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: after #17?",
         \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}],
         \\"auto":{"on":true,"cap":6,"working":4,"idle":{"slots":2,"why":"next empty"},"tools":{"working":1,"cap":2}},
         \\"plan":{"now":[],"next":[]}}
@@ -2978,6 +2978,12 @@ test "a goal ref is drawn bold and a ref under the pointer underlined, the rest 
     try std.testing.expect(std.mem.indexOf(u8, goal_sgr, ";1") != null);
     try std.testing.expect(std.mem.indexOf(u8, goal_sgr, ";4") == null);
     try std.testing.expect(std.mem.indexOf(u8, drawn, "#8\x1b[0m") == null);
+
+    app.look = .machine;
+    out = .fixed(&buf);
+    try frame(&app, &out, .all);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "#9\x1b[0m") == null);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◆ #12\x1b[0m") == null);
 }
 
 test "a #N in the pulse's lines and in the feed's items is recorded where it is drawn, a target on the column" {
@@ -3000,7 +3006,7 @@ test "a #N in the pulse's lines and in the feed's items is recorded where it is 
 
     var asks = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
-        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
+        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: after #17?",
         \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}]}
     );
     defer asks.deinit();
@@ -3011,6 +3017,6 @@ test "a #N in the pulse's lines and in the feed's items is recorded where it is 
     try frame(&other, &out, .all);
     var all: [8]@import("grab.zig").Ref = undefined;
     const n = other.grab.refs(&all);
-    try std.testing.expect(n >= 1);
-    try std.testing.expectEqual(@as(u32, 16), all[n - 1].id);
+    try std.testing.expectEqual(@as(usize, 1), n);
+    try std.testing.expectEqual(@as(u32, 17), all[0].id);
 }
