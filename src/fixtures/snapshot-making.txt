@@ -26,7 +26,7 @@
  ││   ○ #1113                                         waits on #1112 · Doing and… ││                                                    ││
  ││   ○ #1114                                         waits on #1113 · Doing and… ││                                                    ││
  ││ stacks first-class                                                  ───── 0/3 ││                                                    ││
- ││   ◆ #1434 doing row      being made    now · stacks first-class · step 1 of 3 ││                                                    ││
+ ││   ◆ #1434 doing row  arena   Claude    now · stacks first-class · step 1 of 3 ││                                                    ││
  ││   ◆ #1443 planning…  gate slot, 1st    now · stacks first-class · step 2 of 3 ││                                                    ││
  ││   ○ #1460 stack fix arena   waits on #1443 · stacks first-class · step 3 of 3 ││                                                    ││
  ││ no goal                                                                       ││                                                    ││

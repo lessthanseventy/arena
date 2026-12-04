@@ -628,12 +628,13 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
 }
 
 /// `running 1 gate · 1 review · 5 Claudes · waiting 14`: what works on a ticket now, by kind, and
-/// how many tickets of the process nothing works on; nothing while no ticket is in it.
+/// how many of Making's rows (up next to installing, installed left out) nothing works on: the
+/// rows the list draws dim.
 fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     const kinds = [_]struct { phase: []const u8, one: []const u8, many: []const u8 }{
-        .{ .phase = "building", .one = "Claude", .many = "Claudes" },
-        .{ .phase = "reviewing", .one = "review", .many = "reviews" },
         .{ .phase = "verifying", .one = "gate", .many = "gates" },
+        .{ .phase = "reviewing", .one = "review", .many = "reviews" },
+        .{ .phase = "building", .one = "Claude", .many = "Claudes" },
         .{ .phase = "landing", .one = "landing", .many = "landing" },
         .{ .phase = "installing", .one = "install", .many = "installs" },
     };
@@ -641,7 +642,7 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     var waiting: usize = 0;
     for (b.cards()) |*card| {
         const phase = card.phase orelse continue;
-        if (card.isEpic() or !scope.has(card.repo) or std.mem.eql(u8, phase, "installed")) continue;
+        if (card.isEpic() or !scope.has(card.repo) or rowOf(card) == null or std.mem.eql(u8, phase, "installed")) continue;
         if (!active(b, card.id)) {
             waiting += 1;
             continue;
@@ -1011,5 +1012,5 @@ test "the head counts what runs by kind and what waits" {
     var b = try tickets.Board.parse(std.testing.allocator, active_board);
     defer b.deinit();
     var buf: [200]u8 = undefined;
-    try std.testing.expectEqualStrings("running 1 Claude · 1 review · 1 gate · waiting 2", headWords(&b, .{}, 0, &buf));
+    try std.testing.expectEqualStrings("running 1 gate · 1 review · 1 Claude · waiting 2", headWords(&b, .{}, 0, &buf));
 }

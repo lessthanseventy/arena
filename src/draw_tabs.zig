@@ -802,7 +802,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     const tag_w = if (tag.len > 0) 3 + cellCount(tag) else 0;
     const note_w = if (line.note.len > 0) 3 + cellCount(line.note) else 0;
     const right_x = x + width -| (cellCount(right) + tag_w + note_w + 1);
-    try bench.say(w, right_x, y, right, if (line.idle) r.dim else stateInk(r, line), bg, false);
+    try bench.say(w, right_x, y, right, if (line.idle and line.mark != .not_right and line.mark != .held) r.dim else stateInk(r, line), bg, false);
     var tail_x = right_x + cellCount(right);
     if (tag.len > 0) {
         try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);

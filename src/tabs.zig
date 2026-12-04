@@ -650,7 +650,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
     }
     if (!row.own) return line;
     if (row.ticket) |id| if (cardOf(b, id)) |card| if (card.phase) |phase| {
-        line.idle = line.mark != .not_right and line.mark != .held and !std.mem.eql(u8, phase, "installed") and !making.active(b, id);
+        line.idle = !std.mem.eql(u8, phase, "installed") and !making.active(b, id);
     };
     line.tag = "";
     line.tag_goal = null;
@@ -732,8 +732,14 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                 std.fmt.bufPrint(&words.state, "handed on \u{2192} #{d}", .{b.movedOnFrom(item.pane.?, item.ticket).?.id}) catch "handed on"
             else if (queuedAt(b, item.ticket)) |place|
                 std.fmt.bufPrint(&words.state, "gate slot, {d}{s}", .{ place, if (place == 1) "st" else if (place == 2) "nd" else if (place == 3) "rd" else "th" }) catch "queued"
+            else if (std.mem.eql(u8, stage, "verifying"))
+                "gate"
+            else if (std.mem.eql(u8, stage, "reviewing"))
+                "review"
             else if (stage.len > 0)
                 stage
+            else if (making.active(b, item.ticket))
+                "Claude"
             else if (std.mem.eql(u8, item.state, "landing")) "landing" else if (draining(b)) "finishing" else "being made";
             const since = if (cardOf(b, item.ticket)) |card| card.runningSince() orelse item.since else item.since;
             return .{ .mark = if (item.stalled != null or item.paused) .held else .moving, .repo = item.repo, .name = item.name(), .state = state, .time = sheets.ago(&words.time, since, epoch) };

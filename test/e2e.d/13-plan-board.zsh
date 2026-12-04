@@ -9,6 +9,9 @@ board_json <<'BOARD'
 {"id":704,"repo":"arena","title":"Wire the lanes","kind":"ticket","status":"todo","priority":"med","blocked_by":[701],"epic_id":600},
 {"id":705,"repo":"arena","title":"Name the lanes","kind":"ticket","status":"done","priority":"med","blocked_by":[],"epic_id":600},
 {"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"verifying","stage":"verifying"},
+{"id":703,"repo":"arena","title":"Reading now","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"reviewing","stage":"reviewing"},
+{"id":706,"repo":"arena","title":"Queued one","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"gate_queue","phase_detail":{"place":2},"stage":"queued"},
+{"id":707,"repo":"arena","title":"Parked one","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"building","waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"}},
 {"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
 {"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
 {"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},
@@ -17,7 +20,10 @@ board_json <<'BOARD'
 "pulse":[{"at":"2026-11-24T10:05:00Z","ticket":9,"what":"#9 2nd in next","why":"doors after lights"}],
 "events":[{"at":"2026-11-24T10:06:00Z","ticket":702,"kind":"passed","text":"#702 Second landing passed the gate"}],
 "plan":{"now":[{"ticket":701,"repo":"arena","title":"First building","state":"building","since":"2026-11-24T10:00:00Z"},
-{"ticket":702,"repo":"arena","title":"Second landing","state":"landing","stage":"verifying","since":"2026-11-24T10:00:00Z"}],
+{"ticket":702,"repo":"arena","title":"Second landing","state":"landing","stage":"verifying","since":"2026-11-24T10:00:00Z"},
+{"ticket":703,"repo":"arena","title":"Reading now","state":"landing","stage":"reviewing","since":"2026-11-24T10:00:00Z"},
+{"ticket":706,"repo":"arena","title":"Queued one","state":"landing","stage":"queued","since":"2026-11-24T10:00:00Z"},
+{"ticket":707,"repo":"arena","title":"Parked one","state":"building","since":"2026-11-24T10:00:00Z","waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"}}],
 "next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]},
 {"ticket":9,"repo":"arena","title":"Doors","why":"","set_by":"orchestrator","waits_on":[]}],
 "goals":[{"epic":600,"title":"Ship the lanes","total":3,"landed":1,"steps":[{"ticket":701,"state":"building"},{"ticket":704,"state":"waiting","waits_on":[{"ticket":701}]},{"ticket":705,"state":"landed"}]}],
@@ -36,7 +42,10 @@ check "the second says where the tickets are" see 'where it is'
 check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want ─ Making ─ Made ─ Lately ─+╮'
 check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ being made'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
-check "the head counts what is working now by kind, apart from what waits" see 'running 1 Claude · 1 gate'
+check "the head counts what is working now by kind, apart from what waits" see 'running 1 gate · 1 review · 1 Claude · waiting 2'
+check "a ticket queued for the gate says its slot, a parked one what it waits on, an active one its work" see '#706 +Queued one.*gate slot, 2nd'
+see '#707 +Parked one.*waiting on #701'
+see '#703 +Reading now.*review'
 check "and what is in no goal comes last" see 'no goal'
 check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
 key j
