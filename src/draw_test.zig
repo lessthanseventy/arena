@@ -933,6 +933,32 @@ test "Plan's head drops the machine and restart chips under a project that is no
     }
 }
 
+test "babylon refusing connections, Plan's head says babylon restarting and its board the last read, whatever the orchestrator was" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"orchestrator":{"on":false,"running":false},"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 160;
+    app.view_w = 160;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◆ orch off") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "babylon restarting") == null);
+    app.babylon_down = true;
+    out = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◆ babylon restarting · last board") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◆ orch off") == null);
+    // down is not off: the column's "⏎ start it" hint and the o that starts it are not offered
+    try std.testing.expect(app.orchestratorState() != .off);
+    try std.testing.expect(std.mem.indexOf(u8, draw_mod.sideHead(&app, &buf, 80), "◌ orchestrator · babylon restarting · last board") != null);
+}
+
 test "paused, Plan's head says the pause in auto's place: what it waits on, then safe to stop" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[],"auto":{"on":false,"cap":6,"working":0},

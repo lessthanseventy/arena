@@ -12,6 +12,7 @@ check "babylon answering: the head says the orchestrator's state" await shows '�
 check "and not that babylon restarts" gone 'babylon restarting'
 babylon_down
 check "babylon refusing connections: the head says so" await shows '◆ babylon restarting'
-check "in place of the orchestrator's state" gone '◆ orch idle'
+check "in place of the orchestrator's state, with the board marked as the last read" shows '◆ babylon restarting · last board'
+check "and not the orchestrator's state" gone '◆ orch idle'
 babylon_up
 check "babylon answering again: the head is the orchestrator's" await shows '◆ orch idle'

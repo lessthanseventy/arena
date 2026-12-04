@@ -202,7 +202,7 @@ fn orchPiece(app: *const App, buf: []u8) []const u8 {
         .idle => std.fmt.bufPrint(buf, "◆ orch idle{s}", .{key}),
         .restarting => if (app.orchestrator().?.failed) |why| std.fmt.bufPrint(buf, "◆ orch failed: {s}{s}", .{ @import("text.zig").clip(why, 40), key }) else std.fmt.bufPrint(buf, "◆ orch restarting{s}", .{key}),
         .off => std.fmt.bufPrint(buf, "◆ orch off{s}", .{key}),
-        .down => std.fmt.bufPrint(buf, "◆ babylon restarting{s}", .{key}),
+        .down => std.fmt.bufPrint(buf, "◆ babylon restarting · last board{s}", .{key}),
     }) catch "◆ orch";
 }
 
