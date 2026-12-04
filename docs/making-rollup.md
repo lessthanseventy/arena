@@ -111,15 +111,27 @@ every row `○`. The foot names what it waits on, using the words #2630 gives th
 
 ## What babylon has to send
 
-Today a stage row is written only when the stage ends (install is the one exception), the board
-sends no runs, and the reviewer is a `claude -p` whose output is read only after it exits. So:
+The board already sends every card's last runs as `runs` (`Record.runs/1`, board.ex:179): each is
+`{run, stages: [{id, name, started_at, ended_at, result, detail, failures}]}`, oldest first. The
+card reads its current run as the last of `runs`, and the runs before it from the ones ahead. What
+is missing is a stage while it runs. Its row is written only when it ends (install is the one
+exception), and the reviewer is a `claude -p` whose output is read only after it exits. So:
 
 1. **Stage rows from their start.** Rebase, readers, review, gate and land each insert their
    `run_stage` row at start with `result: "running"`, as install already does, and finish it at the
-   end. Each row gets a `line` column: the worker's last progress line. For the gate, `line` is
-   `Gates.note`. The board sends each card that has a `phase` its current run:
-   `run: {at, stages: [{name, started_at, ended_at, result, line}]}`. It also sends `before`:
-   one `{result, stage, line}` per earlier run, from the last stage each run reached.
+   end. Each row gets a new `line` field, the worker's last progress line, and `Record.runs/1`
+   sends it in each stage. For the gate, `line` is `Gates.note`. `detail` cannot carry the line,
+   because it holds the stage's end words (the review's whole output, the gate's summary), which
+   history and the try page show as the result. Every reader of `run_stage` has to cope with a row
+   that has not ended:
+   - board.ex `lane_wait`
+   - events.ex, which skips `running` for gate and review already
+   - history.ex
+   - try_page.ex
+   - digest.ex
+   - send-back causes
+   - `phase_of`
+   - record.ex's own queries, such as the last gate's end
 2. **The reviewer logs as it runs.** Review and readers run `claude -p` with
    `--output-format stream-json --verbose` through a Port in place of `System.cmd`. Each tool call
    becomes a short `line` on the stage's row: "reading board.ex", "grep phase_of",
@@ -138,11 +150,12 @@ The builder needs nothing new. plan.now already carries its session's `doing` an
 
 ## The steps, as a stack under #1985
 
-1. **babylon:** stage rows from their start, with a `line`, and the board sends each in-flight
-   card's `run` and `before`.
+1. **babylon:** stage rows from their start, with a `line` in each stage of the `runs` the board
+   already sends, and every reader of `run_stage` coping with a row that has not ended.
 2. **babylon:** the reviewer and readers write their `line` live, from stream-json.
 3. **arena:** Making's card pane, for a ticket in flight, is the rollup above, in place of
-   `side.fill` and `babylon detail`'s text. The spinner comes from #2867 if it has landed;
+   `side.fill` and `babylon detail`'s text. It reads the card's `runs`, which arena does not parse
+   today. The spinner comes from #2867 if it has landed;
    otherwise it uses `◐`, and #2867 swaps it in. The e2e and the golden Making screen change with
    it.
 
