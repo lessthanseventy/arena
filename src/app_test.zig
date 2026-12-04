@@ -6045,6 +6045,14 @@ test "esc typed into a working Claude is held for a second esc within a second, 
 }
 
 test "settling the need whose card is open opens the next need's card, and the last one puts the plan back where it was" {
+    try settleBack(.line, 4, true);
+}
+
+test "settling the last need drops a thing gone into that the board no longer has" {
+    try settleBack(.goal, 999, false);
+}
+
+fn settleBack(deep_kind: sheets.Kind, deep_ticket: u32, deep_held: bool) !void {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
     const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
@@ -6079,8 +6087,8 @@ test "settling the need whose card is open opens the next need's card, and the l
     view.making_repo = 2;
     view.plan_repo = 0;
     view.deep = true;
-    view.deep_kind = .line;
-    view.deep_ticket = 4;
+    view.deep_kind = deep_kind;
+    view.deep_ticket = deep_ticket;
     view.deep_item = 1;
     view.deep_back = 3;
     const was = view.*;
@@ -6100,14 +6108,13 @@ test "settling the need whose card is open opens the next need's card, and the l
     try std.testing.expectEqual(was.tab, view.tab);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try std.testing.expectEqual(sheet.pickRange(.rail).?.first, view.plan_pick);
-    try std.testing.expectEqual(was.deep, view.deep);
+    try std.testing.expectEqual(deep_held, view.deep);
     try std.testing.expectEqual(was.want_pick, view.want_pick);
     try std.testing.expectEqual(was.lately_pick, view.lately_pick);
     try std.testing.expectEqual(was.making_repo, view.making_repo);
     try std.testing.expectEqual(@as(u32, 7), view.making_goal);
     try std.testing.expectEqual(@as(usize, 2), view.making_repo);
-    try std.testing.expect(view.deep);
-    try std.testing.expectEqual(@as(?u32, 4), view.deep_ticket);
+    try std.testing.expectEqual(@as(?u32, deep_ticket), view.deep_ticket);
     try std.testing.expectEqual(@as(usize, 1), view.deep_item);
     try std.testing.expectEqual(@as(usize, 3), view.deep_back);
 }
