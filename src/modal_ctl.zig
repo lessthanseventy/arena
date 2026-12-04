@@ -383,7 +383,15 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
     if (app.refusalOf(std.fmt.bufPrint(&close_id, "close:{d}", .{card.id}) catch "")) |said| {
         if (!std.mem.eql(u8, said, "ok")) head.add(.warn, "✗ not closed: {s}", .{said}) else if (card.status == .done) head.add(.plain, "✓ closed", .{});
     }
-    if (app.home) |view| if (view.reopening_ask) |ask| head.add(.warn, "reopen ask #{d}? R again", .{ask});
+    if (app.home) |view| if (view.reopening_ask) |ask| {
+        // the key that asked, so E or V says to press itself again
+        var found: [3]tickets.Answered = undefined;
+        var again: u8 = 'R';
+        for (card.reopenables(&found), 0..) |a, i| {
+            if (a.id == ask) again = reopen_keys[i];
+        }
+        head.add(.warn, "reopen ask #{d}? {c} again", .{ ask, again });
+    };
     var reopen_id: [24]u8 = undefined;
     if (app.refusalOf(std.fmt.bufPrint(&reopen_id, "reopen:{d}", .{card.id}) catch "")) |said| head.add(.warn, "✗ not reopened: {s}", .{said});
     var flight_id: [24]u8 = undefined;
@@ -930,7 +938,8 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (!is(key, &.{ "R", "E", "V" })) view.reopening_ask = null;
-    for (reopen_keys, 0..) |_, i| if (is(key, &.{reopen_keys[i .. i + 1]}) and !needHasKey(app, reopen_keys[i .. i + 1])) return pressModal(app, .{ .reopen_ask = @intCast(i) });
+    // the gate's view names no reopen key, so none acts there
+    if (!view.gate) for (reopen_keys, 0..) |_, i| if (is(key, &.{reopen_keys[i .. i + 1]}) and !needHasKey(app, reopen_keys[i .. i + 1])) return pressModal(app, .{ .reopen_ask = @intCast(i) });
     const was_withdrawing = view.withdrawing;
     view.withdrawing = false;
     if (view.reopening) return pressModal(app, if (is(key, &.{"y"})) .{ .card = .reopen } else .reopen_no);
