@@ -125,7 +125,8 @@ const where_installed = 6;
 
 /// The line of `where_labels` a card's `phase` puts it on; none for a ticket outside the process.
 /// A ticket waiting on another, sent back or held for the human stays in the step its work is in
-/// (building while a Claude holds it, else up next), and says why in its row.
+/// (reviewed for one held at the gate queue; else building while a Claude holds it, else up next),
+/// and says why in its row.
 fn rowOf(card: *const tickets.Card) ?usize {
     const eql = std.mem.eql;
     const phase = card.phase orelse return null;
