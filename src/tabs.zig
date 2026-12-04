@@ -997,6 +997,14 @@ test "golden board: Making's rail is the lines of its panels, a line for each op
     try std.testing.expectEqualStrings("The board has three tabs", goal.text);
     try std.testing.expectEqual(@as(usize, 3), goal.count);
     var words: Words = .{};
+    // The goal's head, as Making's list draws it over its steps: moving, with its bar.
+    const at = for (b.plan().?.goals, 0..) |g, i| {
+        if (g.epic == 1) break i;
+    } else return error.NoGoal;
+    const head = describe(&b, .{ .kind = .goal, .item = at }, 0, &words);
+    try std.testing.expectEqualStrings("The board has three tabs", head.name);
+    try std.testing.expectEqual(Mark.moving, head.mark);
+    try std.testing.expect(head.bar and head.total == 3);
 
     const steps = railOf(&b, .making, .{ .kind = .goal, .ticket = 1 }, .{});
     try std.testing.expectEqual(@as(usize, 3), steps.n);
