@@ -56,7 +56,7 @@ click ${(z)$(spot 'lead wp sweep')}
 check "a click on a session, picked or not, sends no command" await shows '★ lead wp sweep'
 check "(nothing was asked of babylon)" eval "! grep -q 'session open' $tmp/babylon"
 : >$tmp/babylon
-swarm_board true ',{"id":"grp00004","name":"scope notes","group":"bounties","pinned":false,"state":"stopped","pane":"","cwd":"/x","last_at":"2026-11-29T00:00:00Z"}'
+swarm_board true ',{"id":"grp00004","name":"scope notes","group":"bounties","pinned":false,"state":"stopped","pane":"","cwd":"/x","last_at":"2026-11-29T00:00:00Z","goal":"map the search oracle","next":"write up the 2FA skip"}'
 check "a group stands under its heading, the pinned above it and the loose after" await shows 'bounties'
 click ${(z)$(spot 'scope notes')}
 check "a click on a session picks it and the foot gives the session's keys" await shows 'r name.*g group.*p pin.*a archive'
@@ -69,6 +69,8 @@ check "r opens the name at the foot, the old name in it" await shows '❯ scope 
 key Escape
 key space
 check "space opens the session's card with its cwd" await shows 'cwd +/x'
+check "the card shows its goal" see 'goal +map the search oracle'
+check "and its next" see 'next +write up the 2FA skip'
 key Escape
 check "and esc closes it" gone 'cwd +/x'
 key A

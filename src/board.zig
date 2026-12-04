@@ -823,6 +823,8 @@ pub const KeptSession = struct {
     pane: []const u8 = "",
     cwd: []const u8 = "",
     last_at: ?[]const u8 = null,
+    goal: []const u8 = "",
+    next: []const u8 = "",
 };
 
 /// A made project: a named set of repos, the goal it drives, and its auto and hold.

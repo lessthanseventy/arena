@@ -874,6 +874,8 @@ fn boxRect(g: Geo, h: u16) Rect {
     return .{ .x = g.area.x + (g.area.w -| w) / 2, .y = g.area.y + (g.area.h -| h) / 2, .w = w, .h = h };
 }
 
+const session_box_h = 12;
+
 fn sessionCard(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project) !void {
     const view = &app.home.?;
     const at = sessionPick(app, p) orelse {
@@ -881,21 +883,32 @@ fn sessionCard(app: *App, w: *Writer, r: theme.Roles, g: Geo, p: tickets.Project
         return;
     };
     const s = p.sessions[at];
-    const rect = boxRect(g, 10);
+    const rect = boxRect(g, session_box_h);
     app.grab.cover();
     try bench.window(w, r, rect.x, rect.y, rect.w, rect.h, swarm.sessionName(s), null, true);
     const room = rect.w -| 4;
     var line: [300]u8 = undefined;
     var age_buf: [8]u8 = undefined;
     const state = if (s.state.len > 0) s.state else "stopped";
-    const lines = [_][]const u8{
+    var goal: [300]u8 = undefined;
+    var next: [300]u8 = undefined;
+    var lines: [6][]const u8 = undefined;
+    var n: usize = 0;
+    for ([_][]const u8{
         std.fmt.bufPrint(&line, "{s}{s}", .{ if (s.pinned) "★ pinned  " else "", state }) catch "",
         std.fmt.bufPrint(line[100..], "group  {s}", .{if (s.group.len > 0) s.group else "none"}) catch "",
         std.fmt.bufPrint(line[150..], "cwd    {s}", .{s.cwd}) catch "",
         std.fmt.bufPrint(line[250..], "last   {s} ago", .{ageOf(&age_buf, app, s.last_at)}) catch "",
-    };
-    for (lines, 0..) |text, k| try draw.sayCut(w, rect.x + 2, rect.y + 1 + @as(u16, @intCast(k)), text, room, if (k == 0) stateInk(r, state) else r.text, r.panel, false);
-    try draw.sayCut(w, rect.x + 2, rect.y + 6, if (swarm.paneNumber(s.pane) != 0) "⏎ goes to its pane" else "⏎ resumes it in a new window", room, r.dim, r.panel, false);
+        if (s.goal.len > 0) std.fmt.bufPrint(&goal, "goal   {s}", .{s.goal}) catch "" else "",
+        if (s.next.len > 0) std.fmt.bufPrint(&next, "next   {s}", .{s.next}) catch "" else "",
+    }, 0..) |text, k| {
+        if (k < 4 or text.len > 0) {
+            lines[n] = text;
+            n += 1;
+        }
+    }
+    for (lines[0..n], 0..) |text, k| try draw.sayCut(w, rect.x + 2, rect.y + 1 + @as(u16, @intCast(k)), text, room, if (k == 0) stateInk(r, state) else r.text, r.panel, false);
+    try draw.sayCut(w, rect.x + 2, rect.y + rect.h - 4, if (swarm.paneNumber(s.pane) != 0) "⏎ goes to its pane" else "⏎ resumes it in a new window", room, r.dim, r.panel, false);
     var key_list: [14]keybar.Key = undefined;
     var buf: [200]u8 = undefined;
     try draw.sayCut(w, rect.x + 2, rect.y + rect.h - 2, keybar.write(&buf, "", sessionBoxKeys(&key_list)), room, r.dim, r.panel, false);
@@ -943,7 +956,7 @@ pub fn click(app: *App, m: keys.Mouse) !void {
         return;
     }
     if (view.swarm_box != .none) {
-        const rect = boxRect(g, if (view.swarm_box == .session) 10 else 7);
+        const rect = boxRect(g, if (view.swarm_box == .session) session_box_h else 7);
         if (!inside(rect, m.x, m.y)) {
             view.swarm_box = .none;
             return;
