@@ -136,6 +136,7 @@ fn rowOf(card: *const tickets.Card) ?usize {
     if (eql(u8, phase, "verifying")) return 4;
     if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return 5;
     if (eql(u8, phase, "installed")) return where_installed;
+    if (eql(u8, phase, "held_human") and card.status == .review) return where_reviewed;
     if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) 1 else where_up_next;
     return null;
 }
@@ -622,6 +623,7 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
         \\{"id":10,"repo":"arena","title":"J","status":"todo","phase":"fixing","stage_note":"review: 2 to change"},
         \\{"id":11,"repo":"arena","title":"K","status":"doing","claimed_by":"%2","phase":"held_human","phase_detail":{"why":"words"},"waiting_on":{"for":"run #190 (e2e)"}},
         \\{"id":12,"repo":"arena","title":"L","status":"doing","claimed_by":"%3","phase":"held_human","phase_detail":{"why":"ask"},"waiting_on":{"for":"ask #12"}},
+        \\{"id":14,"repo":"arena","title":"N","status":"review","stage":"queued","phase":"held_human","phase_detail":{"why":"hold"}},
         \\{"id":13,"repo":"arena","title":"M","status":"todo","phase":"fixing","stage_note":"red gate: smoke"},
         \\{"id":8,"repo":"arena","title":"H","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":240,"run":300},"progress":{"done":7,"total":null,"unit":"credo"},"usual_s":360,"train":[9]}},
         \\{"id":9,"repo":"arena","title":"I","status":"done","stage":"verifying"}
@@ -630,7 +632,7 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_]usize{ 3, 5, 0, 1, 1, 2, 0 };
+    const want = [_]usize{ 3, 5, 0, 2, 1, 2, 0 };
     for (want, ls.slice()) |n, line| try std.testing.expectEqual(n, line.count);
     var found: Found = .{};
     collect(&b, .{}, 0, .where, 1, &found);
@@ -642,6 +644,9 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     var qw: std.Io.Writer = .fixed(&quick);
     gateWords(&qw, .{ .stage = "smoke", .elapsed_s = .{ .stage = 20 }, .usual_s = 45 });
     try std.testing.expectEqualStrings("smoke 20s of ~45s", qw.buffered());
+    found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqualStrings("needs you: hold", found.items[1].why);
     found = .{};
     collect(&b, .{}, 0, .where, 0, &found);
     try std.testing.expectEqual(@as(usize, 3), found.n);
