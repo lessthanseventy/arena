@@ -157,6 +157,51 @@ pub fn putBack(app: *App, h: Held) void {
     } else view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
 }
 
+/// Whether the card open is of a need Your move lists: an item's, or a ticket's that has one.
+fn cardOnNeed(app: *const App) bool {
+    const view = app.home orelse return false;
+    const b = if (app.board) |*b| b else return false;
+    if (view.item_open) return app.itemNeed() != null;
+    const id = view.detail orelse return false;
+    for (b.needsYou()) |need| if (need.ticket == id) return true;
+    return false;
+}
+
+/// Remembers the plan while its pick is on a row that is not a need, for `afterSettle`.
+pub fn markPlace(app: *App) void {
+    const view = if (app.home) |*v| v else return;
+    var sheet: sheets.Sheet = undefined;
+    if (app.board == null or !planSheet(app, &sheet)) return;
+    const row = sheet.picked(view.plan_pick) orelse return;
+    if (row.kind == .need) return;
+    app.came_from = view.*;
+}
+
+/// The need whose card was open is settled: the card of the next need opens, and with none left
+/// the plan goes back to where it was before its pick went onto the needs. Neither follows the
+/// settled ticket to its own place.
+fn afterSettle(app: *App) !void {
+    const view = &app.home.?;
+    view.detail = null;
+    view.item_open = false;
+    var sheet: sheets.Sheet = undefined;
+    if (planSheet(app, &sheet)) if (sheet.picked(view.plan_pick)) |row| if (row.kind == .need) {
+        return win_move.open(app, row);
+    };
+    const saved = app.came_from orelse return;
+    app.came_from = null;
+    const back = view.back;
+    view.* = saved;
+    view.back = back;
+    view.detail = null;
+    view.item_open = false;
+    if (view.deepThing()) |d| if (!tabs.holds(&app.board.?, d)) {
+        view.deep = false;
+    };
+    if (planSheet(app, &sheet)) view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);
+    app.dirty = true;
+}
+
 /// Closes what is open on a thing the board no longer has: an item's card, a draft, a goal or
 /// repo gone into. Whether it left a thing gone into, whose rows the rail no longer lists.
 fn closeGone(app: *App) bool {
@@ -189,6 +234,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         return boardKept(app, "lists no projects", error.NoProjects);
     };
     boardBack(app);
+    const was_on_need = cardOnNeed(app);
     var old = app.board;
     if (old) |*ob| if (app.home) |view| keepScope(app, ob, view.plan_repo);
     const held = hold(app);
@@ -218,6 +264,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
     if (app.home != null and app.feedOf(&shown) and shown.itemCount() > 0) {
         app.home.?.pick = @min(app.home.?.pick, shown.itemCount() - 1);
     }
+    if (was_on_need and app.board != null and !cardOnNeed(app)) try afterSettle(app);
     // a refusal goes with its item
     var i: usize = 0;
     while (i < app.refusals.items.len) {

@@ -339,6 +339,9 @@ pub const App = struct {
     repos_bad: bool = false,
     item_id: [96]u8 = undefined,
     item_id_len: usize = 0,
+    /// The plan as it was when its pick was last on something other than a need: where the human
+    /// goes back to when the last need is settled.
+    came_from: ?model.HomeView = null,
     /// The subagent a click on its row asked its Claude to show.
     pick: ?Pick = null,
     want_list: bool = true,
@@ -3529,6 +3532,7 @@ pub const App = struct {
         app.clearStartRefusal();
         app.dirty = true;
         const view = &app.home.?;
+        plan_ctl.markPlace(app);
         if (app.asking != null) return plan_ctl.answer(app, key);
         if (view.goal_open) return plan_ctl.goalKey(app, key);
         if (view.draft != null) return plan_ctl.draftKey(app, key);

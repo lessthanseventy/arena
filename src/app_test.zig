@@ -6043,3 +6043,51 @@ test "esc typed into a working Claude is held for a second esc within a second, 
     try std.testing.expectEqual(@as(usize, 3), std.mem.count(u8, try sentText(sent, &buf), esc));
     try std.testing.expect(app.report_said == null);
 }
+
+test "settling the need whose card is open opens the next need's card, and the last one puts the plan back where it was" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const head =
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"alpha","status":"doing","phase":"building"},
+        \\{"id":5,"repo":"arena","title":"shipped","status":"done"}],"needs_you":[
+    ;
+    const tried = "{\"id\":\"try:5\",\"kind\":\"try\",\"ticket\":5,\"repo\":\"arena\",\"text\":\"#5 arena  to try\",\"actions\":[]}";
+    const ask = "{\"id\":\"ask:9\",\"kind\":\"ask\",\"ticket\":9,\"repo\":\"arena\",\"text\":\"#9 arena  asks: Which?\",\"actions\":[]}";
+    const tail =
+        \\],"plan":{"now":[{"ticket":1,"repo":"arena","title":"alpha","state":"building"}],"next":[],"goals":[],
+        \\"made":[{"ticket":5,"repo":"arena","short":"shipped","verdict":"works"}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    var app = try tryApp(sent, head ++ tried ++ "," ++ ask ++ tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.detail.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.roles = @import("parts.zig").roles();
+    const view = &app.home.?;
+    view.focus = .plan;
+    view.tab = .making;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.rail).?.first;
+    const was = view.*;
+
+    try app.homeKey("k");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.move).?.first;
+    try app.homeKey(" ");
+    try std.testing.expectEqual(@as(?u32, 5), view.detail);
+
+    try plan_ctl.setBoard(&app, head ++ ask ++ tail);
+    try std.testing.expectEqual(@as(?u32, 9), view.detail);
+    try std.testing.expectEqual(was.tab, view.tab);
+
+    try plan_ctl.setBoard(&app, head ++ tail);
+    try std.testing.expectEqual(@as(?u32, null), view.detail);
+    try std.testing.expectEqual(was.tab, view.tab);
+    try std.testing.expectEqual(was.plan_pick, view.plan_pick);
+    try std.testing.expectEqual(was.deep, view.deep);
+}

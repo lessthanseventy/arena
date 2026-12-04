@@ -217,6 +217,7 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
             if (rect.contains(m.x, m.y)) return true;
         }
         // the row is found in the layout drawn, with the column open: closing it widens the plan
+        plan_ctl.markPlace(app);
         const reopens = open.detail != null or app.itemNeed() != null;
         var sheet: sheets.Sheet = undefined;
         const under: ?sheets.Row = if (m.y >= 2 and plan_ctl.planSheet(app, &sheet)) if (plan_ctl.planRowAt(app, &sheet, m.x, m.y)) |at| sheet.rows[at] else null else null;
