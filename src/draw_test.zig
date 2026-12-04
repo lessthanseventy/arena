@@ -957,6 +957,19 @@ test "babylon refusing connections, Plan's head says babylon restarting and its 
     // down is not off: the column's "⏎ start it" hint and the o that starts it are not offered
     try std.testing.expect(app.orchestratorState() != .off);
     try std.testing.expect(std.mem.indexOf(u8, draw_mod.sideHead(&app, &buf, 80), "◌ orchestrator · babylon restarting · last board") != null);
+    // one column, and the head short of room: the mark stays while the orchestrator's piece would not
+    for ([_]u16{ 100, 70 }) |width| {
+        app.term_w = width;
+        app.view_w = width;
+        app.babylon_down = false;
+        out = .fixed(&buf);
+        try planView(&app, &out, app.home.?);
+        try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "babylon restarting") == null);
+        app.babylon_down = true;
+        out = .fixed(&buf);
+        try planView(&app, &out, app.home.?);
+        try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "babylon restarting") != null);
+    }
 }
 
 test "paused, Plan's head says the pause in auto's place: what it waits on, then safe to stop" {

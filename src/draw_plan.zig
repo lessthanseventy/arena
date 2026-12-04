@@ -155,7 +155,8 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         "";
     for (tries) |try_| {
         const tools = try_.tools;
-        head.keep = try_.keep;
+        // a board of an unreachable babylon is never drawn without saying so: piece 8 stays
+        head.keep = if (app.babylon_down) try_.keep | 0b01_0000_0000 else try_.keep;
         const plain: []const u8 = if (app.auto()) |state| (if (state.drain.on and state.drain.drained)
             std.fmt.bufPrint(&bufs.auto, "◐ drained: {s}", .{@import("text.zig").clip(state.drain.why orelse "", 24)})
         else if (state.drain.on)
@@ -185,6 +186,11 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         }
         head.start = app.boardW() -| right_w;
         if (head.start > left_w) break;
+    }
+    // too narrow for even that: the mark alone, right after what leads the head
+    if (app.babylon_down and head.start <= left_w) {
+        head.keep = 0b01_0000_0000;
+        head.start = left_w + 1;
     }
     return head;
 }

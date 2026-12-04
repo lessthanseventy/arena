@@ -99,7 +99,7 @@ chmod +x $tmp/bin/git
 mkdir -p $tmp/projects/arena
 export E2E_TMP=$tmp
 # arena probes babylon's port: a listener of the world's own stands in for the server, and a section ends it to see arena say babylon is down
-export BABYLON_PORT=$((41000 + RANDOM % 20000))
+export BABYLON_PORT=$((20000 + RANDOM % 12000))
 babylon_up() {
   [[ -n $babylon_pid ]] && return
   socat TCP-LISTEN:$BABYLON_PORT,bind=127.0.0.1,fork,reuseaddr /dev/null {loud}>&- &!
