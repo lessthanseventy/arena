@@ -328,6 +328,10 @@ pub const Auto = struct {
     idle: ?Idle = null,
     repo_caps: std.json.ArrayHashMap(u32) = .{},
     drain: Drain = .{},
+    /// The stop line: auto starts only the items of next up to and with `ticket`, `to_go` of them.
+    stop_after: ?StopAfter = null,
+
+    pub const StopAfter = struct { ticket: u32, to_go: u32 = 0 };
 
     /// babylon starting nothing new until what is in flight has landed: `why` it does, how many
     /// are still `in_flight`, and `drained` once none is.

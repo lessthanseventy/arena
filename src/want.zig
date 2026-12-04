@@ -85,9 +85,15 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
             out.add(idea.epic, null, idea.name(), "{s}", .{idea_labels[line]});
         },
         .will_start => if (line == 0) {
+            const line_at: ?u32 = if (b.autoState()) |a| if (a.stop_after) |s| s.ticket else null else null;
+            var past = false;
             for (given.next, 1..) |item, place| {
+                const past_here = past;
+                past = past or (line_at != null and line_at.? == item.ticket);
                 if (inNow(given, item.ticket) or !scope.has(item.repo)) continue;
-                out.add(item.ticket, item.repo, item.name(), "next {d}", .{place});
+                const pin: []const u8 = if (item.pinned()) " \u{b7} pinned" else "";
+                const stop: []const u8 = if (past_here) " \u{b7} past the line" else if (past) " \u{b7} auto stops after" else "";
+                out.add(item.ticket, item.repo, item.name(), "next {d}{s}{s}", .{ place, pin, stop });
                 if (out.n > 0 and out.items[out.n - 1].ticket == item.ticket) out.items[out.n - 1].order = @intCast(place);
             }
         } else for (b.cards()) |*card| {
@@ -165,6 +171,22 @@ test "each line holds as many tickets as it counts, and will start keeps the ord
     making.collect(&b, .{}, 0, .will_start, 1, &found);
     try std.testing.expectEqual(@as(usize, 1), found.total);
     try std.testing.expectEqual(@as(u32, 10), found.items[0].ticket);
+}
+
+test "will start marks a human-placed row, the row the stop line sits after, and the rows past it" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"auto":{"on":true,"stop_after":{"ticket":2,"to_go":2}},
+        \\"plan":{"now":[],"next":[
+        \\ {"ticket":1,"repo":"arena","title":"A","set_by":"human"},
+        \\ {"ticket":2,"repo":"arena","title":"B"},
+        \\ {"ticket":3,"repo":"arena","title":"C"}],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: making.Found = .{};
+    making.collect(&b, .{}, 0, .will_start, 0, &found);
+    try std.testing.expectEqualStrings("next 1 \u{b7} pinned", found.items[0].why);
+    try std.testing.expectEqualStrings("next 2 \u{b7} auto stops after", found.items[1].why);
+    try std.testing.expectEqualStrings("next 3 \u{b7} past the line", found.items[2].why);
 }
 
 test "backlog lines are the goals that hold some, then the rest" {

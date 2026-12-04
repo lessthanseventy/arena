@@ -4721,6 +4721,27 @@ test "arena planning [N] opens Want, with the pick on N when given, gone into th
     try std.testing.expectEqual(@as(u32, 5), sheet.picked(app.home.?.plan_pick).?.ticket.?);
 }
 
+test "arena planning <id> finds an idea, which Want holds inside its ideas line" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.pending.deinit(std.testing.allocator);
+    app.term_w = 300;
+    app.view_w = 200;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},
+        \\"ideas":[{"epic":30,"title":"An idea","state":"planning"}],
+        \\"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan };
+    var sheet: sheets.Sheet = undefined;
+    try plan_ctl.showPlanning(&app, 30);
+    try std.testing.expectEqual(tabs.Tab.want, app.home.?.tab);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(@as(u32, 30), sheet.picked(app.home.?.plan_pick).?.ticket.?);
+}
+
 test "every box opened from Plan is the one column left of the orchestrator, and a ticket's gate takes its place" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 140;
