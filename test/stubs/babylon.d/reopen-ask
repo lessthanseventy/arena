@@ -1,0 +1,6 @@
+#!/bin/sh
+[ "$2" = 88 ] && {
+	echo "babylon: ask 88 cannot be reopened: its plan is adopted" >&2
+	exit 1
+}
+exit 0

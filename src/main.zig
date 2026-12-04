@@ -350,7 +350,12 @@ fn checkRefusals(app: *App) !void {
     if (app.home) |view| if (view.detail) |open| {
         var id: [24]u8 = undefined;
         try takeRefusal(app, std.fmt.bufPrint(&id, "close:{d}", .{open}) catch unreachable);
+        try takeRefusal(app, std.fmt.bufPrint(&id, "reopen:{d}", .{open}) catch unreachable);
     };
+    for (b.decidedFor()) |done| {
+        var id: [24]u8 = undefined;
+        try takeRefusal(app, std.fmt.bufPrint(&id, "reopen:{d}", .{done.ticket}) catch continue);
+    }
     try takeRefusal(app, "start");
     try takeRefusal(app, "move");
     try takeRefusal(app, "sent");

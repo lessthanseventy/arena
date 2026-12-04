@@ -431,6 +431,7 @@ if section machine fresh; then source $root/test/e2e.d/21-machine.zsh; fi
 if section "pick holds" fresh; then source $root/test/e2e.d/22-pick-holds.zsh; fi
 if section "settle next" fresh; then source $root/test/e2e.d/23-settle-next.zsh; fi
 if section "babylon down" fresh; then source $root/test/e2e.d/24-babylon-down.zsh; fi
+if section "reopen ask" fresh; then source $root/test/e2e.d/25-reopen-ask.zsh; fi
 
 section_close
 if ((sections_run == 0)); then

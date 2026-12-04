@@ -33,6 +33,23 @@ pub const Ask = struct {
     asked_at: ?[]const u8 = null,
 };
 
+/// An ask the human answered, still on its ticket's card: `reopen` is true, or the reason babylon
+/// would refuse to reopen it.
+pub const Answered = struct {
+    id: u32,
+    heading: []const u8 = "",
+    answer: []const u8 = "",
+    reopen: std.json.Value = .{ .bool = true },
+
+    /// Why babylon refuses to reopen it, or null where it would.
+    pub fn refusal(a: Answered) ?[]const u8 {
+        return switch (a.reopen) {
+            .string => |why| why,
+            else => null,
+        };
+    }
+};
+
 /// An open ticket of the same repo that edits the same files: `kind` is `lines` where the hunks
 /// meet (a conflict is likely) or `file` where only the file is shared.
 pub const Overlap = struct {
@@ -179,6 +196,8 @@ pub const Card = struct {
     line_at: ?[]const u8 = null,
     /// The question about it waiting on an answer, if there is one.
     ask: ?Ask = null,
+    /// The newest asks answered on it, newest first.
+    answered_asks: []Answered = &.{},
     /// Why babylon left its Claude running once it landed, empty when there is nothing to say:
     /// one line, safe to draw.
     session_note: []const u8 = "",
@@ -227,6 +246,12 @@ pub const Card = struct {
     /// Landed, and its build not yet installed: what only the new build can show waits.
     pub fn installing(card: *const Card) bool {
         return std.mem.eql(u8, card.stage orelse "", "installing");
+    }
+
+    /// The first of its answered asks babylon would reopen.
+    pub fn reopenable(card: *const Card) ?Answered {
+        for (card.answered_asks) |a| if (a.refusal() == null) return a;
+        return null;
     }
 
     /// The pane holding it, as `%12`: the one that claimed it, else the one it was handed to.
@@ -899,7 +924,17 @@ const File = struct {
 
 /// One ask the orchestrator answered as lead on the human's word, for them to overrule: `text` is
 /// its one line, `ticket` the ticket it was about.
-pub const Decided = struct { ask: u32 = 0, ticket: u32 = 0, text: []const u8 = "" };
+pub const Decided = struct {
+    ask: u32 = 0,
+    ticket: u32 = 0,
+    text: []const u8 = "",
+    reopen: std.json.Value = .{ .bool = true },
+
+    /// Why babylon refuses to reopen it, or null where it would.
+    pub fn refusal(d: Decided) ?[]const u8 {
+        return (Answered{ .id = d.ask, .reopen = d.reopen }).refusal();
+    }
+};
 
 /// The release being landed, which the landing queue's title names.
 pub const Release = struct {
@@ -1068,6 +1103,10 @@ pub const Board = struct {
             card.session_note = try cleanLine(arena, card.session_note);
             if (card.held_outside_by) |name| card.held_outside_by = try cleanLine(arena, name);
             card.stage_note = try cleanText(arena, card.stage_note);
+            for (card.answered_asks) |*a| {
+                a.heading = try cleanLine(arena, a.heading);
+                a.answer = try cleanLine(arena, a.answer);
+            }
             if (card.landing) |*l| {
                 l.sha = try cleanLine(arena, l.sha);
                 if (l.install) |words| l.install = try cleanLine(arena, words);
@@ -2183,7 +2222,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
@@ -2194,6 +2233,20 @@ test "babylon's golden board parses, with every field arena reads in it but thos
             return error.TestExpectedEqual;
         }
     }
+}
+
+test "a card's answered asks are read, and the first babylon would reopen is found" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"title":"t","status":"todo","answered_asks":[{"id":5,"heading":"Old\nq","answer":"no","reopen":"the plan is adopted"},{"id":6,"heading":"Q","answer":"yes","reopen":true}]},{"id":2,"title":"u","status":"todo"}],
+        \\"decided_for":[{"ask":7,"ticket":1,"text":"x","reopen":"ticket closed"},{"ask":8,"ticket":1,"text":"y"}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqualStrings("the plan is adopted", b.cards()[0].answered_asks[0].refusal().?);
+    try std.testing.expectEqualStrings("Old q", b.cards()[0].answered_asks[0].heading);
+    try std.testing.expectEqual(@as(u32, 6), b.cards()[0].reopenable().?.id);
+    try std.testing.expect(b.cards()[1].reopenable() == null);
+    try std.testing.expectEqualStrings("ticket closed", b.decidedFor()[0].refusal().?);
+    try std.testing.expect(b.decidedFor()[1].refusal() == null);
 }
 
 test "a board's decided_for is read with its text cleaned, and is empty when babylon sends none" {

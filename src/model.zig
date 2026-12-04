@@ -353,6 +353,8 @@ pub const HomeView = struct {
     withdrawing: bool = false,
     /// `<` on a done card's modal has asked whether to reopen it.
     reopening: bool = false,
+    /// `R` on a card, or on a decided row, has asked whether to reopen this ask (by its id).
+    reopening_ask: ?u32 = null,
     /// The settings card shown over the board, and the row picked.
     settings_pick: ?usize = null,
     /// The `+ goal` modal is over the plan; what it holds is `App.goal`.

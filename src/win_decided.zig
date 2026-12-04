@@ -5,6 +5,7 @@ const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const draw = @import("draw.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const modal_ctl = @import("modal_ctl.zig");
 const keys = @import("keys.zig");
 const tickets = @import("board.zig");
 const App = app_mod.App;
@@ -55,14 +56,36 @@ pub fn key(app: *App, pressed: []const u8) !void {
     const n = total(app);
     view.decided_pick = @min(view.decided_pick, n -| 1);
     if (isBack(pressed) or n == 0) {
+        view.reopening_ask = null;
         view.decided = false;
         return;
     }
+    if (app_mod.anyKey(pressed, &.{"R"})) return reopenPicked(app);
+    view.reopening_ask = null;
     if (isDown(pressed) or isUp(pressed)) {
         view.decided_pick = movedPick(view.decided_pick, n, pressed);
         return;
     }
     if (isOpen(pressed) or app_mod.anyKey(pressed, &.{" "})) try openTicket(app, view.decided_pick);
+}
+
+/// `R` on the picked row: asks, then on the second `R` has babylon reopen its ask; where babylon
+/// would refuse, the foot says why at once.
+fn reopenPicked(app: *App) !void {
+    const view = &app.home.?;
+    const done = app.board.?.decidedFor()[view.decided_pick];
+    if (done.refusal()) |why| {
+        view.reopening_ask = null;
+        var id: [24]u8 = undefined;
+        try app.refuse(std.fmt.bufPrint(&id, "reopen:{d}", .{done.ticket}) catch return, why);
+        return;
+    }
+    if (view.reopening_ask != done.ask) {
+        view.reopening_ask = done.ask;
+        return;
+    }
+    view.reopening_ask = null;
+    try modal_ctl.reopenAsk(app, done.ticket, done.ask);
 }
 
 /// The first row shown, so the picked one is in view.
@@ -71,9 +94,10 @@ fn top(app: *const App, body: usize) usize {
     return @min((app.home.?.decided_pick + 1) -| body, n -| body);
 }
 
-const foot_text = " ⏎ its card   esc back ";
+const foot_text = " ⏎ its card   R reopen   esc back ";
 const foot_open = .{ .from = 1, .to = 11 };
-const foot_back = .{ .from = 14, .to = 22 };
+const foot_reopen = .{ .from = 14, .to = 24 };
+const foot_back = .{ .from = 27, .to = 35 };
 
 /// The cells every row's `#N` takes: the widest one's.
 fn idWidth(list: []const tickets.Decided) usize {
@@ -95,6 +119,7 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     if (m.y == foot) {
         const at = m.x -| (rect.x + 2);
         if (at >= foot_open.from and at < foot_open.to) try key(app, "\r");
+        if (at >= foot_reopen.from and at < foot_reopen.to) try key(app, "R");
         if (at >= foot_back.from and at < foot_back.to) try key(app, "\x1b");
         return;
     }
@@ -132,5 +157,13 @@ pub fn paint(app: *App, w: *Writer) !void {
         try draw.sayCut(w, text_x, y, done.text, (x0 + inner) -| text_x, r.text, bg, false);
         y += 1;
     }
-    try bench.say(w, x0, foot, foot_text, r.dim, r.panel, false);
+    var foot_buf: [64]u8 = undefined;
+    const pick = list[@min(view.decided_pick, list.len - 1)];
+    var id_buf: [24]u8 = undefined;
+    const refusal = app.refusalOf(std.fmt.bufPrint(&id_buf, "reopen:{d}", .{pick.ticket}) catch "");
+    if (refusal) |why| {
+        try draw.sayCut(w, x0, foot, why, inner, r.failed, r.panel, false);
+    } else if (view.reopening_ask) |ask| {
+        try bench.say(w, x0, foot, std.fmt.bufPrint(&foot_buf, " reopen ask #{d}? R again ", .{ask}) catch foot_text, r.accent, r.panel, true);
+    } else try bench.say(w, x0, foot, foot_text, r.dim, r.panel, false);
 }

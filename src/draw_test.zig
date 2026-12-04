@@ -2680,7 +2680,7 @@ test "the decided list picks a row on a click, and a click on its foot's esc clo
     try win_decided.click(&app, .{ .code = 0, .x = rect.x + 4, .y = rect.y + 2, .release = false });
     try std.testing.expectEqual(@as(usize, 1), app.home.?.decided_pick);
     try std.testing.expect(app.home.?.decided);
-    try win_decided.click(&app, .{ .code = 0, .x = rect.x + 2 + 14, .y = rect.y + rect.h - 1, .release = false });
+    try win_decided.click(&app, .{ .code = 0, .x = rect.x + 2 + 27, .y = rect.y + rect.h - 1, .release = false });
     try std.testing.expect(!app.home.?.decided);
 }
 

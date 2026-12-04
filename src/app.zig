@@ -2948,6 +2948,7 @@ pub const App = struct {
         view.gate = gate;
         view.withdrawing = false;
         view.reopening = false;
+        view.reopening_ask = null;
         view.gate_pick = null;
         app.detail.clearRetainingCapacity();
         app.logLine("open {s} of #{d}", .{ cmd, id });
@@ -3745,7 +3746,7 @@ pub const App = struct {
     };
 
     /// What a modal button does when pressed.
-    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, take_all, claude, whole_log, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no };
+    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, take_all, claude, whole_log, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no, reopen_ask };
 
     /// A button of the modal frame, where it is drawn and clicked: 0-based. It reads ` key label `.
     pub const ModalButton = struct {
