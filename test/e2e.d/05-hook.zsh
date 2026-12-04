@@ -146,14 +146,13 @@ check "the end takes the title and its count off too" await [ -z "$(inner show -
 
 in_view_cleared() { [[ -z $(inner show -pqv -t alpha:renamed @arena_claude) ]] }
 claude alpha:renamed prompt
+touch $tmp/notified
+told=$(wc -l <$tmp/notified)
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'
 await dots '○●▲'
-check "a Claude out of view come to wait is a desktop notification" await eval '[[ $(tail -1 $tmp/notified 2>/dev/null) == "-a|arena|--hint=string:x-canonical-private-synchronous:arena-%"*"|--|three|allow Bash|" ]]'
-told=$(wc -l <$tmp/notified)
+check "a Claude out of view come to wait is no notice: only what waits on the human beeps" [ $(wc -l <$tmp/notified) -eq $told ]
 claude alpha:renamed stop '{"last_assistant_message": "All done"}'
 await in_view_cleared
-check "and the one in view is not" [ $(wc -l <$tmp/notified) -eq $told ]
-told=$(wc -l <$tmp/notified)
 # short: the hook clips a notice's words to 80 characters, and a long checkout name makes $tmp longer than that
 # outside $tmp, so nothing removes it after: clear one a failed run left under the same pid
 ran=/tmp/e2e-ran-$$
@@ -173,10 +172,8 @@ claude alpha:three prompt
 await dots '○●◐'
 claude alpha:three waiting '{"message": "Claude needs your permission to use $(touch '$ran') \"q\" `x` #{pane_id}"}'
 await dots '○●▲'
-hostile='allow $(touch '$ran') "q" `x` #{pane_id}'
-wait_notice() { [[ $(tail -1 $tmp/notified) == "-a|arena|--hint=string:x-canonical-private-synchronous:arena-%"*"|--|three|$hostile|" ]] }
-check "a notice gives a waiting Claude's words as they are" await wait_notice
-check "run by no shell, nor by tmux" [ ! -e $ran ]
+check "a waiting Claude's words give no notice" [ $(wc -l <$tmp/notified) -eq $told ]
+check "and are run by no shell, nor by tmux" [ ! -e $ran ]
 claude alpha:three prompt
 await dots '○●◐'
 claude alpha:three waiting '{"message": "Claude needs your permission to use Bash"}'

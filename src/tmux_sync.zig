@@ -276,7 +276,6 @@ fn onPanes(app: *App, body: []const u8) !void {
             const win = if (last != null and last.?.id == n[1]) last.? else blk: {
                 const win = for (old_wins.items, 0..) |known, i| {
                     if (known.id == n[1]) {
-                        known.was = known.claude;
                         break old_wins.swapRemove(i);
                     }
                 } else made: {
@@ -348,38 +347,12 @@ fn onPanes(app: *App, body: []const u8) !void {
     const held = plan_ctl.hold(app);
     try plan_ctl.syncWaiting(app);
     plan_ctl.putBack(app, held);
-    try notify(app);
     app.follow_active = false;
     if (app.cur()) |s| try app.see(s);
     try settle(app);
     try app.takeColumn();
     if (app.cur()) |s| app.listed = app.listed or s.wins.items.len > 0;
     app.dirty = true;
-}
-
-/// Whether a Claude's change of state is a notice: it came to wait on the human's answer. A
-/// finished turn is not, nor is a worker on its own background shell, nor a stalled one, which
-/// babylon settles.
-pub fn notifies(was: Mark, now: Mark) bool {
-    return now != was and now == .waiting;
-}
-
-/// A desktop notification for each Claude come to wait on an answer since the list
-/// before, other than the one in view: notify-send, where there is one, run by tmux, which
-/// quotes the hook's text for the shell itself. One notice a pane: a later one replaces it.
-fn notify(app: *App) !void {
-    for (app.sessions.items) |s| for (s.wins.items) |win| {
-        const was = win.was orelse continue;
-        if (!notifies(was, win.claude)) continue;
-        if (s.id == app.current and s.focused() == win) continue;
-        // silent() by hand: the -t is for its formats
-        try app.send(.ignore, "run-shell -b -t %{d} \"(command -v notify-send && notify-send -a arena " ++
-            "--hint=string:x-canonical-private-synchronous:arena-%{d} -- " ++
-            "#{{?@arena_claude_title,#{{q:@arena_claude_title}},#{{q:window_name}}}} #{{q:@arena_claude_doing}}) >/dev/null 2>&1; :\"", .{
-            win.agent_pane,
-            win.agent_pane,
-        });
-    };
 }
 
 /// Gives the orchestrator's window back to tmux's own sizing once arena is off its session, or

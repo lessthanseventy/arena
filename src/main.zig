@@ -1004,6 +1004,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     _ = std.os.linux.fcntl(child.stdin.?.handle, std.os.linux.F.SETFL, flags | @as(u32, @bitCast(std.os.linux.O{ .NONBLOCK = true })));
     try app.send(.ignore, "set-option -saF " ++ clients_option ++ " ' #{{client_name}} '", .{});
     try app.send(.ignore, "set-option -sF " ++ clients_option ++ " '{s}'", .{live_clients});
+    try app.send(.ignore, "set-option -g bell-action none", .{});
     app.utc_offset = utcOffset(gpa, init.io);
     app.motion = init.environ_map.get("ARENA_REDUCED_MOTION") == null;
     if (init.environ_map.get("ARENA_LOOK_MS")) |ms| app.look_after = std.fmt.parseInt(i64, ms, 10) catch app.look_after;

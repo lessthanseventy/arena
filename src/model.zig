@@ -139,7 +139,6 @@ pub const Window = struct {
     claude: Mark = .none,
     /// A subagent of its did something in the last `stir_s`.
     stirring: bool = false,
-    was: ?Mark = null,
     agent_pane: u32 = 0,
     review: Review = .none,
     alert: Alert = .none,
