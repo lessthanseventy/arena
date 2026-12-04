@@ -901,6 +901,7 @@ fn planKeyIn(app: *App, key: []const u8) !void {
             if (row.kind == .need and try win_move.answer(app, row, key)) return;
             if (row.kind == .made and is(key, &.{ "y", "n" })) return planDo(app, key);
             if (row.kind == .backlog and is(key, &.{ "t", "w" })) return planDo(app, key);
+            if (is(key, &.{"z"}) and parentLine(app, row) != null) return planDo(app, key);
             if (row.kind == .made and is(key, &.{"v"})) {
                 if (madePicture(app, row.*)) |path| _ = try app.runMarked("sent", &.{ "xdg-open", path }, false, null);
                 return;
