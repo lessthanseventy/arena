@@ -6426,8 +6426,13 @@ test "the menu's The list puts the pick on the rail's first row and leaves what 
     defer menuCaseFree(&app);
     try pickTicket(&app, .step, 760);
     try std.testing.expect(app.home.?.deep);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const first = sheet.pickRange(.rail).?.first;
+    app.home.?.plan_pick = first + 1;
     try plan_ctl.planDo(&app, plan_ctl.menu_press ++ "list");
     try std.testing.expect(!app.home.?.deep);
+    try std.testing.expectEqual(first, app.home.?.plan_pick);
 }
 
 test "a plan menu press no handler holds is an error, not a key typed" {
