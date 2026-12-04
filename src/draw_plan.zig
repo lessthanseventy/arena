@@ -128,12 +128,14 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
     const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
     var head: PlanHead = .{ .pieces = undefined, .keep = 0b11_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
-    const tries = [_]struct { tools: bool, keep: u16 }{
-        .{ .tools = true, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .keep = 0b10_0100_0111 },
-        .{ .tools = false, .keep = 0b10_0100_0100 },
-        .{ .tools = false, .keep = 0b10_0000_0100 },
+    // what goes first: auto's tools, then the heat chip and the CPU sparkline, then pieces
+    const tries = [_]struct { tools: bool, compact: bool, keep: u16 }{
+        .{ .tools = true, .compact = false, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .compact = false, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b10_0101_1111 else 0b11_1111_1111 },
+        .{ .tools = false, .compact = true, .keep = 0b10_0100_0111 },
+        .{ .tools = false, .compact = true, .keep = 0b10_0100_0100 },
+        .{ .tools = false, .compact = true, .keep = 0b10_0000_0100 },
     };
     var agents: [64]App.Agent = undefined;
     const claudes_text: []const u8 = if (app.agents(&agents) > 0)
@@ -184,8 +186,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
                 auto_chips = &bufs.auto_chips;
             };
             if (chips) {
-
-                statusline.machine(&bufs.machine_chips, machineIn(app, b, given), bench.spinner(app.now, app.motion), !tools);
+                statusline.machine(&bufs.machine_chips, machineIn(app, b, given), bench.spinner(app.now, app.motion), try_.compact);
                 machine_text = bufs.machine_chips.plain();
                 machine_chips = &bufs.machine_chips;
             }
@@ -242,6 +243,7 @@ fn machineIn(app: *const App, b: *const tickets.Board, given: *const tickets.Pla
     return .{
         .gates = gates,
         .busy = gates > 0 or working > 0,
+        .over = if (m) |machine| (machine.load orelse 0) > (machine.target orelse std.math.maxInt(u32)) else false,
         .load = if (m) |machine| machine.load else null,
         .target = if (m) |machine| machine.target else null,
         .load_seen = app.load_seen.items(),
@@ -260,6 +262,7 @@ fn chipInk(app: *const App, r: theme.Roles, tone: statusline.Tone) struct { fg: 
         .auto => .{ .fg = if (app.theme) |t| t.violet else r.repo[0], .bg = r.raised },
         .gate => .{ .fg = r.checking, .bg = r.raised },
         .cpu => .{ .fg = r.building, .bg = r.raised },
+        .over => .{ .fg = r.you, .bg = r.raised },
         .repo => |i| .{ .fg = r.repo[i], .bg = r.raised },
     };
 }

@@ -11,6 +11,8 @@ pub const Tone = union(enum) {
     auto,
     gate,
     cpu,
+    /// The machine over what it is held to: the human's amber.
+    over,
     /// A repo's hue, by its place in `Roles.repo_names`.
     repo: u8,
     /// The chip's end caps, on the line's ground.
@@ -144,12 +146,15 @@ fn gates(c: *Chips, n: u32, glyph: u21) void {
     c.say(.cap, "▌", .{});
 }
 
+/// The load pads to three digits, so a load of more digits than its target does not widen the chip.
+const cpu_wide = 999;
+
 /// A reading of the machine against what it is held to: `CPU ⣀⣄⣤⣶⣿⣿ 20/24`.
-fn cpu(c: *Chips, load: u32, target: u32, seen: []const u32, busy: bool, spark: bool) void {
-    const tone: Tone = if (busy) .cpu else .dim;
+fn cpu(c: *Chips, load: u32, target: u32, seen: []const u32, busy: bool, over: bool, spark: bool) void {
+    const tone: Tone = if (over) .over else if (busy) .cpu else .dim;
     var buf: [32]u8 = undefined;
     c.say(.cap, "▐", .{});
-    if (spark) c.say(tone, " CPU {s} {s}{d}/{d} ", .{ parts.braille(&buf, seen, target, 6), padFor(load, target), load, target }) else c.say(tone, " CPU {s}{d}/{d} ", .{ padFor(load, target), load, target });
+    if (spark) c.say(tone, " CPU {s} {s}{d}/{d} ", .{ parts.braille(&buf, seen, target, 6), padFor(load, cpu_wide), load, target }) else c.say(tone, " CPU {s}{d}/{d} ", .{ padFor(load, cpu_wide), load, target });
     c.say(.cap, "▌", .{});
 }
 
@@ -165,6 +170,8 @@ pub const Machine = struct {
     gates: u32,
     /// Whether anything is being built or gated: the rest of the chips are dim while nothing is.
     busy: bool,
+    /// The load is above its target.
+    over: bool = false,
     load: ?u32 = null,
     target: ?u32 = null,
     load_seen: []const u32 = &.{},
@@ -179,7 +186,7 @@ pub fn machine(c: *Chips, in: Machine, glyph: u21, compact: bool) void {
     gates(c, in.gates, glyph);
     if (in.load) |load| if (in.target) |target| {
         c.say(.gap, " ", .{});
-        cpu(c, load, target, in.load_seen, in.busy, !compact);
+        cpu(c, load, target, in.load_seen, in.busy, in.over, !compact);
     };
     if (!compact) if (in.temp) |temp| {
         c.say(.gap, " ", .{});
@@ -243,7 +250,7 @@ test "asking to turn auto off is as wide as the chip it replaces" {
 test "the machine's chips keep their widths from idle to busy" {
     var busy: Chips = .{};
     machine(&busy, .{ .gates = 2, .busy = true, .load = 20, .target = 24, .load_seen = &.{ 14, 16, 18, 21, 23, 24, 26, 25, 22, 20, 21, 20 }, .temp = 99, .heat_seen = &.{ 90, 94, 97, 99, 99, 99 } }, '⠋', false);
-    try std.testing.expectEqualStrings("▐ ⠋  2 gates ▌ ▐ CPU ⣴⣾⣿⣿⣷⣷ 20/24 ▌ ▐ ⣿⣿⣿  99° ▌", busy.plain());
+    try std.testing.expectEqualStrings("▐ ⠋  2 gates ▌ ▐ CPU ⣴⣾⣿⣿⣷⣷  20/24 ▌ ▐ ⣿⣿⣿  99° ▌", busy.plain());
     var idle: Chips = .{};
     machine(&idle, .{ .gates = 0, .busy = false, .load = 2, .target = 24, .load_seen = &.{ 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2 }, .temp = 49, .heat_seen = &.{ 50, 49, 49 } }, '⠋', false);
     try std.testing.expectEqual(busy.cells, idle.cells);
@@ -260,5 +267,17 @@ test "a board without load or heat has no CPU or heat chip, and compact leaves h
     try std.testing.expectEqualStrings("▐ ⠋  1 gates ▌", c.plain());
     c.reset();
     machine(&c, .{ .gates = 0, .busy = false, .load = 3, .target = 24, .load_seen = &.{ 3, 3 }, .temp = 50 }, '⠋', true);
-    try std.testing.expectEqualStrings("▐ ◦  0 gates ▌ ▐ CPU  3/24 ▌", c.plain());
+    try std.testing.expectEqualStrings("▐ ◦  0 gates ▌ ▐ CPU   3/24 ▌", c.plain());
+}
+
+test "over its target the CPU chip is the human's amber, and a load of more digits than its target does not widen it" {
+    var under: Chips = .{};
+    machine(&under, .{ .gates = 0, .busy = true, .load = 9, .target = 24 }, '⠋', false);
+    var over: Chips = .{};
+    machine(&over, .{ .gates = 0, .busy = true, .over = true, .load = 120, .target = 24 }, '⠋', false);
+    var amber = false;
+    for (over.items()) |s| amber = amber or s.tone == .over;
+    try std.testing.expect(amber);
+    for (under.items()) |s| try std.testing.expect(s.tone != .over);
+    try std.testing.expectEqual(under.cells, over.cells);
 }

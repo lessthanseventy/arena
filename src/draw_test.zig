@@ -2811,3 +2811,35 @@ test "with the statusline off, Plan's head draws no chips" {
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "▐") == null);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "auto 2/6") != null);
 }
+
+test "Plan's head loses auto's tools before the heat chip and the CPU's sparkline, and those before anything else" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"needs_you":[],"auto":{"on":true,"cap":6,"working":2,"tools":{"working":3,"cap":12}},
+        \\"machine":{"load":20,"target":24,"temp":99},
+        \\"plan":{"now":[{"ticket":1,"repo":"arena","state":"building"}],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.roles = bench.roles();
+    app.statusline = true;
+    app.home = .{ .alone = false, .focus = .plan };
+    app.side_folded = true;
+    var tools_only_gone = false;
+    var heat_before_tools = false;
+    var width: u16 = 160;
+    while (width >= 60) : (width -= 1) {
+        app.term_w = width;
+        app.view_w = width;
+        var buf: [1 << 17]u8 = undefined;
+        var out: Writer = .fixed(&buf);
+        try planView(&app, &out, app.home.?);
+        const drawn = out.buffered();
+        const tools = std.mem.indexOf(u8, drawn, "tools") != null;
+        const heat = std.mem.indexOf(u8, drawn, "99°") != null;
+        if (!tools and heat) tools_only_gone = true;
+        if (tools and !heat) heat_before_tools = true;
+    }
+    try std.testing.expect(tools_only_gone);
+    try std.testing.expect(!heat_before_tools);
+}
