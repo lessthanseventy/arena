@@ -3182,9 +3182,9 @@ test "gone into a line of Making, one row of the list under is the pick's bar ac
     const list = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
     var marked: usize = 0;
     for (list.y + 1..list.y + list.h - 1) |y| {
-        if (shot.grid.cps[y][list.x + 3] != '▌') continue;
+        const at: usize = if (shot.grid.cps[y][list.x + 1] == '▌') list.x + 1 else if (shot.grid.cps[y][list.x + 3] == '▌') list.x + 3 else continue;
         marked += 1;
-        for (list.x + 3..list.x + list.w - 1) |x| try std.testing.expectEqual(r.pick, shot.grid.bgs[y][x]);
+        for (at..list.x + list.w - 1) |x| try std.testing.expectEqual(r.pick, shot.grid.bgs[y][x]);
     }
     try std.testing.expectEqual(@as(usize, 1), marked);
 }
@@ -3234,4 +3234,42 @@ test "a rail row's pick is the pick ground with a ▌ while the plan has the key
         try std.testing.expectEqual(c.bg, cell.bg);
         try std.testing.expectEqual(c.bg, (try bench.probe(w.buffered(), 21, 1)).bg);
     }
+}
+
+const two_goals =
+    \\{"tickets":[
+    \\{"id":11,"repo":"arena","title":"alpha one","short":"alpha one","status":"doing","phase":"building","epic_id":1},
+    \\{"id":12,"repo":"arena","title":"alpha two","short":"alpha two","status":"todo","epic_id":1},
+    \\{"id":21,"repo":"arena","title":"beta one","short":"beta one","status":"todo","epic_id":2}],
+    \\"plan":{"now":[{"ticket":11,"repo":"arena","title":"alpha one","state":"building"}],
+    \\"next":[{"ticket":12,"repo":"arena","title":"alpha two","why":"","waits_on":[]},{"ticket":21,"repo":"arena","title":"beta one","why":"","waits_on":[{"ticket":12}]}],
+    \\"goals":[{"epic":1,"title":"Alpha goal","total":2,"landed":0,"steps":[{"ticket":11,"state":"building"},{"ticket":12,"state":"next"}]},
+    \\{"epic":2,"title":"Beta goal","total":1,"landed":0,"steps":[{"ticket":21,"state":"waiting","waits_on":[{"ticket":12}]}]}],
+    \\"ideas":[],"made":[]}}
+;
+
+test "with two goals in Making's list each head is folded to one with what the goal is doing; with one it is open" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    var both = try planGridInto(&board, 120, .making, .goals, 0);
+    defer both.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&both.grid, "▸ ◆ Alpha goal") != null);
+    try std.testing.expect(anyRow(&both.grid, "▸ ◆ Beta goal") != null);
+    try std.testing.expect(anyRow(&both.grid, "1 building") != null);
+    try std.testing.expect(anyRow(&both.grid, "1 waiting on #12") != null);
+    try std.testing.expect(anyRow(&both.grid, "alpha two") == null);
+
+    var one = try planGridInto(&board, 120, .making, .goals, 1);
+    defer one.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&one.grid, "▾ ◆ Alpha goal") != null);
+    try std.testing.expect(anyRow(&one.grid, "alpha two") != null);
+}
+
+test "a goal head picked in Making's list shows the goal's rollup, its steps by where they are" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "0 of 2 made") != null);
+    try std.testing.expect(anyRow(&shot.grid, "building") != null);
 }

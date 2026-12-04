@@ -3252,8 +3252,9 @@ test "on Plan r opens the scope and ⏎ on a repo narrows the rail to it and bac
     view.plan_pick = sheet.pickRange(.rail).?.first;
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
-    try eq(@as(usize, 2), sheet.span(.rail).len);
-    try eq(@as(?u32, 1), sheet.rows[sheet.span(.rail).start].ticket);
+    try eq(@as(usize, 3), sheet.span(.rail).len);
+    try eq(sheets.Kind.group, sheet.rows[sheet.span(.rail).start].kind);
+    try eq(@as(?u32, 1), sheet.rows[sheet.span(.rail).start + 1].ticket);
     try plan_ctl.planKey(&app, "h");
     try plan_ctl.planDo(&app, "r");
     try app.homeKey("k");
@@ -3392,11 +3393,14 @@ test "on Making j and k move between lines, h and l between panels, ⏎ goes int
     try std.testing.expect(view.deep);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     // the first panel is the goals' and its first line is everything: a goal's steps, then what has none
-    try eq(@as(usize, 3), sheet.span(.rail).len);
-    try eq(sheets.Kind.entry, sheet.picked(view.plan_pick).?.kind);
-    try eq(@as(?u32, 4), sheet.picked(view.plan_pick).?.ticket);
+    try eq(@as(usize, 4), sheet.span(.rail).len);
+    try eq(sheets.Kind.group, sheet.picked(view.plan_pick).?.kind);
+    try eq(@as(?u32, 9), sheet.picked(view.plan_pick).?.ticket);
+    try eq(sheets.Kind.entry, sheet.picked(view.plan_pick + 1).?.kind);
+    try eq(@as(?u32, 4), sheet.picked(view.plan_pick + 1).?.ticket);
     try plan_ctl.planKey(&app, "l");
     try std.testing.expect(view.deep);
+    try plan_ctl.planKey(&app, "j");
     try plan_ctl.planKey(&app, "j");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(sheets.Kind.now, sheet.picked(view.plan_pick).?.kind);
@@ -6574,4 +6578,29 @@ test "esc in a card's withdraw prompt cancels it while a ref is picked" {
     app.ref_on = 0;
     try modal_ctl.modalKey(&app, "\x1b");
     try std.testing.expect(!app.home.?.withdrawing);
+}
+
+test "a pick by ticket number on a ticket of a folded goal opens that goal and lands on the ticket" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 200;
+    app.view_w = 200;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"arena","title":"a","status":"todo","epic_id":8},{"id":5,"repo":"arena","title":"b","status":"todo","epic_id":9}],"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":4,"state":"todo"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":5,"state":"todo"}]}],
+        \\"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan };
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(@as(usize, 2), sheet.span(.rail).len);
+    try std.testing.expect(plan_ctl.pickPlanTicket(&app, 5));
+    try std.testing.expect(view.deep);
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(@as(?u32, 5), sheet.picked(view.plan_pick).?.ticket);
+    try std.testing.expectEqual(sheets.Kind.entry, sheet.picked(view.plan_pick).?.kind);
 }

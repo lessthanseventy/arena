@@ -50,6 +50,8 @@ pub const See = struct {
     goal: ?u16 = null,
     /// The second Made's days are counted from.
     epoch: i64 = 0,
+    /// The goal heads of Making's list the human opened or closed.
+    folds: *const making.Folds = &making.no_folds,
 
     fn inScope(see: See, repo: ?[]const u8) bool {
         if (see.repos.len == 0) return true;
@@ -211,11 +213,16 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
         } else {
             var found: making.Found = .{};
             making.collect(b, .{ .repos = see.repos, .find = see.find, .goal = see.goal, .epoch = see.epoch }, see.epoch, lineOf(d).panel, lineOf(d).line, &found);
-            for (found.slice()) |entry| {
-                var row = listRow(given, lineOf(d).panel, entry.ticket, p);
-                row.depth = entry.depth;
-                s.add(row);
-            }
+            const fold: making.Fold = .{ .folds = see.folds, .key = making.foldKey(see.repos, see.goal, lineOf(d).panel, lineOf(d).line) };
+            var shown: [sheets.max_rows * 2]making.Pickable = undefined;
+            for (shown[0..making.pickables(&found, given, fold, &shown)]) |at| switch (at) {
+                .head => |goal| s.add(.{ .kind = .group, .pick = p, .ticket = given.goals[goal].epic, .item = goal, .part = @intFromBool(making.isFolded(&found, given, fold, goal)) }),
+                .row => |i| {
+                    var row = listRow(given, lineOf(d).panel, found.items[i].ticket, p);
+                    row.depth = found.items[i].depth;
+                    s.add(row);
+                },
+            };
         },
         else => {},
     }

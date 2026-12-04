@@ -620,7 +620,7 @@ fn goalTop(title: []const u8, width: usize, want_big: bool) usize {
 /// The right side of a picked goal, and nothing but that goal: its title whole, how far it has
 /// got, then its steps by where they stand, what is the human's or moving first and what is
 /// over last, each group under its heading and a step in under the one it waits on.
-fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.Row, rows: *const sheets.Sheet) !void {
+pub fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: sheets.Row, rows: *const sheets.Sheet) !void {
     const b = &app.board.?;
     const goal = (b.plan() orelse return).goals[row.item];
     const rx = f.rightX();
@@ -973,6 +973,10 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
                 add(out, &n, "space", "card", " ");
             },
             .goal => add(out, &n, "space", "card", " "),
+            .group => {
+                add(out, &n, "⏎", if (row.part == 1) "open" else "fold", "\r");
+                add(out, &n, "space", "card", " ");
+            },
             .line => if (!view.deep) {
                 add(out, &n, "⏎", "into the list", "\r");
                 add(out, &n, "h l", "panel", "l");

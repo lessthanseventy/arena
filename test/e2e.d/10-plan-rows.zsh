@@ -175,7 +175,7 @@ key j
 check "Making shows a stack as one line of its panel, its steps landed of total" see '▌ A stack +[0-9]/[0-9]'
 check "its steps in the pane below, one waiting on another" see '#53 +Fixing step +arena +waits on #52'
 plan_at 50
-key Enter
+key ' '
 check "the stack's card says its builder in words" see 'built in one session'
 check "its steps in order, numbered with their state" see '1/2 building #51 First step'
 check "its fix step apart under fixes, with the first line of its body" see '#53 Fixing step · the gate went red'

@@ -429,6 +429,10 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
             var rows: sheets.Sheet = undefined;
             rows.reset();
             tabs.items(&rows, b, deepOf(thing), planSee(app), true);
+            if (openGoalHolding(app, deepOf(thing), &rows, id)) {
+                rows.reset();
+                tabs.items(&rows, b, deepOf(thing), planSee(app), true);
+            }
             for (rows.rows[0..rows.n]) |row| if (row.ticket == id and row.pick != null) {
                 showTab(app, tab);
                 enterDeep(app, thing);
@@ -439,6 +443,23 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
                 return true;
             };
         }
+    }
+    return false;
+}
+
+/// Opens the folded goal head in `rows`, the list of `deep`, whose steps hold ticket `id`, so the
+/// pick can be on it. False when there is none.
+fn openGoalHolding(app: *App, deep: tabs.Deep, rows: *const sheets.Sheet, id: u32) bool {
+    if (deep.kind != .line) return false;
+    const given = app.board.?.plan() orelse return false;
+    const see = planSee(app);
+    const at = tabs.lineOf(deep);
+    for (rows.rows[0..rows.n]) |row| {
+        if (row.kind != .group or row.part != 1) continue;
+        for (given.goals[row.item].steps) |s| if (s.ticket == id) {
+            app.folds.set(making.foldKey(see.repos, see.goal, at.panel, at.line), row.ticket.?, true);
+            return true;
+        };
     }
     return false;
 }
@@ -508,7 +529,7 @@ pub fn planSee(app: *const App) tabs.See {
     if (hasPanels(tabShown(app))) {
         const repos = if (view.making_repo > 0 and view.making_repo <= row.len) row[view.making_repo - 1 ..][0..1] else planScope(app);
         const goal = if (app.board) |*b| making.goalOfEpic(b, view.making_goal) else null;
-        return .{ .repos = repos, .find = app.findText(), .goal = goal, .epoch = app.epoch };
+        return .{ .repos = repos, .find = app.findText(), .goal = goal, .epoch = app.epoch, .folds = &app.folds };
     }
     return .{ .repos = planScope(app), .find = app.findText() };
 }
@@ -1120,6 +1141,7 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
         _ = goDeeper(app);
         return;
     }
+    if (row.kind == .group and std.mem.eql(u8, key, "\r")) return toggleFold(app, row.*);
     if (!std.mem.eql(u8, key, "\r")) {
         if (row.ticket) |id| _ = try app.openDetail(id);
         return;
@@ -1146,6 +1168,17 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
             _ = try app.openDetail(id);
         },
     }
+}
+
+/// Opens the goal head `row` of Making's list when it is folded, folds it when it is open.
+pub fn toggleFold(app: *App, row: sheets.Row) void {
+    const view = &app.home.?;
+    const d = view.deepThing() orelse return;
+    if (d.kind != .line) return;
+    const see = planSee(app);
+    const at = tabs.lineOf(d);
+    app.folds.set(making.foldKey(see.repos, see.goal, at.panel, at.line), row.ticket.?, row.part == 1);
+    app.dirty = true;
 }
 
 /// Enter on a row of the Machine tab: an item's own action, as Needs you offers it; else its card.

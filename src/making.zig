@@ -136,6 +136,93 @@ pub const Found = struct {
     }
 };
 
+/// Which goal heads of Making's list the human opened or closed, kept while arena runs, each for
+/// the filter (`key`) it was done under. The oldest is forgotten when the table is full.
+pub const Folds = struct {
+    marks: [48]Mark = undefined,
+    n: usize = 0,
+    next: usize = 0,
+
+    pub const Mark = struct { key: u64, epic: u32, open: bool };
+
+    /// Whether the head of `epic` was left open (true) or closed (false) under `key`; none when untouched.
+    pub fn get(f: *const Folds, key: u64, epic: u32) ?bool {
+        for (f.marks[0..f.n]) |m| if (m.key == key and m.epic == epic) return m.open;
+        return null;
+    }
+
+    pub fn set(f: *Folds, key: u64, epic: u32, open: bool) void {
+        for (f.marks[0..f.n]) |*m| if (m.key == key and m.epic == epic) {
+            m.open = open;
+            return;
+        };
+        if (f.n < f.marks.len) {
+            f.marks[f.n] = .{ .key = key, .epic = epic, .open = open };
+            f.n += 1;
+        } else {
+            f.marks[f.next] = .{ .key = key, .epic = epic, .open = open };
+            f.next = (f.next + 1) % f.marks.len;
+        }
+    }
+};
+
+/// The filter a list is under: the repo, the goal and the line of the panel it lists.
+pub fn foldKey(repos: []const []const u8, goal: ?u16, panel: Panel, line: usize) u64 {
+    var h = std.hash.Wyhash.init(0);
+    for (repos) |r| h.update(r);
+    h.update(std.mem.asBytes(&@as(u16, goal orelse no_goal - 1)));
+    h.update(std.mem.asBytes(&@backingInt(panel)));
+    h.update(std.mem.asBytes(&line));
+    return h.final();
+}
+
+/// What decides whether a goal's head of the list is folded.
+pub const Fold = struct { folds: *const Folds, key: u64 };
+
+pub const no_folds: Folds = .{};
+
+/// How many goals the list has heads for.
+pub fn goalsIn(found: *const Found) usize {
+    if (found.flat) return 0;
+    var n: usize = 0;
+    var last: ?u16 = null;
+    for (found.slice()) |e| {
+        if (e.goal == no_goal or (last != null and last.? == e.goal)) continue;
+        n += 1;
+        last = e.goal;
+    }
+    return n;
+}
+
+/// Whether the head of `goal` in the list `found` is folded: as the human left it, else folded
+/// when the list has more than one goal.
+pub fn isFolded(found: *const Found, given: *const tickets.Plan, fold: Fold, goal: u16) bool {
+    if (found.flat or goal == no_goal or goal >= given.goals.len) return false;
+    if (fold.folds.get(fold.key, given.goals[goal].epic)) |open| return !open;
+    return goalsIn(found) > 1;
+}
+
+/// A line of the list the keys can be on: a goal's head, or a ticket by its place in the found ones.
+pub const Pickable = union(enum) { head: u16, row: usize };
+
+/// What the keys can be on in `found`, in order: each goal's head and, unless it is folded, its
+/// tickets; a list in an order of its own has tickets only.
+pub fn pickables(found: *const Found, given: *const tickets.Plan, fold: Fold, out: []Pickable) usize {
+    var n: usize = 0;
+    var last: ?u16 = null;
+    for (found.slice(), 0..) |e, i| {
+        if (!found.flat and e.goal != no_goal and (last == null or last.? != e.goal)) {
+            if (n < out.len) out[n] = .{ .head = e.goal };
+            n += 1;
+        }
+        last = e.goal;
+        if (!found.flat and isFolded(found, given, fold, e.goal)) continue;
+        if (n < out.len) out[n] = .{ .row = i };
+        n += 1;
+    }
+    return @min(n, out.len);
+}
+
 /// What the panels are narrowed to: the repos (none for all) and the find line.
 pub const Scope = struct {
     repos: []const []const u8 = &.{},

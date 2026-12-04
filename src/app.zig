@@ -479,6 +479,8 @@ pub const App = struct {
     plain: std.ArrayList(u8) = .empty,
     /// Whether the terminal draws text at more than one size; false until its answers say so.
     sized_text: bool = false,
+    /// The goal heads of Making's list the human opened or closed, per filter, while arena runs.
+    folds: @import("making.zig").Folds = .{},
     /// The cursor columns answered to `keys.size_probe` so far, and how many.
     probe_cols: [3]u16 = .{ 0, 0, 0 },
     probe_seen: u8 = 3,

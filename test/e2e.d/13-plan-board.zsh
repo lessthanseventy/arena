@@ -74,8 +74,8 @@ key k
 check "k picks the one above" see 'Ship the lanes'
 key Enter
 check "⏎ on a line goes into the list on the same tab, the strip still four tabs" see '╭─ Want ─ Making ─ Made ─ Lately'
-check "and the list's own keys are said" see '← back   ⏎ go   space card'
-check "the picked row's card is beside the list" see 'goal +◆ #600 Ship the lanes'
+check "and the list's own keys are said" see '← back   ⏎ fold   space card'
+check "the picked goal head's rollup is beside the list" see '1 of 3 made'
 key h
 key l
 check "l moves to the next panel, where it is: the list narrows to what is being built" gone '#704 +Wire the lanes'
@@ -181,7 +181,9 @@ click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a goal's line picks it, the pane below holding its tickets" see 'Ship the lanes · 2'
 outer resize-window -t o -x 121 -y 24
 key Enter
-check "⏎ steps into the pane: its first ticket is picked" see '▌◆ #701 +First building'
+check "⏎ steps into the pane: the goal's head is picked, its tickets under it" see '▌▾ ◆ Ship the lanes'
+key j
+check "j picks its first ticket" see '▌◆ #701 +First building'
 key j
 check "j picks the next ticket, waiting on the first" see '▌○ #704 +Wire the lanes +arena +waits on #701'
 key h
@@ -204,6 +206,7 @@ check "+ on a goal opens a new step for it in the middle column" see 'editing: n
 key Escape
 gone 'editing: new'
 key Enter
+key j
 menu t p
 key h
 check "p on a step in flight, then h, raises its priority through babylon" await last 'update 701 --priority high'
