@@ -2767,6 +2767,30 @@ test "the landing queue lists each repo's line in its order, a fixing ticket's w
     try std.testing.expect(!app.home.?.landing);
 }
 
+test "the landing queue's foot is cut to the window's width, and a click past the cut presses nothing" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":2390,"repo":"arena","title":"Queue view","status":"review","stage":"verifying","land_place":1}],
+        \\"needs_you":[],"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 50;
+    app.view_w = 50;
+    app.home = .{ .alone = false, .focus = .plan, .landing = true };
+    app.side_folded = true;
+    var buf: [1 << 17]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const text = out.buffered();
+    try std.testing.expect(std.mem.indexOf(u8, text, "J lower") != null);
+    try std.testing.expect(std.mem.indexOf(u8, text, "esc back") == null);
+
+    const rect = app.columnRect().?;
+    try win_landing.click(&app, .{ .code = 0, .x = rect.x + rect.w - 3, .y = rect.y + rect.h - 1, .release = false });
+    try std.testing.expect(app.home.?.landing);
+}
+
 test "the Machine tab's actions panel is drawn with a key, a name and where its run is, a run's pane with its title and last lines, and is left off where there is no room" {
     const actions = @import("actions.zig");
     const draw_machine = @import("draw_machine.zig");

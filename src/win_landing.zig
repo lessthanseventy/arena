@@ -198,7 +198,9 @@ pub fn click(app: *App, m: keys.Mouse) !void {
     if (m.x <= rect.x or m.x + 1 >= rect.x + rect.w) return;
     if (m.y == foot) {
         var list: [6]keybar.Key = undefined;
-        const press = keybar.pressAt(" ", footKeys(&list), m.x -| (rect.x + 2)) orelse return;
+        const at = m.x -| (rect.x + 2);
+        if (at >= app_mod.detailWidth(app.columnRoom()).inner) return;
+        const press = keybar.pressAt(" ", footKeys(&list), at) orelse return;
         return key(app, press);
     }
     if (m.y <= rect.y or m.y > foot) return;
@@ -272,7 +274,7 @@ pub fn paint(app: *App, w: *Writer) !void {
     }
     var list: [6]keybar.Key = undefined;
     var foot_buf: [128]u8 = undefined;
-    try bench.say(w, x0, foot, keybar.write(&foot_buf, " ", footKeys(&list)), r.dim, r.panel, false);
+    try draw.sayCut(w, x0, foot, keybar.write(&foot_buf, " ", footKeys(&list)), inner, r.dim, r.panel, false);
 }
 
 fn paintTicket(app: *App, w: *Writer, r: @import("theme.zig").Roles, card: *const Card, picked: bool, x0: usize, y: u16, inner: usize) !void {
