@@ -105,10 +105,13 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         }
         return true;
     }
+    // dropped after the press, so the click lands on the rows the wheel left drawn
+    defer if (m.leftPress()) {
+        app.wheel_top = @splat(null);
+    };
     if (m.leftPress()) {
         view.focus = .plan;
         view.aside = false;
-        app.wheel_top = @splat(null);
     }
     if (m.wheel()) {
         const over = if (app.columnRect()) |rect| rect.contains(m.x, m.y) else false;

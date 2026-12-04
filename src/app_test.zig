@@ -3488,12 +3488,21 @@ test "the wheel over Making's list scrolls the list while the pick is on a panel
     try std.testing.expect(view.focus == .plan);
     // the pick is on the first panel's first line, "for what"
     try std.testing.expectEqual(making_mod.Panel.goals, draw_making.pickedLine(&app, &fs).?.panel);
-    // a pick that moves gives the view back to following it
     // the pick moves off and back: the view follows it again, not where the wheel left it
     try plan_ctl.planKey(&app, "j");
     try std.testing.expect(view.plan_pick != 0);
     try plan_ctl.planKey(&app, "k");
     try std.testing.expectEqual(@as(usize, 0), view.plan_pick);
+    try std.testing.expectEqual(@as(?usize, null), app.wheel_top[draw_making.list_slot]);
+    // a click on a row the wheel left on screen picks that row (display row 3, after the head line: the third ticket), then the view is dropped
+    try std.testing.expect(try mouse.homeMouse(&app, at));
+    try std.testing.expectEqual(@as(?usize, 3), app.wheel_top[draw_making.list_slot]);
+    const press: keys.Mouse = .{ .code = 0, .x = lay.list.x + 4, .y = lay.list.y + 1, .release = false };
+    try std.testing.expect(try mouse.homeMouse(&app, press));
+    try std.testing.expect(view.deep);
+    var after: sheets.Sheet = undefined;
+    _ = plan_ctl.planSheet(&app, &after);
+    try std.testing.expectEqual((after.pickRange(.rail) orelse unreachable).first + 2, view.plan_pick);
     try std.testing.expectEqual(@as(?usize, null), app.wheel_top[draw_making.list_slot]);
 }
 
