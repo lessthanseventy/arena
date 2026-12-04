@@ -3315,25 +3315,47 @@ fn sizedFrame(board: *tickets.Board, sized: bool, line: usize, pick: usize, out:
     app.roles = bench.roles();
     app.sized_text = sized;
     app.home = .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.goals, line), .plan_pick = pick };
-    app.side_folded = true;
     try planView(&app, out, app.home.?);
     return app;
+}
+
+fn bigRun(bytes: []const u8, letters: []const u8) bool {
+    var buf: [32]u8 = undefined;
+    const run = std.fmt.bufPrint(&buf, ";{s}\x07", .{letters}) catch return false;
+    const at = std.mem.indexOf(u8, bytes, run) orelse return false;
+    const start = std.mem.lastIndexOf(u8, bytes[0..at], "\x1b]66;") orelse return false;
+    return std.mem.startsWith(u8, bytes[start + 5 ..], "s=2");
 }
 
 test "where the terminal sizes text a folded goal's name and a picked ticket's title are big, and none is where it does not" {
     var board = try tickets.Board.parse(std.testing.allocator, two_goals);
     defer board.deinit();
-    const big = "\x1b]66;s=2";
-    // the two folded heads; then one goal open with its first ticket picked, its card's title
-    for ([_]struct { line: usize, pick: usize }{ .{ .line = 0, .pick = 0 }, .{ .line = 1, .pick = 1 } }) |c| {
+    // each case is the first four letters of the one thing it shows big
+    for ([_]struct { line: usize, pick: usize, letters: []const u8, big: bool }{
+        .{ .line = 0, .pick = 0, .letters = "Beta", .big = true }, // two goals, folded: the second head's name
+        .{ .line = 1, .pick = 1, .letters = "alph", .big = true }, // one goal open, a ticket picked: its card's title
+        .{ .line = 1, .pick = 0, .letters = "alph", .big = false }, // the goal's head picked: no ticket's card
+    }) |c| {
         for ([_]bool{ true, false }) |sized| {
             var buf: [262144]u8 = undefined;
             var out: Writer = .fixed(&buf);
             var app = try sizedFrame(&board, sized, c.line, c.pick, &out);
             defer app.grab.deinit(std.testing.allocator);
-            try std.testing.expectEqual(sized, std.mem.indexOf(u8, out.buffered(), big) != null);
+            try std.testing.expectEqual(sized and c.big, bigRun(out.buffered(), c.letters));
         }
     }
+}
+
+test "a fact takes three cells to each four letters or part of four where text is sized, its letters otherwise" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.sized_text = true;
+    for ([_]struct { s: []const u8, cells: usize }{ .{ .s = "", .cells = 0 }, .{ .s = "9m", .cells = 3 }, .{ .s = "building", .cells = 6 }, .{ .s = "arena", .cells = 6 }, .{ .s = "a \u{b7} b", .cells = 6 } }) |c|
+        try std.testing.expectEqual(c.cells, draw_tabs.factCells(&app, c.s));
+    app.sized_text = false;
+    try std.testing.expectEqual(@as(usize, 5), draw_tabs.factCells(&app, "arena"));
 }
 
 test "a panel's head is small capitals where the terminal sizes text, cut to its cells and whole for a title with a dot, and bold plain where it does not" {
@@ -3343,16 +3365,18 @@ test "a panel's head is small capitals where the terminal sizes text, cut to its
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
     var buf: [1024]u8 = undefined;
-    for ([_]struct { title: []const u8, cells: usize, want: []const u8 }{
-        .{ .title = " Where it is ", .cells = 20, .want = "WHER\x07" },
-        .{ .title = " Where it is \u{b7} goal A ", .cells = 30, .want = "AL A\x07" },
-        .{ .title = " Where it is ", .cells = 7, .want = "WHER\x07" },
+    for ([_]struct { title: []const u8, cells: usize, want: []const u8, tail: bool }{
+        .{ .title = " Where it is ", .cells = 20, .want = "WHER\x07", .tail = true },
+        .{ .title = " Where it is \u{b7} goal A ", .cells = 30, .want = "AL A\x07", .tail = true },
+        .{ .title = " Where it is ", .cells = 7, .want = "WHER\x07", .tail = false },
     }) |c| {
         app.sized_text = true;
         var out: Writer = .fixed(&buf);
         try draw_tabs.panelHead(&app, &out, 2, 0, c.title, c.cells, r.text, r.panel);
         try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "\x1b]66;n=7:d=10:w=3:v=2;") != null);
         try std.testing.expect(std.mem.indexOf(u8, out.buffered(), c.want) != null);
+        // the third run of "WHERE IT IS" is cut when the cells hold eight letters only
+        try std.testing.expectEqual(c.tail, std.mem.indexOf(u8, out.buffered(), "; IS") != null);
     }
     app.sized_text = false;
     var plain: Writer = .fixed(&buf);

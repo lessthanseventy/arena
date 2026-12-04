@@ -511,7 +511,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const given = b.plan() orelse return;
     const disp = disp_buf[0..display(&found, given, foldOf(app, scope, line_at), rows, &disp_buf)];
     var repo_w: usize = 0;
-    for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(cellCount(e.repo orelse ""), 12));
+    for (found.items[0..found.n]) |e| repo_w = @max(repo_w, @min(draw_tabs.factCells(app, e.repo orelse ""), 12));
     const top = listTop(app, disp, deep, pick_at, rows);
     app.grab.pane(.{ .x = pane.x + 1, .y = pane.y + 1, .w = pane.w -| 2, .h = @intCast(rows) });
     bench.tap = .{ .grab = &app.grab, .gpa = app.gpa };
