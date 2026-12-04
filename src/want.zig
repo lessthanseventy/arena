@@ -261,6 +261,7 @@ test "waits on of next reads each item's wait, and a cycle is listed flat" {
     var found: making.Found = .{};
     making.collect(&b, .{}, 0, .waits, 0, &found);
     try std.testing.expectEqual(@as(usize, 3), found.total);
+    try std.testing.expectEqual(@as(u32, 3), found.items[2].ticket);
     try std.testing.expectEqual(@as(u8, 0), found.items[2].depth);
     try std.testing.expectEqual(@as(u32, 1), found.items[0].ticket);
     try std.testing.expectEqual(@as(u8, 0), found.items[0].depth);
@@ -300,6 +301,7 @@ test "waits on counts every waiting ticket past the room the list has" {
     var found: making.Found = .{};
     making.collect(&b, .{}, 0, .waits, 1, &found);
     try std.testing.expectEqual(tree_max + 5, found.total);
+    try std.testing.expectEqual(tree_max, found.n);
 }
 
 test "backlog lines are the goals that hold some, then the rest" {

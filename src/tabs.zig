@@ -636,7 +636,7 @@ pub const Line = struct {
 };
 
 /// Room for the words a row's line prints.
-pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [40]u8 = undefined, tree: [112]u8 = undefined };
+pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [40]u8 = undefined, tree: [120]u8 = undefined };
 
 /// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
 /// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
