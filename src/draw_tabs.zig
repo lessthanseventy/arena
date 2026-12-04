@@ -33,6 +33,8 @@ pub const Frame = struct {
     w: u16,
     h: u16,
     rail: u16,
+    /// How many planning asks wait on the human: Want's tab says so.
+    asks: usize = 0,
 
     /// The column of the rule between the rail and the right.
     fn rule(f: Frame) u16 {
@@ -70,8 +72,22 @@ pub fn frame(app: *const App, _: *const sheets.Sheet) Frame {
     const at = plan_ctl.planSlot(app, .rail);
     const rail = @min(railOf(app.columnRoom() -| 2), at.w -| 3);
     const beside = app.boardW() < app.columnRoom();
-    if (beside or at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = rail + 3, .h = at.h, .rail = rail };
-    return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = rail };
+    const asks = if (app.board) |*b| making.planningAsks(b) else 0;
+    if (beside or at.w < rail_only_below) return .{ .x = at.x, .y = at.y, .w = rail + 3, .h = at.h, .rail = rail, .asks = asks };
+    return .{ .x = at.x, .y = at.y, .w = at.w, .h = at.h, .rail = rail, .asks = asks };
+}
+
+/// The cells Want's tab keeps after its name for the count, whether or not there is one, so a
+/// count changing moves nothing.
+const count_room = 3;
+
+/// What follows tab `tab`'s name in its label, `count_room` cells of it: the planning asks waiting
+/// on Want, as " 1" or " 9+", blank with none.
+fn tabCount(f: Frame, tab: tabs.Tab, buf: []u8) []const u8 {
+    if (tab != .want) return "";
+    if (f.asks == 0) return "   ";
+    if (f.asks > 9) return " 9+";
+    return std.fmt.bufPrint(buf, " {d} ", .{f.asks}) catch "";
 }
 
 fn railOf(w: u16) u16 {
@@ -83,7 +99,7 @@ fn railOf(w: u16) u16 {
 pub fn tabAt(f: Frame, tab: tabs.Tab) struct { x: u16, w: u16 } {
     var x: u16 = f.x + 2;
     for (std.enums.values(tabs.Tab)) |t| {
-        const w: u16 = @intCast(cellCount(t.label()) + 2);
+        const w: u16 = @intCast(cellCount(t.label()) + @as(usize, if (t == .want) count_room else 0) + 2);
         if (t == tab) return .{ .x = x, .w = w };
         x += w + 1;
     }
@@ -191,9 +207,15 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (tight and @backingInt(tab) > @backingInt(shown)) break;
         const at = tabAt(f, tab);
         var buf: [16]u8 = undefined;
-        const label = std.fmt.bufPrint(&buf, " {s} ", .{tab.label()}) catch "";
+        const label = std.fmt.bufPrint(&buf, " {s}", .{tab.label()}) catch "";
         const current = tab == shown and !on_needs;
-        try bench.say(w, at.x, f.y, label, if (current) r.on_accent else r.dim, if (current) r.accent else r.panel, current);
+        const ink = if (current) r.on_accent else r.dim;
+        const ground = if (current) r.accent else r.panel;
+        try bench.say(w, at.x, f.y, label, ink, ground, current);
+        var count: [12]u8 = undefined;
+        const said = tabCount(f, tab, &count);
+        try bench.say(w, at.x + cellCount(label), f.y, said, if (current) r.on_accent else r.you, ground, true);
+        try bench.say(w, at.x + cellCount(label) + cellCount(said), f.y, " ", ink, ground, current);
     }
     const b = &app.board.?;
     var head_buf: [160]u8 = undefined;

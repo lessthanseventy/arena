@@ -32,7 +32,7 @@ check "a file at the top is its own row" see 'Next steps'
 check "a folder is a row with its count" see 'findings/matomo +2'
 check "running holds the working session" see '★ lead wp sweep +working'
 check "sessions says how many are archived" see 'sessions.*2 archived'
-check "the tabs are not shown" gone 'Want ─ Making'
+check "the tabs are not shown" gone 'Want    ─ Making'
 key j
 check "the pane follows the pick: the folder's files" see 'findings/matomo · 2'
 check "with their titles" see 'Alpha finding'

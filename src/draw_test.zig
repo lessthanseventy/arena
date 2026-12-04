@@ -2482,7 +2482,7 @@ test "Lately lists what the orchestrator did, a why said once" {
     defer board.deinit();
     var shot = try planGridOn(&board, 120, .lately);
     defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "╭─ Want ─").?;
+    const head = anyRow(&shot.grid, "╭─ Want    ─").?;
     try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "told a session") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
@@ -2553,7 +2553,7 @@ test "Lately says a ticket by its short name where it has one, cut to leave the 
     defer board.deinit();
     var shot = try planGridOn(&board, 120, .lately);
     defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "╭─ Want ─").?;
+    const head = anyRow(&shot.grid, "╭─ Want    ─").?;
     try std.testing.expect(shot.grid.find(head + 1, 0, 60, "clipboard landed as abc1234") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "clipboard passed the gate") != null);
     try std.testing.expect(shot.grid.find(head + 3, 0, 60, "a short name that runs w… failed at gate") != null);
@@ -2576,7 +2576,7 @@ test "lately has what the machine did among the orchestrator's moves, by time, a
     defer board.deinit();
     var shot = try planGridOn(&board, 120, .lately);
     defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "╭─ Want ─").?;
+    const head = anyRow(&shot.grid, "╭─ Want    ─").?;
     try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 60, "#9 failed at gate") != null);
     try std.testing.expect(shot.grid.find(head + 3, 0, 60, "told a session") != null);
@@ -3241,6 +3241,31 @@ test "with two goals in Making's list each head is folded to one with what the g
     defer one.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&one.grid, "▾ ◆ Alpha goal") != null);
     try std.testing.expect(anyRow(&one.grid, "alpha two") != null);
+}
+
+test "Want's tab says how many planning asks wait" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+        \\"needs_you":[{"id":"b","kind":"ask","ticket":8,"repo":"arena","text":"interview","question_list":[{"question":"Which?","options":["x","y"],"recommend":1}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var found = false;
+    for (0..38) |y| found = found or shot.grid.find(y, 0, 120, "Want 1") != null;
+    try std.testing.expect(found);
+    var ls: making_mod.Lines = undefined;
+    making_mod.lines(&board, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 0), ls.items[making_mod.where_needs].count);
+    // the count's room is kept with none, and with ten, so no tab after Want moves
+    const f = draw_tabs.frame(&shot.app, undefined);
+    var quiet: draw_tabs.Frame = f;
+    quiet.asks = 0;
+    var many: draw_tabs.Frame = f;
+    many.asks = 12;
+    try std.testing.expectEqual(draw_tabs.tabAt(quiet, .making).x, draw_tabs.tabAt(f, .making).x);
+    try std.testing.expectEqual(draw_tabs.tabAt(many, .making).x, draw_tabs.tabAt(f, .making).x);
 }
 
 test "a goal head picked in Making's list shows the goal's rollup, its steps by where they are" {

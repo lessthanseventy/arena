@@ -36,10 +36,10 @@ board_json <<'BOARD'
 BOARD
 cp $tmp/run/babylon/board.json $tmp/board.tabs
 outer resize-window -t o -x 200 -y 40
-check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want ─ Making ─ Made '
+check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want    ─ Making ─ Made '
 check "the first panel says for what, each open goal and what is in no goal" see 'for what'
 check "the second says where the tickets are" see 'where it is'
-check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want ─ Making ─ Made ─ Lately ─+╮'
+check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want    ─ Making ─ Made ─ Lately ─+╮'
 check "the list under the panels is of what is being made, a goal's name over its rows, each row's repo a column" see '#701 +First building +arena +[◐●○]+ Claude'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
 check "the head counts what is working now by kind, apart from what waits" see 'running 1 gate · 1 review · 1 Claude · waiting 2'
@@ -73,7 +73,7 @@ check "its rows in the list" see '#9 +Doors'
 key k
 check "k picks the one above" see 'Ship the lanes'
 key Enter
-check "⏎ on a line goes into the list on the same tab, the strip still four tabs" see '╭─ Want ─ Making ─ Made ─ Lately'
+check "⏎ on a line goes into the list on the same tab, the strip still four tabs" see '╭─ Want    ─ Making ─ Made ─ Lately'
 check "and the list's own keys are said" see '← back   ⏎ fold   space card'
 check "the picked goal head's rollup is beside the list" see '1 of 3 made'
 key h
@@ -85,7 +85,7 @@ key ']'
 check "] picks a repo in the repo row: the list narrows to its tickets" gone '#7 +Lights'
 see '#9 +Doors'
 key Enter
-check "⏎ with a repo picked goes into the list on the same tab, the strip still four tabs" see '╭─ Want ─ Making ─ Made ─ Lately'
+check "⏎ with a repo picked goes into the list on the same tab, the strip still four tabs" see '╭─ Want    ─ Making ─ Made ─ Lately'
 check "and the list is that repo's rows, each with the repo as a column" see '#9 +Doors +arena'
 key h
 key '['
