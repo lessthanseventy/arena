@@ -240,7 +240,7 @@ pub fn showsAsk(app: *const App, id: u32) bool {
 
 /// `cardHead`; a to-try card with a try sheet leads with it and its checks, and `details` says
 /// whether the facts it folds under its `details` row are in.
-pub fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?[]const u8, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
+pub fn cardHeadOpen(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?Interview, details: bool, ask_first: bool, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     head.* = .{};
     if (sheetShown(card, ask_first)) if (card.@"try") |sheet| {
         if (moved) |other| movedLine(head, other);
@@ -275,7 +275,7 @@ fn sheetHead(card: *const tickets.Card, sheet: tickets.TrySheet, inner: usize, h
     head.add(.page, "", .{});
 }
 
-fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?[]const u8, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
+fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, interview: ?Interview, squeeze: ?CardHead.Fit, big: bool, moved: ?*const tickets.Card, head: *CardHead) void {
     const letters = bench.bigRoom(inner);
     // kitty cannot even out the middle lines of a block of three or more big lines
     if (big and text_mod.fitsTwoLines(card.title, letters)) head.wrapBig(card.title, letters) else head.wrap(.plain, card.title, inner, head.lines.len);
@@ -313,9 +313,19 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
             var age: [8]u8 = undefined;
             head.add(.dim, "waiting {s}", .{waited(&age, epoch - at)});
         }
-        if (interview) |questions| {
-            var rest = std.mem.splitScalar(u8, questions, '\n');
-            while (rest.next()) |question| head.wrap(.dim, question, inner, 3);
+        if (interview) |iv| {
+            if (iv.list.len > 0) {
+                for (iv.list, 0..) |q, i| {
+                    const changed = iv.picked[i] != picks.recommended(q);
+                    head.wrapped(.dim, inner, 2, "{s}{d}. {s}{s}", .{ if (i == iv.focus) "\u{25b8} " else "  ", i + 1, q.question, if (changed) " \u{b7} changed" else "" });
+                    head.qrows[i] = head.n;
+                    head.qn = i + 1;
+                    head.add(.options, "", .{});
+                }
+            } else {
+                var rest = std.mem.splitScalar(u8, iv.text, '\n');
+                while (rest.next()) |question| head.wrap(.dim, question, inner, 3);
+            }
         }
         head.options = head.n;
         for (0..@min(ask.options.len, max_ask_options) + @intFromBool(interview != null) + @intFromBool(words)) |_| head.add(.options, "", .{});
@@ -376,8 +386,13 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
         }
         squeeze = .{ .rows = rect.h -| 4 -| claude -| note_rows -| after -| 1, .pick = pick, .rect_w = rect.w };
     }
-    const questions: ?[]const u8 = if (askAll(app, card)) |a| a.need.questions else null;
-    cardHeadOpen(card, inner, app.epoch, words, questions, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, if (app.board) |*b| b.movedOn(card) else null, head);
+    var interview: ?Interview = null;
+    if (askAll(app, card)) |a| {
+        interview = .{ .text = a.need.questions, .list = a.need.question_list[0..@min(a.need.question_list.len, max_questions)] };
+        for (interview.?.list, 0..) |q, i| interview.?.picked[i] = if (app.home) |view| picks.of(picks.get(view.picks, i), q) else picks.recommended(q);
+        if (app.home) |view| interview.?.focus = view.q_pick;
+    }
+    cardHeadOpen(card, inner, app.epoch, words, interview, if (app.home) |view| view.details else false, if (app.home) |view| view.ask_first else false, squeeze, app.sized_text and app.roles != null, if (app.board) |*b| b.movedOn(card) else null, head);
     win_detail.stackHead(app, card, head);
     if (card.isEpic()) win_detail.epicHead(app, card, head);
     var close_id: [24]u8 = undefined;
@@ -478,6 +493,18 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             claudeHead(win, &head);
             if (head.subs_n > 0) subs = .{ .win = win, .line = head.subs.?, .n = head.subs_n };
         }
+        if (questionsOf(app, card)) |qs| for (qs[0..@min(qs.len, head.qn)], 0..) |q, qi| {
+            const y = rect.y + 1 + @as(u16, @intCast(head.qrows[qi]));
+            var ox = x;
+            for (q.options[0..@min(q.options.len, max_ask_options)], 1..) |option, number| {
+                const key = if (number == picks.recommended(q)) recommended_keys[number - 1] else pick_keys[number - 1];
+                const button: ModalButton = .{ .action = .{ .answer = .{ @intCast(qi), @intCast(number) } }, .key = key, .label = option, .x = ox, .y = y };
+                if (y >= foot or ox + button.width() > right or n == out.len) break;
+                out[n] = button;
+                n += 1;
+                ox += button.width() + 1;
+            }
+        };
         var shown: usize = 0;
         if (head.options) |line| if (card.ask) |ask| {
             shown = @min(ask.options.len, max_ask_options);
@@ -520,7 +547,10 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
         x = rect.x + 2;
         if (shown > 0 and n < out.len) {
             const pick = @min(@max(app.home.?.ask_pick, 1), shown);
-            const button: ModalButton = .{ .action = .{ .option = pick }, .key = "⏎", .label = answers[pick - 1], .x = x, .y = foot };
+            const button: ModalButton = if (questionsOf(app, card) != null)
+                .{ .action = .send_answers, .key = "\u{23ce}", .label = "send", .x = x, .y = foot }
+            else
+                .{ .action = .{ .option = pick }, .key = "⏎", .label = answers[pick - 1], .x = x, .y = foot };
             out[n] = button;
             n += 1;
             x += button.width() + 1;
@@ -755,6 +785,53 @@ pub fn askWords(app: *const App, card: *const tickets.Card) ?struct { need: []co
     return null;
 }
 
+const max_questions = 16;
+
+/// What a card's head draws of an open interview: babylon's text of its questions, or the questions as data with the option picked for each (from 1) and the question the digits pick for.
+pub const Interview = struct {
+    text: []const u8 = "",
+    list: []const tickets.Question = &.{},
+    picked: [max_questions]u8 = @splat(1),
+    focus: usize = 0,
+};
+
+const picks = struct {
+    /// A view keeps each question's pick in four bits of one number.
+    fn get(all: u64, i: usize) u8 {
+        return @intCast((all >> @intCast(4 * i)) & 0xf);
+    }
+
+    fn set(all: u64, i: usize, n: u8) u64 {
+        const shift: u6 = @intCast(4 * i);
+        return (all & ~(@as(u64, 0xf) << shift)) | (@as(u64, n) << shift);
+    }
+
+    fn recommended(q: tickets.Question) u8 {
+        return @intCast(@min(q.recommend orelse 1, max_ask_options));
+    }
+
+    /// The option of `q` that `picked` (0: none yet) stands for.
+    fn of(picked: u8, q: tickets.Question) u8 {
+        return if (picked != 0) picked else recommended(q);
+    }
+};
+
+/// The questions of `card`'s open interview, as its Your move item gives them as data.
+pub fn questionsOf(app: *const App, card: *const tickets.Card) ?[]const tickets.Question {
+    const a = askAll(app, card) orelse return null;
+    if (a.need.question_list.len == 0) return null;
+    return a.need.question_list[0..@min(a.need.question_list.len, max_questions)];
+}
+
+/// The option of question `i` of `card`'s open interview that is picked now, from 1.
+pub fn pickedOf(app: *const App, card: *const tickets.Card, i: usize) u8 {
+    const qs = questionsOf(app, card) orelse return 0;
+    return picks.of(if (app.home) |view| picks.get(view.picks, i) else 0, qs[i]);
+}
+
+const pick_keys = [max_ask_options][]const u8{ "1", "2", "3", "4", "5", "6", "7", "8", "9" };
+const recommended_keys = [max_ask_options][]const u8{ "1*", "2*", "3*", "4*", "5*", "6*", "7*", "8*", "9*" };
+
 /// The Your move item of `card`'s open interview and its take-every-recommended action, as babylon gives them.
 pub fn askAll(app: *const App, card: *const tickets.Card) ?struct { need: *const tickets.Need, action: tickets.Action } {
     const ask = card.ask orelse return null;
@@ -830,6 +907,25 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
                 return;
             }
             try app.answerAsk(ask.id, choice);
+        },
+        .answer => |a| {
+            const qs = questionsOf(app, modalCard(app) orelse return) orelse return;
+            if (a[0] >= qs.len or a[1] > qs[a[0]].options.len) return;
+            view.picks = picks.set(view.picks, a[0], a[1]);
+            view.q_pick = a[0];
+        },
+        .send_answers => {
+            const card = modalCard(app) orelse return;
+            const a = askAll(app, card) orelse return;
+            const qs = questionsOf(app, card) orelse return;
+            var json: [256]u8 = undefined;
+            var w: Writer = .fixed(&json);
+            w.print("{{\"id\":{d},\"choices\":[", .{(card.ask orelse return).id}) catch return;
+            for (qs, 0..) |_, i| w.print("{s}{d}", .{ if (i > 0) "," else "", pickedOf(app, card, i) }) catch return;
+            w.writeAll("]}") catch return;
+            view.detail = null;
+            const argv = [_][]const u8{ "babylon", "call", "answer_ask", w.buffered() };
+            if (app.takeOff(a.need.id, a.need.ticket, "send")) _ = try app.runNeed(a.need.id, &argv);
         },
         .take_all => {
             const a = askAll(app, modalCard(app) orelse return) orelse return;
@@ -1001,6 +1097,18 @@ pub fn modalKey(app: *App, key: []const u8) !void {
         };
         app.checkCancel();
         if (isOpen(key)) return;
+    };
+    if (!view.gate) if (modalCard(app)) |card| if (questionsOf(app, card)) |qs| {
+        if (is(key, &.{ "\t", "\x1b[B", "\x1bOB" })) {
+            view.q_pick = if (view.q_pick + 1 < qs.len) view.q_pick + 1 else 0;
+            return;
+        }
+        if (is(key, &.{ "\x1b[A", "\x1bOA" })) {
+            view.q_pick = if (view.q_pick > 0 and view.q_pick < qs.len) view.q_pick - 1 else @intCast(qs.len - 1);
+            return;
+        }
+        if (key.len == 1 and key[0] >= '1' and key[0] <= '9') return pressModal(app, .{ .answer = .{ view.q_pick, key[0] - '0' } });
+        if (isOpen(key)) return pressModal(app, .send_answers);
     };
     if (isDown(key) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
     if (isUp(key)) view.detail_scroll -|= 1;

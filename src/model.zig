@@ -341,6 +341,9 @@ pub const HomeView = struct {
     ask_first: bool = false,
     /// The option of the modal's open ask that ⏎ answers, from 1.
     ask_pick: u8 = 1,
+    /// Of the modal's open interview: the question the digits pick for, and each question's picked option from 1 (0: its recommended).
+    q_pick: u8 = 0,
+    picks: u64 = 0,
     /// The check of the modal's to-try ticket that `y` and `n` act on, from 1.
     check_pick: u8 = 1,
     /// The modal's to-try ticket has its `details ▸` row open: its body, stage and facts shown.

@@ -420,8 +420,9 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             .fold => for (modal) |button| if (button.action == .details) {
                 _ = try bench.button(w, r, button.x, y, button.key, button.label, modal_ctl.onFold(app, card.?), r.tile);
             },
-            .options => for (modal) |button| if ((button.action == .option or button.action == .words or button.action == .take_all) and button.y == y) {
-                const lit = button.action == .option and button.action.option == app.home.?.ask_pick;
+            .options => for (modal) |button| if ((button.action == .option or button.action == .words or button.action == .take_all or button.action == .answer or button.action == .send_answers) and button.y == y) {
+                const lit = (button.action == .option and button.action.option == app.home.?.ask_pick) or
+                    (button.action == .answer and button.action.answer[1] == modal_ctl.pickedOf(app, card.?, button.action.answer[0]));
                 _ = try bench.button(w, r, button.x, y, button.key, button.label, lit, r.tile);
             },
         }

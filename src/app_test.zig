@@ -6315,6 +6315,53 @@ test "a card's open interview lists its questions and y answers it as the Your m
     try std.testing.expect(app.flying("ask:9", 4) != null);
 }
 
+test "an interview on a card is answered question by question: picks by digit, focus by Tab, the rest as recommended" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    app.term_w = 80;
+    app.view_w = 80;
+    app.view_h = 30;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[
+        \\{"id":4,"repo":"tlon","title":"d","status":"backlog","ask":{"id":9,"question":"Three things","options":[]}}
+        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"#4 tlon  asks: Three things\n1. A?\n2. B?\n3. C?",
+        \\"question_list":[{"question":"A?","options":["x","y","z"],"recommend":1},{"question":"B?","options":["x","y","z"],"recommend":3},{"question":"C?","options":["x","y","z"],"recommend":1}],
+        \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{}"]},{"key":"c","label":"in words","argv":["babylon","answer","9","--words"],"needs":"words"}]}]}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 4 };
+
+    try modal_ctl.modalKey(&app, "2");
+    try modal_ctl.modalKey(&app, "\t");
+    try modal_ctl.modalKey(&app, "\t");
+    try modal_ctl.modalKey(&app, "3");
+    var head: App.CardHead = undefined;
+    modal_ctl.modalHead(&app, app.cardById(4).?, 70, true, &head);
+    var changed: usize = 0;
+    for (head.lines[0..head.n]) |line| changed += @intFromBool(std.mem.indexOf(u8, line, "changed") != null);
+    try std.testing.expectEqual(@as(usize, 2), changed);
+
+    // a click on an option picks it as its digit does
+    var buttons: [48]App.ModalButton = undefined;
+    const click = for (modal_ctl.modalButtons(&app, &buttons)) |b| {
+        if (b.action == .answer and b.action.answer[0] == 0 and b.action.answer[1] == 1) break b;
+    } else return error.TestUnexpectedResult;
+    try modal_ctl.pressModal(&app, click.action);
+    try modal_ctl.pressModal(&app, .{ .answer = .{ 0, 2 } });
+
+    try modal_ctl.modalKey(&app, "\r");
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+    var got: [1024]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "choices") != null);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "[2,3,3]") != null);
+}
+
 test "each board read takes the machine's load and heat for the sparklines, one a bucket" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.deinit();
