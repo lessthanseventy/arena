@@ -1,7 +1,8 @@
 //! Writes a frame as what changed since the last one. The frame's cells are fed to a shadow
 //! screen; only the cells that differ from the shadow's last state are written, in runs.
 //! Sized text (kitty's OSC 66) is not a cell to the shadow, so each line of it is recorded as the
-//! frame draws it and is written again with any row it covers that changes.
+//! frame draws it and is written again with any row it covers that changes, unless something
+//! drawn later in the frame wrote over its cells.
 const std = @import("std");
 const vt = @import("ghostty-vt");
 const draw = @import("draw.zig");
@@ -77,6 +78,7 @@ pub const Diff = struct {
         d.stream.nextSlice(cells);
         try d.render.update(d.gpa, &d.term.?);
         const grid = d.render.row_data.items(.cells)[d.render.viewportStart()..];
+        d.dropCovered(grid);
 
         const n_cols: usize = cols;
         @memset(d.dirty, false);
@@ -142,6 +144,18 @@ pub const Diff = struct {
         try out.writeAll("\x1b[0m");
     }
 
+    // A sized line is still shown only while every cell it covers holds its mark.
+    fn dropCovered(d: *Diff, grid: []const Row) void {
+        var kept: usize = 0;
+        for (d.runs.items) |run| {
+            if (marked(grid, run)) {
+                d.runs.items[kept] = run;
+                kept += 1;
+            } else d.gpa.free(run.bytes);
+        }
+        d.runs.items.len = kept;
+    }
+
     fn dirtyRows(d: *Diff, run: parts.SizedRun, n_cols: usize, rows: u16) bool {
         for (@min(run.y, rows)..@min(run.y + run.rows, rows)) |y| {
             for (d.dirty[y * n_cols ..][0..n_cols]) |on| if (on) return true;
@@ -176,6 +190,20 @@ pub const Diff = struct {
 
 const Row = std.MultiArrayList(vt.RenderState.Cell);
 
+fn isMark(row: Row, x: usize) bool {
+    if (x >= row.len) return false;
+    const raw = row.items(.raw)[x];
+    return raw.hasText() and raw.content.codepoint.data == parts.sized_mark;
+}
+
+fn marked(grid: []const Row, run: parts.SizedRun) bool {
+    for (run.y..@as(usize, run.y) + run.rows) |y| {
+        if (y >= grid.len) return false;
+        for (run.x..@as(usize, run.x) + run.cells) |x| if (!isMark(grid[y], x)) return false;
+    }
+    return true;
+}
+
 fn styleOf(row: Row, x: usize) vt.Style {
     const raw = row.items(.raw)[x];
     var style: vt.Style = if (raw.style_id != 0) row.items(.style)[x] else .{};
@@ -207,7 +235,7 @@ fn emit(w: *Writer, pen: *draw.Pen, row: Row, x: usize) !void {
     const raw = row.items(.raw)[x];
     try pen.set(w, styleOf(row, x), null);
     if (raw.wide == .spacer_tail) return;
-    if (!raw.hasText()) return w.writeAll(" ");
+    if (!raw.hasText() or isMark(row, x)) return w.writeAll(" ");
     try draw.put(w, raw.content.codepoint.data);
     if (raw.content_tag == .codepoint_grapheme) for (row.items(.grapheme)[x]) |cp| try draw.put(w, cp);
 }
@@ -275,6 +303,17 @@ test "a wide character is written whole when either half changes" {
     try std.testing.expectEqualStrings(want, got);
 }
 
+// A frame drawn as the app draws one: `before`, a big "abc" at the top left when `big`, then `after`.
+fn sizedFrame(d: *Diff, screen: *vt.Terminal, stream: *vt.TerminalStream, before: []const u8, big: bool, after: []const u8) ![]u8 {
+    var cells: Writer.Allocating = .init(std.testing.allocator);
+    defer cells.deinit();
+    d.begin();
+    try cells.writer.writeAll(before);
+    if (big) try parts.sayBig(&cells.writer, 0, 0, "abc", .{ .r = 9, .g = 9, .b = 9 }, .{ .r = 0, .g = 0, .b = 0 }, .alone);
+    try cells.writer.writeAll(after);
+    return feedAndWrite(d, screen, stream, cells.written(), 20, 4);
+}
+
 test "sized text is written again with a row it covers that changes, and its row is repainted when it goes" {
     const gpa = std.testing.allocator;
     var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
@@ -284,31 +323,55 @@ test "sized text is written again with a row it covers that changes, and its row
     var stream = screen.vtStream();
     defer stream.deinit();
 
-    const big = "\x1b[1;1H\x1b]66;s=2:w=3;abc\x07";
-    d.begin();
-    try d.runs.append(gpa, .{ .y = 0, .rows = 2, .bytes = try gpa.dupe(u8, big) });
-    const first = try feedAndWrite(&d, &screen, &stream, "\x1b[H\x1b[J\x1b[3;1Hx", 20, 4);
+    const big = "\x1b]66;s=2:n=3:d=4:w=3:v=2;abc\x07";
+    const first = try sizedFrame(&d, &screen, &stream, "\x1b[H\x1b[J\x1b[3;1Hx", true, "");
     defer gpa.free(first);
     try std.testing.expect(std.mem.indexOf(u8, first, big) != null);
 
-    d.begin();
-    try d.runs.append(gpa, .{ .y = 0, .rows = 2, .bytes = try gpa.dupe(u8, big) });
-    const same = try feedAndWrite(&d, &screen, &stream, "", 20, 4);
+    const same = try sizedFrame(&d, &screen, &stream, "", true, "");
     defer gpa.free(same);
     try std.testing.expectEqualStrings("", same);
 
-    d.begin();
-    try d.runs.append(gpa, .{ .y = 0, .rows = 2, .bytes = try gpa.dupe(u8, big) });
-    const touched = try feedAndWrite(&d, &screen, &stream, "\x1b[2;10Hy", 20, 4);
+    const touched = try sizedFrame(&d, &screen, &stream, "\x1b[2;10Hy", true, "");
     defer gpa.free(touched);
     try std.testing.expect(std.mem.indexOf(u8, touched, big) != null);
 
-    d.begin();
-    const gone = try feedAndWrite(&d, &screen, &stream, "", 20, 4);
+    const gone = try sizedFrame(&d, &screen, &stream, "\x1b[1;1H      \x1b[2;1H      ", false, "");
     defer gpa.free(gone);
     try std.testing.expect(std.mem.indexOf(u8, gone, "\x1b[1;1H") != null);
     try std.testing.expect(std.mem.indexOf(u8, gone, "\x1b[2;1H") != null);
     try std.testing.expect(std.mem.indexOf(u8, gone, "\x1b]66") == null);
+}
+
+test "sized text a later draw writes over is not written again, and its rows show what covers it" {
+    const gpa = std.testing.allocator;
+    var d: Diff = .{ .gpa = gpa, .io = std.testing.io };
+    defer d.deinit();
+    var screen: vt.Terminal = try .init(std.testing.io, gpa, .{ .cols = 20, .rows = 4, .max_scrollback_bytes = 0 });
+    defer screen.deinit(gpa);
+    var stream = screen.vtStream();
+    defer stream.deinit();
+
+    const first = try sizedFrame(&d, &screen, &stream, "\x1b[H\x1b[J", true, "");
+    defer gpa.free(first);
+    try std.testing.expect(std.mem.indexOf(u8, first, "\x1b]66") != null);
+
+    // a pane drawn over the plan: the label is still drawn under it, then written over
+    const covered = try sizedFrame(&d, &screen, &stream, "", true, "\x1b[1;1Hpane text\x1b[2;1Hmore");
+    defer gpa.free(covered);
+    try std.testing.expect(std.mem.indexOf(u8, covered, "\x1b]66") == null);
+    try std.testing.expect(std.mem.indexOf(u8, covered, "pane") != null);
+
+    const ticks = try sizedFrame(&d, &screen, &stream, "", true, "\x1b[1;1Hpane text\x1b[2;1Hmore!");
+    defer gpa.free(ticks);
+    try std.testing.expect(std.mem.indexOf(u8, ticks, "\x1b]66") == null);
+
+    const got = try plain(gpa, &screen);
+    defer gpa.free(got);
+    try std.testing.expect(std.mem.indexOf(u8, got, "pane text") != null);
+    var mark: [4]u8 = undefined;
+    const n = try std.unicode.utf8Encode(parts.sized_mark, &mark);
+    try std.testing.expect(std.mem.indexOf(u8, got, mark[0..n]) == null);
 }
 
 test "a new size is a whole repaint" {

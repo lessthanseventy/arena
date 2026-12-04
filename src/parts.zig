@@ -16,15 +16,31 @@ pub var tap: ?struct { grab: *grab_mod.Grab, gpa: std.mem.Allocator } = null;
 
 /// A line of sized text a frame draws: the terminal, not the cells, holds it, so a shadow screen
 /// cannot see it. `y` is its first row and `rows` how many it covers.
-pub const SizedRun = struct { y: u16, rows: u8, bytes: []const u8 };
+pub const SizedRun = struct { x: u16 = 0, y: u16, cells: u16 = 0, rows: u8, bytes: []const u8 };
+
+/// What a recorded sized line leaves in each cell it covers, so a shadow screen sees whether a
+/// later draw wrote over it. Written to the terminal as a space.
+pub const sized_mark: u21 = 0x10FFFD;
 
 /// While a frame is drawn, where its sized text is recorded for `diff` to re-send.
 pub var sized_tap: ?*std.ArrayList(SizedRun) = null;
 pub var sized_gpa: std.mem.Allocator = undefined;
 
-fn tapSized(y: usize, rows: u8, bytes: []const u8) !void {
+fn tapSized(x: usize, y: usize, cells: usize, rows: u8, bytes: []const u8) !void {
     const list = sized_tap orelse return;
-    try list.append(sized_gpa, .{ .y = @intCast(y), .rows = rows, .bytes = try sized_gpa.dupe(u8, bytes) });
+    try list.append(sized_gpa, .{ .x = @intCast(x), .y = @intCast(y), .cells = @intCast(cells), .rows = rows, .bytes = try sized_gpa.dupe(u8, bytes) });
+}
+
+// Marks the cells a recorded sized line covers, on the ground it is drawn on.
+fn markSized(w: *Writer, x: usize, y: usize, cells: usize, rows: u8, fg: RGB, bg: RGB, bold: bool) !void {
+    if (sized_tap == null) return;
+    var mark: [4]u8 = undefined;
+    const n = std.unicode.utf8Encode(sized_mark, &mark) catch unreachable;
+    try paint(w, fg, bg, bold);
+    for (0..rows) |dy| {
+        try moveTo(w, x, y + dy);
+        for (0..cells) |_| try w.writeAll(mark[0..n]);
+    }
 }
 
 fn paint(w: *Writer, fg: RGB, bg: RGB, bold: bool) !void {
@@ -123,26 +139,35 @@ pub fn smallCells(letters: usize) usize {
 /// `s` at (`x`, `y`) at one and a half times the size, on that row and the one under it. Only
 /// for a terminal that sizes text.
 pub fn sayBig(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB, at: Stacked) !void {
+    const cells = runs(s, big_text.letters) * big_text.cells;
+    try markSized(w, x, y, cells, 2, fg, bg, true);
     const start = w.end;
     try moveTo(w, x, y);
     try paint(w, fg, bg, true);
     try sized(w, s, at.meta(), big_text.letters);
-    try tapped(w, start, y, 2);
+    try tapped(w, start, x, y, cells, 2);
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
 }
 
 // A frame's writer is a buffer being filled (the frame's own), so what a call added is its tail.
-fn tapped(w: *Writer, start: usize, y: usize, rows: u8) !void {
-    if (sized_tap != null) try tapSized(y, rows, w.buffer[start..w.end]);
+fn tapped(w: *Writer, start: usize, x: usize, y: usize, cells: usize, rows: u8) !void {
+    if (sized_tap != null) try tapSized(x, y, cells, rows, w.buffer[start..w.end]);
+}
+
+fn runs(s: []const u8, letters: usize) usize {
+    const n = std.unicode.utf8CountCodepoints(s) catch s.len;
+    return (n + letters - 1) / letters;
 }
 
 /// `s` at (`x`, `y`) at seven tenths of the size. Only for a terminal that sizes text.
 pub fn saySmall(w: *Writer, x: usize, y: usize, s: []const u8, fg: RGB, bg: RGB) !void {
+    const cells = runs(s, small_text.letters) * small_text.cells;
+    try markSized(w, x, y, cells, 1, fg, bg, false);
     const start = w.end;
     try moveTo(w, x, y);
     try paint(w, fg, bg, false);
     try sized(w, s, small_text.meta, small_text.letters);
-    try tapped(w, start, y, 1);
+    try tapped(w, start, x, y, cells, 1);
     if (tap) |t| try t.grab.note(t.gpa, x, y, s);
 }
 
