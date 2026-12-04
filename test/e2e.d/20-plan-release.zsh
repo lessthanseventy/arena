@@ -1,4 +1,4 @@
-# The release on the head line of Made: the open release's counts; `c` cuts it and `p` pushes it once it is done, each after asking, through babylon; an ask picked on Made keeps its own `c`.
+# The release on the head line of Made: the open release's counts; `c` cuts it and `p` pushes it once it is done, each after asking, through babylon; an ask picked in Making's needs-you list keeps its own `c`.
 next_board
 plan_home
 look
@@ -39,7 +39,11 @@ board_json <<BOARD
 "release":{"name":"R7","tried":27,"to_try":4,"in_line":7,"building":0,"to_do":0,"total":44,"done":false},
 $planless}
 BOARD
-check "↑ picks the ask above the panels" await eval 'key Up; zselect -t 50; shows "▌ ▲ #307"'
+board_read
+menu p n
+check "the ask is counted on Making's needs-you line" await shows 'needs you +1'
+key Enter
+check "⏎ into the needs-you list picks the ask" await shows "▌ ▲ #307"
 check "with the ask picked, the foot does not offer to cut" gone 'c cut release'
 key c
 check "c answers the ask, as it did" await last 'answer 6 c'
