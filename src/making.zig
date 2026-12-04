@@ -1102,3 +1102,15 @@ test "the head counts what runs by kind and what waits" {
     var buf: [200]u8 = undefined;
     try std.testing.expectEqualStrings("running 1 gate · 1 review · 1 Claude · 1 install · waiting 2", headWords(&b, .{}, 0, &buf));
 }
+
+test "a fold is kept under its filter and does not apply under another" {
+    var f: Folds = .{};
+    const repos: []const []const u8 = &.{};
+    const everything = foldKey(repos, null, .goals, 0);
+    const one_goal = foldKey(repos, 1, .goals, 1);
+    try std.testing.expect(everything != one_goal);
+    try std.testing.expect(everything != foldKey(&.{"arena"}, null, .goals, 0));
+    f.set(everything, 8, true);
+    try std.testing.expectEqual(@as(?bool, true), f.get(everything, 8));
+    try std.testing.expectEqual(@as(?bool, null), f.get(one_goal, 8));
+}

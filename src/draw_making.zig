@@ -776,11 +776,11 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         if (di >= disp.len) return true;
         const i = pickOf(disp, di) orelse return true;
         const head = if (disp[di] == .sub) disp[di - 1] else disp[di];
-        if (head == .head and m.x <= pane.x + 3) {
+        const on_mark = head == .head and m.x <= pane.x + 3;
+        if (on_mark) {
             const epic = app.board.?.plan().?.goals[head.head.goal].epic;
             app.folds.set(fold.key, epic, head.head.folded);
             app.dirty = true;
-            return true;
         }
         if (!view.deep) {
             if (!plan_ctl.goDeeper(app)) return true;
@@ -791,7 +791,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
             app.dirty = true;
             return true;
         }
-        const again = view.plan_pick == first + i;
+        const again = !on_mark and view.plan_pick == first + i;
         view.plan_pick = first + i;
         app.dirty = true;
         if (again) if (sheet.picked(view.plan_pick)) |row| try plan_ctl.planAct(app, row, "\r");

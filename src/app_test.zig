@@ -6604,3 +6604,65 @@ test "a pick by ticket number on a ticket of a folded goal opens that goal and l
     try std.testing.expectEqual(@as(?u32, 5), sheet.picked(view.plan_pick).?.ticket);
     try std.testing.expectEqual(sheets.Kind.entry, sheet.picked(view.plan_pick).?.kind);
 }
+
+fn twoGoalsApp() !App {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    app.term_w = 200;
+    app.view_w = 200;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":4,"repo":"arena","title":"a","status":"todo","epic_id":8},{"id":5,"repo":"arena","title":"b","status":"todo","epic_id":9}],"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":8,"title":"A","total":1,"landed":0,"steps":[{"ticket":4,"state":"todo"}]},{"epic":9,"title":"B","total":1,"landed":0,"steps":[{"ticket":5,"state":"todo"}]}],
+        \\"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    app.home = .{ .focus = .plan };
+    return app;
+}
+
+test "⏎ on a goal's head opens it when it is folded and folds it when it is open, the pick staying on the head" {
+    var app = try twoGoalsApp();
+    defer app.board.?.deinit();
+    const eq = std.testing.expectEqual;
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(usize, 2), sheet.span(.rail).len);
+    try eq(@as(usize, 1), sheet.picked(view.plan_pick).?.part);
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(usize, 3), sheet.span(.rail).len);
+    try eq(sheets.Kind.group, sheet.picked(view.plan_pick).?.kind);
+    try eq(@as(?u32, 8), sheet.picked(view.plan_pick).?.ticket);
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(usize, 2), sheet.span(.rail).len);
+    try eq(@as(?u32, 8), sheet.picked(view.plan_pick).?.ticket);
+}
+
+test "a click on a head's fold mark toggles it and picks it, one on its name only picks it, and one on the picked head's name toggles it" {
+    var app = try twoGoalsApp();
+    defer app.board.?.deinit();
+    const eq = std.testing.expectEqual;
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const list = draw_tabs.makingLayout(&app, &sheet).?.list;
+    // the heads are folded, each over its summary line and a gap: the second head is the fourth row
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = list.x + 2, .y = list.y + 4, .release = false });
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(usize, 3), sheet.span(.rail).len);
+    try eq(@as(?u32, 9), sheet.picked(view.plan_pick).?.ticket);
+    try eq(sheets.Kind.group, sheet.picked(view.plan_pick).?.kind);
+    // the first head's name: picks it, folds nothing
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = list.x + 10, .y = list.y + 1, .release = false });
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(usize, 3), sheet.span(.rail).len);
+    try eq(@as(?u32, 8), sheet.picked(view.plan_pick).?.ticket);
+    // and again on the picked one's name: opens it
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = list.x + 10, .y = list.y + 1, .release = false });
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try eq(@as(usize, 4), sheet.span(.rail).len);
+}
