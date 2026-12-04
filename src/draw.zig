@@ -820,7 +820,11 @@ pub fn stepHue(r: theme.Roles, state: []const u8) struct { word: []const u8, lea
 
 pub fn goalHue(b: *const tickets.Board, r: theme.Roles, goal: tickets.Goal) color.RGB {
     if (goal.repo) |repo| return repoHue(r, repo).hue;
-    if (goal.children.len > 0) return r.dim;
+    if (goal.children.len > 0) {
+        const totals = repoTotals(b, goal);
+        for (totals.total, 0..) |n, i| if (n > 0) return r.repo[i];
+        return r.dim;
+    }
     for (b.cards()) |card| if (card.id == goal.epic) return repoHue(r, card.repo).hue;
     for (goal.steps) |step| for (b.cards()) |card| if (card.id == step.ticket) return repoHue(r, card.repo).hue;
     return r.dim;
@@ -834,38 +838,72 @@ pub fn stepChip(w: *Writer, r: theme.Roles, x: usize, y: usize, step: tickets.St
     return bench.chipInk(w, r, x, y, label, look.lead, if (look.filled) r.on_accent else r.text, look.filled);
 }
 
-/// A goal whose steps are in more than one repo: a chip for each, right-aligned to `right`, with
-/// its landed and total steps there. The cells they take, with a gap; none for a goal of one
-/// repo, whose edge says it.
-pub fn goalChips(w: *Writer, r: theme.Roles, b: *const tickets.Board, goal: tickets.Goal, right: usize, y: u16) !usize {
-    var landed: [theme.Roles.repo_names.len]usize = @splat(0);
-    var total: [theme.Roles.repo_names.len]usize = @splat(0);
-    var repos: usize = 0;
-    for (goal.steps) |step| {
-        const card = for (b.cards()) |card| {
-            if (card.id == step.ticket) break card;
+const RepoTotals = struct {
+    landed: [theme.Roles.repo_names.len]u32 = @splat(0),
+    total: [theme.Roles.repo_names.len]u32 = @splat(0),
+};
+
+/// Landed and total steps per repo (in `Roles.repo_names` order) over the leaf goals under a
+/// parent goal, each leaf's own `repo` and counts; zeros for a leaf.
+pub fn repoTotals(b: *const tickets.Board, goal: tickets.Goal) RepoTotals {
+    var out: RepoTotals = .{};
+    if (b.plan()) |given| addLeaves(given, goal, &out, 0);
+    return out;
+}
+
+fn addLeaves(given: *const tickets.Plan, goal: tickets.Goal, out: *RepoTotals, depth: u8) void {
+    if (depth > 8) return;
+    for (goal.children) |child| {
+        const kid = for (given.goals) |g| {
+            if (g.epic == child) break g;
         } else continue;
+        if (kid.children.len > 0) {
+            addLeaves(given, kid, out, depth + 1);
+            continue;
+        }
         const at = for (theme.Roles.repo_names, 0..) |name, i| {
-            if (std.mem.eql(u8, name, card.repo orelse "")) break i;
+            if (std.mem.eql(u8, name, kid.repo orelse "")) break i;
         } else continue;
-        repos += @intFromBool(total[at] == 0);
-        total[at] += 1;
-        landed[at] += @intFromBool(std.mem.eql(u8, step.state, "landed"));
+        out.landed[at] += kid.landed;
+        out.total[at] += kid.total;
     }
-    if (repos < 2) return 0;
-    var x = right;
+}
+
+/// A parent goal's repo chips, each with its landed and total steps, right-aligned so the last
+/// ends at `right`; a leaf goal has none, its colour says its repo. Chips that do not fit in
+/// `room` cells are left out. The cells they take, with a gap before each.
+pub fn goalChips(w: *Writer, r: theme.Roles, b: *const tickets.Board, goal: tickets.Goal, right: usize, room: usize, y: u16) !usize {
+    if (goal.children.len == 0) return 0;
+    const totals = repoTotals(b, goal);
     var taken: usize = 0;
-    for (theme.Roles.repo_names, 0..) |_, i| {
-        if (total[i] == 0) continue;
+    var shown: usize = 0;
+    for (0..theme.Roles.repo_names.len) |i| {
+        if (totals.total[i] == 0) continue;
+        const width = chipCells(totals, i) + 1;
+        if (taken + width > room) break;
+        taken += width;
+        shown = i + 1;
+    }
+    var x = right - taken;
+    for (0..shown) |i| {
+        if (totals.total[i] == 0) continue;
         var buf: [24]u8 = undefined;
-        const label = std.fmt.bufPrint(&buf, "{s} {d}/{d}", .{ repo_glyphs[i], landed[i], total[i] }) catch "";
-        const width = cellCount(label) + 2;
-        if (taken + width + 1 > right / 2) break;
-        x -= width + 1;
-        taken += width + 1;
-        _ = try bench.chipInk(w, r, x, y, label, r.repo[i], r.text, false);
+        const label = chipLabel(&buf, totals, i);
+        x += 1;
+        x += try bench.chipInk(w, r, x, y, label, r.repo[i], r.text, false);
     }
     return taken;
+}
+
+/// A chip's words: the repo's glyph and its counts, each in two cells so a count that grows a
+/// digit does not move the chips or the name beside them.
+fn chipLabel(buf: []u8, totals: RepoTotals, i: usize) []const u8 {
+    return std.fmt.bufPrint(buf, "{s} {d:>2}/{d:>2}", .{ repo_glyphs[i], totals.landed[i], totals.total[i] }) catch "";
+}
+
+fn chipCells(totals: RepoTotals, i: usize) usize {
+    var buf: [24]u8 = undefined;
+    return cellCount(chipLabel(&buf, totals, i)) + 2;
 }
 
 /// Nerd Font glyphs, one a repo, in `Roles.repo_names`' order.

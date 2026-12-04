@@ -408,6 +408,10 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     try bench.say(w, count_x -| 6, y, bw.buffered(), hue, bg, false);
     const name_x = x + 3 + @as(usize, if (head.nested) 2 else 0);
     var room = (count_x -| 7) -| name_x;
+    if (g.children.len > 0) {
+        const taken = try draw.goalChips(w, r, b, g, count_x -| 7, width / 2, @intCast(y));
+        room -|= taken;
+    }
     if (head.nested) if (g.repo) |repo| {
         const chip = @min(cellCount(repo), 12);
         try draw.sayCut(w, count_x -| (7 + chip), y, repo, chip, r.dim, bg, false);
@@ -426,8 +430,9 @@ fn parentLine(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, w
     const count = std.fmt.bufPrint(&buf, "{d}/{d}", .{ g.landed, g.total }) catch "";
     const count_x = x + width -| (cellCount(count) + 1);
     try bench.say(w, count_x, y, count, if (g.total > 0 and g.landed == g.total) r.landed else r.text, r.panel, false);
+    const taken = try draw.goalChips(w, r, b, g, count_x -| 1, width / 2, @intCast(y));
     try bench.say(w, x + 3, y, "\u{25c6}", draw.goalHue(b, r, g), r.panel, true);
-    try draw.sayCut(w, x + 5, y, g.name(), (count_x -| 1) -| (x + 5), draw.goalHue(b, r, g), r.panel, true);
+    try draw.sayCut(w, x + 5, y, g.name(), ((count_x -| 1) -| taken) -| (x + 5), draw.goalHue(b, r, g), r.panel, true);
 }
 
 /// The line under a folded head: what its goal is doing.
@@ -638,6 +643,11 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
             try bench.say(w, done_x, y, done, if (line.landed == line.total) r.landed else r.dim, bg, false);
             right_w += cellCount(done) + 1;
         }
+        if (panel == .goals and line.parent) if (line.epic) |epic| {
+            const b = &app.board.?;
+            const given = b.plan() orelse return;
+            if (goalOfEpic(given, epic)) |gi| right_w += try draw.goalChips(w, r, b, given.goals[gi], inner_x + inner_w -| right_w, inner_w / 2, y);
+        };
         var label_room = inner_w -| (right_w + 3);
         if (line.paused and label_room > 12) {
             try bench.say(w, inner_x + inner_w -| (right_w + 8), y, "paused", r.you, bg, false);

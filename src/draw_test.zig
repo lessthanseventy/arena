@@ -3442,6 +3442,44 @@ test "Making's list heads every goal at one size and nests a goal split per repo
     try std.testing.expect(shot.grid.find(long, 0, 120, "not even close") == null);
 }
 
+test "a parent goal draws a chip per repo under it with its landed and total, takes its first repo's hue, and a leaf draws none" {
+    var board = try tickets.Board.parse(std.testing.allocator, split_goal);
+    defer board.deinit();
+    const r = bench.roles();
+    const goals = board.plan().?.goals;
+    var buf: [1024]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    const taken = try draw_mod.goalChips(&out, r, &board, goals[0], 80, 40, 3);
+    // two chips of 9 cells and a gap before each
+    try std.testing.expectEqual(@as(usize, 20), taken);
+    const drawn = out.buffered();
+    const arena = std.mem.indexOf(u8, drawn, draw_mod.repo_glyphs[0] ++ "  0/ 1") orelse return error.TestUnexpectedResult;
+    const babylon = std.mem.indexOf(u8, drawn, draw_mod.repo_glyphs[1] ++ "  0/ 1") orelse return error.TestUnexpectedResult;
+    try std.testing.expect(arena < babylon);
+    var leaf_out: Writer = .fixed(&buf);
+    try std.testing.expectEqual(@as(usize, 0), try draw_mod.goalChips(&leaf_out, r, &board, goals[1], 80, 40, 3));
+    try std.testing.expectEqual(@as(usize, 0), leaf_out.buffered().len);
+    // too little room for the second chip drops it, not the first
+    var tight: Writer = .fixed(&buf);
+    try std.testing.expectEqual(@as(usize, 10), try draw_mod.goalChips(&tight, r, &board, goals[0], 80, 12, 3));
+    try std.testing.expectEqual(r.repo[0], draw_mod.goalHue(&board, r, goals[0]));
+}
+
+test "Making's parent line and the goals panel's draw the repo chips of the goal's leaves" {
+    var board = try tickets.Board.parse(std.testing.allocator, split_goal);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var lines: usize = 0;
+    for (2..38) |y| if (shot.grid.find(y, 0, 120, "A goal split per repo") != null) {
+        lines += 1;
+        try std.testing.expect(shot.grid.find(y, 0, 120, draw_mod.repo_glyphs[0] ++ "  0/ 1") != null);
+        try std.testing.expect(shot.grid.find(y, 0, 120, draw_mod.repo_glyphs[1] ++ "  0/ 1") != null);
+    };
+    // the panel's line and the list's parent line
+    try std.testing.expectEqual(@as(usize, 2), lines);
+}
+
 test "Plan's head draws the landings chip with the hours as blocks once the board has landed_hourly, and the plain count without" {
     const with = try planHeadDrawn("\"landed_hourly\":{\"arena\":[0,0,1,2,3,4,5],\"babylon\":[0,0,0,0,0,1,1]},");
     defer std.testing.allocator.free(with);
