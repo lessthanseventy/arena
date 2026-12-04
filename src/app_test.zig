@@ -4327,6 +4327,24 @@ test "⏎ on a Claude with no ticket in the Claudes list shows its window, space
     try std.testing.expect(!app.normal);
 }
 
+test "a key in the in-flight list, its fold of Claudes with no ticket open and the last of them gone, does nothing" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = undefined, .board = board };
+    defer app.pending.deinit(app.gpa);
+    app.term_w = 200;
+    app.view_w = 60;
+    app.view_h = 30;
+    app.home = .{ .focus = .plan, .claudes = true, .claudes_others = true };
+    try app.homeKey("\r");
+    try app.homeKey(" ");
+    try app.homeKey("H");
+    try std.testing.expect(app.home.?.claudes);
+}
+
 test "go on a ticket leaves home open" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.home = .{ .focus = .plan };

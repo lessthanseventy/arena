@@ -40,7 +40,9 @@ fn count(app: *const App) usize {
 fn entryAt(app: *const App, at: usize) ?Entry {
     const n = tickets_n(app);
     if (at < n) return .{ .ticket = at };
-    if (at == n and app.otherAt(0) != null) return .fold;
+    // no Claude with no ticket is left: no fold, and nothing under it, whether it was open or not
+    if (app.otherAt(0) == null) return null;
+    if (at == n) return .fold;
     if (!app.home.?.claudes_others) return null;
     const other = app.otherAt(at - n - 1) orelse return null;
     return .{ .other = other };
@@ -210,5 +212,10 @@ pub fn paint(app: *App, w: *Writer) !void {
         y += 1;
     }
     if (total == 0) try bench.say(w, x0, rect.y + 1, "nothing in flight", r.dim, r.panel, false);
-    try bench.say(w, x0, foot, " ⏎ type   space card   H hand off   esc back ", r.dim, r.panel, false);
+    const on_fold = if (entryAt(app, view.claudes_pick)) |e| e == .fold else false;
+    const keys = if (on_fold)
+        (if (view.claudes_others) " ⏎ fold   esc fold " else " ⏎ open   esc back ")
+    else
+        " ⏎ type   space card   H hand off   esc back ";
+    try bench.say(w, x0, foot, keys, r.dim, r.panel, false);
 }

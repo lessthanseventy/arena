@@ -458,7 +458,7 @@ const usage =
     \\       arena [-L socket] show <%pane|#ticket>   that pane, or the Claude holding that ticket, in front
     \\       arena [-L socket] show --project <name>  the plan narrowed to that project
     \\       arena [-L socket] inbox                  home, with what needs you
-    \\       arena [-L socket] claudes                home, with every Claude listed
+    \\       arena [-L socket] claudes                home, with what is in flight listed
     \\       arena [-L socket] landing                home, with each repo's landing queue
     \\       arena snapshot want|making|made|machine|needs [--width N] [--height M]
     \\                                                that screen as text, from babylon's board
