@@ -89,6 +89,20 @@ check "esc goes back to the kept sessions" gone 'dead end'
 click ${(z)$(spot '2 archived')}
 check "the 2 archived is a button" await shows 'dead end'
 key Escape
+check "back on the kept sessions" await gone 'dead end'
+: >$tmp/babylon
+key n
+check "n asks for a name at the foot" await shows '❯ +⏎ save  esc drop'
+key -l "my sweep"
+key Enter
+check "⏎ runs babylon session new with the name" await last 'session new bounty --name my sweep'
+: >$tmp/babylon
+key n
+key Enter
+check "an empty name skips --name" await last 'session new bounty'
+check "and passes none" eval "! grep -q -- '--name' $tmp/babylon"
+sed -i 's/"sessions":\[.*\],"sessions_archived"/"sessions":[],"sessions_archived"/' $tmp/run/babylon/board.json
+check "an empty sessions panel says n starts one" await shows 'n starts one'
 swarm_board false ',{"id":"new00003","name":"newest sweep","group":"","pinned":false,"state":"working","pane":"","cwd":"/x","last_at":"2026-12-03T05:00:00Z"}'
 check "with none pinned the newest working one is the lead" await shows '★ newest sweep'
 sed -i 's/"state":"working"/"state":"stopped"/g' $tmp/run/babylon/board.json

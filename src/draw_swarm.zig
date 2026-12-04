@@ -200,6 +200,9 @@ fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: swarm.Panel, ro
     const pick = @constCast(&view).swarmPick(panel).*;
     const top = std.math.sub(usize, pick + 1, room) catch 0;
     const lead_at = if (panel == .sessions) null else leadOf(p);
+    if (panel == .sessions and rows.n == 0 and room > 0) {
+        try draw.sayCut(w, rect.x + 3, rect.y + 1, "n starts one", rect.w -| 6, r.dim, r.panel, false);
+    }
     for (0..room) |k| {
         const i = top + k;
         if (i >= rows.n) break;
@@ -454,6 +457,8 @@ fn keysOf(app: *const App, out: *[14]keybar.Key) []keybar.Key {
         out[n + 4] = .{ .key = "a", .label = "archive", .press = "a" };
         n += 5;
     }
+    out[n] = .{ .key = "n", .label = "new session", .press = "n" };
+    n += 1;
     out[n] = .{ .key = "A", .label = "archived", .press = "A" };
     n += 1;
     out[n] = .{ .key = "L", .label = if (leadOf(p) != null) "lead" else "no lead yet", .press = "L" };
@@ -645,6 +650,15 @@ pub fn key(app: *App, pressed: []const u8) !bool {
         openArchived(app, p);
         return true;
     }
+    if (anyKey(pressed, &.{"n"})) {
+        var prompt: menu.Prompt = .{ .what = .why };
+        const target = "new:";
+        @memcpy(prompt.target[0..target.len], target);
+        prompt.target_len = target.len;
+        app.prompt = prompt;
+        app.normal = false;
+        return true;
+    }
     if (anyKey(pressed, &.{" "})) {
         if (sessionPick(app, p) != null) view.swarm_box = .session else read(app);
         return true;
@@ -706,6 +720,17 @@ pub fn sendField(app: *App, prompt: menu.Prompt) bool {
     const item = prompt.item();
     const colon = std.mem.indexOfScalar(u8, item, ':') orelse return false;
     const verb = item[0..colon];
+    if (std.mem.eql(u8, verb, "new")) {
+        app.endWords();
+        const name = std.mem.trim(u8, prompt.text(), " ");
+        const project_name = projectOf(app).name;
+        if (name.len == 0) {
+            _ = app.runMarked("sent", &.{ "babylon", "session", "new", project_name }, false, null) catch {};
+        } else {
+            _ = app.runMarked("sent", &.{ "babylon", "session", "new", project_name, "--name", name }, false, null) catch {};
+        }
+        return true;
+    }
     if (!std.mem.eql(u8, verb, "name") and !std.mem.eql(u8, verb, "group")) return false;
     app.endWords();
     if (prompt.len == 0) sessionDone(app, &.{ verb, item[colon + 1 ..] }) else sessionDone(app, &.{ verb, item[colon + 1 ..], prompt.text() });
