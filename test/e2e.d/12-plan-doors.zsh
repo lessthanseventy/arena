@@ -118,7 +118,7 @@ check "at more width the plan is as it was" see '◆ +babylon'
 key Enter
 check "⏎ on the first line (everything) steps into the list, the first row picked" see '▌. #7 +Lights'
 menu t e
-check "e on a next row opens its why, to edit" see '❯ the light switch'
+check "e on a next row opens its why, to edit" see 'why #7 is next\? the light switch'
 key -l ' now'
 key Enter
 check "and Enter keeps it there with the new why, through babylon" await last 'next 7 --why the light switch now'

@@ -289,7 +289,7 @@ check "into the todo not next line, its tickets are rows" see '▌○ #801 Alp'
 menu t N
 check "W on a ticket to do puts it at the top of next, through babylon" await last 'next 801 --at 1'
 menu t n
-check "w asks why it goes to next" see '❯'
+check "w asks why it goes to next, naming the ticket" see 'why #801 is next\?'
 key -l 'it is next'
 key Enter
 check "and Enter adds it to next, through babylon" await last 'next 801 --why it is next'
@@ -310,7 +310,12 @@ key Enter
 check "the backlog panel's first line holds its tickets as rows" see '▌◇ #12 Someday'
 key l
 menu t x
-check "x on a backlog ticket asks why it is closed" see '❯'
+check "x on a backlog ticket asks why it is closed, naming it and that a reason is needed" see 'why close #12\? +⏎ close, a reason is needed  esc keeps it open'
+: >$tmp/babylon
+key Escape
+gone 'why close #12\?'
+check "and esc leaves it open: nothing is sent to babylon" eval '! grep -q close $tmp/babylon'
+menu t x
 key -l 'no longer wanted'
 key Enter
 check "and Enter closes it with that why, through babylon" await eval 'grep -q "no longer wanted" $tmp/babylon'

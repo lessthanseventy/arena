@@ -32,7 +32,7 @@ menu t p
 key h
 check "p, then h, raises the picked row's priority through babylon" await last 'update 7 --priority high'
 menu t n
-check "w on a repo's ticket asks its why at the foot" see '❯ +⏎ save  esc drop'
+check "w on a repo's ticket asks its why at the foot" see 'why #7 is next\? +⏎ save  esc drop'
 key Escape
 check "and Escape drops it" gone '⏎ save  esc drop'
 menu t n
@@ -88,7 +88,7 @@ check "a bare t on a backlog row moves it to todo" await last 'update 12 --statu
 : >$tmp/babylon
 key w
 check "w on a backlog row makes it todo, then asks why it goes to next" await last 'update 12 --status todo'
-check "and the why line is open" see '❯ +⏎ save  esc drop'
+check "and the why line is open" see 'why #12 is next\? +⏎ save  esc drop'
 key -l 'back from the shelf'
 key Enter
 check "and its why puts it at the bottom of next, through babylon" await last 'next 12 --why back from the shelf'

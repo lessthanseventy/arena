@@ -314,8 +314,17 @@ pub fn wordsLine(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Curso
     const y = app.view_h -| 2;
     const inner = app.boardW() -| 4;
     var buf: [256]u8 = undefined;
-    const hint = "  ⏎ save  esc drop";
-    const room = inner -| 2 -| cellCount(hint);
+    var label_buf: [64]u8 = undefined;
+    const closing = std.mem.startsWith(u8, prompt.item(), "close:");
+    const label = if (prompt.what != .why)
+        "❯ "
+    else if (closing)
+        std.fmt.bufPrint(&label_buf, "why close #{s}? ", .{prompt.item()["close:".len..]}) catch "why close? "
+    else
+        std.fmt.bufPrint(&label_buf, "why #{s} is next? ", .{prompt.item()}) catch "why next? ";
+    const hint = if (closing) "  ⏎ close, a reason is needed  esc keeps it open" else "  ⏎ save  esc drop";
+    const lead = cellCount(label);
+    const room = inner -| lead -| cellCount(hint);
     const text = prompt.text();
     var shown = text;
     while (cellCount(shown) > room and shown.len > 0) shown = shown[1..];
@@ -324,10 +333,10 @@ pub fn wordsLine(app: *const App, w: *Writer, prompt: *const menu.Prompt) !Curso
     try pen.set(w, ink(app, "amber", 4), null);
     try w.print("\x1b[{d};{d}H", .{ y + 1, x + 2 });
     try pen.set(w, yours(app), null);
-    try w.writeAll("❯ ");
+    try w.writeAll(label);
     try pen.set(w, .{}, null);
     try w.writeAll(std.fmt.bufPrint(&buf, "{s}", .{shown}) catch "");
-    const used = 2 + cellCount(shown);
+    const used = lead + cellCount(shown);
     for (used..inner -| cellCount(hint)) |_| try w.writeAll(" ");
     try pen.set(w, ink(app, "dim", 8), null);
     if (inner >= used + cellCount(hint)) try w.writeAll(hint);
