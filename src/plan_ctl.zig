@@ -180,13 +180,14 @@ pub fn markPlace(app: *App) void {
 
 /// The need whose card was open is settled: the card of the next need opens, and with none left
 /// the plan goes back to where it was before its pick went onto the needs. Neither follows the
-/// settled ticket to its own place.
+/// settled ticket to its own place. A drive need is no card: opening it would jump to Making, so
+/// it is not opened.
 fn afterSettle(app: *App) !void {
     const view = &app.home.?;
     view.detail = null;
     view.item_open = false;
     var sheet: sheets.Sheet = undefined;
-    if (planSheet(app, &sheet)) if (sheet.picked(view.plan_pick)) |row| if (row.kind == .need) {
+    if (planSheet(app, &sheet)) if (sheet.picked(view.plan_pick)) |row| if (row.kind == .need and !win_move.isDrive(app.board.?.needsYou()[row.item])) {
         return win_move.open(app, row);
     };
     const saved = app.came_from orelse return;

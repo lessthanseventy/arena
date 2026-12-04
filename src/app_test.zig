@@ -6181,6 +6181,46 @@ fn settleBack(deep_kind: sheets.Kind, deep_ticket: u32, deep_held: bool) !void {
     try std.testing.expectEqual(@as(usize, 3), view.deep_back);
 }
 
+test "settling the need whose card is open with a drive need next puts the plan back and does not jump to Making" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const head =
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"alpha","status":"doing","phase":"building"},
+        \\{"id":5,"repo":"arena","title":"shipped","status":"done"}],"needs_you":[
+    ;
+    const tried = "{\"id\":\"try:5\",\"kind\":\"try\",\"ticket\":5,\"repo\":\"arena\",\"text\":\"#5 arena  to try\",\"actions\":[]}";
+    const drive = "{\"id\":\"drive:14\",\"kind\":\"drive\",\"ticket\":14,\"repo\":\"\",\"text\":\"landed\",\"actions\":[]}";
+    const tail =
+        \\],"plan":{"now":[{"ticket":1,"repo":"arena","title":"alpha","state":"building"}],"next":[],"goals":[],
+        \\"made":[{"ticket":5,"repo":"arena","short":"shipped","verdict":"works"}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    ;
+    var app = try tryApp(sent, head ++ tried ++ "," ++ drive ++ tail);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.detail.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.roles = @import("parts.zig").roles();
+    const view = &app.home.?;
+    view.focus = .plan;
+    view.tab = .want;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.rail).?.first;
+    try app.homeKey("k");
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    view.plan_pick = sheet.pickRange(.move).?.first;
+    try app.homeKey(" ");
+    try std.testing.expectEqual(@as(?u32, 5), view.detail);
+
+    try plan_ctl.setBoard(&app, head ++ drive ++ tail);
+    try std.testing.expectEqual(tabs.Tab.want, view.tab);
+    try std.testing.expectEqual(@as(?u32, null), view.detail);
+}
+
 test "a card's open interview lists its questions and y answers it as the Your move row's y does" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
