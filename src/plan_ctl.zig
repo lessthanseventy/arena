@@ -435,13 +435,15 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
                 const head = foldedHeadHolding(app, &rows, id) orelse continue;
                 const at = tabs.lineOf(deepOf(thing));
                 const key = making.foldKey(see.repos, see.goal, at.panel, at.line);
-                app.folds.set(key, head.ticket.?, true);
+                // tried on a copy, so a list that does not hold it leaves no mark nor pushes out the human's
+                var tried = app.folds;
+                tried.set(key, head.ticket.?, true);
+                var opened = see;
+                opened.folds = &tried;
                 rows.reset();
-                tabs.items(&rows, b, deepOf(thing), see, true);
-                if (!hasPick(&rows, id)) {
-                    app.folds.set(key, head.ticket.?, false);
-                    continue;
-                }
+                tabs.items(&rows, b, deepOf(thing), opened, true);
+                if (!hasPick(&rows, id)) continue;
+                app.folds.set(key, head.ticket.?, true);
             }
             showTab(app, tab);
             enterDeep(app, thing);
