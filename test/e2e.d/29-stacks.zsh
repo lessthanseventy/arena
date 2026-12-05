@@ -41,6 +41,10 @@ stacks_board "$interview_ask" "$plan_ticket" "$planning_idea"
 click ${(z)"$(spot ' Want ')"}
 check "Want lists the planning ask in its plans with you" await shows '╭─ plans with you'
 click ${(z)"$(spot '#6 plan garden')"}
+await shows '⏎ its card'
 key Enter
+check "⏎ opens the plan ticket's interview one question at a time" await shows 'question 1 of 3'
 key Space
-check "⏎ and space open the plan ticket's interview one question at a time" await shows 'question 1 of 3'
+check "space closes it" gone 'question 1 of 3'
+key Space
+check "and space opens it again" await shows 'question 1 of 3'
