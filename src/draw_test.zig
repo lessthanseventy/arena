@@ -3539,6 +3539,9 @@ test "Want's window holds the planning asks, and the top bar's ▲ and Making's 
     try std.testing.expect(anyRow(&want.grid, "#8 idea epic \u{b7} interview \u{b7} 2 questions") != null);
     try std.testing.expect(anyRow(&want.grid, "#6 plan garden \u{b7} ask") != null);
     try std.testing.expect(anyRow(&want.grid, "#7 build") == null);
+    // Want opens on the window's first line, and its foot says what ⏎ does there (rule 1)
+    try std.testing.expect(anyRow(&want.grid, "\u{23ce} its card") != null);
+    try std.testing.expect(anyRow(&want.grid, "into the list") == null);
     try std.testing.expect(want.grid.find(0, 0, 120, "\u{25b2} 1") != null or want.grid.find(1, 0, 120, "\u{25b2} 1") != null);
     var making = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .making });
     defer making.app.grab.deinit(std.testing.allocator);

@@ -1056,8 +1056,14 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
                 add(out, &n, "⏎", if (row.part == 1) "open" else "fold", "\r");
                 add(out, &n, "space", "card", " ");
             },
-            .line => if (!view.deep) {
-                add(out, &n, "⏎", "into the list", "\r");
+            // a line of `plans with you` is one ask: ⏎ and space open its card, where it is answered
+            .line => if (!view.deep and tabs.lineRow(row.*).panel == .plans) {
+                add(out, &n, "⏎", "its card", "\r");
+                add(out, &n, "space", "card", " ");
+                add(out, &n, "h l", "panel", "l");
+            } else if (!view.deep) {
+                const to_want = row.count == 0 and tabs.lineRow(row.*).panel == .where and tabs.lineRow(row.*).line == making.where_needs and making.planningAsks(&app.board.?) > 0;
+                add(out, &n, "⏎", if (to_want) "to Want" else "into the list", "\r");
                 if (plan_ctl.parentLine(app, row)) |_| add(out, &n, "z", "fold", "z");
                 add(out, &n, "h l", "panel", "l");
                 if (plan_ctl.hasPanels(plan_ctl.tabShown(app))) add(out, &n, "[ ]", "repo", "]");
