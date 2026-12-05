@@ -583,11 +583,12 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     std.sort.insertion(Entry, out.items[from..out.n], {}, inLine);
 }
 
-/// The place in `given.goals` of the stack `card` is a step of, when it is built in one session
-/// and so rides the gate as one train; a stack of a session per step lands step by step.
+/// The place in `given.goals` of the stack `card` is a step of, when the stack lands together and
+/// so rides the gate as one train; a stack that lands each lands step by step.
 fn togetherOf(given: *const tickets.Plan, card: *const tickets.Card) ?usize {
     const gi = tickets.stackOf(given, card) orelse return null;
-    return if (std.mem.eql(u8, given.goals[gi].stack.?, "one_session")) gi else null;
+    const land = given.goals[gi].land orelse return null;
+    return if (std.mem.eql(u8, land, "together")) gi else null;
 }
 
 /// How far its stack has got, when `card`'s stage note says its together stack holds it.
@@ -1273,7 +1274,7 @@ test "each repo's gate line is its own batches, a stack one group, and a held ro
         \\{"id":4,"repo":"babylon","title":"D","status":"review","phase":"gate_queue","gate_batch":2,"epic_id":20,"stage_note":"waiting on its stack: #6 to be submitted","phase_detail":{"place":2,"batch":2}},
         \\{"id":5,"repo":"babylon","title":"E","status":"review","phase":"gate_queue","gate_batch":3,"epic_id":20,"phase_detail":{"place":3,"batch":3}},
         \\{"id":6,"repo":"babylon","title":"F","status":"doing","phase":"building","epic_id":20}
-        \\],"plan":{"now":[{"ticket":4,"state":"reviewing"},{"ticket":5,"state":"reviewing"},{"ticket":6,"state":"building"}],"next":[],"goals":[{"epic":20,"title":"S","stack":"one_session","total":3,"landed":0,"steps":[{"ticket":4,"state":"x"},{"ticket":5,"state":"x"},{"ticket":6,"state":"x"}]}],"ideas":[]}}
+        \\],"plan":{"now":[{"ticket":4,"state":"reviewing"},{"ticket":5,"state":"reviewing"},{"ticket":6,"state":"building"}],"next":[],"goals":[{"epic":20,"title":"S","stack":"team","land":"together","total":3,"landed":0,"steps":[{"ticket":4,"state":"x"},{"ticket":5,"state":"x"},{"ticket":6,"state":"x"}]}],"ideas":[]}}
     );
     defer b.deinit();
     var found: Found = .{};
@@ -1297,12 +1298,12 @@ test "each repo's gate line is its own batches, a stack one group, and a held ro
     try std.testing.expectEqual(@as(usize, 2), arena_only.n);
 }
 
-test "a stack of a session per step stays in its repo's batches" {
+test "a stack that lands each stays in its repo's batches, whoever builds it" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":4,"repo":"babylon","title":"D","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"stage_note":"its stack waits","phase_detail":{"place":1,"batch":1}},
         \\{"id":5,"repo":"babylon","title":"E","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":2,"batch":1}}
-        \\],"plan":{"now":[],"next":[],"goals":[{"epic":20,"title":"S","stack":"per_step","total":1,"landed":0,"steps":[{"ticket":4,"state":"x"}]}],"ideas":[]}}
+        \\],"plan":{"now":[],"next":[],"goals":[{"epic":20,"title":"S","stack":"one_session","land":"each","total":1,"landed":0,"steps":[{"ticket":4,"state":"x"}]}],"ideas":[]}}
     );
     defer b.deinit();
     var found: Found = .{};

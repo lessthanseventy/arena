@@ -654,6 +654,8 @@ pub const Goal = struct {
     repo: ?[]const u8 = null,
     /// `one_session` or `per_step` when the goal is a stack, null when it is not.
     stack: ?[]const u8 = null,
+    /// `together` or `each` when the goal is a stack: whether its steps land as one train or one by one.
+    land: ?[]const u8 = null,
     /// Open steps, none of them in next or moving.
     paused: bool = false,
 
