@@ -4711,6 +4711,8 @@ test "Making's up next opens with what starts next, numbers each row by its plac
     try std.testing.expect(shot.grid.find(between, list.x, list.x + 6, "2") != null);
     try std.testing.expect(shot.grid.find(sub, list.x, list.x + 6, "3") != null);
     try std.testing.expect(shot.grid.find(own, list.x, list.x + list.w, "pinned \u{b7} same files") != null);
+}
+
 const show_3002 = @embedFile("fixtures/show-3002.json");
 const review_board =
     \\{"tickets":[{"id":3002,"repo":"arena","title":"a stack is one row","kind":"ticket","status":"doing"}],
