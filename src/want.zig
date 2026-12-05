@@ -26,9 +26,10 @@ pub fn lines(b: *const tickets.Board, scope: making.Scope, panel: making.Panel, 
             out.add(.{ .label = "everything", .count = countOf(b, scope, panel, 0, &found) });
             for (which[0..n], 1..) |gi, at| {
                 const goal = given.goals[gi];
-                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, at, &found), .epic = goal.epic });
+                out.add(.{ .label = goal.name(), .count = countOf(b, scope, panel, at, &found), .epic = goal.epic, .loose = making.isLoose(b, goal) });
             }
-            out.add(.{ .label = "no goal", .count = countOf(b, scope, panel, n + 1, &found) });
+            const rest = countOf(b, scope, panel, n + 1, &found);
+            if (rest > 0) out.add(.{ .label = "no goal", .count = rest });
         },
         else => {},
     }
@@ -59,8 +60,8 @@ fn goalOf(given: *const tickets.Plan, epic: ?u32) ?usize {
     return null;
 }
 
-/// The goals, by their place in the plan, that hold a backlog ticket in scope; the line after
-/// them is for the backlog tickets in none.
+/// The goals, by their place in the plan with a repo's loose ends after the others, that hold a
+/// backlog ticket in scope; the line after them is for the backlog tickets in none.
 fn backlogGoals(b: *const tickets.Board, scope: making.Scope, out: *[making.max_lines]usize) usize {
     const given = b.plan() orelse return 0;
     var n: usize = 0;
@@ -72,6 +73,14 @@ fn backlogGoals(b: *const tickets.Board, scope: making.Scope, out: *[making.max_
         n += 1;
     }
     std.mem.sort(usize, out[0..n], {}, std.sort.asc(usize));
+    var sorted: [making.max_lines]usize = undefined;
+    var kept: usize = 0;
+    for ([_]bool{ false, true }) |loose| for (out[0..n]) |gi| {
+        if (making.isLoose(b, given.goals[gi]) != loose) continue;
+        sorted[kept] = gi;
+        kept += 1;
+    };
+    @memcpy(out[0..n], sorted[0..n]);
     return n;
 }
 
@@ -329,4 +338,30 @@ test "parked says why, waits names what a ticket waits on" {
     found = .{};
     making.collect(&b, .{}, 0, .waits, 1, &found);
     try std.testing.expectEqualStrings("waits on #10", found.items[0].why);
+}
+
+test "backlog: a repo's loose ends is a bucket after the goals, and no goal is a line only when it holds tickets" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\ {"id":8,"repo":"arena","kind":"epic","loose":true,"status":"doing","title":"arena loose ends"},
+        \\ {"id":9,"repo":"arena","kind":"epic","status":"doing","title":"Ship"}],
+        \\"backlog":[
+        \\ {"id":20,"repo":"arena","title":"One-off","status":"backlog","epic_id":8},
+        \\ {"id":21,"repo":"arena","title":"Stepped","status":"backlog","epic_id":9}],
+        \\"plan":{"now":[],"next":[],
+        \\ "goals":[{"epic":8,"title":"arena loose ends","total":1,"landed":0,"steps":[{"ticket":20,"state":"backlog"}]},
+        \\ {"epic":9,"title":"Ship","total":1,"landed":0,"steps":[{"ticket":21,"state":"backlog"}]}],
+        \\ "ideas":[]}}
+    );
+    defer b.deinit();
+    var ls: making.Lines = undefined;
+    lines(&b, .{}, .backlog, &ls);
+    try std.testing.expectEqual(@as(usize, 3), ls.n);
+    try std.testing.expectEqualStrings("Ship", ls.items[1].label);
+    try std.testing.expect(!ls.items[1].loose);
+    try std.testing.expectEqualStrings("arena loose ends", ls.items[2].label);
+    try std.testing.expect(ls.items[2].loose);
+    var found: making.Found = .{};
+    collect(&b, .{}, .backlog, 2, &found);
+    try std.testing.expectEqual(@as(u32, 20), found.items[0].ticket);
 }
