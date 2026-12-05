@@ -1383,7 +1383,6 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     const kinds = [_]struct { phase: []const u8, one: []const u8, many: []const u8 }{
         .{ .phase = "verifying", .one = "gate", .many = "gates" },
         .{ .phase = "reviewing", .one = "review", .many = "reviews" },
-
         .{ .phase = "landing", .one = "landing", .many = "landing" },
         .{ .phase = "installing", .one = "install", .many = "installs" },
     };
@@ -2097,7 +2096,7 @@ const active_board =
     \\{"id":2,"repo":"arena","title":"B","status":"doing","phase":"held_ticket","phase_detail":{"ticket":1}},
     \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"verifying","runs":[{"run":null,"stages":[{"name":"review","started_at":"2026-12-03T10:00:00Z","ended_at":"2026-12-03T10:03:00Z","result":"approve"},{"name":"gate","started_at":"2026-12-03T10:05:00Z","ended_at":null,"result":"running"}]}]},
     \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","phase_detail":{"place":2}},
-    \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"reviewing","epic_id":20},
+    \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"reviewing"},
     \\{"id":6,"repo":"arena","title":"F","status":"try","phase":"installing"}
     \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
 ;
