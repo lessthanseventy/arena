@@ -108,7 +108,6 @@ test "hand off asks the holding Claude through babylon say and types nothing int
     var got: [1024]u8 = undefined;
     const text = try sentText(sent, &got);
     try std.testing.expect(std.mem.indexOf(u8, text, "'babylon' 'say' '%3' 'Your human asks you to hand ##920 off: commit what is uncommitted as a WIP commit, then call handoff.'") != null);
-    std.debug.print("GOT[{s}]\n", .{text});
     try std.testing.expect(std.mem.indexOf(u8, text, "send-keys") == null);
 }
 
