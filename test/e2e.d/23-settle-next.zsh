@@ -38,8 +38,8 @@ board_read
 click ${(z)$(spot "Making")}
 check "Tab shows Making" await shows 'where it is'
 key l
-key j j j j j j j
-check "Making's installed is picked" await shows '▌ installed'
+key j j j j j j
+check "Making's installing, the last line of where it is, is picked" await shows '▌ installing'
 menu p n
 key Enter
 click ${(z)$(spot "#934  First")}

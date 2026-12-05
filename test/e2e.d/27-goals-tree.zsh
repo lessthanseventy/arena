@@ -19,17 +19,17 @@ BOARD
 board_read
 plan_home
 see 'for what'
-check "a parent goal's line has its child goals under it, indented" see '▾ Lanes .*0/2 1/2'
-see '│    Lanes in arena +0/1'
+check "a parent goal's line has its child goals under it, indented" see '▾ Lanes .*0/2 (tickets )?landed'
+see '│    Lanes in arena .*0/1 '
 see '│    Lanes in babylon +0/1'
 check "the head over the panels names top-level goals only" gone 'Lanes 0/2 · Lanes in arena'
-check "everything counts each ticket once" see 'everything +2 '
+check "everything counts each ticket once" see 'everything +0/2 '
 key j
 check "the foot says z folds a parent line" see 'z fold'
 key z
-check "z folds a parent over its children" see '▸ Lanes .*0/2 1/2'
-gone '│    Lanes in arena +0/1'
+check "z folds a parent over its children" see '▸ Lanes .*0/2 (tickets )?landed'
+gone '│    Lanes in arena .*0/1 '
 key z
-check "and z opens it again" see '▾ Lanes .*0/2 1/2'
-see '│    Lanes in arena +0/1'
-check "a parent line carries a chip per repo under it with its landed and total" see '▎.+0/ 1.+▎.+0/ 1.+0/2 1/2'
+check "and z opens it again" see '▾ Lanes .*0/2 (tickets )?landed'
+see '│    Lanes in arena .*0/1 '
+check "a parent line carries a chip per repo under it with its landed and total" see '▎.+0/ 1.+▎.+0/ 1.+0/2 (tickets )?landed'
