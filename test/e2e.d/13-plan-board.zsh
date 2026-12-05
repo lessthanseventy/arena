@@ -339,12 +339,10 @@ check "and Enter closes it with that why, through babylon" await eval 'grep -q "
 key h
 
 key BTab
-key BTab
 check "shift-Tab twice from Want goes to Made" see '✗ Slow redraw'
 key Tab
 key Tab
-key Tab
-check "and Tab three times is Making again, its pick where it was left" see 'for what › tlon loose ends'
+check "and Tab twice is Making again, its pick where it was left" see 'for what › tlon loose ends'
 outer resize-window -t o -x 200 -y 40
 click ${(z)$(spot 'Ship the lanes  ')}
 check "a click on a line picks it" see 'Ship the lanes · 2'
@@ -366,7 +364,6 @@ check "the wheel over the card of the ticket gone into leaves the pick on it" se
 outer resize-window -t o -x 121 -y 21
 key h
 mouse 35 118 1 M
-key Tab
 key Tab
 key Tab
 key h h h
@@ -432,7 +429,6 @@ check "j and ⏎ narrow the plan to one repo: the chip names it" await shows '�
 check "its goal stays" see 'Ship the lanes'
 check "and its loose ends are that repo's only: tlon's is gone" see '▸ ◇ arena loose ends'
 gone '◇ tlon loose ends'
-key Tab
 key Tab
 key Tab
 check "Want keeps the repo's own row only" hides '▪ q'
