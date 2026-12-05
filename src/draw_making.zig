@@ -34,9 +34,9 @@ const box_h_most = 12;
 const list_least = 6;
 /// From this width the list has the card of the ticket picked beside it.
 const card_from = 100;
-/// From this inner width (a 200-cell terminal less its frame) the review pane is a third column, 62 cells across; under it the pane is the
+/// From this inner width (195: a 200-cell screen less the plan's own 5 border and margin cells) the review pane is a third column, 62 cells across; under it the pane is the
 /// lower half of the card's column.
-pub const review_from = 197;
+pub const review_from = 195;
 const review_w = 62;
 /// The card's column keeps this many rows to stack the review pane under the card.
 const stack_least = 14;
@@ -1202,7 +1202,8 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
 
 test "the review pane is a third column from 200 cells and the lower half of the card's column below" {
     const need: [making.panels.len]Need = @splat(.{ .w = 30, .h = 4 });
-    const wide = layout(.{ .x = 0, .y = 0, .w = 197, .h = 40 }, &need, true).?;
+    const wide = layout(.{ .x = 0, .y = 0, .w = 195, .h = 40 }, &need, true).?;
+    try std.testing.expect(layout(.{ .x = 0, .y = 0, .w = 194, .h = 40 }, &need, true).?.review.?.x < wide.review.?.x);
     try std.testing.expect(wide.review.?.x >= wide.card.?.x + wide.card.?.w);
     try std.testing.expectEqual(wide.card.?.y, wide.review.?.y);
     const narrow = layout(.{ .x = 0, .y = 0, .w = 110, .h = 40 }, &need, true).?;

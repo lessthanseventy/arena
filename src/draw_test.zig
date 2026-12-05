@@ -4759,6 +4759,29 @@ test "Making's review pane lists a ticket's open must-change first, its closed c
     try std.testing.expect(rowWith(&down.grid, down.pane, "ruling: the answer holds") != null);
 }
 
+test "on a 200-cell screen Making's review pane is a third column, and on 199 it is stacked under the card" {
+    var board = try tickets.Board.parse(std.testing.allocator, review_board);
+    defer board.deinit();
+    for ([_]u16{ 200, 199 }) |cells| {
+        var app = homeApp(&board);
+        defer app.grab.deinit(std.testing.allocator);
+        app.term_w = cells;
+        app.view_w = cells;
+        app.view_h = 38;
+        app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+        app.side_folded = true;
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        const lay = draw_tabs.makingLayout(&app, &sheet).?;
+        if (cells == 200) {
+            try std.testing.expect(lay.review.?.x >= lay.card.?.x + lay.card.?.w);
+        } else {
+            try std.testing.expectEqual(lay.card.?.x, lay.review.?.x);
+            try std.testing.expect(lay.review.?.y > lay.card.?.y);
+        }
+    }
+}
+
 test "Making's review pane says a ticket has not been reviewed when babylon shows it with no runs and no comments" {
     var board = try tickets.Board.parse(std.testing.allocator, review_board);
     defer board.deinit();

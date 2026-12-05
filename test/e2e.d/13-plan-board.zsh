@@ -62,7 +62,7 @@ check "j picks the goal's line, the list narrowing to its tickets, each row's re
 see '#704 +Wire the lanes'
 outer resize-window -t o -x 270 -y 40
 key Enter
-check "Making's review pane beside the card reads the picked ticket's comments by file" see 'review.ex:42'
+check "Making's review pane, a third column once the plan itself is 200 cells (270 with the orchestrator beside it), reads the picked ticket's comments by file" see 'review.ex:42'
 key l
 check "l lights the pane and its foot says c closes" see 'c close'
 : >$tmp/babylon
