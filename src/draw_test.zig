@@ -4259,3 +4259,12 @@ test "Want on lanes: a seam whose files run past 145 bytes keeps its line, and a
     try std.testing.expect(anyRow(&scrolled, "repo      arena") == null);
     try std.testing.expect(anyRow(&shot.grid, "repo      arena") != null);
 }
+
+test "Want on lanes draws the board with the pick on a to-place row, which is no lane, and its band says what the row is" {
+    var board = try tickets.Board.parse(std.testing.allocator, place_board);
+    defer board.deinit();
+    var shot = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 1, .lane_place = 1 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "#2904 lane head click ─ to place") != null);
+    try std.testing.expect(anyRow(&shot.grid, "in no lane yet") != null);
+}

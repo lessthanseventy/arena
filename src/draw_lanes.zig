@@ -654,6 +654,8 @@ fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []c
 
 /// Whether `item` is at the other end of a wait of the picked item.
 fn linkedToPick(lanes: []const Lane, pick: sheets.LanePick, item: LaneItem) bool {
+    // a pick on a next or to-place column is no lane
+    if (pick.lane >= lanes.len) return false;
     const picked = sheets.laneItemAt(lanes[pick.lane], pick.index) orelse return false;
     if (picked.ticket == item.ticket) return false;
     for (picked.waits_on) |wait| if (wait.ticket == item.ticket) return true;
@@ -691,6 +693,7 @@ fn paintGutters(w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane, pick: s
 
 /// The picked item's link to a lane that is not on screen, as `▸ #2844 in nested goals`.
 fn offscreenLink(lanes: []const Lane, g: Geo, pick: sheets.LanePick, buf: []u8) ?[]const u8 {
+    if (pick.lane >= lanes.len) return null;
     const picked = sheets.laneItemAt(lanes[pick.lane], pick.index) orelse return null;
     const shown = struct {
         fn f(geo_: Geo, li: usize) bool {
