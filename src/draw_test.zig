@@ -5259,3 +5259,29 @@ test "a goal or stack head shows the time since its earliest start, fixed in wid
     try std.testing.expect(p.grid.find(bare, 0, 120, "h00") == null);
     try std.testing.expectEqual(count, p.grid.find(bare, 0, 120, "1/4").?);
 }
+
+test "a Making row under its goal's head does not name that goal again, and its title keeps the room" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":3,"repo":"arena","title":"git rebase onto main and report conflicts","short":"git rebase onto main and report conflicts","status":"todo","phase":"up_next"},
+        \\{"id":4,"repo":"arena","title":"git continue after a conflict is resolved","short":"git continue after a conflict is resolved","status":"todo","phase":"up_next"}],
+        \\"plan":{"now":[],"next":[
+        \\{"ticket":3,"repo":"arena","title":"git rebase onto main and report conflicts","short":"git rebase onto main and report conflicts","why":"","waits_on":[]},
+        \\{"ticket":4,"repo":"arena","title":"git continue after a conflict is resolved","short":"git continue after a conflict is resolved","why":"","waits_on":[]}],"ideas":[],"goals":[
+        \\{"epic":20,"title":"menard rebase and conflict verbs","total":2,"landed":0,"steps":[{"ticket":3,"state":"next"},{"ticket":4,"state":"next"}]}]}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    // the list is the left of the frame; the card on the right names the goal and its steps too
+    const list_w = 70;
+    var rows: usize = 0;
+    for (2..38) |y| {
+        if (shot.grid.find(y, 0, list_w, "starts next") != null) continue;
+        if (shot.grid.find(y, 0, list_w, "git rebase onto main and report conflicts") != null or shot.grid.find(y, 0, list_w, "git continue after a conflict is resolved") != null) {
+            rows += 1;
+            try std.testing.expect(shot.grid.find(y, 0, list_w, "menard rebase") == null);
+        }
+    }
+    try std.testing.expectEqual(@as(usize, 2), rows);
+}

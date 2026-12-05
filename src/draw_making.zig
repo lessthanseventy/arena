@@ -744,6 +744,7 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                 row.depth = found.items[i].depth;
                 row.landed = found.items[i].landed;
                 row.elsewhere = found.items[i].elsewhere;
+                row.headed = !found.flat and found.items[i].goal != making.no_goal;
                 try draw_tabs.rowLineWith(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w);
                 if (found.starts and found.items[i].at != std.math.maxInt(u32)) {
                     var place_buf: [8]u8 = undefined;

@@ -814,7 +814,7 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     const right = rightOf(ended, &right_buf);
     const bar_w: usize = if (line.bar) 6 else 0;
     var tag_buf: [24]u8 = undefined;
-    const tag = draw.clipMark(&tag_buf, line.tag, 18);
+    const tag = if (row.headed) "" else draw.clipMark(&tag_buf, line.tag, 18);
     const tag_w = if (tag.len > 0) 3 + cellCount(tag) else 0;
     const note_w = if (line.note.len > 0) 3 + cellCount(line.note) else 0;
     const lasted_w = if (line.lasted.len > 0) 3 + cellCount(line.lasted) else 0;

@@ -160,6 +160,8 @@ pub const Row = struct {
     named: bool = false,
     /// A ticket of Making's list: its tag is its own goal and stack step, not the goal it waits behind.
     own: bool = false,
+    /// Drawn under its own goal's head: the row does not name that goal again.
+    headed: bool = false,
     /// How far down a chain of waits it is: its state is drawn indented under the one it waits on.
     depth: u8 = 0,
     /// A ticket that landed today, kept in Making's goal lists: drawn dim, with its total time.
