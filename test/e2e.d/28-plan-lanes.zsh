@@ -43,3 +43,14 @@ key H
 check "H on a lane's head moves the lane left through goal order" await last 'goal order 30 --at 1'
 key u
 check "u puts the lane back" await last 'goal order 30 --at 2'
+# planning asks have no window on lanes: they are a strip of rows over the board
+board_json <<'BOARD'
+{"tickets":[],"backlog":[{"id":4,"repo":"arena","title":"Garden idea","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+"needs_you":[{"id":"ask:4","kind":"ask","ticket":4,"repo":"arena","text":"#4 arena  asks: Which?","actions":[]}],
+"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
+"plan":{"now":[],"next":[],"goals":[],"ideas":[],"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}},
+"lanes":[{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"landed":0,"total":0,"items":[],"fix":[]}]}}
+BOARD
+board_read
+check "Want on lanes lists the planning ask over the board" await shows '◇ #4 Garden idea · ask'
+check "and the lanes board is still drawn" see 'on lanes'

@@ -18,6 +18,7 @@ const draw_test = @import("draw_test.zig");
 const making_mod = @import("making.zig");
 const side = @import("side.zig");
 const draw_tabs = @import("draw_tabs.zig");
+const draw_lanes = @import("draw_lanes.zig");
 const draw_making = @import("draw_making.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
@@ -1572,6 +1573,34 @@ test "Want opens on its window of planning asks, ⏎ on a line opens its card, a
     try std.testing.expectEqual(making_mod.Panel.plans, tabs.lineRow(sheet.picked(app.home.?.plan_pick).?.*).panel);
     try plan_ctl.planKey(&app, "\r");
     try std.testing.expectEqual(@as(?u32, 6), app.home.?.detail);
+}
+
+test "on a lanes board a click on a planning ask in the strip over the lanes opens its card, and the notice's landing does too" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent,
+        \\{"tickets":[],"backlog":[{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+        \\"needs_you":[{"id":"a","kind":"interview","ticket":8,"repo":"arena","text":"interview","question_list":[{"question":"Which?","options":["x"],"recommend":1}]}],
+        \\"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
+        \\"plan":{"now":[],"next":[],"goals":[{"epic":1,"title":"Fixes","short":"fixes","landed":0,"total":0,"steps":[]}],
+        \\"lanes":[{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"landed":0,"total":0,"items":[],"fix":[]}],"unplaced":{}}}
+    );
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    app.home = .{ .focus = .plan, .tab = .want };
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expect(draw_lanes.on(&app));
+    const f = draw_tabs.frame(&app, &sheet);
+    try plan_ctl.planClick(&app, .{ .code = 0, .x = f.x + 4, .y = f.y + 1, .release = false });
+    try std.testing.expectEqual(@as(?u32, 8), app.home.?.detail);
+    app.home.?.detail = null;
+    try plan_ctl.showPlanning(&app, 8);
+    try std.testing.expectEqual(@as(?u32, 8), app.home.?.detail);
 }
 
 test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {

@@ -3995,6 +3995,17 @@ fn lanesRow(g: *const bench.Grid, needle: []const u8) !usize {
     return rowWith(g, .{ .x = 0, .y = 0, .w = 120, .h = 40 }, needle) orelse error.NotDrawn;
 }
 
+test "Want on lanes lists the planning asks in a strip over the lanes, and a click on one opens its card" {
+    const json = try std.mem.replaceOwned(u8, std.testing.allocator, lanes_board, "{\"tickets\":[],", "{\"tickets\":[],\"backlog\":[{\"id\":8,\"repo\":\"arena\",\"title\":\"idea epic\",\"kind\":\"epic\",\"status\":\"backlog\",\"priority\":\"med\",\"blocked_by\":[]}],\"needs_you\":[{\"id\":\"a\",\"kind\":\"interview\",\"ticket\":8,\"repo\":\"arena\",\"text\":\"interview\",\"question_list\":[{\"question\":\"Which?\",\"options\":[\"x\"],\"recommend\":1}]}],");
+    defer std.testing.allocator.free(json);
+    var board = try tickets.Board.parse(std.testing.allocator, json);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const ask_row = try lanesRow(&shot.grid, "#8 idea epic \u{b7} interview \u{b7} 1 question");
+    try std.testing.expect(ask_row < try lanesRow(&shot.grid, "\u{25c6} swimlanes"));
+}
+
 test "Want on lanes draws a lane's head in its frame with its count, and the fixes lane as one clean column" {
     var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
     defer board.deinit();

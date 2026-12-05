@@ -179,12 +179,51 @@ pub fn lanesDrop(app: *App, m: keys.Mouse, from: sheets.LanePick) ?lane_ctl.Drop
     if (!plan_ctl.planSheet(app, &sheet)) return null;
     const f = frame(app, &sheet);
     if (!draw_lanes.on(app) or f.w < 40) return null;
-    return draw_lanes.dropAt(app, lanesArea(f), m.x, m.y, from);
+    return draw_lanes.dropAt(app, lanesArea(app, f), m.x, m.y, from);
 }
 
-/// The frame's interior, where the lanes board is drawn.
-fn lanesArea(f: Frame) sheets.Rect {
-    return .{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 };
+/// The most planning asks the strip over the lanes lists, before it says how many more.
+const strip_asks = 4;
+
+/// The rows over the lanes board that `plans with you` takes, which the board has no panel for:
+/// an ask each, and a row for the rest.
+fn planStrip(app: *const App) u16 {
+    const b = if (app.board) |*b| b else return 0;
+    var at: [making.max_plans]usize = undefined;
+    const n = making.planningNeeds(b, plan_ctl.planSee(app).scope(), &at);
+    return @intCast(@min(n, strip_asks) + @intFromBool(n > strip_asks));
+}
+
+/// The frame's interior under the strip, where the lanes board is drawn.
+fn lanesArea(app: *const App, f: Frame) sheets.Rect {
+    const strip = planStrip(app);
+    return .{ .x = f.x + 1, .y = f.y + 1 + strip, .w = f.w - 3, .h = f.h - 2 -| strip };
+}
+
+fn paintStrip(app: *const App, w: *Writer, r: theme.Roles, f: Frame) !void {
+    var ls: making.Lines = undefined;
+    making.lines(&app.board.?, plan_ctl.planSee(app).scope(), .plans, &ls);
+    for (ls.slice(), 0..) |line, i| {
+        const y: u16 = f.y + 1 + @as(u16, @intCast(i));
+        if (i >= strip_asks) {
+            var more: [32]u8 = undefined;
+            const said = std.fmt.bufPrint(&more, "+{d} more", .{ls.n - strip_asks}) catch "";
+            return draw.sayCut(w, f.x + 4, y, said, f.w -| 7, r.dim, r.panel, false);
+        }
+        try bench.say(w, f.x + 2, y, "\u{25c7}", r.you, r.panel, true);
+        try draw.sayCut(w, f.x + 4, y, line.label, f.w -| 7, r.text, r.panel, false);
+    }
+}
+
+/// A click on the strip over the lanes opens that ask's card; whether it was on one.
+fn stripClick(app: *App, f: Frame, m: keys.Mouse) !bool {
+    const first = f.y + 1;
+    if (m.y < first or m.y >= first + planStrip(app)) return false;
+    var ls: making.Lines = undefined;
+    making.lines(&app.board.?, plan_ctl.planSee(app).scope(), .plans, &ls);
+    const at = m.y - first;
+    if (at < ls.n and at < strip_asks) try plan_ctl.openNeed(app, ls.items[at].need.?);
+    return true;
 }
 
 /// Machine's panels, where the frame is wide and tall enough to hold them, as Making's.
@@ -276,7 +315,10 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (cut.len == told.len) try bench.say(w, (end - 2) -| cellCount(told), f.y + f.h - 1, told, r.text, r.panel, false);
     }
 
-    if (draw_lanes.on(app) and f.w >= 40) return draw_lanes.paint(app, w, r, lanesArea(f));
+    if (draw_lanes.on(app) and f.w >= 40) {
+        try draw_lanes.paint(app, w, r, lanesArea(app, f));
+        return paintStrip(app, w, r, f);
+    }
     if (panels) |lay| return draw_making.paint(app, w, r, lay, sheet);
     if (machine_panels) |lay| return draw_machine.paint(app, w, r, lay, sheet);
 
@@ -1144,7 +1186,8 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         return plan_ctl.planKey(app, press);
     }
     if (draw_lanes.on(app) and f.w >= 40) {
-        const at = draw_lanes.pickAt(app, lanesArea(f), m.x, m.y) orelse return;
+        if (try stripClick(app, f, m)) return;
+        const at = draw_lanes.pickAt(app, lanesArea(app, f), m.x, m.y) orelse return;
         const again = std.meta.eql(view.lanePick(), at);
         view.setLanePick(at);
         app.dirty = true;

@@ -406,7 +406,7 @@ fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
     if (tab) |t| showTab(app, t);
     if (fresh and tab == null and id == null) pickNeedsOnOpen(app);
     // `arena planning <id>`, the desktop notice's: a planning item lands on its line of `plans with you`
-    if (id) |n| if (!(tab == .want and pickPlans(app, n)) and !pickPlanTicket(app, n)) {
+    if (id) |n| if (!(tab == .want and try pickPlans(app, n)) and !pickPlanTicket(app, n)) {
         _ = try app.openDetail(n);
     };
     app.reflow();
@@ -1468,7 +1468,7 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
     if (row.kind == .idea and sheets.Sheet.ideaState(given.ideas[row.item]) == .draft) return openDraft(app, given.ideas[row.item].epic);
     if (row.kind == .line and tabs.lineRow(row.*).panel == .plans) return openPlansLine(app, row);
     if (row.kind == .line and row.count == 0 and tabs.lineRow(row.*).panel == .where and tabs.lineRow(row.*).line == making.where_needs) {
-        if (pickPlans(app, null)) return;
+        if (try pickPlans(app, null)) return;
     }
     if (row.ticket == null and tabs.opens(row.kind)) {
         _ = goDeeper(app);
@@ -1509,7 +1509,7 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
 
 /// Want shown with the pick on the line of `plans with you` for ticket `id`, or its first line
 /// for none. False when it holds no such line.
-pub fn pickPlans(app: *App, id: ?u32) bool {
+pub fn pickPlans(app: *App, id: ?u32) !bool {
     const b = if (app.board) |*b| b else return false;
     var ls: making.Lines = undefined;
     making.lines(b, planSee(app).scope(), .plans, &ls);
@@ -1520,15 +1520,24 @@ pub fn pickPlans(app: *App, id: ?u32) bool {
     showTab(app, .want);
     const view = &app.home.?;
     leaveDeep(view);
+    // Want on lanes draws a strip of them, no pick: the card opens at once
+    if (b.planLanes().len > 0) {
+        try openNeed(app, ls.items[at].need.?);
+        return true;
+    }
     var sheet: sheets.Sheet = undefined;
     if (planSheet(app, &sheet)) for (sheet.rows[0..sheet.n]) |row| {
         if (row.kind != .line or tabs.lineRow(row).panel != .plans or tabs.lineRow(row).line != at) continue;
         view.plan_pick = row.pick.?;
         return true;
     };
-    // the window is not drawn (Want on lanes): the tab shown is left as it was
     showTab(app, was);
     return false;
+}
+
+/// The card of `needs_you` item `need`, where it is answered.
+pub fn openNeed(app: *App, need: usize) !void {
+    try win_move.open(app, &.{ .kind = .need, .item = need, .ticket = app.board.?.needsYou()[need].ticket });
 }
 
 /// A line of `plans with you`: its item's card, where it is answered.
@@ -1538,7 +1547,7 @@ fn openPlansLine(app: *App, row: *const sheets.Row) !void {
     const at = tabs.lineRow(row.*).line;
     if (at >= ls.n) return;
     const need = ls.items[at].need orelse return;
-    try win_move.open(app, &.{ .kind = .need, .item = need, .ticket = app.board.?.needsYou()[need].ticket });
+    try openNeed(app, need);
 }
 
 /// The plan ticket of a planning `idea` while it holds an open ask: babylon puts the planning
