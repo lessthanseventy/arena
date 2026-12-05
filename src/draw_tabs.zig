@@ -949,7 +949,7 @@ fn pips(app: *const App, w: *Writer, r: theme.Roles, stage: Stage, x: usize, y: 
 }
 
 fn showsId(row: sheets.Row) bool {
-    return row.kind != .goal and row.kind != .idea and !row.named;
+    return !row.named;
 }
 
 /// What a row says at its right end: its bar's landed of total, its count, or its state and how long,

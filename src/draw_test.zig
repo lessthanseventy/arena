@@ -2431,12 +2431,11 @@ test "a word every row would say is left out: a plain idea's, an untried thing's
     defer board.deinit();
     var want = try planGridInto(&board, 120, .want, .ideas, 0);
     defer want.app.grab.deinit(std.testing.allocator);
-    const alpha = anyRow(&want.grid, "◇ alpha plan").?;
+    const alpha = anyRow(&want.grid, "◇ #60 alpha plan").?;
     try std.testing.expect(want.grid.find(alpha, 0, 60, "idea") == null);
-    try std.testing.expect(want.grid.find(alpha, 0, 60, "#60") == null);
     var drafts = try planGridInto(&board, 120, .want, .ideas, 2);
     defer drafts.app.grab.deinit(std.testing.allocator);
-    try std.testing.expect(anyRow(&drafts.grid, "✎ gamma plan") != null);
+    try std.testing.expect(anyRow(&drafts.grid, "✎ #62 gamma plan") != null);
     try std.testing.expect(anyRow(&drafts.grid, "draft · 1") != null);
 
     var made = try planGridOn(&board, 120, .made);
@@ -4255,7 +4254,7 @@ test "the to-place column lists unplaced, ideas and backlog, each under its head
     const g = shot.grid;
     const unplaced = try lanesRow(&g, "#2904 lane head click");
     const ideas_head = try lanesRow(&g, "ideas");
-    const idea = try lanesRow(&g, "◇ a kept idea");
+    const idea = try lanesRow(&g, "◇ #300 a kept idea");
     const backlog_head = try lanesRow(&g, "backlog");
     const backlog = try lanesRow(&g, "#7 someday card");
     try std.testing.expect(unplaced < ideas_head and ideas_head + 1 == idea and idea < backlog_head and backlog_head + 1 == backlog);

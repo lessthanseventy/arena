@@ -833,7 +833,7 @@ fn paintPlace(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, pick: she
         const bg = try sideRowBg(w, r, col, pick, focused, i + 1, y);
         var line: [160]u8 = undefined;
         const said = switch (row.kind) {
-            .idea => std.fmt.bufPrint(&line, "◇ {s}", .{row.text}) catch "",
+            .idea => std.fmt.bufPrint(&line, "◇ #{d} {s}", .{ row.id, row.text }) catch "",
             else => std.fmt.bufPrint(&line, "#{d} {s}", .{ row.id, row.text }) catch "",
         };
         try draw.sayCut(w, col.x + 2, y, said, col.w -| 4 -| text_mod.cells(row.repo) -| 1, r.text, bg, false);

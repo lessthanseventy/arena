@@ -141,7 +141,7 @@ check "a landed thing with no check is marked landed and is no count of not trie
 key Escape
 key Tab
 check "Tab on Made goes round to Want, its ideas first" see '╭─ ideas ─'
-check "an idea, kept" see '◇ A dark mode'
+check "an idea, kept" see '◇ #900 A dark mode'
 check "what will start, in the order auto starts it" see '─ will start ─'
 check "and the backlog" see '─ backlog ─'
 cp $tmp/run/babylon/board.json $tmp/board.want
@@ -284,7 +284,7 @@ key Tab
 key Tab
 key k k
 key Enter
-check "Want's pick is on its idea" see '▌◇ A dark mode'
+check "Want's pick is on its idea" see '▌◇ #900 A dark mode'
 : >$tmp/babylon
 key Enter
 check "⏎ on an idea plans it into steps, through babylon" await last 'idea 900 --plan'
@@ -367,15 +367,15 @@ mouse 35 118 1 M
 key Tab
 key Tab
 key h h h
-click ${(z)$(spot '◇ A dark mode')}
+click ${(z)$(spot '◇ #900 A dark mode')}
 check "a click on a kept idea picks it, its card beside the list" see 'do +⏎ plans it into steps'
 sed 's/"state":"idea"}\]/"state":"idea"},{"epic":901,"title":"A light mode","state":"idea"}]/' $tmp/board.tabs >$tmp/run/babylon/board.json
-see '◇ A light mode'
+see '◇ #901 A light mode'
 : >$tmp/babylon
-click ${(z)$(spot '◇ A light mode')}
-check "a click on another idea picks that one, its card in its place" await shows '▌◇ A light mode'
+click ${(z)$(spot '◇ #901 A light mode')}
+check "a click on another idea picks that one, its card in its place" await shows '▌◇ #901 A light mode'
 cp $tmp/board.tabs $tmp/run/babylon/board.json
-gone '◇ A light mode'
+gone '◇ #901 A light mode'
 key Escape
 gone 'q close'
 key Tab
