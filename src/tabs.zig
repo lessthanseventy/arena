@@ -589,8 +589,6 @@ fn gateSaid(card: ?*const tickets.Card, buf: []u8, live: bool) ?[]const u8 {
     return w.buffered();
 }
 
-/// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
-/// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
 /// Whether the ticket of `row` (an idea's epic or its plan ticket too) has an open ask, look or interview.
 fn hasAsk(b: *const tickets.Board, row: sheets.Row) bool {
     const given = b.plan() orelse return false;
@@ -607,6 +605,8 @@ fn hasAsk(b: *const tickets.Board, row: sheets.Row) bool {
     return false;
 }
 
+/// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
+/// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
 pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
     var line = describeRow(b, row, epoch, words);
     line.asks = hasAsk(b, row);

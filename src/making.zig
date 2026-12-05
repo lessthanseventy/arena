@@ -81,7 +81,8 @@ pub const Line = struct {
 pub const max_lines = 96;
 
 /// The most planning asks `plans with you` lists.
-pub const max_plans = 8;
+/// Room for every one a board can hold in practice: Want's tab counts them all, so one past this is counted and not listed.
+pub const max_plans = 32;
 
 pub const Lines = struct {
     items: [max_lines]Line = undefined,
@@ -1017,7 +1018,7 @@ fn planWords(b: *const tickets.Board, need: tickets.Need, w: *std.Io.Writer) voi
     }
     w.print("#{d} {s} \u{b7} ", .{ id, name }) catch {};
     if (std.mem.eql(u8, need.kind, "interview")) {
-        w.print("interview, {d} question{s}", .{ need.question_list.len, if (need.question_list.len == 1) "" else "s" }) catch {};
+        w.print("interview \u{b7} {d} question{s}", .{ need.question_list.len, if (need.question_list.len == 1) "" else "s" }) catch {};
     } else w.writeAll(need.kind) catch {};
 }
 
@@ -2043,7 +2044,7 @@ test "an interview on a backlog epic is in Want's window and not in the top bar'
     var ls: Lines = undefined;
     lines(&b, .{}, .plans, &ls);
     try std.testing.expectEqual(@as(usize, 1), ls.n);
-    try std.testing.expectEqualStrings("#8 idea epic \u{b7} interview, 1 question", ls.items[0].label);
+    try std.testing.expectEqualStrings("#8 idea epic \u{b7} interview \u{b7} 1 question", ls.items[0].label);
     lines(&b, .{}, .where, &ls);
     try std.testing.expectEqual(@as(usize, 1), ls.items[where_needs].in_want);
 }

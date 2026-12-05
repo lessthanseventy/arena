@@ -405,7 +405,8 @@ fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
     view.focus = .plan;
     if (tab) |t| showTab(app, t);
     if (fresh and tab == null and id == null) pickNeedsOnOpen(app);
-    if (id) |n| if (!pickPlanTicket(app, n)) {
+    // `arena planning <id>`, the desktop notice's: a planning item lands on its line of `plans with you`
+    if (id) |n| if (!(tab == .want and pickPlans(app, n)) and !pickPlanTicket(app, n)) {
         _ = try app.openDetail(n);
     };
     app.reflow();
@@ -417,7 +418,6 @@ fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
 pub fn pickPlanTicket(app: *App, id: u32) bool {
     const view = &app.home.?;
     const b = if (app.board) |*b| b else return false;
-    if (pickPlans(app, id)) return true;
     var shown: sheets.Sheet = undefined;
     if (planSheet(app, &shown)) if (pickOf(&shown, id)) |pick| {
         view.plan_pick = pick;
@@ -1516,16 +1516,18 @@ pub fn pickPlans(app: *App, id: ?u32) bool {
     const at = for (ls.slice(), 0..) |line, i| {
         if (id == null or b.needsYou()[line.need.?].ticket == id) break i;
     } else return false;
+    const was = app.home.?.tab;
     showTab(app, .want);
     const view = &app.home.?;
     leaveDeep(view);
     var sheet: sheets.Sheet = undefined;
-    if (!planSheet(app, &sheet)) return false;
-    for (sheet.rows[0..sheet.n]) |row| {
+    if (planSheet(app, &sheet)) for (sheet.rows[0..sheet.n]) |row| {
         if (row.kind != .line or tabs.lineRow(row).panel != .plans or tabs.lineRow(row).line != at) continue;
         view.plan_pick = row.pick.?;
         return true;
-    }
+    };
+    // the window is not drawn (Want on lanes): the tab shown is left as it was
+    showTab(app, was);
     return false;
 }
 

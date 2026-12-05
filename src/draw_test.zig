@@ -3536,7 +3536,7 @@ test "Want's window holds the planning asks, and the top bar's ▲ and Making's 
     var want = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .want });
     defer want.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&want.grid, "plans with you") != null);
-    try std.testing.expect(anyRow(&want.grid, "#8 idea epic \u{b7} interview, 2 questions") != null);
+    try std.testing.expect(anyRow(&want.grid, "#8 idea epic \u{b7} interview \u{b7} 2 questions") != null);
     try std.testing.expect(anyRow(&want.grid, "#6 plan garden \u{b7} ask") != null);
     try std.testing.expect(anyRow(&want.grid, "#7 build") == null);
     try std.testing.expect(want.grid.find(0, 0, 120, "\u{25b2} 1") != null or want.grid.find(1, 0, 120, "\u{25b2} 1") != null);
