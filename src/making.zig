@@ -446,8 +446,9 @@ pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
     return if (row < where_labels.len) where_labels[row] else "landed";
 }
 
-/// How many of goal `at`'s own open steps (its child goals' steps are theirs) a ticket holds, by
-/// the `waiting` line's own rule, and are none of the rows `found` lists for it.
+/// How many of goal `at`'s open steps a ticket holds, by the `waiting` line's own rule, and are none
+/// of the rows `found` lists for it. A held step is counted once: by the deepest goal holding it that
+/// has a row in `found`, so a child goal with a row counts its own and one with none leaves them here.
 pub fn waitingApart(b: *const tickets.Board, found: *const Found, at: u16) usize {
     const given = b.plan() orelse return 0;
     const goal = given.goals[at];
@@ -456,11 +457,29 @@ pub fn waitingApart(b: *const tickets.Board, found: *const Found, at: u16) usize
         if (!stepOpen(step)) continue;
         const card = cardOf(b, step.ticket) orelse continue;
         if (!isBlocked(card)) continue;
-        for (given.goals) |child| if (child.goal != null and child.goal.? == goal.epic) for (child.steps) |s| if (s.ticket == step.ticket) continue :steps;
+        for (given.goals, 0..) |child, ci| if (ci != at and below(given, ci, goal.epic) and hasRow(found, ci)) for (child.steps) |s| if (s.ticket == step.ticket) continue :steps;
         for (found.slice()) |e| if (e.goal == at and e.ticket == step.ticket) continue :steps;
         n += 1;
     }
     return n;
+}
+
+/// Whether goal `g` sits somewhere under the goal whose epic is `epic`.
+fn below(given: *const tickets.Plan, g: usize, epic: u32) bool {
+    var at = g;
+    for (0..8) |_| {
+        const up = given.goals[at].goal orelse return false;
+        if (up == epic) return true;
+        at = for (given.goals, 0..) |goal, i| {
+            if (goal.epic == up) break i;
+        } else return false;
+    }
+    return false;
+}
+
+fn hasRow(found: *const Found, g: usize) bool {
+    for (found.slice()) |e| if (e.goal == g) return true;
+    return false;
 }
 
 /// One glyph per step of a stack, in its order: `●` landed, `◐` building, `◒` in review, the gate or

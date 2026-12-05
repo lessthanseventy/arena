@@ -5112,3 +5112,21 @@ test "Making's up next counts a child goal's waiting step in the child's row onl
     try std.testing.expectEqual(@as(usize, 1), more);
     try std.testing.expect(anyRow(&shot.grid, "1 up next \u{b7} 1 more waiting") != null);
 }
+
+test "Making's up next counts a child goal's waiting step in its parent's row when the child has no row there" {
+    var board = try tickets.Board.parse(std.testing.allocator, upNextGoalBoard(
+        \\{"epic":50,"title":"Parent","total":2,"landed":0,"steps":[
+        \\{"ticket":1,"state":"todo","waits_on":[]},{"ticket":2,"state":"waiting","waits_on":[{"ticket":1}]}]},
+        \\{"epic":51,"goal":50,"title":"Child","total":1,"landed":0,"steps":[
+        \\{"ticket":2,"state":"waiting","waits_on":[{"ticket":1}]}]}
+    ,
+        \\{"id":1,"repo":"arena","title":"Own","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Child held","status":"todo","phase":"up_next","blocked_by":[1]}
+    ,
+        \\{"ticket":1,"repo":"arena","title":"Own","why":"","waits_on":[]}
+    ));
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "1 up next \u{b7} 1 more waiting") != null);
+}
