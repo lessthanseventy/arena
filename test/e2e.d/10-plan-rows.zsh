@@ -173,7 +173,9 @@ key k
 key k
 key j
 check "Making shows a stack as one line of its panel, its steps landed of total" see '▌ A stack .*[0-9]/[0-9] (tickets )?landed'
-check "its steps in the pane below, one waiting on another" see '#53 +Fixing step +arena +waits on #52'
+key Enter
+key Enter
+check "its steps in the pane below once ⏎ opens the folded stack, one waiting on another" see '#53 +Fixing step +arena +waits on #52'
 plan_at 50
 key ' '
 check "the stack's card says its builder in words" see 'built in one session'
