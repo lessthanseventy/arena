@@ -249,7 +249,7 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
             };
             if (!sent) return;
             const fix_after = if (same and !at.fix and spot.fix) there.fix.len - 1 else there.fix.len;
-            const index = if (at.fix) (if (same_slot) place else 1) else fix_after + place;
+            const index = if (at.fix) (if (same_slot) place else there.fix.len + 1) else fix_after + place;
             view.setLanePick(.{ .lane = at.lane, .index = index });
         },
     }
