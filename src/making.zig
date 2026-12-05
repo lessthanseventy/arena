@@ -1025,6 +1025,8 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
     } else if (eql(u8, phase, "verifying")) {
         if (card.gate_run) |run| gateWords(&w, run, false);
+    } else if (eql(u8, phase, "install_queue") and detail.waits_on.len > 0) {
+        waitGateWords(&w, detail.waits_on, epoch);
     } else if (eql(u8, phase, "install_queue")) {
         w.print("waits on {d} gate{s}", .{ detail.gates orelse 0, if ((detail.gates orelse 0) == 1) "" else "s" }) catch {};
     } else if (eql(u8, phase, "landing")) {
@@ -1057,6 +1059,26 @@ fn formatSpan(s: u32, w: *std.Io.Writer) std.Io.Writer.Error!void {
 const gate_bar_cells = 8;
 
 /// A running gate in words, `with_bar` a bar of its usual time before the time: `check 4m of ~6m, 12 done, with #2601`.
+/// What an install waits on, the first gate of `gates` named and its minutes against its cap when
+/// it has started: "waits on menard's main gate · 11 min of 20", then "+N more" for the rest.
+fn waitGateWords(w: *std.Io.Writer, gates: []const tickets.WaitGate, epoch: i64) void {
+    const one = gates[0];
+    if (std.mem.eql(u8, one.kind, "main")) {
+        w.print("waits on {s}'s main gate", .{one.repo}) catch return;
+    } else if (std.mem.eql(u8, one.kind, "hand")) {
+        w.writeAll("waits on a hand gate") catch return;
+    } else if (one.ticket) |t| {
+        w.print("waits on #{d}'s gate", .{t}) catch return;
+    } else {
+        w.print("waits on {s}'s gate", .{one.repo}) catch return;
+    }
+    if (tickets.epochOf(one.started_at)) |began| {
+        w.print(" \u{b7} {d}", .{@divFloor(@max(epoch - began, 0), 60)}) catch return;
+        if (one.cap_s) |cap| w.print(" min of {d}", .{cap / 60}) catch return else w.writeAll(" min") catch return;
+    }
+    if (gates.len > 1) w.print(" +{d} more", .{gates.len - 1}) catch return;
+}
+
 pub fn gateWords(w: *std.Io.Writer, run: tickets.GateRun, with_bar: bool) void {
     w.print("{s} ", .{run.stage}) catch return;
     if (with_bar) if (run.usual_s) |usual| {
@@ -1368,6 +1390,30 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     const amber = tabs.describe(&b, tabs.entryRow(b.plan().?, 6, null), 0, &words);
     try std.testing.expectEqual(tabs.Mark.held, amber.mark);
     try std.testing.expectEqualStrings("needs you: ask", amber.state);
+}
+
+test "an install held on gates names the first one, its minutes against its cap, and counts the rest" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":5,"repo":"babylon","title":"E","status":"done","phase":"install_queue","phase_detail":{"gates":2,"waits_on":[
+        \\{"repo":"menard","kind":"main","started_at":"2026-12-05T18:00:00Z","cap_s":1200,"log":"/x/log"},
+        \\{"repo":"app","kind":"ticket","ticket":3074,"started_at":null,"cap_s":600,"log":null}]}},
+        \\{"id":6,"repo":"babylon","title":"F","status":"done","phase":"install_queue","phase_detail":{"gates":1,"waits_on":[
+        \\{"repo":"app","kind":"ticket","ticket":3074,"started_at":null,"cap_s":600,"log":null}]}},
+        \\{"id":7,"repo":"babylon","title":"G","status":"done","phase":"install_queue","phase_detail":{"gates":1,"waits_on":[
+        \\{"repo":"menard","kind":"hand","started_at":null,"cap_s":600,"log":null}]}},
+        \\{"id":8,"repo":"babylon","title":"H","status":"done","phase":"install_queue","phase_detail":{"gates":2}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[],"made":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    const at = tickets.epochOf("2026-12-05T18:11:30Z").?;
+    collect(&b, .{}, at, .where, where_installed - 1, &found);
+    try std.testing.expectEqual(@as(usize, 4), found.n);
+    try std.testing.expectEqualStrings("waits on menard's main gate \u{b7} 11 min of 20 +1 more", found.items[0].why);
+    try std.testing.expectEqualStrings("waits on #3074's gate", found.items[1].why);
+    try std.testing.expectEqualStrings("waits on a hand gate", found.items[2].why);
+    try std.testing.expectEqualStrings("waits on 2 gates", found.items[3].why);
 }
 
 test "where it is ends at installing: what is made and live is Made's, never a line here" {
