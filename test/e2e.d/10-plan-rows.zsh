@@ -187,7 +187,6 @@ board_json <<'BOARD'
 BOARD
 key Tab
 key Tab
-key Tab
 see 'todo, not next +1'
 plan_at 13
 key Enter
