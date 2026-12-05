@@ -3992,3 +3992,59 @@ test "a next column's rows are picked by key and click, and x asks to drop the p
     try plan_ctl.planKey(app, "x");
     try std.testing.expectEqual(@as(u32, 1241), app.asking.?.id);
 }
+
+const loose_board =
+    \\{"tickets":[
+    \\{"id":1241,"repo":"menard","title":"the page reader","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+    \\{"id":1250,"repo":"menard","title":"a todo in no next","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+    \\{"id":1251,"repo":"menard","title":"a waiting todo","kind":"ticket","status":"todo","priority":"med","blocked_by":[1250]},
+    \\{"id":1252,"repo":"menard","title":"a parked one","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"parked":{"why":"later"}},
+    \\{"id":1260,"repo":"stray","title":"next in no project","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+    \\"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
+    \\"plan":{"now":[],"goals":[],"next":[
+    \\{"ticket":1241,"repo":"menard","title":"the page reader","why":"","set_by":"orchestrator","waits_on":[]},
+    \\{"ticket":1260,"repo":"stray","title":"next in no project","why":"","set_by":"orchestrator","waits_on":[]}],
+    \\"lanes":[{"goal":20,"short":"swimlanes","title":"swimlanes","landed":0,"total":1,"fix":[],"items":[{"ticket":2873,"kind":"ticket","repo":"arena","short":"lanes model","role":"build"}]}]}}
+;
+
+test "the to-place column also lists the todo, parked and next tickets no lane or column shows, each opened by its row" {
+    var board = try tickets.Board.parse(std.testing.allocator, loose_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    const g = shot.grid;
+    const todo_head = try lanesRow(&g, "todo, not in next");
+    const todo = try lanesRow(&g, "#1250 a todo in no next");
+    const waiting = try lanesRow(&g, "#1251 a waiting todo");
+    const parked_head = try lanesRow(&g, "parked");
+    const parked = try lanesRow(&g, "#1252 a parked one");
+    const loose_head = try lanesRow(&g, "next, in no column");
+    const loose = try lanesRow(&g, "#1241 the page reader");
+    const last = try lanesRow(&g, "#1260 next in no project");
+    try std.testing.expect(todo_head + 1 == todo and todo < waiting and waiting < parked_head and parked_head + 1 == parked and parked < loose_head and loose_head + 1 == loose and loose + 1 == last);
+
+    // columns: swimlanes (0), to place (1)
+    try plan_ctl.planKey(app, "l");
+    const want = [_]u32{ 1250, 1251, 1252, 1241, 1260 };
+    for (want, 1..) |id, index| {
+        try plan_ctl.planKey(app, "j");
+        try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = index }, app.home.?.lanePick());
+        try std.testing.expectEqual(@as(?u32, id), draw_lanes.opens(app, app.home.?.lanePick()));
+    }
+}
+
+test "on the lanes board the keys that act on the plan's picked row do nothing, and the scope keys too" {
+    var board = try tickets.Board.parse(std.testing.allocator, loose_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    app.home.?.plan_pick = 1;
+    for ([_][]const u8{ ">", "<", "p", "w", "t", "b", "G", "H", "W", "d", "C", "Q", "F", "e", "a", "+", "y", "n", "z", "g", "[", "]" }) |key| {
+        const before = app.home.?.plan_pick;
+        try std.testing.expect(try plan_ctl.lanesKey(app, key));
+        try std.testing.expect(app.asking == null and app.prompt == null);
+        try std.testing.expectEqual(before, app.home.?.plan_pick);
+    }
+}

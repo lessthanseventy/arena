@@ -912,11 +912,15 @@ pub fn planKey(app: *App, key: []const u8) !void {
     }
 }
 
+/// Keys the lanes board takes without acting: they would act on the plan's picked row or on a
+/// repo scope, neither of which the board draws.
+const blind_keys = [_][]const u8{ ">", "<", "p", "w", "t", "b", "G", "H", "W", "d", "C", "Q", "F", "e", "a", "+", "y", "n", "z", "g", "[", "]" };
+
 /// The keys of the lanes board: `j` `k` down and up a column, `h` `l` to the column beside, `⏎`
 /// or space open the picked card or row, and on a row of a next list `J` `K` `x` act as they do on
 /// next; on a backlog row `x` closes and on a kept idea it withdraws. Everything else is the
 /// plan's own.
-fn lanesKey(app: *App, key: []const u8) !bool {
+pub fn lanesKey(app: *App, key: []const u8) !bool {
     const view = &app.home.?;
     if (view.columnOpen()) return false;
     const is = anyKey;
@@ -931,6 +935,8 @@ fn lanesKey(app: *App, key: []const u8) !bool {
         if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
     } else if (is(key, &.{ "J", "K", "x" })) {
         try sideRowKey(app, pick, key);
+    } else if (is(key, &blind_keys)) {
+        // keys that act on the plan's picked row, which this board does not draw
     } else return false;
     app.dirty = true;
     return true;
@@ -957,7 +963,7 @@ fn sideRowKey(app: *App, pick: sheets.LanePick, key: []const u8) !void {
         .idea => for (app.board.?.plan().?.ideas) |idea| {
             if (idea.epic == row.id and sheets.Sheet.ideaState(idea) == .idea) ask(app, .withdraw, idea.epic);
         },
-        .unplaced => {},
+        .unplaced, .todo, .parked, .loose_next => {},
     }
 }
 

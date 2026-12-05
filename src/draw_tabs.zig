@@ -932,9 +932,8 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
             add(out, &n, "J K", "move", "J");
             add(out, &n, "x", "drop", "x");
         } else if (draw_lanes.placeAtPick(app, at)) |row| {
-            if (row.kind != .unplaced) add(out, &n, "x", if (row.kind == .backlog) "close" else "withdraw", "x");
+            if (row.kind == .backlog or row.kind == .idea) add(out, &n, "x", if (row.kind == .backlog) "close" else "withdraw", "x");
         }
-        if (plan_ctl.hasPanels(plan_ctl.tabShown(app))) add(out, &n, "[ ]", "repo", "]");
         add(out, &n, "#", "refs", "#");
         return out[0..n];
     }

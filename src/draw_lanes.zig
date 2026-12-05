@@ -101,24 +101,40 @@ fn nextOf(given: *const tickets.Plan, pr: tickets.Project, nth: ?usize) usize {
     return if (nth == null) seen else 0;
 }
 
-/// A row of the to-place column: an unplaced ticket, an idea, or a backlog ticket. `id` is what
-/// opening it opens.
-pub const PlaceKind = enum { unplaced, idea, backlog };
+/// A row of the to-place column: what no lane or next column holds, so that every item babylon
+/// sends is in one place. `id` is what opening it opens.
+pub const PlaceKind = enum { unplaced, idea, backlog, todo, parked, loose_next };
 pub const PlaceRow = struct { kind: PlaceKind, id: u32, text: []const u8, repo: []const u8 };
 
+const place_kinds = std.enums.values(PlaceKind);
+const place_heads = [place_kinds.len][]const u8{ "unplaced · in no lane", "ideas", "backlog", "todo, not in next", "parked", "next, in no column" };
+
 const PlaceCounts = struct {
-    unplaced: usize,
-    ideas: usize,
-    backlog: usize,
+    n: [place_kinds.len]usize,
 
     fn total(c: PlaceCounts) usize {
-        return c.unplaced + c.ideas + c.backlog;
+        var t: usize = 0;
+        for (c.n) |k| t += k;
+        return t;
     }
 
-    /// The body line row `r` is on: line 0 heads the unplaced, and each of the ideas and the
-    /// backlog that holds anything has its own heading line.
+    fn start(c: PlaceCounts, group: usize) usize {
+        var t: usize = 0;
+        for (c.n[0..group]) |k| t += k;
+        return t;
+    }
+
+    /// The body line row `r` is on: line 0 heads the unplaced, and every later group that holds
+    /// anything has its own heading line.
     fn lineOf(c: PlaceCounts, r: usize) usize {
-        return r + 1 + @intFromBool(c.ideas > 0 and r >= c.unplaced) + @intFromBool(c.backlog > 0 and r >= c.unplaced + c.ideas);
+        var line = r + 1;
+        for (1..place_kinds.len) |g| line += @intFromBool(c.n[g] > 0 and r >= c.start(g));
+        return line;
+    }
+
+    /// The body line the heading of `group` is on.
+    fn headLine(c: PlaceCounts, group: usize) usize {
+        return c.lineOf(c.start(group)) -| 1;
     }
 
     fn rowAtLine(c: PlaceCounts, line: usize) ?usize {
@@ -128,10 +144,60 @@ const PlaceCounts = struct {
 };
 
 fn placeCounts(b: *const tickets.Board) PlaceCounts {
-    const given = b.plan() orelse return .{ .unplaced = 0, .ideas = 0, .backlog = 0 };
-    var u: usize = 0;
-    for (given.unplaced.map.values()) |list| u += list.len;
-    return .{ .unplaced = u, .ideas = given.ideas.len, .backlog = b.backlog().len };
+    var c: PlaceCounts = .{ .n = @splat(0) };
+    const given = b.plan() orelse return c;
+    for (given.unplaced.map.values()) |list| c.n[0] += list.len;
+    c.n[1] = given.ideas.len;
+    c.n[2] = b.backlog().len;
+    for (3..place_kinds.len) |g| c.n[g] = scan(b, g, std.math.maxInt(usize)).n;
+    return c;
+}
+
+fn inUnplaced(given: *const tickets.Plan, id: u32) bool {
+    for (given.unplaced.map.values()) |list| for (list) |u| if (u.ticket == id) return true;
+    return false;
+}
+
+fn shownOnBoard(b: *const tickets.Board, given: *const tickets.Plan, id: u32) bool {
+    return b.laneOf(id) != null or inUnplaced(given, id);
+}
+
+fn inNowOrNext(given: *const tickets.Plan, id: u32) bool {
+    for (given.next) |item| if (item.ticket == id) return true;
+    for (given.now) |item| if (item.ticket == id) return true;
+    return false;
+}
+
+/// Whether next's `item` is in a column of a project on next.
+fn inNextColumn(b: *const tickets.Board, item: tickets.Next) bool {
+    const repo = item.repo orelse return false;
+    var cols: [8]usize = undefined;
+    const n = nextProjects(b, &cols);
+    for (cols[0..n]) |i| for (b.projects()[i].repos) |r| if (std.mem.eql(u8, r, repo)) return true;
+    return false;
+}
+
+/// The `want`th row of group `group` (todo, parked or loose next) and how many the group holds:
+/// the todo and parked tickets and next items that no lane, unplaced list or next column shows.
+fn scan(b: *const tickets.Board, group: usize, want: usize) struct { n: usize, row: ?PlaceRow } {
+    const given = b.plan() orelse return .{ .n = 0, .row = null };
+    var n: usize = 0;
+    var found: ?PlaceRow = null;
+    const kind = place_kinds[group];
+    if (kind == .loose_next) {
+        for (given.next) |item| {
+            if (inNextColumn(b, item) or shownOnBoard(b, given, item.ticket)) continue;
+            if (n == want) found = .{ .kind = kind, .id = item.ticket, .text = item.name(), .repo = item.repo orelse "" };
+            n += 1;
+        }
+    } else for (b.cards()) |*card| {
+        if (card.isEpic() or shownOnBoard(b, given, card.id)) continue;
+        const mine = if (kind == .parked) card.parked != null else card.status == .todo and card.parked == null and !inNowOrNext(given, card.id);
+        if (!mine) continue;
+        if (n == want) found = .{ .kind = kind, .id = card.id, .text = card.name(), .repo = card.repo orelse "" };
+        n += 1;
+    }
+    return .{ .n = n, .row = found };
 }
 
 fn placeRow(b: *const tickets.Board, r: usize) ?PlaceRow {
@@ -145,6 +211,12 @@ fn placeRow(b: *const tickets.Board, r: usize) ?PlaceRow {
     left -= given.ideas.len;
     const backlog = b.backlog();
     if (left < backlog.len) return .{ .kind = .backlog, .id = backlog[left].id, .text = backlog[left].name(), .repo = backlog[left].repo orelse "" };
+    left -= backlog.len;
+    for (3..place_kinds.len) |g| {
+        const found = scan(b, g, left);
+        if (found.row) |row| return row;
+        left -= found.n;
+    }
     return null;
 }
 
@@ -641,8 +713,10 @@ fn paintPlace(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, pick: she
         }
     }.at;
     if (line_y(g, top, body_h, 0)) |y| try draw.sayCut(w, col.x + 2, y, "unplaced · in no lane", col.w -| 4, r.dim, r.panel, false);
-    if (counts.ideas > 0) if (line_y(g, top, body_h, counts.lineOf(counts.unplaced) -| 1)) |y| try draw.sayCut(w, col.x + 2, y, "ideas", col.w -| 4, r.dim, r.panel, false);
-    if (counts.backlog > 0) if (line_y(g, top, body_h, counts.lineOf(counts.unplaced + counts.ideas) -| 1)) |y| try draw.sayCut(w, col.x + 2, y, "backlog", col.w -| 4, r.dim, r.panel, false);
+    for (1..place_kinds.len) |group| {
+        if (counts.n[group] == 0) continue;
+        if (line_y(g, top, body_h, counts.headLine(group))) |y| try draw.sayCut(w, col.x + 2, y, place_heads[group], col.w -| 4, r.dim, r.panel, false);
+    }
     for (0..counts.total()) |i| {
         const y = line_y(g, top, body_h, counts.lineOf(i)) orelse continue;
         const row = placeRow(b, i) orelse continue;
@@ -672,6 +746,9 @@ fn paintSideBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, pick: sheets.Lan
             .unplaced => "in no lane yet",
             .idea => "an idea",
             .backlog => "in the backlog",
+            .todo => "a todo ticket in no next list",
+            .parked => "parked",
+            .loose_next => "in next, in no column",
         }}) catch "";
     } else if (nextAtPick(app, pick)) |at| {
         const item = app.board.?.plan().?.next[at];
