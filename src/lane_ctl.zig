@@ -30,15 +30,15 @@ pub fn spotOf(lane: tickets.Lane, index: usize) ?Spot {
 
 /// Runs `babylon <cmd>` and, when babylon takes it, says `said` in the foot with `u` to send
 /// `undo`. Moves of one item in a row are put back to where the first began.
-fn send(app: *App, ticket: u32, move: bool, cmd: []const u8, said: []const u8, put_back: []const u8) !void {
+fn send(app: *App, ticket: u32, move: bool, cmd: []const u8, said: []const u8, put_back: []const u8) !bool {
     var argv: [10][]const u8 = undefined;
     argv[0] = "babylon";
     var n: usize = 1;
     var words = std.mem.tokenizeScalar(u8, cmd, ' ');
     while (words.next()) |word| : (n += 1) argv[n] = word;
     var refusal: [24]u8 = undefined;
-    const id = std.fmt.bufPrint(&refusal, "lane:{d}", .{ticket}) catch return;
-    if (!try app.runNeed(id, argv[0..n])) return;
+    const id = std.fmt.bufPrint(&refusal, "lane:{d}", .{ticket}) catch return false;
+    if (!try app.runNeed(id, argv[0..n])) return false;
     var keep = app.lane_undo;
     if (keep) |k| if (!(move and k.move and k.ticket == ticket and app.now < k.until)) {
         keep = null;
@@ -55,6 +55,7 @@ fn send(app: *App, ticket: u32, move: bool, cmd: []const u8, said: []const u8, p
     next.until = app.report_until;
     app.lane_undo = next;
     app.dirty = true;
+    return true;
 }
 
 /// Sends the command that puts the last lane move back while the foot offers it; false when
@@ -95,7 +96,7 @@ pub fn key(app: *App, k: []const u8) !bool {
         var cmd: [64]u8 = undefined;
         var back: [64]u8 = undefined;
         var said: [48]u8 = undefined;
-        try send(
+        const sent = try send(
             app,
             it.ticket,
             true,
@@ -103,7 +104,7 @@ pub fn key(app: *App, k: []const u8) !bool {
             std.fmt.bufPrint(&said, "#{d} → {d}", .{ it.ticket, to }) catch return true,
             std.fmt.bufPrint(&back, "goal move {d} --at {d}", .{ it.ticket, spot.at }) catch return true,
         );
-        view.setLanePick(.{ .lane = pick.lane, .index = if (down) pick.index + 1 else pick.index - 1 });
+        if (sent) view.setLanePick(.{ .lane = pick.lane, .index = if (down) pick.index + 1 else pick.index - 1 });
     } else if (is(k, &.{ "H", "L" })) {
         const right = is(k, &.{"L"});
         if (if (right) pick.lane + 1 >= lanes.len else pick.lane == 0) return true;
@@ -120,7 +121,7 @@ pub fn key(app: *App, k: []const u8) !bool {
             const put = if (spot.fix) mark else std.fmt.bufPrint(&tail, " --at {d}", .{at}) catch return true;
             var tail_back: [24]u8 = undefined;
             const put_back = if (spot.fix) mark else std.fmt.bufPrint(&tail_back, " --at {d}", .{spot.at}) catch return true;
-            try send(
+            const sent = try send(
                 app,
                 it.ticket,
                 false,
@@ -128,7 +129,7 @@ pub fn key(app: *App, k: []const u8) !bool {
                 std.fmt.bufPrint(&said, "#{d} → {s}", .{ it.ticket, there.name() }) catch return true,
                 std.fmt.bufPrint(&back, "goal put {d} --in {d}{s}", .{ it.ticket, lane.goal, put_back }) catch return true,
             );
-            view.setLanePick(.{ .lane = to, .index = pick.index });
+            if (sent) view.setLanePick(.{ .lane = to, .index = pick.index });
         } else {
             if (lane.fixes or lanes[to].fixes) return true;
             const want = lanes[to].place orelse return true;
@@ -136,7 +137,7 @@ pub fn key(app: *App, k: []const u8) !bool {
             var cmd: [64]u8 = undefined;
             var back: [64]u8 = undefined;
             var said: [48]u8 = undefined;
-            try send(
+            const sent = try send(
                 app,
                 lane.goal,
                 false,
@@ -144,7 +145,7 @@ pub fn key(app: *App, k: []const u8) !bool {
                 std.fmt.bufPrint(&said, "{s} → lane {d}", .{ lane.name(), want }) catch return true,
                 std.fmt.bufPrint(&back, "goal order {d} --at {d}", .{ lane.goal, was }) catch return true,
             );
-            view.setLanePick(.{ .lane = to, .index = 0 });
+            if (sent) view.setLanePick(.{ .lane = to, .index = 0 });
         }
     } else if (is(k, &.{"t"})) {
         const it = item orelse return true;
@@ -153,7 +154,7 @@ pub fn key(app: *App, k: []const u8) !bool {
         var cmd: [64]u8 = undefined;
         var back: [64]u8 = undefined;
         var said: [48]u8 = undefined;
-        try send(
+        _ = try send(
             app,
             it.ticket,
             false,
@@ -172,7 +173,7 @@ pub fn key(app: *App, k: []const u8) !bool {
         const stop = if (off) "--off" else std.fmt.bufPrint(&was, "--after {d}", .{item.?.ticket}) catch return true;
         var prior: [24]u8 = undefined;
         const before = if (lane.stop_after) |m| std.fmt.bufPrint(&prior, "--after {d}", .{m}) catch return true else "--off";
-        try send(
+        _ = try send(
             app,
             lane.goal,
             false,
@@ -199,7 +200,7 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
             var cmd: [64]u8 = undefined;
             var back: [64]u8 = undefined;
             var said: [48]u8 = undefined;
-            try send(
+            const sent = try send(
                 app,
                 lane.goal,
                 false,
@@ -207,7 +208,7 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
                 std.fmt.bufPrint(&said, "{s} → lane {d}", .{ lane.name(), want }) catch return,
                 std.fmt.bufPrint(&back, "goal order {d} --at {d}", .{ lane.goal, was }) catch return,
             );
-            view.setLanePick(.{ .lane = over, .index = 0 });
+            if (sent) view.setLanePick(.{ .lane = over, .index = 0 });
         },
         .card => |at| {
             const it = sheets.laneItemAt(lane, pick.index) orelse return;
@@ -215,16 +216,17 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
             if (at.lane >= lanes.len) return;
             const there = lanes[at.lane];
             const same = at.lane == pick.lane;
-            const place = if (at.fix) 0 else if (same) @min(at.at, there.items.len) else @min(at.at, there.items.len + 1);
-            if (same and at.fix == spot.fix and (at.fix or place == spot.at)) return;
-            if (same and at.fix) return;
+            const same_slot = same and at.fix == spot.fix;
+            const slot_len = if (at.fix) there.fix.len else there.items.len;
+            const place = if (same_slot) @min(at.at, slot_len) else if (at.fix) 0 else @min(at.at, there.items.len + 1);
+            if (same_slot and place == spot.at) return;
             var cmd: [80]u8 = undefined;
             var back: [80]u8 = undefined;
             var said: [48]u8 = undefined;
             var tail: [24]u8 = undefined;
             var tail_back: [24]u8 = undefined;
             const back_tail = if (spot.fix) " --fix" else std.fmt.bufPrint(&tail_back, " --at {d}", .{spot.at}) catch return;
-            if (same) {
+            const sent = if (same_slot)
                 try send(
                     app,
                     it.ticket,
@@ -232,19 +234,23 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
                     std.fmt.bufPrint(&cmd, "goal move {d} --at {d}", .{ it.ticket, place }) catch return,
                     std.fmt.bufPrint(&said, "#{d} → {d}", .{ it.ticket, place }) catch return,
                     std.fmt.bufPrint(&back, "goal move {d} --at {d}", .{ it.ticket, spot.at }) catch return,
-                );
-            } else {
+                )
+            else blk: {
                 const put = if (at.fix) " --fix" else std.fmt.bufPrint(&tail, " --at {d}", .{place}) catch return;
-                try send(
+                const words = if (same) (if (at.fix) "fix" else "plan") else there.name();
+                break :blk try send(
                     app,
                     it.ticket,
                     false,
                     std.fmt.bufPrint(&cmd, "goal put {d} --in {d}{s}", .{ it.ticket, there.goal, put }) catch return,
-                    std.fmt.bufPrint(&said, "#{d} → {s}", .{ it.ticket, there.name() }) catch return,
+                    std.fmt.bufPrint(&said, "#{d} → {s}", .{ it.ticket, words }) catch return,
                     std.fmt.bufPrint(&back, "goal put {d} --in {d}{s}", .{ it.ticket, lane.goal, back_tail }) catch return,
                 );
-            }
-            view.setLanePick(.{ .lane = at.lane, .index = if (at.fix) 1 else there.fix.len + @min(place, there.items.len + 1) });
+            };
+            if (!sent) return;
+            const fix_after = if (same and !at.fix and spot.fix) there.fix.len - 1 else there.fix.len;
+            const index = if (at.fix) (if (same_slot) place else 1) else fix_after + place;
+            view.setLanePick(.{ .lane = at.lane, .index = index });
         },
     }
 }

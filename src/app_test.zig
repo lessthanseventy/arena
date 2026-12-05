@@ -7429,3 +7429,40 @@ test "a head dropped over another lane sends goal order, and a card dropped wher
     try lane_ctl.drop(&app, .{ .lane = 1, .index = 0 }, .{ .head = 0 });
     try std.testing.expect(app.lane_undo == null);
 }
+
+test "a card dropped on its own lane's other slot sends goal put, so it changes slot" {
+    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 1, .at = 1, .fix = true } }, "babylon goal put 2873 --in 20 --fix");
+    try droppedLane(.{ .lane = 1, .index = 1 }, .{ .card = .{ .lane = 1, .at = 2, .fix = false } }, "babylon goal put 2903 --in 20 --at 2");
+}
+
+test "a card held and let go over another lane's cell goes through dragTo and lanesDrop to goal put" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesApp(&app, sent, 1, 2);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    const made = try std.testing.allocator.create(@import("model.zig").Session);
+    made.* = .{ .id = 1, .order = 0 };
+    try app.sessions.append(std.testing.allocator, made);
+    defer {
+        for (app.sessions.items) |s| app.destroySession(s);
+        app.sessions.deinit(std.testing.allocator);
+    }
+    app.current = 1;
+    const from: sheets.LanePick = .{ .lane = 1, .index = 2 };
+    var cell: ?keys.Mouse = null;
+    for (0..app.view_h) |y| for (0..app.term_w) |x| {
+        const m: keys.Mouse = .{ .code = 0, .x = @intCast(x), .y = @intCast(y), .release = true };
+        const to = draw_tabs.lanesDrop(&app, m, from) orelse continue;
+        if (to == .card and to.card.lane == 2 and cell == null) cell = m;
+    };
+    app.drag = .{ .card = from };
+    try mouse.dragTo(&app, cell orelse return error.NoCellOverLane);
+    try std.testing.expect(app.drag == .none);
+    var got: [2048]u8 = undefined;
+    try expectSent(sent, &got, "babylon goal put 2873 --in 10 --at");
+}
