@@ -1538,6 +1538,7 @@ test "a planning session's interview is out of Making's needs-you line, and Want
 
     app.home = .{ .focus = .plan, .tab = .want };
     try plan_ctl.planKey(&app, "j");
+    try plan_ctl.planKey(&app, "j");
     try plan_ctl.planKey(&app, "\r");
     try plan_ctl.planKey(&app, " ");
     try std.testing.expectEqual(@as(?u32, 6), app.home.?.detail);
@@ -1545,6 +1546,32 @@ test "a planning session's interview is out of Making's needs-you line, and Want
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'answer_ask'") != null);
+}
+
+test "Want opens on its window of planning asks, ⏎ on a line opens its card, and ⏎ on Making's empty needs-you line comes to the window" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent,
+        \\{"tickets":[{"id":6,"repo":"arena","kind":"ticket","title":"plan garden","status":"doing","priority":"med","blocked_by":[],"labels":["plan"],"claimed_by":"%2","branch":"t6","ask":{"id":9,"question":"Two things","options":[]}}],"backlog":[
+        \\{"id":4,"repo":"arena","kind":"epic","title":"garden","status":"backlog"}
+        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":6,"repo":"arena","text":"#4 arena  asks: Two things","actions":[]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":4,"title":"garden","state":"planning","plan_ticket":6,"pane":"%2","asks":1}]}}
+    );
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.detail.deinit(std.testing.allocator);
+    defer app.detail_asked.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+
+    app.home = .{ .focus = .plan, .tab = .making };
+    try plan_ctl.planAct(&app, &.{ .kind = .line, .item = tabs.lineItem(.where, making_mod.where_needs), .count = 0 }, "\r");
+    try std.testing.expectEqual(tabs.Tab.want, app.home.?.tab);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    try std.testing.expectEqual(making_mod.Panel.plans, tabs.lineRow(sheet.picked(app.home.?.plan_pick).?.*).panel);
+    try plan_ctl.planKey(&app, "\r");
+    try std.testing.expectEqual(@as(?u32, 6), app.home.?.detail);
 }
 
 test "on Want ⏎ on an idea plans it, and e and x edit and withdraw it" {

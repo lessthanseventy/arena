@@ -310,7 +310,7 @@ last() {
   [[ $(grep -v '^detail \|^show ' $tmp/babylon | tail -1) == $1 ]]
 }
 first_is() { [[ $(screen | grep -oE "$1|$2" | head -1) =~ ^$1 ]] }
-plan_up='╭─ Want    ─'
+plan_up='╭─ Want      ─'
 plan_home() { lists; key b; see "$plan_up" }
 plan_at() { $bin -L $in plan $1; see "$plan_up" }
 in_session() { [[ $(inner list-clients -F '#{session_name}') == $1 ]] }

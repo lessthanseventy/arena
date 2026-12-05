@@ -299,5 +299,18 @@ key Enter
 check "⏎ on an item whose action has no command opens its ticket's pane" await shows 'esc back'
 check "and the orchestrator's input got no key of it, nor of an unbound z" eval '[[ $(inner capture-pane -p -t orchestrator:orch) == "$orch_before" ]]'
 key Escape
+# planning is Want's, not Making's: an interview on an epic is in Want's window, a builder's ask in ▲
+print -r -- '{"tickets":[{"id":7,"repo":"arena","title":"Builder","kind":"ticket","status":"doing","priority":"med","blocked_by":[]}],"backlog":[{"id":4,"repo":"arena","title":"Garden idea","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],"needs_you":[{"id":"ask:4","kind":"ask","ticket":4,"repo":"arena","text":"#4 arena  asks: Which?","actions":[]},{"id":"ask:7","kind":"ask","ticket":7,"repo":"arena","text":"#7 arena  asks: Blue?","actions":[]}]}' | addplan
+check "the top bar's ▲ counts the builder's ask and not the planning one" await shows '▲ 1 '
+check "Want's tab carries the planning count" see 'Want ◇ 1'
+check "Making's needs-you line says what Want holds" see 'needs you · 1 in Want'
+mouse_tab ' Want '
+check "Want opens on its window of plans with you" await shows '╭─ plans with you'
+check "which holds the planning ask" see '#4 Garden idea · ask'
+check "and not the builder's" gone '#7 Builder'
+key Enter
+check "⏎ on its line opens the ask's card" await shows 'q close'
+key Escape
+check "and Esc closes it" gone 'q close'
 cp $tmp/board.nolook $tmp/run/babylon/board.json
 leave "plan needs you"

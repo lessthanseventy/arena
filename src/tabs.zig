@@ -573,6 +573,8 @@ pub const Line = struct {
     /// How long since its builder began (a landed ticket: until it landed), drawn dim after the
     /// time in its stage; empty when babylon does not say when it began.
     lasted: []const u8 = "",
+    /// Its ticket has an open ask, look or interview waiting on the human.
+    asks: bool = false,
 };
 
 /// Room for the words a row's line prints.
@@ -589,8 +591,25 @@ fn gateSaid(card: ?*const tickets.Card, buf: []u8, live: bool) ?[]const u8 {
 
 /// What row `row` says, for the board `b` at second `epoch`. A row of Making's list is tagged with
 /// its own goal, and for a stack's step `step k of n`, whatever it waits behind.
+/// Whether the ticket of `row` (an idea's epic or its plan ticket too) has an open ask, look or interview.
+fn hasAsk(b: *const tickets.Board, row: sheets.Row) bool {
+    const given = b.plan() orelse return false;
+    var ids: [2]?u32 = .{ row.ticket, null };
+    if (row.kind == .idea) {
+        ids = .{ given.ideas[row.item].epic, given.ideas[row.item].plan_ticket };
+    }
+    for (b.needsYou()) |need| {
+        const on = need.ticket orelse continue;
+        const kind = need.kind;
+        if (!(std.mem.eql(u8, kind, "ask") or std.mem.eql(u8, kind, "look") or std.mem.eql(u8, kind, "interview"))) continue;
+        for (ids) |id| if (id == on) return true;
+    }
+    return false;
+}
+
 pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
     var line = describeRow(b, row, epoch, words);
+    line.asks = hasAsk(b, row);
     if (row.depth > 0 and line.state.len > 0) {
         const pad = "                ";
         line.state = std.fmt.bufPrint(&words.tree, "{s}\u{2514} {s}", .{ pad[0 .. @min(row.depth - 1, 8) * 2], line.state }) catch line.state;
@@ -974,7 +993,7 @@ test "golden board: Want's rail is the lines of its five panels in order, and ea
         const lone_note = rows.n == 1 and rows.rows[0].kind == .note;
         try std.testing.expectEqual(row.count, if (lone_note) 0 else rows.n);
     }
-    for (seen) |was| try std.testing.expect(was);
+    for (seen[1..]) |was| try std.testing.expect(was);
 }
 
 test "golden board: the scope keeps Made's lists to its repos, and the find line to what holds it" {

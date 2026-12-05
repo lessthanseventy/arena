@@ -417,6 +417,7 @@ fn openPlan(app: *App, tab: ?tabs.Tab, id: ?u32) !void {
 pub fn pickPlanTicket(app: *App, id: u32) bool {
     const view = &app.home.?;
     const b = if (app.board) |*b| b else return false;
+    if (pickPlans(app, id)) return true;
     var shown: sheets.Sheet = undefined;
     if (planSheet(app, &shown)) if (pickOf(&shown, id)) |pick| {
         view.plan_pick = pick;
@@ -1465,6 +1466,10 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
     app.dirty = true;
 
     if (row.kind == .idea and sheets.Sheet.ideaState(given.ideas[row.item]) == .draft) return openDraft(app, given.ideas[row.item].epic);
+    if (row.kind == .line and tabs.lineRow(row.*).panel == .plans) return openPlansLine(app, row);
+    if (row.kind == .line and row.count == 0 and tabs.lineRow(row.*).panel == .where and tabs.lineRow(row.*).line == making.where_needs) {
+        if (pickPlans(app, null)) return;
+    }
     if (row.ticket == null and tabs.opens(row.kind)) {
         _ = goDeeper(app);
         return;
@@ -1500,6 +1505,38 @@ pub fn planAct(app: *App, row: *const sheets.Row, key: []const u8) !void {
             _ = try app.openDetail(id);
         },
     }
+}
+
+/// Want shown with the pick on the line of `plans with you` for ticket `id`, or its first line
+/// for none. False when it holds no such line.
+pub fn pickPlans(app: *App, id: ?u32) bool {
+    const b = if (app.board) |*b| b else return false;
+    var ls: making.Lines = undefined;
+    making.lines(b, planSee(app).scope(), .plans, &ls);
+    const at = for (ls.slice(), 0..) |line, i| {
+        if (id == null or b.needsYou()[line.need.?].ticket == id) break i;
+    } else return false;
+    showTab(app, .want);
+    const view = &app.home.?;
+    leaveDeep(view);
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return false;
+    for (sheet.rows[0..sheet.n]) |row| {
+        if (row.kind != .line or tabs.lineRow(row).panel != .plans or tabs.lineRow(row).line != at) continue;
+        view.plan_pick = row.pick.?;
+        return true;
+    }
+    return false;
+}
+
+/// A line of `plans with you`: its item's card, where it is answered.
+fn openPlansLine(app: *App, row: *const sheets.Row) !void {
+    var ls: making.Lines = undefined;
+    making.lines(&app.board.?, planSee(app).scope(), .plans, &ls);
+    const at = tabs.lineRow(row.*).line;
+    if (at >= ls.n) return;
+    const need = ls.items[at].need orelse return;
+    try win_move.open(app, &.{ .kind = .need, .item = need, .ticket = app.board.?.needsYou()[need].ticket });
 }
 
 /// The plan ticket of a planning `idea` while it holds an open ask: babylon puts the planning

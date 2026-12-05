@@ -147,7 +147,10 @@ pub fn needs(app: *const App, out: *[making.max_panels]Need) []const Need {
             else => 7,
         };
         for (ls.slice()) |line| wide = @max(wide, cellCount(line.label) + extra);
-        out[i] = .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2) };
+        out[i] = if (panel == .plans)
+            .{ .w = std.math.maxInt(u16), .h = @intCast(@max(ls.n, 1) + 2) }
+        else
+            .{ .w = @intCast(@min(wide, panel_w_most)), .h = @intCast(ls.n + 2) };
     }
     return out[0..panels.len];
 }
@@ -870,7 +873,10 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
     const rows: usize = rect.h - 2;
     const inner_x = rect.x + 1;
     const inner_w = rect.w -| 2;
-    if (ls.n == 0) return;
+    if (ls.n == 0) {
+        if (panel == .plans) try draw.sayCut(w, inner_x + 2, rect.y + 1, "nothing to plan with you", inner_w -| 3, r.dim, r.panel, false);
+        return;
+    }
     const top = shownTop(app, @backingInt(panel), topOf(picked orelse 0, ls.n, rows), ls.n, rows);
     for (0..rows) |k| {
         const y: u16 = rect.y + 1 + @as(u16, @intCast(k));
@@ -897,7 +903,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
                 try bench.say(w, inner_x + inner_w -| (right_w + cellCount(now) + 1), y, now, r.building, bg, false);
                 right_w += cellCount(now) + 1;
             };
-        } else if (!(panel == .goals and line.loose)) {
+        } else if (panel != .plans and !(panel == .goals and line.loose)) {
             try bench.say(w, inner_x + inner_w -| (cellCount(count) + 1), y, count, count_ink, bg, false);
             right_w = cellCount(count) + 1;
         }
@@ -935,6 +941,11 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
             try bench.say(w, inner_x + 2 + indent, y, if (line.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
             try draw.sayCut(w, inner_x + 4 + indent, y, line.label, label_room -| 2, ink, bg, false);
         } else try draw.sayCut(w, inner_x + 2 + indent, y, line.label, label_room, ink, bg, false);
+        if (line.in_want > 0) {
+            var want_buf: [32]u8 = undefined;
+            const said = std.fmt.bufPrint(&want_buf, " \u{b7} {d} in Want", .{line.in_want}) catch "";
+            try draw.sayCut(w, inner_x + 2 + indent + cellCount(line.label), y, said, inner_w -| (right_w + 3 + cellCount(line.label)), r.you, bg, false);
+        }
     }
 }
 

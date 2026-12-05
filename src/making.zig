@@ -21,6 +21,7 @@ pub const Panel = enum(u8) {
     verdicts,
     untried,
     days,
+    plans,
 
     pub fn title(p: Panel) []const u8 {
         return switch (p) {
@@ -36,6 +37,7 @@ pub const Panel = enum(u8) {
             .verdicts => "verdicts",
             .untried => "not tried, by goal",
             .days => "landed",
+            .plans => "plans with you",
         };
     }
 };
@@ -44,7 +46,7 @@ pub const Panel = enum(u8) {
 pub const panels = [_]Panel{ .goals, .where };
 
 /// Want's panels, which the same widget draws.
-pub const want_panels = [_]Panel{ .ideas, .will_start, .parked, .backlog, .waits };
+pub const want_panels = [_]Panel{ .plans, .ideas, .will_start, .parked, .backlog, .waits };
 
 /// Made's panels, which the same widget draws.
 pub const made_panels = [_]Panel{ .verdicts, .untried, .days };
@@ -70,13 +72,22 @@ pub const Line = struct {
     depth: u8 = 0,
     parent: bool = false,
     folded: bool = false,
+    /// Of Making's needs-you line: the planning asks Want holds, said after the label.
+    in_want: usize = 0,
+    /// Of a line of `plans with you`: its place in babylon's `needs_you`.
+    need: ?usize = null,
 };
 
 pub const max_lines = 96;
 
+/// The most planning asks `plans with you` lists.
+pub const max_plans = 8;
+
 pub const Lines = struct {
     items: [max_lines]Line = undefined,
     n: usize = 0,
+    /// The words of the lines of `plans with you`, which no board text holds whole.
+    words: [max_plans][120]u8 = undefined,
 
     pub fn add(l: *Lines, line: Line) void {
         if (l.n == l.items.len) return;
@@ -639,7 +650,19 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
     const given = b.plan() orelse return;
     var found: Found = undefined;
     switch (panel) {
-        .where => for (where_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) }),
+        .where => {
+            for (where_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) });
+            var needs: [max_plans]usize = undefined;
+            out.items[where_needs].in_want = planningNeeds(b, scope, &needs);
+        },
+        .plans => {
+            var needs: [max_plans]usize = undefined;
+            for (needs[0..planningNeeds(b, scope, &needs)], 0..) |at, i| {
+                var w: std.Io.Writer = .fixed(&out.words[i]);
+                planWords(b, b.needsYou()[at], &w);
+                out.add(.{ .label = w.buffered(), .count = 1, .need = at });
+            }
+        },
         .goals => {
             var which: [max_lines]usize = undefined;
             var depth: [max_lines]u8 = undefined;
@@ -952,6 +975,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
             }
         },
         .units, .waiting => {},
+        .plans => planEntries(b, scope, line, out),
         .ideas, .will_start, .parked, .backlog, .waits => wants.collect(b, scope, panel, line, out),
         .verdicts, .untried, .days => mades.collect(b, scope, panel, line, out),
     }
@@ -968,6 +992,49 @@ pub fn isPlanning(b: *const tickets.Board, need: tickets.Need) bool {
         if (card.id == id) return card.isEpic() or card.isPlan();
     };
     return false;
+}
+
+/// The places in `needs_you` of the planning items in scope, the first `out.len` of them, in babylon's order; how many.
+pub fn planningNeeds(b: *const tickets.Board, scope: Scope, out: *[max_plans]usize) usize {
+    var n: usize = 0;
+    for (b.needsYou(), 0..) |need, i| {
+        if (n == out.len) break;
+        if (!scope.has(if (need.repo.len > 0) need.repo else null) or !isPlanning(b, need)) continue;
+        out[n] = i;
+        n += 1;
+    }
+    return n;
+}
+
+/// What a line of `plans with you` says: the ticket, its name and what is asked.
+fn planWords(b: *const tickets.Board, need: tickets.Need, w: *std.Io.Writer) void {
+    const id = need.ticket.?;
+    var name: []const u8 = "";
+    for ([_][]const tickets.Card{ b.cards(), b.backlog() }) |list| {
+        for (list) |*card| if (card.id == id) {
+            name = card.name();
+        };
+    }
+    w.print("#{d} {s} \u{b7} ", .{ id, name }) catch {};
+    if (std.mem.eql(u8, need.kind, "interview")) {
+        w.print("interview, {d} question{s}", .{ need.question_list.len, if (need.question_list.len == 1) "" else "s" }) catch {};
+    } else w.writeAll(need.kind) catch {};
+}
+
+/// The one item of line `line` of `plans with you`.
+fn planEntries(b: *const tickets.Board, scope: Scope, line: usize, out: *Found) void {
+    var needs: [max_plans]usize = undefined;
+    const n = planningNeeds(b, scope, &needs);
+    if (line >= n) return;
+    const need = b.needsYou()[needs[line]];
+    const before_n = out.n;
+    out.add(need.ticket.?, if (need.repo.len > 0) need.repo else null, need.said(), "{s}", .{need.said()});
+    if (out.n > before_n) out.items[before_n].need = needs[line];
+}
+
+/// How many `needs_you` items block work in flight: all but the planning ones, which Want holds. The top bar's `▲`.
+pub fn blockingNeeds(b: *const tickets.Board) usize {
+    return b.needsYou().len - planningAsks(b);
 }
 
 /// How many planning asks, looks and interviews wait on the human: the count Want's tab carries.
@@ -1958,6 +2025,27 @@ test "the needs-you line leaves out planning, asks on an epic or a plan ticket, 
     try std.testing.expectEqual(@as(?usize, 4), found.items[1].need);
     try std.testing.expectEqual(@as(?usize, 5), found.items[2].need);
     try std.testing.expectEqual(@as(usize, 3), planningAsks(&b));
+}
+
+test "an interview on a backlog epic is in Want's window and not in the top bar's count; a builder's ask on a doing ticket is the other way" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":7,"repo":"arena","title":"build","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"claimed_by":"%2","branch":"t7"}],
+        \\"backlog":[{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+        \\"needs_you":[{"id":"a","kind":"interview","ticket":8,"repo":"arena","text":"interview","question_list":[{"question":"Which?","options":["x"],"recommend":1}]},
+        \\{"id":"b","kind":"ask","ticket":7,"repo":"arena","text":"#7 asks: Blue?"}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var at: [max_plans]usize = undefined;
+    try std.testing.expectEqual(@as(usize, 1), planningNeeds(&b, .{}, &at));
+    try std.testing.expectEqual(@as(usize, 0), at[0]);
+    try std.testing.expectEqual(@as(usize, 1), blockingNeeds(&b));
+    var ls: Lines = undefined;
+    lines(&b, .{}, .plans, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.n);
+    try std.testing.expectEqualStrings("#8 idea epic \u{b7} interview, 1 question", ls.items[0].label);
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_needs].in_want);
 }
 
 test "Want's count is the planning asks only: an ask on a builder's ticket and a hold are not in it" {

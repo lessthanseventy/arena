@@ -217,7 +217,7 @@ test "each line holds as many tickets as it counts, and will start keeps the ord
     defer b.deinit();
     var ls: making.Lines = undefined;
     var found: making.Found = undefined;
-    for (making.want_panels) |panel| {
+    for (making.want_panels[1..]) |panel| {
         lines(&b, .{}, panel, &ls);
         try std.testing.expect(ls.n > 0);
         for (ls.slice(), 0..) |line, i| {

@@ -80,15 +80,15 @@ pub fn frame(app: *const App, _: *const sheets.Sheet) Frame {
 
 /// The cells Want's tab keeps after its name for the count, whether or not there is one, so a
 /// count changing moves nothing.
-const count_room = 3;
+const count_room = 5;
 
 /// What follows tab `tab`'s name in its label, `count_room` cells of it: the planning asks waiting
-/// on Want, as " 1" or " 9+", blank with none.
+/// on Want, as " ◇ 1 " or " ◇ 9+", blank with none.
 fn tabCount(f: Frame, tab: tabs.Tab, buf: []u8) []const u8 {
     if (tab != .want) return "";
-    if (f.asks == 0) return "   ";
-    if (f.asks > 9) return " 9+";
-    return std.fmt.bufPrint(buf, " {d} ", .{f.asks}) catch "";
+    if (f.asks == 0) return "     ";
+    if (f.asks > 9) return " \u{25c7} 9+";
+    return std.fmt.bufPrint(buf, " \u{25c7} {d} ", .{f.asks}) catch "";
 }
 
 fn railOf(w: u16) u16 {
@@ -810,7 +810,12 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
         pip_w = stages + 1;
         try pips(app, w, r, stageOf(given.now[row.item]), right_x - pip_w, y, bg);
     };
-    var room = (right_x -| bar_w -| pip_w) -| name_x -| 1;
+    var asks_w: usize = 0;
+    if (line.asks and right_x -| bar_w -| pip_w > name_x + 14) {
+        asks_w = 7;
+        try bench.say(w, right_x - bar_w - pip_w - asks_w, y, "\u{25c6} asks", r.you, bg, true);
+    }
+    var room = (right_x -| bar_w -| pip_w -| asks_w) -| name_x -| 1;
     if (repo_w > 0) if (line.repo) |repo| if (room > repo_w + 9) {
         const repo_x = name_x + room - repo_w;
         try draw.sayCut(w, repo_x, y, repo, repo_w, draw.repoHue(r, line.repo).hue, bg, false);

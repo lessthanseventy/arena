@@ -1568,7 +1568,7 @@ test "beside an open card the frame keeps the width it has with none: the card i
     var line: [1024]u8 = undefined;
 
     const top = try screenRow(out.buffered(), app.term_w, slot.y, &line);
-    try std.testing.expect(std.mem.indexOf(u8, top[0..@min(top.len, slot.x + slot.w)], "Making") != null);
+    try std.testing.expect(std.mem.indexOf(u8, top, "Want") != null);
     try std.testing.expect(std.mem.indexOf(u8, top[0..@min(top.len, slot.x + slot.w)], "┬") == null);
     var named = false;
     for (slot.y + 1..slot.y + slot.h) |y| {
@@ -3505,7 +3505,7 @@ test "Want's tab says how many planning asks wait" {
     var shot = try planGridInto(&board, 140, .making, .goals, 0);
     defer shot.app.grab.deinit(std.testing.allocator);
     var found = false;
-    for (0..38) |y| found = found or shot.grid.find(y, 0, 120, "Want 1") != null;
+    for (0..38) |y| found = found or shot.grid.find(y, 0, 120, "Want ◇ 1") != null;
     try std.testing.expect(found);
     var ls: making_mod.Lines = undefined;
     making_mod.lines(&board, .{}, .where, &ls);
@@ -3518,6 +3518,50 @@ test "Want's tab says how many planning asks wait" {
     many.asks = 12;
     try std.testing.expectEqual(draw_tabs.tabAt(quiet, .making).x, draw_tabs.tabAt(f, .making).x);
     try std.testing.expectEqual(draw_tabs.tabAt(many, .making).x, draw_tabs.tabAt(f, .making).x);
+}
+
+const plans_board =
+    \\{"tickets":[{"id":7,"repo":"arena","title":"build","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"claimed_by":"%2","branch":"t7"},
+    \\{"id":6,"repo":"arena","title":"plan garden","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"labels":["plan"],"claimed_by":"%3","branch":"t6"}],
+    \\"backlog":[{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+    \\"needs_you":[{"id":"a","kind":"interview","ticket":8,"repo":"arena","text":"interview","question_list":[{"question":"Which?","options":["x"],"recommend":1},{"question":"Why?","options":["y"],"recommend":1}]},
+    \\{"id":"b","kind":"ask","ticket":7,"repo":"arena","text":"#7 asks: Blue?"},
+    \\{"id":"c","kind":"ask","ticket":6,"repo":"arena","text":"#6 asks: Red?"}],
+    \\"plan":{"now":[],"next":[],"goals":[],"ideas":[{"epic":4,"title":"garden","state":"planning","plan_ticket":6}],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+test "Want's window holds the planning asks, and the top bar's ▲ and Making's needs-you line hold the rest" {
+    var board = try tickets.Board.parse(std.testing.allocator, plans_board);
+    defer board.deinit();
+    var want = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .want });
+    defer want.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&want.grid, "plans with you") != null);
+    try std.testing.expect(anyRow(&want.grid, "#8 idea epic \u{b7} interview, 2 questions") != null);
+    try std.testing.expect(anyRow(&want.grid, "#6 plan garden \u{b7} ask") != null);
+    try std.testing.expect(anyRow(&want.grid, "#7 build") == null);
+    try std.testing.expect(want.grid.find(0, 0, 120, "\u{25b2} 1") != null or want.grid.find(1, 0, 120, "\u{25b2} 1") != null);
+    var making = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .making });
+    defer making.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&making.grid, "needs you \u{b7} 2 in Want") != null);
+}
+
+test "Want's window says it is empty in one dim line" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var want = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .want });
+    defer want.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&want.grid, "nothing to plan with you") != null);
+}
+
+test "a row whose ticket has an open ask carries ◆ asks" {
+    var board = try tickets.Board.parse(std.testing.allocator, plans_board);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .want, .ideas, 1);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "garden") != null);
+    try std.testing.expect(anyRow(&shot.grid, "\u{25c6} asks") != null);
 }
 
 test "a goal head picked in Making's list shows the goal's rollup, its steps by where they are" {

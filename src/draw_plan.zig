@@ -123,7 +123,7 @@ const PlanHead = struct {
 fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const b = &app.board.?;
     const given = b.plan().?;
-    const needs_n = b.needsYou().len;
+    const needs_n = making.blockingNeeds(b);
     const dim = ink(app, "dim", 8);
     const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
     const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
