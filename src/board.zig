@@ -1307,6 +1307,10 @@ pub const Board = struct {
                     item.why = try cleanLine(arena, item.why);
                 };
             }
+            for (given.unplaced.map.values()) |items| for (items) |*item| {
+                item.title = try cleanLine(arena, item.title);
+                if (item.short) |short| item.short = try cleanLine(arena, short);
+            };
             const today = &given.landed_today;
             var kept_ids: usize = 0;
             for (today.newest) |id| {
@@ -2344,7 +2348,7 @@ test "a board's lanes are read in babylon's order, each item finds its lane, and
         \\ "items":[],"fix":[{"ticket":50,"kind":"ticket","repo":"arena","short":null,"title":"Fix it","status":"todo","stage":null,"step":null,"role":"fix","why":"fix first","try_first":true,"set_by":null,"waits_on":[],"seams":[],"files_unknown":false}]},
         \\{"goal":20,"short":"lane","title":"A lane","place":1,"fixes":false,"stop_after":61,"landed":1,"total":3,
         \\ "items":[{"ticket":60,"kind":"stack","repo":"arena","short":"s","title":"Stack","status":"doing","stage":"building","step":"2 of 5","role":"build","why":"first","try_first":false,"set_by":"human","waits_on":[{"ticket":70,"goal":30}],"seams":[{"ticket":71,"goal":30,"files":["a.zig"]}],"files_unknown":true}],"fix":[]}],
-        \\"unplaced":{"arena":[{"ticket":80,"kind":"ticket","short":"loose","title":"Loose"}]}}}
+        \\"unplaced":{"arena":[{"ticket":80,"kind":"ticket","short":"loose","title":"Loose\u001b[31m"}]}}}
     );
     defer b.deinit();
     const lanes = b.planLanes();
@@ -2361,6 +2365,7 @@ test "a board's lanes are read in babylon's order, each item finds its lane, and
     try std.testing.expectEqualStrings("a.zig", item.seams[0].files[0]);
     try std.testing.expect(item.files_unknown);
     try std.testing.expectEqual(@as(u32, 80), b.plan().?.unplaced.map.get("arena").?[0].ticket);
+    try std.testing.expectEqualStrings("Loose", b.plan().?.unplaced.map.get("arena").?[0].title);
     try std.testing.expect(b.parsed.value.projects[0].inLanes());
     try std.testing.expect(!b.parsed.value.projects[1].inLanes());
     var bare = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
