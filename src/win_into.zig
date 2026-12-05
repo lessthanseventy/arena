@@ -5,6 +5,7 @@ const app_mod = @import("app.zig");
 const draw = @import("draw.zig");
 const sheets = @import("plan.zig");
 const keys = @import("keys.zig");
+const making = @import("making.zig");
 const anyKey = app_mod.anyKey;
 const movedPick = app_mod.movedPick;
 const isOpen = app_mod.isOpen;
@@ -19,15 +20,16 @@ const clip = draw.clip;
 const max_rows = 32;
 
 /// A place a ticket can go: an open goal, or none.
-pub const Place = struct { epic: ?u32, title: []const u8, landed: u32 = 0, total: u32 = 0 };
+pub const Place = struct { epic: ?u32, title: []const u8, landed: u32 = 0, total: u32 = 0, loose: bool = false };
 
 /// The places of the picker: the open goals, the driven one first, then no goal.
 pub fn places(app: *const App, out: *[max_rows + 1]Place) []Place {
-    const given = (app.board orelse return out[0..0]).plan() orelse return out[0..0];
+    const board = &(app.board orelse return out[0..0]);
+    const given = board.plan() orelse return out[0..0];
     var n: usize = 0;
     for ([_]bool{ true, false }) |driven| for (given.goals) |goal| {
         if ((given.driving == goal.epic) != driven or n == max_rows) continue;
-        out[n] = .{ .epic = goal.epic, .title = goal.name(), .landed = goal.landed, .total = goal.total };
+        out[n] = .{ .epic = goal.epic, .title = goal.name(), .landed = goal.landed, .total = goal.total, .loose = making.isLoose(board, goal) };
         n += 1;
     };
     out[n] = .{ .epic = null, .title = "no goal" };
@@ -130,7 +132,7 @@ pub fn paint(app: *App, w: *Writer) !void {
         var count: [24]u8 = undefined;
         const tail = if (place.epic == now)
             "✓ here"
-        else if (place.epic != null)
+        else if (place.epic != null and !place.loose)
             std.fmt.bufPrint(&count, "{d}/{d}", .{ place.landed, place.total }) catch ""
         else
             "";

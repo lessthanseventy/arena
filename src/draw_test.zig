@@ -3583,6 +3583,39 @@ fn planHeadDrawn(field: []const u8) ![]u8 {
     return std.testing.allocator.dupe(u8, out.buffered());
 }
 
+test "the a picker draws landed/total for a goal and none for a repo's loose ends" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":9,"repo":"arena","kind":"epic","loose":true,"status":"doing","title":"arena loose ends"},
+        \\{"id":8,"repo":"arena","kind":"epic","status":"doing","title":"Ship"},
+        \\{"id":1,"repo":"arena","status":"todo","title":"stepped","epic_id":8},
+        \\{"id":2,"repo":"arena","status":"todo","title":"one-off","epic_id":9},
+        \\{"id":3,"repo":"arena","status":"todo","title":"unplaced"}],
+        \\"plan":{"now":[],"next":[],
+        \\"goals":[
+        \\{"epic":9,"title":"arena loose ends","total":3,"landed":2,"steps":[{"ticket":2,"state":"next"}]},
+        \\{"epic":8,"title":"Ship","total":5,"landed":4,"steps":[{"ticket":1,"state":"next"}]}],"ideas":[]}}
+    );
+    defer board.deinit();
+    var shot = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .making, .into = 3 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    var ship = false;
+    var loose = false;
+    for (0..40) |y| {
+        if (g.find(y, 0, 120, "#8 Ship") != null) {
+            ship = true;
+
+            try std.testing.expect(g.find(y, 0, 120, "4/5") != null);
+        }
+        if (g.find(y, 0, 120, "#9 arena loose ends") != null) {
+            loose = true;
+            try std.testing.expect(g.find(y, 0, 120, "2/3") == null);
+        }
+    }
+    try std.testing.expect(ship and loose);
+}
+
 test "a repo's loose ends is drawn after the goals with no count and no bar, and no goal heading is drawn" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
