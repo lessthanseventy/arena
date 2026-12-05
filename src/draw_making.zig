@@ -484,14 +484,16 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     const bar_w = cellCount(bar);
     try bench.say(w, count_x -| (bar_w + 1), y, bar, hue, bg, false);
     const name_x = x + 3 + @as(usize, if (head.nested) 2 else 0);
-    var room = (count_x -| (bar_w + 2)) -| name_x;
+    const left = count_x -| (bar_w + 2 + total_w + 1);
+    try sayTotal(app, w, r, left + 1, y, g, bg);
+    var room = left -| name_x;
     if (g.children.len > 0) {
-        const taken = try draw.goalChips(w, r, b, g, count_x -| (bar_w + 2), width / 2, @intCast(y));
+        const taken = try draw.goalChips(w, r, b, g, left, width / 2, @intCast(y));
         room -|= taken;
     }
     if (head.nested) if (g.repo) |repo| {
         const chip = @min(cellCount(repo), 12);
-        try draw.sayCut(w, count_x -| (bar_w + 2 + chip), y, repo, chip, r.dim, bg, false);
+        try draw.sayCut(w, left -| chip, y, repo, chip, r.dim, bg, false);
         room -|= chip + 1;
     };
     try bench.say(w, name_x, y, if (is_stack) "\u{25a3}" else "\u{25c6}", hue, bg, true);
@@ -502,6 +504,19 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
         return draw.sayCut(w, name_x + 2 + cellCount(id), y, g.name(), room -| (2 + cellCount(id)), hue, bg, true);
     }
     try draw.sayCut(w, name_x + 2, y, g.name(), room -| 2, hue, bg, true);
+}
+
+const total_w = 4;
+
+/// The time since a goal's earliest `started_at`, right-aligned to end at `end` in `total_w` cells
+/// (the width of `between`'s longest answer), so the name and bar never move as it changes. A
+/// goal with all its tickets landed, or none started, leaves the cells empty.
+fn sayTotal(app: *const App, w: *Writer, r: theme.Roles, end: usize, y: usize, g: tickets.Goal, bg: theme.RGB) !void {
+    if (g.total > 0 and g.landed == g.total) return;
+    const began = tickets.epochOf(g.started_at) orelse return;
+    var buf: [16]u8 = undefined;
+    const said = sheets.between(&buf, began, app.epoch);
+    try bench.say(w, end -| cellCount(said), y, said, r.dim, bg, false);
 }
 
 /// A goal's head over its landed tickets in Made: its name, `▣ #epic` before a stack's, and how

@@ -5172,4 +5172,24 @@ test "Making's head says how many are in flight and never auto started, which th
     defer shot.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&shot.grid, "2 in flight") != null);
     try std.testing.expect(anyRow(&shot.grid, "auto started") == null);
+
+test "a goal or stack head shows the time since its earliest start, fixed in width, and none for a goal not started" {
+    const json = try std.mem.replaceOwned(u8, std.testing.allocator, stack_goals, "\"short\":\"the stack\",", "\"short\":\"the stack\",\"started_at\":\"2026-11-23T04:10:00Z\",");
+    defer std.testing.allocator.free(json);
+    var started = try tickets.Board.parse(std.testing.allocator, json);
+    defer started.deinit();
+    var s = try planGridInto(&started, 120, .making, .goals, 0);
+    defer s.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&s.grid, "\u{25a3} #20 the stack").?;
+    const total = s.grid.find(head, 0, 120, "3h00").?;
+    const count = s.grid.find(head, 0, 120, "1/4").?;
+    try std.testing.expect(total < count);
+
+    var plain = try tickets.Board.parse(std.testing.allocator, stack_goals);
+    defer plain.deinit();
+    var p = try planGridInto(&plain, 120, .making, .goals, 0);
+    defer p.app.grab.deinit(std.testing.allocator);
+    const bare = anyRow(&p.grid, "\u{25a3} #20 the stack").?;
+    try std.testing.expect(p.grid.find(bare, 0, 120, "h00") == null);
+    try std.testing.expectEqual(count, p.grid.find(bare, 0, 120, "1/4").?);
 }
