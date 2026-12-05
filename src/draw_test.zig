@@ -3667,9 +3667,9 @@ test "a repo's loose ends is drawn after the goals with no count and no bar, and
     for (0..40) |y| try std.testing.expect(g.find(y, 0, 120, "no goal") == null);
 }
 
-test "a look with no doc draws its question, not a bare \"look at:\", and says babylon asked when no pane holds the ticket" {
+test "a look with no doc draws its question and its reminder, not a bare \"look at:\", and names no asker" {
     var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":2888,"repo":"arena","title":"t","status":"review","claimed_by":null,"ask":{"id":374,"question":"Rule on its open comments"}}],
+        \\{"tickets":[{"id":2888,"repo":"arena","title":"t","status":"doing","claimed_by":"%12","ask":{"id":374,"question":"Rule on its open comments"}}],
         \\"needs_you":[
         \\{"id":"ask:374","kind":"look","ticket":2888,"repo":"arena","text":"▲ #2888 arena  look at:  (reminded)","doc":null,
         \\ "about":"Its session asks you to read something before it goes on.",
@@ -3681,7 +3681,8 @@ test "a look with no doc draws its question, not a bare \"look at:\", and says b
     try std.testing.expect(std.mem.indexOf(u8, need.text, "look at:") == null);
     try std.testing.expect(std.mem.indexOf(u8, need.text, "Rule on its open comments") != null);
     try std.testing.expect(std.mem.indexOf(u8, need.text, "comments (reminded)") != null);
-    try std.testing.expect(std.mem.indexOf(u8, need.about, "Babylon asks") != null);
+    try std.testing.expect(std.mem.indexOf(u8, need.about, "Its session") == null);
+    try std.testing.expect(std.mem.indexOf(u8, need.about, "nothing is named to read") != null);
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
     app.term_w = 80;

@@ -1488,7 +1488,7 @@ pub const Board = struct {
     }
 
     /// A look with no doc names nothing to read: babylon's row ends "look at:" and its card says its
-    /// session asks. Say the ask's question instead, and who asked: babylon when no pane holds the ticket.
+    /// session asks. Say the ask's question instead, and name no asker: the board does not send who asked.
     fn askedLook(arena: std.mem.Allocator, list: []const Card, need: *Need) !void {
         const id = need.id;
         if (!std.mem.startsWith(u8, id, "ask:")) return;
@@ -1504,8 +1504,7 @@ pub const Board = struct {
         const tail = std.mem.trimStart(u8, need.text[mark + "look at:".len ..], " ");
         const sep: []const u8 = if (tail.len == 0 or tail[0] == '\n') "" else " ";
         need.text = try std.fmt.allocPrint(arena, "{s}asks: {s}{s}{s}", .{ need.text[0..mark], ask.question, sep, tail });
-        const about: []const u8 = if (card.heldBy() == null) "Babylon asks you to rule on this before the ticket goes on." else "Its session asks you to rule on this before it goes on.";
-        need.about = about;
+        need.about = "A question for you to answer before the ticket goes on: nothing is named to read.";
     }
 
     fn cleanLine(arena: std.mem.Allocator, text: []const u8) ![]const u8 {
