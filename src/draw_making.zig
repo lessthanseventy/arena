@@ -637,8 +637,10 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         const count = if (line.moving) |m| std.fmt.bufPrint(&count_buf, "{d}/{d}", .{ m, line.count }) catch "" else std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";
         const hue = lineHue(app, r, panel, i, line);
         const count_ink = if (line.moving) |m| (if (m == 0) r.dim else hue) else if (line.count == 0) r.dim else hue;
-        try bench.say(w, inner_x + inner_w -| (cellCount(count) + 1), y, count, count_ink, bg, false);
-        right_w = cellCount(count) + 1;
+        if (!(panel == .goals and line.loose)) {
+            try bench.say(w, inner_x + inner_w -| (cellCount(count) + 1), y, count, count_ink, bg, false);
+            right_w = cellCount(count) + 1;
+        }
         if (panel == .goals and line.total > 0) {
             var done_buf: [16]u8 = undefined;
             const done = std.fmt.bufPrint(&done_buf, "{d}/{d}", .{ line.landed, line.total }) catch "";

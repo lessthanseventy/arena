@@ -3564,5 +3564,12 @@ test "a repo's loose ends is drawn after the goals with no count and no bar, and
     try std.testing.expect(g.find(loose.?, 0, 79, "0/1") == null);
     try std.testing.expect(g.find(loose.?, 0, 79, "\u{2500}\u{2500}") == null);
     try std.testing.expect(g.find(ship.?, 0, 79, "0/1") != null);
+    var panel_line: ?usize = null;
+    for (0..14) |y| if (g.find(y, 0, 65, "arena loose ends") != null) {
+        panel_line = y;
+        break;
+    };
+    try std.testing.expect(panel_line != null);
+    for (0..65) |x| try std.testing.expect(g.find(panel_line.?, x, x + 1, "0") == null and g.find(panel_line.?, x, x + 1, "1") == null);
     for (0..40) |y| try std.testing.expect(g.find(y, 0, 120, "no goal") == null);
 }

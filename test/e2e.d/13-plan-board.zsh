@@ -48,7 +48,7 @@ check "the strip is four tabs, Want Making Made Lately, and nothing after Lately
 check "the list under the panels is of what is being made, a goal's head over its folded rows when there is more than one goal" see '▸ ◆ Ship the lanes'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
 check "a repo's loose ends is a head of its own, after the goals, with no landed of total and no bar" see '▸ ◇ arena loose ends +│'
-check "its line in the first panel says how many are moving of how many it holds, and no landed of total" see 'arena loose ends +[0-9]+/[0-9]+ +││'
+check "its line in the first panel carries no count and no landed of total" see 'arena loose ends +││'
 gone 'no goal'
 check "the head counts what is working now by kind, apart from what waits" see 'running 1 gate · 1 review · 1 Claude · waiting 2'
 check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
