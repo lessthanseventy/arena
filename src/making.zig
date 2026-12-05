@@ -834,10 +834,12 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
                 n += @intFromBool(other.gate_batch == batch and std.mem.eql(u8, other.repo orelse "", repo) and togetherOf(given, other) == null);
             }
             e.group = 0x8000_0000 | (repoRank(out, from, repo) << 16) | (batch & 0xffff);
+            const s = if (n == 1) "" else "s";
+            var ord: [12]u8 = undefined;
             e.head = if (batch == 1)
-                headFor(out, "{s}{s}next gate \u{b7} {d}", .{ repo, sep, n })
+                headFor(out, "{s}{s}next gate \u{b7} {d} ticket{s}", .{ repo, sep, n, s })
             else
-                headFor(out, "{s}{s}then \u{b7} {d}", .{ repo, sep, n });
+                headFor(out, "{s}{s}rides together in the {s} gate \u{b7} {d} ticket{s}", .{ repo, sep, sheets.place(batch, &ord), n, s });
         }
     }
     if (line != where_reviewed) return;
@@ -1731,9 +1733,9 @@ test "tickets of one batch or one gate run share a box head; every gate run and 
     defer b.deinit();
     var queued: Found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &queued);
-    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 2", queued.items[0].head);
+    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 2 tickets", queued.items[0].head);
     try std.testing.expectEqual(queued.items[0].group, queued.items[1].group);
-    try std.testing.expectEqualStrings("arena \u{b7} then \u{b7} 1", queued.items[2].head);
+    try std.testing.expectEqualStrings("arena \u{b7} rides together in the 2nd gate \u{b7} 1 ticket", queued.items[2].head);
     var lone = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
@@ -1745,7 +1747,7 @@ test "tickets of one batch or one gate run share a box head; every gate run and 
     var ordered: Found = .{};
     collect(&lone, .{}, 0, .where, where_reviewed, &ordered);
     try std.testing.expectEqual(@as(u32, 1), ordered.items[0].ticket);
-    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 1", ordered.items[0].head);
+    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 1 ticket", ordered.items[0].head);
     try std.testing.expectEqual(@as(u32, 2), ordered.items[1].ticket);
     try std.testing.expectEqual(@as(u32, 3), ordered.items[2].ticket);
     var running: Found = .{};
@@ -1817,9 +1819,9 @@ test "each repo's gate line is its own batches, and a held row says what holds i
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqual(@as(usize, 3), found.n);
     const want = [_]struct { u32, []const u8 }{
-        .{ 1, "arena \u{b7} next gate \u{b7} 1" },
-        .{ 3, "arena \u{b7} then \u{b7} 1" },
-        .{ 2, "babylon \u{b7} next gate \u{b7} 1" },
+        .{ 1, "arena \u{b7} next gate \u{b7} 1 ticket" },
+        .{ 3, "arena \u{b7} rides together in the 2nd gate \u{b7} 1 ticket" },
+        .{ 2, "babylon \u{b7} next gate \u{b7} 1 ticket" },
     };
     for (want, 0..) |w, i| {
         try std.testing.expectEqual(w[0], found.items[i].ticket);
@@ -1917,7 +1919,7 @@ test "a stack that lands each stays in its repo's batches, whoever builds it" {
     defer b.deinit();
     var found: Found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);
-    try std.testing.expectEqualStrings("babylon \u{b7} next gate \u{b7} 2", found.items[0].head);
+    try std.testing.expectEqualStrings("babylon \u{b7} next gate \u{b7} 2 tickets", found.items[0].head);
     try std.testing.expectEqualStrings(found.items[0].head, found.items[1].head);
     try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
 }

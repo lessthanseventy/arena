@@ -711,7 +711,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             else if (item.installing() and item.pane != null and b.movedOnFrom(item.pane.?, item.ticket) != null)
                 std.fmt.bufPrint(&words.state, "handed on \u{2192} #{d}", .{b.movedOnFrom(item.pane.?, item.ticket).?.id}) catch "handed on"
             else if (queuedAt(b, item.ticket)) |place|
-                std.fmt.bufPrint(&words.state, "gate slot, {d}{s}", .{ place, if (place == 1) "st" else if (place == 2) "nd" else if (place == 3) "rd" else "th" }) catch "queued"
+                gateSlot(&words.state, place)
             else if (std.mem.eql(u8, stage, "verifying")) gate: {
                 const said = gateSaid(cardOf(b, item.ticket), &words.state, parts.live_glyphs);
                 gating = said != null;
@@ -795,11 +795,18 @@ fn heldByAll(held: tickets.Held) bool {
     return false;
 }
 
-/// Its place in its repo's gate queue while `ticket` waits there for a slot.
+/// Its slot in its repo's gate queue while `ticket` waits there: its batch's, since a batch rides
+/// in one gate, else its own place.
 fn queuedAt(b: *const tickets.Board, ticket: u32) ?u32 {
     const card = cardOf(b, ticket) orelse return null;
     if (!std.mem.eql(u8, card.phase orelse "", "gate_queue")) return null;
-    return (card.phase_detail orelse return null).place;
+    const detail = card.phase_detail orelse return null;
+    return detail.batch orelse card.gate_batch orelse detail.place;
+}
+
+fn gateSlot(buf: []u8, place: u32) []const u8 {
+    var ord: [12]u8 = undefined;
+    return std.fmt.bufPrint(buf, "gate slot, {s}", .{sheets.place(place, &ord)}) catch "queued";
 }
 
 fn isBuilding(given: *const tickets.Plan, ticket: u32) bool {

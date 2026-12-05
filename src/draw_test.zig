@@ -3308,8 +3308,8 @@ test "Making's reviewed list draws each repo's own next gate, with only that rep
     try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
     const pane = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
     const list: sheets.Rect = .{ .x = pane.x, .y = pane.y, .w = pane.w, .h = pane.h };
-    const arena_head = rowWith(&shot.grid, list, "arena \u{b7} next gate \u{b7} 1") orelse return error.NoArenaHead;
-    const babylon_head = rowWith(&shot.grid, list, "babylon \u{b7} next gate \u{b7} 2") orelse return error.NoBabylonHead;
+    const arena_head = rowWith(&shot.grid, list, "arena \u{b7} next gate \u{b7} 1 ticket") orelse return error.NoArenaHead;
+    const babylon_head = rowWith(&shot.grid, list, "babylon \u{b7} next gate \u{b7} 2 tickets") orelse return error.NoBabylonHead;
     const arena_row = rowWith(&shot.grid, list, "arena one") orelse return error.NoRow;
     const first = rowWith(&shot.grid, list, "babylon one") orelse return error.NoRow;
     const second = rowWith(&shot.grid, list, "babylon two") orelse return error.NoRow;
