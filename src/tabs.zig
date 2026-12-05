@@ -803,7 +803,9 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
                     line.state = held.word(&words.state);
                 }
             };
-            if (line.note.len == 0) line.note = stopNote(b, given, row.item, &words.note);
+            if (line.note.len == 0) {
+                line.note = stopNote(b, given, row.item, &words.note);
+            } else if (given.next[row.item].pinned()) line.note = std.fmt.bufPrint(&words.note, "pinned \u{b7} {s}", .{line.note}) catch line.note;
             return line;
         },
         .step => {

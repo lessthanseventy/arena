@@ -256,6 +256,8 @@ const Disp = union(enum) {
     box: usize,
     /// Made's second row of a goal: how its tickets in the list were tried.
     tally: usize,
+    /// Up next's first line: what the next free slot takes.
+    starts,
 };
 
 /// A found ticket opens at most five lines: a gap, its goal's parent line, its goal's head, the
@@ -293,6 +295,10 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
     var drawn_n: usize = 0;
     var boxed: u32 = 0;
     var pick: usize = 0;
+    if (found.starts) {
+        out[n] = .starts;
+        n += 1;
+    }
     for (found.slice(), 0..) |e, i| {
         if (found.flat and e.group != boxed) {
             boxed = e.group;
@@ -593,6 +599,11 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             .parent => |goal| try parentLine(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .sub => |goal| try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .gap => {},
+            .starts => {
+                var starts_buf: [200]u8 = undefined;
+                try bench.fill(w, pane.x + 1, y, pane.w -| 2, r.panel);
+                try draw.sayCut(w, pane.x + 3, y, making.startsWords(given, &starts_buf), pane.w -| 5, r.accent, r.panel, true);
+            },
             .box => |i| if (found.goals) try madeHead(app, w, r, pane.x + 1, y, pane.w -| 2, &found, i) else {
                 try bench.fill(w, pane.x + 1, y, pane.w -| 2, r.panel);
                 try draw.sayCut(w, pane.x + 2, y, "\u{256d}", 1, r.dim, r.panel, false);
@@ -617,6 +628,11 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                 row.landed = found.items[i].landed;
                 row.elsewhere = found.items[i].elsewhere;
                 try draw_tabs.rowLineWith(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w);
+                if (found.starts and found.items[i].at != std.math.maxInt(u32)) {
+                    var place_buf: [8]u8 = undefined;
+                    const place = if (found.items[i].at < 99) std.fmt.bufPrint(&place_buf, "{d: >2}", .{found.items[i].at + 1}) catch "" else "99";
+                    try bench.say(w, pane.x + 1, y, place, r.dim, r.panel, false);
+                }
                 if (grouped) try bench.say(w, pane.x + 2, y, "\u{2502}", r.dim, r.panel, false);
             },
         }

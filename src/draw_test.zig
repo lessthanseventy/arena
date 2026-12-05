@@ -4518,6 +4518,10 @@ const stack_goals =
 
 /// `planGridHome` with the head of goal `epic` left open in the list of `panel` line `line`.
 fn planGridOpened(board: *tickets.Board, home: model.HomeView, epic: u32, panel: making_mod.Panel, line: usize) !Shot {
+    return planGridOpenedAll(board, home, &.{epic}, panel, line);
+}
+
+fn planGridOpenedAll(board: *tickets.Board, home: model.HomeView, epics: []const u32, panel: making_mod.Panel, line: usize) !Shot {
     var app = homeApp(board);
     app.term_w = 120;
     app.view_w = 120;
@@ -4526,7 +4530,7 @@ fn planGridOpened(board: *tickets.Board, home: model.HomeView, epic: u32, panel:
     app.roles = bench.roles();
     app.home = home;
     app.side_folded = true;
-    app.folds.set(making_mod.foldKey(&.{}, null, panel, line), epic, true);
+    for (epics) |epic| app.folds.set(making_mod.foldKey(&.{}, null, panel, line), epic, true);
     var buf: [262144]u8 = undefined;
     var out: Writer = .fixed(&buf);
     try planView(&app, &out, app.home.?);
@@ -4670,4 +4674,38 @@ test "a click on a step the list does not hold leaves the stack folded as it was
     try std.testing.expectEqualSlices(u8, std.mem.asBytes(&folds), std.mem.asBytes(&shot.app.folds));
     try std.testing.expect(try plan_ctl.pickStep(&shot.app, 32));
     try std.testing.expect(!std.mem.eql(u8, std.mem.asBytes(&folds), std.mem.asBytes(&shot.app.folds)));
+}
+
+const order_board =
+    \\{"tickets":[
+    \\{"id":3,"repo":"arena","title":"Own","status":"todo","phase":"up_next"},
+    \\{"id":4,"repo":"arena","title":"Between","status":"todo","phase":"up_next"},
+    \\{"id":2,"repo":"arena","title":"Sub","status":"todo","phase":"up_next"}],
+    \\"plan":{"now":[],"next":[
+    \\{"ticket":3,"repo":"arena","title":"Own","why":"","set_by":"human","waits_on":[],"held":{"why":"overlap","by":15}},
+    \\{"ticket":4,"repo":"arena","title":"Between","why":"","waits_on":[]},
+    \\{"ticket":2,"repo":"arena","title":"Sub","why":"","waits_on":[]}],"ideas":[],"goals":[
+    \\{"epic":20,"title":"Other","total":1,"landed":0,"steps":[{"ticket":4,"state":"next"}]},
+    \\{"epic":10,"title":"Swim","children":[11],"total":2,"landed":0,"steps":[{"ticket":3,"state":"next"},{"ticket":2,"state":"next"}]},
+    \\{"epic":11,"title":"Lanes","goal":10,"children":[],"repo":"arena","total":1,"landed":0,"steps":[{"ticket":2,"state":"next"}]}]}}
+;
+
+test "Making's up next opens with what starts next, numbers each row by its place in next, and keeps a held, human-placed row's mark" {
+    var board = try tickets.Board.parse(std.testing.allocator, order_board);
+    defer board.deinit();
+    var shot = try planGridOpenedAll(&board, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, making_mod.where_up_next) }, &.{ 10, 11, 20 }, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const pane = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
+    const list: sheets.Rect = .{ .x = pane.x, .y = pane.y, .w = pane.w, .h = pane.h };
+    const starts = rowWith(&shot.grid, list, "starts next \u{b7} #4 Between \u{b7} Other") orelse return error.NoStartsLine;
+    const own = rowWith(&shot.grid, list, "#3 Own") orelse return error.NoOwn;
+    const sub = rowWith(&shot.grid, list, "#2 Sub") orelse return error.NoSub;
+    const between = rowWith(&shot.grid, list, "\u{25cb} #4 Between") orelse return error.NoBetween;
+    try std.testing.expect(starts < own);
+    try std.testing.expect(shot.grid.find(own, list.x, list.x + 6, "1") != null);
+    try std.testing.expect(shot.grid.find(between, list.x, list.x + 6, "2") != null);
+    try std.testing.expect(shot.grid.find(sub, list.x, list.x + 6, "3") != null);
+    try std.testing.expect(shot.grid.find(own, list.x, list.x + list.w, "pinned \u{b7} same files") != null);
 }

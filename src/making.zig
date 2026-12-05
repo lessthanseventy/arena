@@ -156,6 +156,8 @@ pub const Found = struct {
     open: bool = false,
     /// Made's list: each group is the goal its landed tickets are under, drawn as a goal's two rows.
     goals: bool = false,
+    /// Up next's list: it opens with the line of what starts next, and its rows carry their place in next.
+    starts: bool = false,
 
     pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
@@ -697,7 +699,10 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     }
     out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0);
     if (!out.flat) {
-        if (panel == .where and line == where_up_next) return byNext(given, out.items[from..out.n]);
+        if (panel == .where and line == where_up_next) {
+            out.starts = given.next.len > 0;
+            return byNext(given, out.items[from..out.n]);
+        }
         return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     }
     if (panel == .where) groupEntries(b, given, out, from, line);
@@ -1124,6 +1129,26 @@ fn whyEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, it
     }
 }
 
+/// The line at the top of up next: the first ticket of next that can start, taking the next free
+/// slot, or the first one's reason when nothing can. Empty when next is empty.
+pub fn startsWords(given: *const tickets.Plan, buf: []u8) []const u8 {
+    if (given.next.len == 0) return "";
+    var w: std.Io.Writer = .fixed(buf);
+    for (given.next) |item| {
+        const free = item.held == null or whyOf(item) == 0;
+        if (!free or waitTicket(item) != null) continue;
+        w.print("starts next \u{b7} #{d} {s}", .{ item.ticket, item.name() }) catch {};
+        if (ownerOf(given, item.ticket)) |gi| w.print(" \u{b7} {s}", .{given.goals[gi].name()}) catch {};
+        w.writeAll(" \u{b7} when a slot frees") catch {};
+        return w.buffered();
+    }
+    const first = given.next[0];
+    w.print("nothing can start \u{b7} #{d} ", .{first.ticket}) catch {};
+    var held: [64]u8 = undefined;
+    if (waitTicket(first)) |on| w.print("waits on #{d}", .{on}) catch {} else if (first.held) |h| w.writeAll(h.word(&held)) catch {};
+    return w.buffered();
+}
+
 fn waitTicket(item: tickets.Next) ?u32 {
     return if (tickets.Wait.first(item.waits_on)) |on| on.ticket else null;
 }
@@ -1456,6 +1481,26 @@ pub const next_board =
     \\{"epic":10,"title":"Swim","children":[11],"total":2,"landed":0,"steps":[{"ticket":3,"state":"next"},{"ticket":2,"state":"next"}]},
     \\{"epic":11,"title":"Lanes","goal":10,"children":[],"repo":"arena","total":1,"landed":0,"steps":[{"ticket":2,"state":"next"}]}]}}
 ;
+
+test "starts next names the first ticket that can start, with its goal, else why the first cannot" {
+    var b = try tickets.Board.parse(std.testing.allocator, next_board);
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("starts next \u{b7} #3 Own \u{b7} Swim \u{b7} when a slot frees", startsWords(b.plan().?, &buf));
+    var held_first = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[
+        \\{"ticket":7,"repo":"arena","title":"A","held":{"why":"overlap","by":15}},
+        \\{"ticket":8,"repo":"arena","title":"B","held":{"why":"cap"}}],"ideas":[],"goals":[]}}
+    );
+    defer held_first.deinit();
+    try std.testing.expectEqualStrings("starts next \u{b7} #8 B \u{b7} when a slot frees", startsWords(held_first.plan().?, &buf));
+    var off = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[
+        \\{"ticket":7,"repo":"arena","title":"A","held":{"why":"overlap","by":15}}],"ideas":[],"goals":[]}}
+    );
+    defer off.deinit();
+    try std.testing.expectEqualStrings("nothing can start \u{b7} #7 after #15", startsWords(off.plan().?, &buf));
+}
 
 test "up next puts a goal's own ticket and its child goal's together, the group at its first ticket's place in next" {
     var b = try tickets.Board.parse(std.testing.allocator, next_board);
