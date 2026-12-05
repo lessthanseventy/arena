@@ -5285,3 +5285,31 @@ test "a Making row under its goal's head does not name that goal again, and its 
     }
     try std.testing.expectEqual(@as(usize, 2), rows);
 }
+
+test "Made's list of one goal's untried tickets is not headed by the goal's name again, no goal included" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":900,"repo":"arena","title":"stacks first-class","kind":"epic","status":"doing"},
+        \\{"id":902,"repo":"arena","title":"stack card","status":"done","phase":"installed","epic_id":900},
+        \\{"id":950,"repo":"babylon","title":"loose fix","status":"done","phase":"installed"}
+        \\],"plan":{"now":[],"next":[],"ideas":[],"made":[],
+        \\"goals":[{"epic":900,"title":"stacks first-class","repo":"arena","stack":"team","land":"each","total":1,"landed":1,
+        \\ "steps":[{"ticket":902,"state":"landed"}]}],
+        \\"made_by_goal":[{"project":"ficciones",
+        \\ "goals":[{"id":900,"title":"stacks first-class","done":1,"total":1,"to_try":1,"last_landed_at":"2026-11-23T06:50:00Z","steps":[
+        \\  {"ticket":902,"repo":"arena","short":"stack card","landed_at":"2026-11-23T06:50:00Z","verdict":"not_tried","installed":true,"changed":""}],"more":0}],
+        \\ "alone":[{"ticket":950,"repo":"babylon","short":"loose fix","landed_at":"2026-11-23T06:00:00Z","verdict":"not_tried","installed":true,"changed":""}],"alone_more":0}]}}
+    );
+    defer board.deinit();
+    for ([_]usize{ 0, 1 }) |line| {
+        var shot = try planGridInto(&board, 120, .made, .untried, line);
+        defer shot.app.grab.deinit(std.testing.allocator);
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+        const pane = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
+        const list: sheets.Rect = .{ .x = pane.x, .y = pane.y, .w = pane.w, .h = pane.h };
+        const title = rowWith(&shot.grid, list, if (line == 0) "stacks first-class \u{b7} 1" else "no goal \u{b7} 1") orelse return error.NoTitle;
+        const row = rowWith(&shot.grid, list, if (line == 0) "stack card" else "loose fix") orelse return error.NoRow;
+        try std.testing.expectEqual(title + 1, row);
+    }
+}

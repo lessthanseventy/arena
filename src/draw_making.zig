@@ -329,7 +329,7 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
         n += 1;
     }
     for (found.slice(), 0..) |e, i| {
-        if (found.flat and e.group != boxed) {
+        if (found.flat and e.group != boxed and !found.one_goal) {
             boxed = e.group;
             if (found.goals and gaps and n > 0) {
                 out[n] = .gap;

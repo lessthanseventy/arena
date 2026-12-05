@@ -170,6 +170,8 @@ pub const Found = struct {
     open: bool = false,
     /// Made's list: each group is the goal its landed tickets are under, drawn as a goal's two rows.
     goals: bool = false,
+    /// Made's list is one goal's (or no goal's) tickets, which the list's own title names.
+    one_goal: bool = false,
     /// Up next's list: it opens with the line of what starts next, and its rows carry their place in next.
     starts: bool = false,
     /// Up next's list: its goal rows say how many steps wait apart from the rows listed.
@@ -812,6 +814,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     if (panel == .verdicts or panel == .untried or panel == .days) {
         out.flat = true;
         out.goals = true;
+        out.one_goal = panel == .untried;
         return;
     }
     for (out.items[from..out.n]) |*entry| {
