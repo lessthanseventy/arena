@@ -1703,9 +1703,6 @@ pub fn planAutoClick(app: *App) !void {
     try toggleAuto(app);
 }
 
-/// How long a move in next can be put back, and the foot says so.
-const undo_ms = 5000;
-
 /// How long the foot says a move was put back.
 const back_ms = 1500;
 
@@ -1719,7 +1716,7 @@ pub fn movedNext(app: *App, ticket: u32, from: usize, to: usize) !void {
     app.clearReportSaid();
     app.report_said = try app.gpa.dupe(u8, line);
     app.report_failed = false;
-    app.report_until = app.now + undo_ms;
+    app.report_until = app.now + app.undo_ms;
     app.next_undo = .{ .ticket = ticket, .at = was, .until = app.report_until };
     app.dirty = true;
 }
@@ -1740,7 +1737,7 @@ fn dropNext(app: *App, ticket: u32) !void {
     app.clearReportSaid();
     app.report_said = try app.gpa.dupe(u8, std.fmt.bufPrint(&line, "dropped #{d} from next — u to undo", .{ticket}) catch "dropped · u undo");
     app.report_failed = false;
-    app.report_until = app.now + undo_ms;
+    app.report_until = app.now + app.undo_ms;
     app.next_undo = .{ .ticket = ticket, .at = at + 1, .until = app.report_until };
     app.dirty = true;
 }

@@ -1008,6 +1008,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     app.utc_offset = utcOffset(gpa, init.io);
     app.motion = init.environ_map.get("ARENA_REDUCED_MOTION") == null;
     if (init.environ_map.get("ARENA_LOOK_MS")) |ms| app.look_after = std.fmt.parseInt(i64, ms, 10) catch app.look_after;
+    if (init.environ_map.get("ARENA_UNDO_MS")) |ms| app.undo_ms = std.fmt.parseInt(i64, ms, 10) catch app.undo_ms;
     var theme_file: ThemeFile = .{
         .path = if (init.environ_map.get("HOME")) |home| try std.fs.path.join(gpa, &.{ home, ".config/ficciones/theme/palette.sh" }) else null,
     };

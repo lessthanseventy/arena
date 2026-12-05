@@ -8,9 +8,6 @@ const sheets = @import("plan.zig");
 const App = app_mod.App;
 const draw_lanes = @import("draw_lanes.zig");
 
-/// How long a lane move can be put back, and the foot says so.
-const undo_ms = 5000;
-
 /// Where a drop lands.
 pub const Drop = union(enum) {
     /// A card let go in lane `lane`: at place `at` (from 1) of its plan items, or in its fix slot.
@@ -48,7 +45,7 @@ fn send(app: *App, ticket: u32, move: bool, cmd: []const u8, said: []const u8, p
     app.clearReportSaid();
     app.report_said = try app.gpa.dupe(u8, foot);
     app.report_failed = false;
-    app.report_until = app.now + undo_ms;
+    app.report_until = app.now + app.undo_ms;
     app.next_undo = null;
     var next: App.LaneUndo = keep orelse .{ .ticket = ticket, .move = move, .len = put_back.len, .until = 0 };
     if (keep == null) @memcpy(next.cmd[0..put_back.len], put_back);

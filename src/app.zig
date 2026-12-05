@@ -248,6 +248,8 @@ pub const App = struct {
     look_at: i64 = 0,
     /// How long a rest takes to open a peek; the e2e lengthens it past what its captures take.
     look_after: i64 = look_ms,
+    /// How long a move in next or in a lane can be put back, and the foot says so; the e2e lengthens it past what its steps take.
+    undo_ms: i64 = 5000,
     look_off: ?Look = null,
     look_here: ?struct { x: u16, y: u16 } = null,
     look_drawn: i64 = 0,
