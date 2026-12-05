@@ -282,7 +282,6 @@ key h
 
 key Tab
 key Tab
-key Tab
 key k k
 key Enter
 check "Want's pick is on its idea" see '▌◇ A dark mode'
