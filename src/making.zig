@@ -719,6 +719,12 @@ fn listed(out: *const Found, from: usize, ticket: u32) bool {
     return false;
 }
 
+/// Whether a step of the stack `goal` is listed in `out` already: its entries are in.
+fn stackListed(out: *const Found, goal: tickets.Goal) bool {
+    for (goal.steps) |step| if (listed(out, 0, step.ticket)) return true;
+    return false;
+}
+
 /// Sets `group` and `head` on the entries from `from`: each running gate with its train, and in the
 /// reviewed list each repo's coming batch of its own gate line, a stack's queued steps as one group.
 /// The reviewed list is ordered repo by repo.
@@ -883,7 +889,9 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         .where => if (line == where_needs) needEntries(b, given, scope, out) else for (b.cards()) |*card| {
             if (card.isEpic() or !scope.has(card.repo) or !inGoal(scope, given, card.id)) continue;
             if (tickets.stackOf(given, card)) |gi| {
-                if (stackLine(b, given.goals[gi]) != line or listed(out, 0, card.id)) continue;
+                // once a stack: any of its steps already listed, not only this card (a landed or
+                // unstarted step, or one the find leaves out, is never listed itself)
+                if (stackLine(b, given.goals[gi]) != line or stackListed(out, given.goals[gi])) continue;
                 stackEntries(b, given, scope, out, given.goals[gi], line, epoch);
                 continue;
             }
@@ -1647,6 +1655,22 @@ test "a stack with a step building and two reviewed is one entry on building and
     found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqual(@as(usize, 0), found.n);
+}
+
+test "a stack is listed once on its line whatever order its cards come in, a landed step's card last" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":2,"repo":"arena","title":"B","status":"doing","phase":"building","epic_id":20},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":1,"repo":"arena","title":"A","status":"done","phase":"installed","epic_id":20}
+        \\],"plan":{"now":[{"ticket":2,"state":"building"},{"ticket":3,"state":"reviewing"}],"next":[],"ideas":[],
+        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":3,"landed":1,"steps":[{"ticket":1,"state":"landed"},{"ticket":2,"state":"building"},{"ticket":3,"state":"landing"}]}]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_up_next + 1, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(usize, 1), found.total);
 }
 
 test "a stack's pips read one glyph a step: landed, building, in review or the gate" {
