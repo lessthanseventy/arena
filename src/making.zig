@@ -149,7 +149,8 @@ pub const Found = struct {
     find: []const u8 = "",
     /// The list is in an order of its own, not grouped by goal: the gate line's.
     flat: bool = false,
-    /// A where-it-is list: its goals and stacks are always open, never folded.
+    /// A where-it-is list after up next (building to installed): its goals and stacks are always
+    /// open, never folded.
     open: bool = false,
 
     pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
@@ -670,7 +671,8 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         out.flat = true;
         return;
     }
-    out.open = panel == .where;
+    // up next is a planning list, which folds (his words, 11:36); the lines after it never fold
+    out.open = panel == .where and line != where_up_next;
     for (out.items[from..out.n]) |*entry| {
         settle(b, given, entry);
         entry.active = active(b, entry.ticket);
@@ -1655,6 +1657,10 @@ test "a stack with a step building and two reviewed is one entry on building and
     found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqual(@as(usize, 0), found.n);
+    // up next is a planning list: it folds, unlike the lines after it
+    found = .{};
+    collect(&b, .{}, 0, .where, where_up_next, &found);
+    try std.testing.expect(!found.open);
 }
 
 test "a stack is listed once on its line whatever order its cards come in, a landed step's card last" {
