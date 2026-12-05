@@ -1500,7 +1500,10 @@ pub const Board = struct {
         const ask = card.ask orelse return;
         if (ask.id != ask_id or ask.question.len == 0) return;
         const mark = std.mem.indexOf(u8, need.text, "look at:") orelse return;
-        need.text = try std.fmt.allocPrint(arena, "{s}asks: {s}", .{ need.text[0..mark], ask.question });
+        // babylon's row is "look at: <doc><reminded><passed>": keep what follows the empty doc.
+        const tail = std.mem.trimStart(u8, need.text[mark + "look at:".len ..], " ");
+        const sep: []const u8 = if (tail.len == 0 or tail[0] == '\n') "" else " ";
+        need.text = try std.fmt.allocPrint(arena, "{s}asks: {s}{s}{s}", .{ need.text[0..mark], ask.question, sep, tail });
         const about: []const u8 = if (card.heldBy() == null) "Babylon asks you to rule on this before the ticket goes on." else "Its session asks you to rule on this before it goes on.";
         need.about = about;
     }
