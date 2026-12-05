@@ -698,7 +698,8 @@ fn nextPlace(given: *const tickets.Plan, ticket: u32) u32 {
 }
 
 /// Orders the up-next list the way next does: one group a top goal, standing where the first of
-/// its tickets stands in next, the goal's own tickets then each child goal's, each in next's order.
+/// its tickets stands in next, the goal's own tickets then each child goal's (child goals in the
+/// plan's order), the tickets of one goal in next's order.
 fn byNext(given: *const tickets.Plan, items: []Entry) void {
     for (items) |*e| {
         e.at = nextPlace(given, e.ticket);
