@@ -192,7 +192,7 @@ fn scan(b: *const tickets.Board, group: usize, want: usize) struct { n: usize, r
         }
     } else for (b.cards()) |*card| {
         if (card.isEpic() or shownOnBoard(b, given, card.id)) continue;
-        const mine = if (kind == .parked) card.parked != null else card.status == .todo and card.parked == null and !inNowOrNext(given, card.id);
+        const mine = if (kind == .parked) card.parked != null and !inNowOrNext(given, card.id) else card.status == .todo and card.parked == null and !inNowOrNext(given, card.id);
         if (!mine) continue;
         if (n == want) found = .{ .kind = kind, .id = card.id, .text = card.name(), .repo = card.repo orelse "" };
         n += 1;

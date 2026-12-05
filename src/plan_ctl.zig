@@ -929,8 +929,8 @@ pub fn lanesKey(app: *App, key: []const u8) !bool {
     const pick = sheets.laneKept(spans, view.lanePick());
     if (isDown(key) or isUp(key)) {
         view.setLanePick(sheets.laneStep(spans, pick, isDown(key)));
-    } else if (is(key, &.{"h"}) or is(key, &.{"l"})) {
-        view.setLanePick(sheets.laneSide(spans, pick, is(key, &.{"l"})));
+    } else if (is(key, &.{ "h", "l", "\x1b[C", "\x1bOC" })) {
+        view.setLanePick(sheets.laneSide(spans, pick, is(key, &.{ "l", "\x1b[C", "\x1bOC" })));
     } else if (is(key, &.{ "\r", " " })) {
         if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
     } else if (is(key, &.{ "J", "K", "x" })) {
@@ -1213,6 +1213,10 @@ pub const menu_press = "menu:";
 
 /// What each plan menu item does, by name. Each is what its key does on the pick, called
 /// directly so no key handling of the view stands between.
+/// The menu's plan items that need no pick: the only ones that run on the lanes board, where the
+/// plan's pick is not drawn.
+pub const unpicked_menu = [_][]const u8{ "help", "marks", "undo", "needs", "list", "find", "scope", "fold_side", "repos", "claudes", "decided", "landing", "orchestrator", "settings", "feed" };
+
 fn planMenu(app: *App, name: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
@@ -1226,6 +1230,7 @@ fn planMenu(app: *App, name: []const u8) !void {
         if (is(name, &.{"help"})) view.help = true else view.legend = true;
         return;
     }
+    if (draw_lanes.on(app) and !is(name, &unpicked_menu)) return;
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return;
     view.plan_pick = @min(view.plan_pick, sheet.picks -| 1);

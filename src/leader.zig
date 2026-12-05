@@ -6,6 +6,7 @@ const nav = @import("app.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const sheets = @import("plan.zig");
+const draw_lanes = @import("draw_lanes.zig");
 const App = nav.App;
 const Item = menu.Item;
 const CardAction = App.CardAction;
@@ -41,6 +42,7 @@ fn onPlan(app: *const App) bool {
 
 fn pickedOf(app: *const App, have: *[12]CardAction) Picked {
     if (!onPlan(app)) return .{};
+    if (draw_lanes.on(app)) return .{};
     const view = app.home.?;
     var sheet: sheets.Sheet = undefined;
     if (!plan_ctl.planSheet(app, &sheet)) return .{};
@@ -64,6 +66,7 @@ pub fn title(app: *const App, group: menu.Group, buf: []u8) []const u8 {
         return std.fmt.bufPrint(buf, "{s} · {s}", .{ @tagName(group), root[0..@min(root.len, buf.len -| 12)] }) catch @tagName(group);
     }
     if (group != .root) return @tagName(group);
+    if (onPlan(app) and draw_lanes.on(app)) return "the plan";
     if (onPlan(app)) {
         const view = app.home.?;
         var sheet: sheets.Sheet = undefined;
@@ -212,5 +215,10 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.add(.{ .icon = "!", .label = "Report this", .key = '!', .action = .report, .group = true });
         },
     }
+    if (onPlan(app) and draw_lanes.on(app)) for (out[0..l.n]) |*item| {
+        if (item.action != .plan or nav.anyKey(item.press[plan_ctl.menu_press.len..], &plan_ctl.unpicked_menu)) continue;
+        item.off = true;
+        item.why = "the lanes board picks a card, not a plan row";
+    };
     return out[0..l.n];
 }

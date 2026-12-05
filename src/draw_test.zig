@@ -1,6 +1,7 @@
 const std = @import("std");
 const vt = @import("ghostty-vt");
 const menu = @import("menu.zig");
+const leader = @import("leader.zig");
 const theme = @import("theme.zig");
 const bench = @import("parts.zig");
 const tickets = @import("board.zig");
@@ -3999,10 +4000,12 @@ const loose_board =
     \\{"id":1250,"repo":"menard","title":"a todo in no next","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
     \\{"id":1251,"repo":"menard","title":"a waiting todo","kind":"ticket","status":"todo","priority":"med","blocked_by":[1250]},
     \\{"id":1252,"repo":"menard","title":"a parked one","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"parked":{"why":"later"}},
+    \\{"id":1253,"repo":"menard","title":"parked in next","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"parked":{"why":"later"}},
     \\{"id":1260,"repo":"stray","title":"next in no project","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
     \\"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
     \\"plan":{"now":[],"goals":[],"next":[
     \\{"ticket":1241,"repo":"menard","title":"the page reader","why":"","set_by":"orchestrator","waits_on":[]},
+    \\{"ticket":1253,"repo":"menard","title":"parked in next","why":"","set_by":"orchestrator","waits_on":[]},
     \\{"ticket":1260,"repo":"stray","title":"next in no project","why":"","set_by":"orchestrator","waits_on":[]}],
     \\"lanes":[{"goal":20,"short":"swimlanes","title":"swimlanes","landed":0,"total":1,"fix":[],"items":[{"ticket":2873,"kind":"ticket","repo":"arena","short":"lanes model","role":"build"}]}]}}
 ;
@@ -4021,12 +4024,13 @@ test "the to-place column also lists the todo, parked and next tickets no lane o
     const parked = try lanesRow(&g, "#1252 a parked one");
     const loose_head = try lanesRow(&g, "next, in no column");
     const loose = try lanesRow(&g, "#1241 the page reader");
+    const mid = try lanesRow(&g, "#1253 parked in next");
     const last = try lanesRow(&g, "#1260 next in no project");
-    try std.testing.expect(todo_head + 1 == todo and todo < waiting and waiting < parked_head and parked_head + 1 == parked and parked < loose_head and loose_head + 1 == loose and loose + 1 == last);
+    try std.testing.expect(todo_head + 1 == todo and todo < waiting and waiting < parked_head and parked_head + 1 == parked and parked < loose_head and loose_head + 1 == loose and loose + 1 == mid and mid + 1 == last);
 
     // columns: swimlanes (0), to place (1)
     try plan_ctl.planKey(app, "l");
-    const want = [_]u32{ 1250, 1251, 1252, 1241, 1260 };
+    const want = [_]u32{ 1250, 1251, 1252, 1241, 1253, 1260 };
     for (want, 1..) |id, index| {
         try plan_ctl.planKey(app, "j");
         try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = index }, app.home.?.lanePick());
@@ -4046,5 +4050,58 @@ test "on the lanes board the keys that act on the plan's picked row do nothing, 
         try std.testing.expect(try plan_ctl.lanesKey(app, key));
         try std.testing.expect(app.asking == null and app.prompt == null);
         try std.testing.expectEqual(before, app.home.?.plan_pick);
+    }
+}
+
+test "a parked ticket that is in next is one row in to place, under next, and not also under parked" {
+    var board = try tickets.Board.parse(std.testing.allocator, loose_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var rows: usize = 0;
+    for (0..38) |y| {
+        if (shot.grid.find(y, 0, 120, "#1253 parked in next") != null) rows += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 1), rows);
+}
+
+test "on the lanes board the right arrow moves the pick a column like l" {
+    var board = try tickets.Board.parse(std.testing.allocator, loose_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    try std.testing.expect(try plan_ctl.lanesKey(app, "\x1b[C"));
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.lanePick().lane);
+}
+
+test "on the lanes board the leader menu runs nothing on the plan's hidden pick, and says why its items are off" {
+    var board = try tickets.Board.parse(std.testing.allocator, loose_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(app, &sheet));
+    app.home.?.plan_pick = for (0..sheet.picks) |i| {
+        if (std.mem.eql(u8, sheet.picked(i).?.text, "todo, not next")) break i;
+    } else return error.NoTodoLine;
+
+    var buf: [96]u8 = undefined;
+    try std.testing.expectEqualStrings("the plan", leader.title(app, .root, &buf));
+    var out: [leader.max]menu.Item = undefined;
+    var closes: usize = 0;
+    for (leader.items(app, .ticket, &out)) |item| {
+        if (!std.mem.eql(u8, item.label, "Close")) continue;
+        closes += 1;
+        try std.testing.expect(item.off);
+        try std.testing.expectEqualStrings("the lanes board picks a card, not a plan row", item.why);
+    }
+    try std.testing.expectEqual(@as(usize, 1), closes);
+
+    for ([_][]const u8{ plan_ctl.menu_press ++ "enter", plan_ctl.menu_press ++ "card", plan_ctl.menu_press ++ "close" }) |press| {
+        try plan_ctl.planDo(app, press);
+        try std.testing.expect(draw_lanes.on(app));
+        try std.testing.expect(app.asking == null and app.sentSaid() == null);
     }
 }
