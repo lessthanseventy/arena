@@ -14,6 +14,7 @@ const sheets = @import("plan.zig");
 const tabs = @import("tabs.zig");
 const draw = @import("draw.zig");
 const draw_tabs = @import("draw_tabs.zig");
+const flight = @import("rollup.zig");
 const tickets_mod = @import("board.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const win_move = @import("win_move.zig");
@@ -575,6 +576,9 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         const shown: sheets.Row = if (picked) |row| row else first_need orelse tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
         if (shown.ticket != null or shown.kind == .need) {
             app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
+            if (flight.on) if (shown.ticket) |id| if (app.cardById(id)) |flying| if (flying.phase != null) {
+                return flight.paint(app, w, r, flying, card.x, card.y + 1, card.w -| 1, card.h -| 2);
+            };
             try draw_tabs.cardPane(app, w, r, &shown, card.x, card.y + 1, card.w -| 1, card.h -| 2);
         }
     }

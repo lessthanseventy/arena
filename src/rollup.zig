@@ -1,0 +1,465 @@
+//! A ticket in flight, drawn as the rollup of Making's card pane: one row per worker in time order
+//! (the runs sent back, the builder, rebase, readers, review, gate, land, install), the running
+//! one bright with the spinner and the rest dim, with what it waits on and the keys at the foot.
+//! `rows` reads the card's `runs`; `paint` draws them. Rows are plain data so a stack's rollup can
+//! take the same ones.
+const std = @import("std");
+const theme = @import("theme.zig");
+const bench = @import("parts.zig");
+const draw = @import("draw.zig");
+const tickets = @import("board.zig");
+const sheets = @import("plan.zig");
+const tabs = @import("tabs.zig");
+const draw_tabs = @import("draw_tabs.zig");
+const app_mod = @import("app.zig");
+const Writer = std.Io.Writer;
+const App = app_mod.App;
+
+/// Whether Making's card pane draws the rollup for a ticket in flight. Off until the stack's last
+/// step turns it on: until then the pane is what it was.
+pub const on = false;
+
+/// Where a worker stands: working now, done well, done badly, or not reached.
+pub const Mark = enum { running, ok, bad, ahead };
+
+/// One row of the rollup. `past` is a run sent back, folded to one line.
+pub const Row = struct {
+    mark: Mark,
+    name: []const u8,
+    said: []const u8 = "",
+    time: []const u8 = "",
+    /// A second line under the row, dim: what the worker last said, or the gate's train.
+    under: []const u8 = "",
+    past: bool = false,
+    /// The pane of the Claude that works it, on the builder's row while it builds.
+    claude: ?u32 = null,
+};
+
+/// The rows of one ticket, the text they point into, and its foot.
+pub const Rows = struct {
+    items: [16]Row = undefined,
+    n: usize = 0,
+    buf: [3072]u8 = undefined,
+    used: usize = 0,
+    waits: []const u8 = "",
+    /// ⏎ goes to this pane's Claude; none when it does what it does today.
+    go: ?u32 = null,
+
+    fn add(rs: *Rows, row: Row) void {
+        if (rs.n == rs.items.len) return;
+        rs.items[rs.n] = row;
+        rs.n += 1;
+    }
+
+    fn print(rs: *Rows, comptime fmt: []const u8, args: anytype) []const u8 {
+        const out = std.fmt.bufPrint(rs.buf[rs.used..], fmt, args) catch return "";
+        const start = rs.used;
+        rs.used += out.len;
+        return rs.buf[start..rs.used];
+    }
+
+    fn keep(rs: *Rows, text: []const u8) []const u8 {
+        return rs.print("{s}", .{text});
+    }
+};
+
+/// The phases in which a card's last run is the one under way; before them, every run is past.
+fn ridesNow(phase: []const u8) bool {
+    const eql = std.mem.eql;
+    inline for (.{ "reviewing", "gate_queue", "verifying", "landing", "install_queue", "installing", "installed" }) |name| {
+        if (eql(u8, phase, name)) return true;
+    }
+    return false;
+}
+
+/// Whether a stage's `result` is a bad end: a send-back, a failure or an interruption.
+fn badResult(result: []const u8) bool {
+    const eql = std.mem.eql;
+    inline for (.{ "no", "fix", "request_changes", "interrupted", "failed", "red" }) |name| {
+        if (eql(u8, result, name)) return true;
+    }
+    return false;
+}
+
+fn running(stage: tickets.RunStage) bool {
+    return std.mem.eql(u8, stage.result orelse "", "running") or (stage.result == null and stage.ended_at == null);
+}
+
+/// `48s`, `3m` or `1h12` for `secs`.
+fn span(buf: []u8, secs: i64) []const u8 {
+    const s = @max(secs, 0);
+    if (s < 60) return std.fmt.bufPrint(buf, "{d}s", .{s}) catch "";
+    const mins = @divFloor(s, 60);
+    if (mins < 60) return std.fmt.bufPrint(buf, "{d}m", .{mins}) catch "";
+    return std.fmt.bufPrint(buf, "{d}h{d:0>2}", .{ @divFloor(mins, 60), @mod(mins, 60) }) catch "";
+}
+
+fn between(rs: *Rows, from: ?[]const u8, to: ?[]const u8) []const u8 {
+    const a = tickets.epochOf(from) orelse return "";
+    const z = tickets.epochOf(to) orelse return "";
+    var buf: [16]u8 = undefined;
+    return rs.keep(span(&buf, z - a));
+}
+
+fn since(rs: *Rows, from: ?[]const u8, epoch: i64) []const u8 {
+    const a = tickets.epochOf(from) orelse return "";
+    var buf: [16]u8 = undefined;
+    return rs.keep(span(&buf, epoch - a));
+}
+
+fn firstLine(text: []const u8) []const u8 {
+    return std.mem.trim(u8, text[0 .. std.mem.indexOfScalar(u8, text, '\n') orelse text.len], " \r");
+}
+
+/// What a stage says of itself: its live line while it runs, else its last line, else its result.
+fn stageSaid(stage: tickets.RunStage) []const u8 {
+    if (stage.line) |line| if (line.len > 0) return firstLine(line);
+    if (stage.result) |result| if (!running(stage)) return result;
+    return "";
+}
+
+fn findStage(ride: tickets.Ride, name: []const u8) ?tickets.RunStage {
+    var at = ride.stages.len;
+    while (at > 0) : (at -= 1) if (std.mem.eql(u8, ride.stages[at - 1].name, name)) return ride.stages[at - 1];
+    return null;
+}
+
+fn nowItem(b: *const tickets.Board, id: u32) ?tickets.NowItem {
+    const given = b.plan() orelse return null;
+    for (given.now) |item| if (item.ticket == id) return item;
+    return null;
+}
+
+/// The pane of the Claude working `card`, when the board names one that is up.
+pub fn claudeOf(app: *const App, card: *const tickets.Card) ?u32 {
+    const held = (nowItem(&app.board.?, card.id) orelse return null).holder() orelse return null;
+    return if (app.paneWindow(held) != null) held else null;
+}
+
+/// The rollup rows of `card` at second `epoch`: the runs sent back each as one line, the builder,
+/// then the pipeline's workers, a stage not reached as `ahead`. `up` is the pane of the Claude
+/// working it, when it has one.
+pub fn rows(b: *const tickets.Board, card: *const tickets.Card, epoch: i64, up: ?u32, rs: *Rows) void {
+    const phase = card.phase orelse "";
+    const eql = std.mem.eql;
+    const item = nowItem(b, card.id);
+
+    const under_way = ridesNow(phase) and card.runs.len > 0;
+    const past = if (under_way) card.runs[0 .. card.runs.len - 1] else card.runs;
+    for (past, 0..) |ride, i| {
+        if (ride.stages.len == 0) continue;
+        const last = ride.stages[ride.stages.len - 1];
+        const first = ride.stages[0];
+        rs.add(.{
+            .mark = .bad,
+            .name = rs.print("run {d}", .{ride.run orelse i + 1}),
+            .said = rs.print("{s} {s}", .{ last.name, stageSaid(last) }),
+            .time = between(rs, first.started_at, last.ended_at),
+            .past = true,
+        });
+    }
+
+    const building = eql(u8, phase, "building") or eql(u8, phase, "fixing");
+    if (under_way) {
+        rs.add(.{ .mark = .ok, .name = "builder", .said = "submitted", .time = between(rs, card.claimed_at, card.submitted_at) });
+    } else if (building) {
+        var said: []const u8 = if (eql(u8, phase, "fixing")) "fixing" else "building";
+        var under: []const u8 = "";
+        var claude: ?u32 = null;
+        if (item) |now_item| {
+            if (now_item.session) |at| {
+                const tool = at.doing orelse "";
+                if (tool.len > 0) said = rs.print("{s} · {s}", .{ said, tool });
+                if (at.said) |words| if (words.len > 0) {
+                    under = rs.print("\"{s}\"", .{firstLine(words)});
+                };
+            }
+        }
+        claude = up;
+        const from = if (past.len > 0 and eql(u8, phase, "fixing")) card.stage_at orelse card.claimed_at else card.claimed_at;
+        rs.add(.{ .mark = .running, .name = "builder", .said = said, .time = since(rs, from, epoch), .under = under, .claude = claude });
+        rs.go = claude;
+    } else {
+        rs.add(.{ .mark = .ahead, .name = "builder" });
+    }
+
+    const names = [_][]const u8{ "rebase", "readers", "review", "gate", "land", "install" };
+    const ride: ?tickets.Ride = if (under_way) card.runs[card.runs.len - 1] else null;
+    for (names) |name| {
+        const found = if (ride) |r| findStage(r, name) else null;
+        const stage = found orelse {
+            // readers are drawn only where the run has them
+            if (!eql(u8, name, "readers")) rs.add(.{ .mark = .ahead, .name = name });
+            continue;
+        };
+        if (running(stage)) {
+            var row: Row = .{ .mark = .running, .name = name, .said = stageSaid(stage), .time = since(rs, stage.started_at, epoch) };
+            if (eql(u8, name, "gate")) gateRow(rs, card, &row);
+            rs.add(row);
+        } else {
+            const bad = badResult(stage.result orelse "");
+            var row: Row = .{ .mark = if (bad) .bad else .ok, .name = name, .said = stageSaid(stage), .time = between(rs, stage.started_at, stage.ended_at) };
+            if (eql(u8, name, "gate")) gateRow(rs, card, &row);
+            rs.add(row);
+        }
+    }
+
+    if (b.plan()) |given| for (given.now, 0..) |now_item, at| {
+        if (now_item.ticket != card.id) continue;
+        var words: tabs.Words = .{};
+        const line = tabs.describe(b, .{ .kind = .now, .item = at, .ticket = card.id }, epoch, &words);
+        rs.waits = rs.keep(line.state);
+        break;
+    };
+}
+
+/// The gate's own words: how far it has got, its usual time, and the tickets that ride with it.
+fn gateRow(rs: *Rows, card: *const tickets.Card, row: *Row) void {
+    const run = card.gate_run orelse return;
+    if (row.mark == .running) {
+        if (run.progress) |progress| if (progress.done != null and progress.total != null) {
+            const unit = if (progress.unit.len > 0) progress.unit else "";
+            row.said = rs.print("{s} {d}/{d} {s}", .{ run.stage, progress.done.?, progress.total.?, unit });
+        };
+        if (run.usual_s) |usual| {
+            var buf: [16]u8 = undefined;
+            row.time = rs.print("{s}/~{s}", .{ row.time, span(&buf, usual) });
+        }
+    }
+    var others: [3]u32 = undefined;
+    var n: usize = 0;
+    for (run.train) |id| {
+        if (id == card.id or n == others.len) continue;
+        others[n] = id;
+        n += 1;
+    }
+    if (n == 0) return;
+    var w: Writer = .fixed(rs.buf[rs.used..]);
+    w.writeAll("one run with") catch return;
+    for (others[0..n]) |id| w.print(" #{d}", .{id}) catch return;
+    const text = w.buffered();
+    rs.used += text.len;
+    row.under = text;
+}
+
+/// Where the builder's row is drawn, and the pane of its Claude: a click there goes to it. Set by
+/// `paint`, which clears it each frame.
+pub var builder_at: ?struct { x: u16, y: u16, w: u16, pane: u32 } = null;
+
+const time_w = 9;
+const name_w = 9;
+
+/// The rollup of `card` in the `rw` cells from column `rx` and the `body` rows from `top`.
+pub fn paint(app: *App, w: *Writer, r: theme.Roles, card: *const tickets.Card, rx: u16, top: u16, rw: usize, body: usize) !void {
+    builder_at = null;
+    var rs: Rows = .{};
+    rows(&app.board.?, card, app.epoch, claudeOf(app, card), &rs);
+    const x = rx + 1;
+    const width = rw -| 1;
+    var y: usize = 0;
+
+    var said: [96]u8 = undefined;
+    const item = nowItem(&app.board.?, card.id);
+    try draw.sayCut(w, x, top, std.fmt.bufPrint(&said, "#{d} {s}", .{ card.id, card.name() }) catch "", width, r.text, r.panel, true);
+    y += 1;
+    if (item) |now_item| {
+        var pips: [96]u8 = undefined;
+        try draw.sayCut(w, x, top + @as(u16, @intCast(y)), draw_tabs.stagesSaid(now_item, &pips), width, r.dim, r.panel, false);
+    }
+    y += 2;
+
+    for (rs.items[0..rs.n]) |row| {
+        if (y + 1 >= body) break;
+        const ly = top + @as(u16, @intCast(y));
+        try bench.fill(w, x, ly, width, r.panel);
+        const live = row.mark == .running;
+        const ink = if (live) r.text else r.dim;
+        const glyph_ink = switch (row.mark) {
+            .running => r.building,
+            .bad => r.failed,
+            .ok => r.landed,
+            .ahead => r.dim,
+        };
+        if (live) {
+            try bench.spin(w, x + 1, ly, app.now, app.motion, glyph_ink, r.panel);
+        } else {
+            try bench.say(w, x + 1, ly, switch (row.mark) {
+                .ok => "✓",
+                .bad => "✗",
+                else => "○",
+            }, glyph_ink, r.panel, false);
+        }
+        try draw.sayCut(w, x + 3, ly, row.name, name_w, ink, r.panel, live);
+        const said_x = x + 3 + name_w + 1;
+        const room = width -| (said_x - x) -| time_w;
+        try draw.sayCut(w, said_x, ly, row.said, room, ink, r.panel, live);
+        if (row.time.len > 0) try draw.sayCut(w, x + width -| (draw.cellCount(row.time) + 1), ly, row.time, time_w, r.dim, r.panel, false);
+        if (row.claude) |pane| builder_at = .{ .x = x, .y = ly, .w = @intCast(width), .pane = pane };
+        y += 1;
+        if (row.under.len > 0 and y + 1 < body) {
+            try draw.sayCut(w, said_x, top + @as(u16, @intCast(y)), row.under, width -| (said_x - x), r.dim, r.panel, false);
+            y += 1;
+        }
+    }
+
+    y += 1;
+    if (y + 1 < body and rs.waits.len > 0) {
+        const ly = top + @as(u16, @intCast(y));
+        try bench.say(w, x + 1, ly, "waits", r.dim, r.panel, false);
+        try draw.sayCut(w, x + 10, ly, rs.waits, width -| 10, r.text, r.panel, false);
+        y += 1;
+    }
+    if (y < body) {
+        const ly = top + @as(u16, @intCast(y));
+        const keys_said: []const u8 = if (rs.go != null) "⏎ go to its Claude   space the ticket" else "space the ticket";
+        try draw.sayCut(w, x + 1, ly, keys_said, width -| 1, r.dim, r.panel, false);
+    }
+}
+
+/// Whether a press at (`x`, `y`) is on the builder row of the rollup drawn last: the pane of the
+/// Claude it goes to.
+pub fn builderUnder(x: u16, y: u16) ?u32 {
+    const at = builder_at orelse return null;
+    if (y != at.y or x < at.x or x >= at.x + at.w) return null;
+    return at.pane;
+}
+
+const board_head =
+    \\{"tickets":[
+;
+
+fn boardOf(comptime ticket: []const u8, comptime now: []const u8) !tickets.Board {
+    return tickets.Board.parse(std.testing.allocator, board_head ++ ticket ++ "],\"plan\":{\"now\":[" ++ now ++ "],\"next\":[],\"goals\":[],\"ideas\":[]}}");
+}
+
+fn epochAt(at: []const u8) i64 {
+    return tickets.epochOf(at).?;
+}
+
+test "a ticket being built has the builder running with its live line, and every later worker not reached" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","short":"Seven","status":"doing","phase":"building","claimed_at":"2026-12-05T10:00:00Z"}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"building","pane":"%12","since":"2026-12-05T10:00:00Z","session":{"state":"working","doing":"Edit draw_making.zig","said":"writing the rollup rows"}}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    rows(&b, &b.cards()[0], epochAt("2026-12-05T10:12:00Z"), 12, &rs);
+    try std.testing.expectEqual(@as(usize, 6), rs.n);
+    const builder = rs.items[0];
+    try std.testing.expectEqual(Mark.running, builder.mark);
+    try std.testing.expectEqualStrings("builder", builder.name);
+    try std.testing.expectEqualStrings("building · Edit draw_making.zig", builder.said);
+    try std.testing.expectEqualStrings("\"writing the rollup rows\"", builder.under);
+    try std.testing.expectEqualStrings("12m", builder.time);
+    try std.testing.expectEqual(@as(?u32, 12), builder.claude);
+    for (rs.items[1..rs.n]) |row| try std.testing.expectEqual(Mark.ahead, row.mark);
+    const order = [_][]const u8{ "builder", "rebase", "review", "gate", "land", "install" };
+    for (order, rs.items[0..rs.n]) |name, row| try std.testing.expectEqualStrings(name, row.name);
+}
+
+test "⏎ goes to the Claude when the ticket has a pane up, and to nothing when it has none" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","status":"doing","phase":"building","claimed_at":"2026-12-05T10:00:00Z"}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"building","pane":"%12","session":{"state":"working"}}
+    );
+    defer b.deinit();
+    var with: Rows = .{};
+    rows(&b, &b.cards()[0], 0, 12, &with);
+    try std.testing.expectEqual(@as(?u32, 12), with.go);
+    var without: Rows = .{};
+    rows(&b, &b.cards()[0], 0, null, &without);
+    try std.testing.expectEqual(@as(?u32, null), without.go);
+    try std.testing.expectEqual(@as(?u32, null), without.items[0].claude);
+}
+
+test "a ticket in review has the builder done, the review running with its line, and gate, land and install not reached" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","status":"review","phase":"reviewing","claimed_at":"2026-12-05T09:00:00Z","submitted_at":"2026-12-05T10:12:00Z",
+        \\ "runs":[{"run":1,"stages":[
+        \\ {"name":"rebase","started_at":"2026-12-05T10:12:00Z","ended_at":"2026-12-05T10:12:02Z","result":"ok","line":"onto 6c59878"},
+        \\ {"name":"review","started_at":"2026-12-05T10:12:05Z","result":"running","line":"reading board.ex"}]}]}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"landing","stage":"reviewing","since":"2026-12-05T10:12:00Z"}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    rows(&b, &b.cards()[0], epochAt("2026-12-05T10:12:53Z"), null, &rs);
+    const order = [_][]const u8{ "builder", "rebase", "review", "gate", "land", "install" };
+    const marks = [_]Mark{ .ok, .ok, .running, .ahead, .ahead, .ahead };
+    try std.testing.expectEqual(order.len, rs.n);
+    for (order, marks, rs.items[0..rs.n]) |name, mark, row| {
+        try std.testing.expectEqualStrings(name, row.name);
+        try std.testing.expectEqual(mark, row.mark);
+    }
+    try std.testing.expectEqualStrings("1h12", rs.items[0].time);
+    try std.testing.expectEqualStrings("submitted", rs.items[0].said);
+    try std.testing.expectEqualStrings("onto 6c59878", rs.items[1].said);
+    try std.testing.expectEqualStrings("2s", rs.items[1].time);
+    try std.testing.expectEqualStrings("reading board.ex", rs.items[2].said);
+    try std.testing.expectEqualStrings("48s", rs.items[2].time);
+}
+
+test "a run sent back is one dim line ahead of the builder fixing, from the last stage it reached" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","status":"doing","phase":"fixing","claimed_at":"2026-12-05T09:00:00Z","stage_at":"2026-12-05T10:30:00Z",
+        \\ "runs":[{"run":1,"stages":[
+        \\ {"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:03:00Z","result":"ok"},
+        \\ {"name":"gate","started_at":"2026-12-05T10:03:00Z","ended_at":"2026-12-05T10:11:00Z","result":"no","line":"red: plan board step 4"}]}]}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"building","pane":"%3","session":{"state":"working","doing":"Edit e2e.zsh"}}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    rows(&b, &b.cards()[0], epochAt("2026-12-05T10:32:00Z"), 3, &rs);
+    const before = rs.items[0];
+    try std.testing.expect(before.past);
+    try std.testing.expectEqual(Mark.bad, before.mark);
+    try std.testing.expectEqualStrings("run 1", before.name);
+    try std.testing.expectEqualStrings("gate red: plan board step 4", before.said);
+    try std.testing.expectEqualStrings("11m", before.time);
+    try std.testing.expectEqualStrings("builder", rs.items[1].name);
+    try std.testing.expectEqual(Mark.running, rs.items[1].mark);
+    try std.testing.expectEqualStrings("fixing · Edit e2e.zsh", rs.items[1].said);
+    try std.testing.expectEqualStrings("2m", rs.items[1].time);
+    try std.testing.expectEqual(@as(usize, 7), rs.n);
+}
+
+test "the gate row names the run's other tickets and a done stage that failed is bad" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","status":"review","phase":"verifying","claimed_at":"2026-12-05T09:00:00Z","submitted_at":"2026-12-05T10:00:00Z",
+        \\ "gate_run":{"stage":"check","elapsed_s":{"stage":240,"run":260},"progress":{"done":7,"total":12,"unit":"steps"},"usual_s":360,"train":[7,9,11]},
+        \\ "runs":[{"run":1,"stages":[
+        \\ {"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:03:00Z","result":"request_changes"},
+        \\ {"name":"gate","started_at":"2026-12-05T10:03:00Z","result":"running"}]}]}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"landing","stage":"verifying"}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    rows(&b, &b.cards()[0], epochAt("2026-12-05T10:07:00Z"), null, &rs);
+    const review = rs.items[2];
+    try std.testing.expectEqual(Mark.bad, review.mark);
+    try std.testing.expectEqualStrings("3m", review.time);
+    const gate = rs.items[3];
+    try std.testing.expectEqual(Mark.running, gate.mark);
+    try std.testing.expectEqualStrings("check 7/12 steps", gate.said);
+    try std.testing.expectEqualStrings("4m/~6m", gate.time);
+    try std.testing.expectEqualStrings("one run with #9 #11", gate.under);
+}
+
+test "a ticket waiting for a gate slot has every worker not reached but the builder, and says its slot" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","status":"review","phase":"gate_queue","phase_detail":{"place":2},"submitted_at":"2026-12-05T10:00:00Z","claimed_at":"2026-12-05T09:00:00Z",
+        \\ "runs":[{"run":1,"stages":[{"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:03:00Z","result":"approve"}]}]}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"landing","stage":"queued"}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    rows(&b, &b.cards()[0], 0, null, &rs);
+    try std.testing.expectEqual(Mark.ok, rs.items[2].mark);
+    for (rs.items[3..rs.n]) |row| try std.testing.expectEqual(Mark.ahead, row.mark);
+    try std.testing.expectEqualStrings("gate slot, 2nd", rs.waits);
+}
