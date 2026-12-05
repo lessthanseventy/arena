@@ -5337,3 +5337,22 @@ test "Making's installing list leads a goal's line with its own stage: 2 install
     defer building.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&building.grid, "1 building \u{b7} 2 installing \u{b7} 1 waiting on #4") != null);
 }
+
+test "Making's installing list draws a goal once when its child goal sorts before it and it has a step of its own" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"in kid","status":"doing","phase":"installing"},
+        \\{"id":2,"repo":"arena","title":"in top","status":"doing","phase":"installing"}],
+        \\"plan":{"now":[{"ticket":1,"repo":"arena","title":"in kid","state":"installing"},{"ticket":2,"repo":"arena","title":"in top","state":"installing"}],"next":[],"ideas":[],"goals":[
+        \\{"epic":31,"title":"Kidg","goal":30,"children":[],"total":1,"landed":0,"steps":[{"ticket":1,"state":"installing"}]},
+        \\{"epic":30,"title":"Topg","children":[31],"total":2,"landed":0,"steps":[{"ticket":1,"state":"installing"},{"ticket":2,"state":"installing"}]}]}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, 6);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var tops: usize = 0;
+    for (2..38) |y| if (shot.grid.find(y, 0, 120, "\u{25c6} Topg") != null) {
+        tops += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 1), tops);
+}

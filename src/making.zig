@@ -832,6 +832,11 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
             out.starts = given.next.len > 0;
             return byNext(given, out.items[from..out.n]);
         }
+        for (out.items[from..out.n]) |*e| {
+            e.top = if (e.goal == no_goal) no_goal else topOf(given, e.goal);
+            e.branch = 0;
+            if (e.top != no_goal) _ = branchOf(given, e.top, e.goal, &e.branch, 0);
+        }
         return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
     }
     if (panel == .where) groupEntries(b, given, out, from, line);
@@ -954,6 +959,8 @@ fn inLine(_: void, a: Entry, c: Entry) bool {
 fn before(_: void, a: Entry, c: Entry) bool {
     const a_last = a.loose or a.goal == no_goal;
     if (a_last != (c.loose or c.goal == no_goal)) return !a_last;
+    if (a.top != c.top) return a.top < c.top;
+    if (a.branch != c.branch) return a.branch < c.branch;
     if (a.goal != c.goal) return a.goal < c.goal;
     if (a.started != c.started) return a.started < c.started;
     if (a.rank != c.rank) return a.rank < c.rank;
