@@ -254,6 +254,8 @@ const Disp = union(enum) {
     row: struct { i: usize, pick: usize },
     gap,
     box: usize,
+    /// Made's second row of a goal: how its tickets in the list were tried.
+    tally: usize,
 };
 
 /// A found ticket opens at most five lines: a gap, its goal's parent line, its goal's head, the
@@ -294,8 +296,16 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
     for (found.slice(), 0..) |e, i| {
         if (found.flat and e.group != boxed) {
             boxed = e.group;
+            if (found.goals and gaps and n > 0) {
+                out[n] = .gap;
+                n += 1;
+            }
             if (boxed != 0) {
                 out[n] = .{ .box = i };
+                n += 1;
+            }
+            if (found.goals) {
+                out[n] = .{ .tally = i };
                 n += 1;
             }
         }
@@ -457,6 +467,34 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     try draw.sayCut(w, name_x + 2, y, g.name(), room -| 2, hue, bg, true);
 }
 
+/// A goal's head over its landed tickets in Made: its name, `▣ #epic` before a stack's, and how
+/// many of the list landed in it; tickets in no goal are under "no goal". Never picked.
+fn madeHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, found: *const making.Found, i: usize) !void {
+    const b = &app.board.?;
+    const given = b.plan() orelse return;
+    const id = found.items[i].group;
+    try bench.fill(w, x, y, width, r.panel);
+    var buf: [24]u8 = undefined;
+    const count = std.fmt.bufPrint(&buf, "{d}", .{mades.tally(given, found, id).landed}) catch "";
+    const count_x = x + width -| (cellCount(count) + 1);
+    try bench.say(w, count_x, y, count, r.text, r.panel, false);
+    const room = count_x -| (x + 6);
+    if (id == mades.no_goal) {
+        try bench.say(w, x + 3, y, "\u{25c7}", r.dim, r.panel, true);
+        return draw.sayCut(w, x + 5, y, "no goal", room, r.text, r.panel, true);
+    }
+    const title = if (given.madeGoal(id)) |g| g.title else "";
+    const open = goalOfEpic(given, id);
+    const hue = if (open) |gi| draw.goalHue(b, r, given.goals[gi]) else r.text;
+    const stack = if (open) |gi| given.goals[gi].stack != null else false;
+    try bench.say(w, x + 3, y, if (stack) "\u{25a3}" else "\u{25c6}", hue, r.panel, true);
+    if (!stack) return draw.sayCut(w, x + 5, y, title, room, hue, r.panel, true);
+    var id_buf: [16]u8 = undefined;
+    const epic = std.fmt.bufPrint(&id_buf, "#{d} ", .{id}) catch "";
+    try draw.sayCut(w, x + 5, y, epic, room, r.dim, r.panel, false);
+    try draw.sayCut(w, x + 5 + cellCount(epic), y, title, room -| cellCount(epic), hue, r.panel, true);
+}
+
 /// The line of a parent goal over its child goals' heads: its name and how far it has got.
 fn parentLine(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, goal: u16) !void {
     const b = &app.board.?;
@@ -555,10 +593,15 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             .parent => |goal| try parentLine(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .sub => |goal| try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
             .gap => {},
-            .box => |i| {
+            .box => |i| if (found.goals) try madeHead(app, w, r, pane.x + 1, y, pane.w -| 2, &found, i) else {
                 try bench.fill(w, pane.x + 1, y, pane.w -| 2, r.panel);
                 try draw.sayCut(w, pane.x + 2, y, "\u{256d}", 1, r.dim, r.panel, false);
                 try draw.sayCut(w, pane.x + 4, y, found.items[i].head, pane.w -| 6, r.accent, r.panel, true);
+            },
+            .tally => |i| {
+                try bench.fill(w, pane.x + 1, y, pane.w -| 2, r.panel);
+                var said: [96]u8 = undefined;
+                try draw.sayCut(w, pane.x + 6, y, mades.tallyWords(mades.tally(given, &found, found.items[i].group), &said), pane.w -| 7, r.dim, r.panel, false);
             },
             .row => |at_row| {
                 const i = at_row.i;
@@ -568,7 +611,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                     try win_move.paintRow(app, w, r, row, y, pane.x + 1, pane.w -| 2, deep and at_row.pick == pick_at);
                     continue;
                 }
-                const grouped = found.items[i].group != 0;
+                const grouped = found.items[i].group != 0 and !found.goals;
                 var row = tabs.listRow(given, line_at.panel, found.items[i].ticket, null);
                 row.depth = found.items[i].depth;
                 row.landed = found.items[i].landed;

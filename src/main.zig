@@ -1275,6 +1275,7 @@ test {
     _ = @import("draw_swarm.zig");
     _ = @import("making.zig");
     _ = @import("rollup.zig");
+    _ = @import("made.zig");
     _ = @import("machine.zig");
     _ = @import("draw_machine.zig");
     _ = @import("keybar.zig");

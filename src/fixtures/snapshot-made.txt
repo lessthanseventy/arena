@@ -10,9 +10,9 @@
  ││                                          ││                                            ││  earlier                                0 ││
  │╰──────────────────────────────────────────╯╰────────────────────────────────────────────╯╰───────────────────────────────────────────╯│
  │╭─ not tried yet · 1 ───────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
- ││     suggest tool                                                babylon  1h56 ││The orchestrator's suggest tool: 1–6 suggestions    ││
- ││                                                                               ││it writes after each turn, carried in board.json    ││
- ││                                                                               ││                                                    ││
+ ││   ◇ no goal                                                                 1 ││The orchestrator's suggest tool: 1–6 suggestions    ││
+ ││     1 landed · 1 not tried                                                    ││it writes after each turn, carried in board.json    ││
+ ││     suggest tool                                                babylon  1h56 ││                                                    ││
  ││                                                                               ││The orchestrator writes a few suggestions after     ││
  ││                                                                               ││each turn.                                          ││
  ││                                                                               ││                                                    ││

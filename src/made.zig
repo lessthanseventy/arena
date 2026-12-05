@@ -5,6 +5,7 @@ const std = @import("std");
 const tickets = @import("board.zig");
 const making = @import("making.zig");
 const tabs = @import("tabs.zig");
+const sheets = @import("plan.zig");
 
 const verdict_labels = [_][]const u8{ "not tried yet", "works", "not right" };
 const day_labels = [_][]const u8{ "today", "yesterday", "this week", "earlier" };
@@ -17,7 +18,11 @@ const Thing = struct {
     verdict: []const u8,
     at: ?[]const u8,
     goal: ?[]const u8,
+    goal_id: ?u32,
 };
+
+/// The group of Made's list a landed ticket in no goal is under.
+pub const no_goal = std.math.maxInt(u32);
 
 /// The open release as Made's head says it: its progress, what is left to try, and where it stands
 /// for a push.
@@ -32,13 +37,16 @@ pub fn releaseWords(rel: tickets.Release, buf: []u8) []const u8 {
 /// Calls `f` with every landed ticket once: `plan.made`'s, then the steps of babylon's groups that
 /// it does not list.
 fn each(given: *const tickets.Plan, ctx: anytype, comptime f: fn (@TypeOf(ctx), Thing) void) void {
-    for (given.made) |m| f(ctx, .{ .ticket = m.ticket, .repo = m.repo, .short = m.short, .verdict = m.verdict, .at = m.at, .goal = goalTitle(given, m.ticket) });
+    for (given.made) |m| {
+        const goal = goalOf(given, m.ticket);
+        f(ctx, .{ .ticket = m.ticket, .repo = m.repo, .short = m.short, .verdict = m.verdict, .at = m.at, .goal = if (goal) |g| g.title else null, .goal_id = if (goal) |g| g.id else null });
+    }
     for (given.made_by_goal) |project| {
         for (project.goals) |goal| for (goal.steps) |s| {
-            if (!listed(given, s.ticket)) f(ctx, .{ .ticket = s.ticket, .repo = s.repo, .short = s.short, .verdict = s.verdict, .at = s.landed_at, .goal = goal.title });
+            if (!listed(given, s.ticket)) f(ctx, .{ .ticket = s.ticket, .repo = s.repo, .short = s.short, .verdict = s.verdict, .at = s.landed_at, .goal = goal.title, .goal_id = goal.id });
         };
         for (project.alone) |s| {
-            if (!listed(given, s.ticket)) f(ctx, .{ .ticket = s.ticket, .repo = s.repo, .short = s.short, .verdict = s.verdict, .at = s.landed_at, .goal = null });
+            if (!listed(given, s.ticket)) f(ctx, .{ .ticket = s.ticket, .repo = s.repo, .short = s.short, .verdict = s.verdict, .at = s.landed_at, .goal = null, .goal_id = null });
         }
     }
 }
@@ -48,8 +56,8 @@ fn listed(given: *const tickets.Plan, ticket: u32) bool {
     return false;
 }
 
-fn goalTitle(given: *const tickets.Plan, ticket: u32) ?[]const u8 {
-    for (given.made_by_goal) |project| for (project.goals) |goal| for (goal.steps) |s| if (s.ticket == ticket) return goal.title;
+fn goalOf(given: *const tickets.Plan, ticket: u32) ?*const tickets.MadeGoal {
+    for (given.made_by_goal) |project| for (project.goals) |*goal| for (goal.steps) |s| if (s.ticket == ticket) return goal;
     return null;
 }
 
@@ -153,13 +161,58 @@ const Pick = struct {
             .days => dayLine(p.scope.epoch, t.at) == p.line,
             else => toTry(p.given, t) and sameGoal(p.goal, t.goal),
         };
-        if (on) p.out.add(t.ticket, t.repo, t.short, "", .{});
+        if (!on) return;
+        const at = p.out.n;
+        p.out.add(t.ticket, t.repo, t.short, "", .{});
+        if (p.out.n == at) return;
+        p.out.items[at].group = t.goal_id orelse no_goal;
+        p.out.items[at].landed_at = tickets.epochOf(t.at) orelse 0;
     }
 };
 
-/// The tickets line `line` of `panel` counts, newest first as babylon lists them.
+const Latest = struct { group: u32, at: i64 };
+
+/// The newest landing of each group among the entries sorted.
+const ByLanding = struct {
+    latest: []const Latest,
+
+    fn of(ctx: ByLanding, group: u32) i64 {
+        for (ctx.latest) |l| if (l.group == group) return l.at;
+        return 0;
+    }
+
+    fn before(ctx: ByLanding, a: making.Entry, c: making.Entry) bool {
+        const la = ctx.of(a.group);
+        const lc = ctx.of(c.group);
+        if (la != lc) return la > lc;
+        if (a.group != c.group) return a.group < c.group;
+        if (a.landed_at != c.landed_at) return a.landed_at > c.landed_at;
+        return a.ticket > c.ticket;
+    }
+};
+
+/// Newest landing first, each goal's tickets together where its newest one landed.
+fn byLanding(entries: []making.Entry) void {
+    var latest: [sheets.max_rows]Latest = undefined;
+    var n: usize = 0;
+    for (entries) |e| {
+        const seen = for (latest[0..n]) |*l| {
+            if (l.group == e.group) break l;
+        } else null;
+        if (seen) |l| l.at = @max(l.at, e.landed_at) else {
+            latest[n] = .{ .group = e.group, .at = e.landed_at };
+            n += 1;
+        }
+    }
+    std.sort.block(making.Entry, entries, ByLanding{ .latest = latest[0..n] }, ByLanding.before);
+}
+
+/// The tickets line `line` of `panel` counts, under their goals: newest landing first, a goal
+/// where its newest ticket landed.
 pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel, line: usize, out: *making.Found) void {
     const given = b.plan() orelse return;
+    const from = out.n;
+    defer byLanding(out.items[from..out.n]);
     out.find = scope.find;
     var pick: Pick = .{ .given = given, .scope = scope, .panel = panel, .line = line, .out = out };
     if (panel == .untried) {
@@ -169,6 +222,35 @@ pub fn collect(b: *const tickets.Board, scope: making.Scope, panel: making.Panel
         pick.goal = groups.items[line].title;
     }
     each(given, &pick, Pick.see);
+}
+
+/// How the tickets of one goal in Made's list were tried.
+pub const Tally = struct { landed: usize = 0, works: usize = 0, not_right: usize = 0, to_try: usize = 0 };
+
+/// The tally of group `group` of `found`.
+pub fn tally(given: *const tickets.Plan, found: *const making.Found, group: u32) Tally {
+    var t: Tally = .{};
+    for (found.slice()) |e| if (e.group == group) {
+        t.landed += 1;
+        const thing = given.madeOf(e.ticket) orelse continue;
+        switch (tabs.verdictOf(thing.verdict)) {
+            .works => t.works += 1,
+            .not_right => t.not_right += 1,
+            .to_try => t.to_try += 1,
+            else => {},
+        }
+    };
+    return t;
+}
+
+/// A goal's second row in Made: "4 landed · 2 work · 2 not tried", a verdict none has left out.
+pub fn tallyWords(t: Tally, buf: []u8) []const u8 {
+    var w: std.Io.Writer = .fixed(buf);
+    w.print("{d} landed", .{t.landed}) catch {};
+    if (t.works > 0) w.print(" \u{b7} {d} {s}", .{ t.works, if (t.works == 1) "works" else "work" }) catch {};
+    if (t.not_right > 0) w.print(" \u{b7} {d} not right", .{t.not_right}) catch {};
+    if (t.to_try > 0) w.print(" \u{b7} {d} not tried", .{t.to_try}) catch {};
+    return w.buffered();
 }
 
 const fixture =
@@ -225,6 +307,22 @@ test "a ticket lands under today, yesterday, this week or earlier by its UTC day
     try std.testing.expectEqualSlices(u32, &.{2}, ticketsOf(&b, scope, .days, 1, &buf));
     try std.testing.expectEqualSlices(u32, &.{4}, ticketsOf(&b, scope, .days, 2, &buf));
     try std.testing.expectEqualSlices(u32, &.{ 3, 6 }, ticketsOf(&b, scope, .days, 3, &buf));
+}
+
+test "a list is under its goals, a goal where its newest ticket landed, each newest first, and none under no goal" {
+    var b = try tickets.Board.parse(std.testing.allocator, fixture);
+    defer b.deinit();
+    var found: making.Found = .{};
+    collect(&b, .{}, .verdicts, 0, &found);
+    // #1 (goal 5, 12-03 10:00) and #4 (goal 5, 11-29), #7 (goal 8, 12-03 09:00), #6 in none with no time
+    const want = [_]struct { u32, u32 }{ .{ 1, 5 }, .{ 4, 5 }, .{ 7, 8 }, .{ 6, no_goal } };
+    try std.testing.expectEqual(want.len, found.n);
+    for (want, found.slice()) |w, e| {
+        try std.testing.expectEqual(w[0], e.ticket);
+        try std.testing.expectEqual(w[1], e.group);
+    }
+    var buf: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("2 landed \u{b7} 2 not tried", tallyWords(tally(b.plan().?, &found, 5), &buf));
 }
 
 test "the repos narrow every line" {

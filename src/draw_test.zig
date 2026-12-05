@@ -2362,7 +2362,7 @@ test "a word every row would say is left out: a plain idea's, an untried thing's
     try std.testing.expect(anyRow(&made.grid, "try it") == null);
     var works = try planGridInto(&board, 120, .made, .verdicts, 1);
     defer works.app.grab.deinit(std.testing.allocator);
-    try std.testing.expect(works.grid.find(anyRow(&works.grid, "omega landed").?, 0, 90, "works") != null);
+    try std.testing.expect(works.grid.find(anyRow(&works.grid, "\u{2714} omega landed").?, 0, 90, "works") != null);
 
     var making = try planGridOn(&board, 120, .making);
     defer making.app.grab.deinit(std.testing.allocator);
@@ -3222,6 +3222,43 @@ test "Making's reviewed list draws each repo's own next gate, with only that rep
     const second = rowWith(&shot.grid, list, "babylon two") orelse return error.NoRow;
     try std.testing.expect(arena_head < arena_row and arena_row < babylon_head);
     try std.testing.expect(babylon_head < first and first < second);
+}
+
+test "Made's list puts a stack's landed steps under its two rows, newest first, and a ticket in no goal under no goal" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":900,"repo":"arena","title":"stacks first-class","kind":"epic","status":"doing"},
+        \\{"id":901,"repo":"arena","title":"stack row","status":"done","phase":"installed","epic_id":900},
+        \\{"id":902,"repo":"arena","title":"stack card","status":"done","phase":"installed","epic_id":900},
+        \\{"id":903,"repo":"arena","title":"stack foot","status":"todo","epic_id":900},
+        \\{"id":950,"repo":"babylon","title":"loose fix","status":"done","phase":"installed"}
+        \\],"plan":{"now":[],"next":[],"ideas":[],"made":[],
+        \\"goals":[{"epic":900,"title":"stacks first-class","repo":"arena","stack":"team","land":"each","total":3,"landed":2,
+        \\ "steps":[{"ticket":901,"state":"landed"},{"ticket":902,"state":"landed"},{"ticket":903,"state":"todo"}]}],
+        \\"made_by_goal":[{"project":"ficciones",
+        \\ "goals":[{"id":900,"title":"stacks first-class","done":2,"total":3,"to_try":1,"last_landed_at":"2026-11-23T06:50:00Z","steps":[
+        \\  {"ticket":902,"repo":"arena","short":"stack card","landed_at":"2026-11-23T06:50:00Z","verdict":"not_tried","installed":true,"changed":""},
+        \\  {"ticket":901,"repo":"arena","short":"stack row","landed_at":"2026-11-23T06:30:00Z","verdict":"works","installed":true,"changed":""}],"more":0}],
+        \\ "alone":[{"ticket":950,"repo":"babylon","short":"loose fix","landed_at":"2026-11-23T06:00:00Z","verdict":"not_tried","installed":true,"changed":""}],"alone_more":0}]}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .made, .days, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const pane = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
+    const list: sheets.Rect = .{ .x = pane.x, .y = pane.y, .w = pane.w, .h = pane.h };
+    const head = rowWith(&shot.grid, list, "\u{25a3} #900 stacks first-class") orelse return error.NoStackHead;
+    try std.testing.expect(shot.grid.find(head, list.x, list.x + list.w, " 2 ") != null);
+    try std.testing.expectEqual(head + 1, rowWith(&shot.grid, list, "2 landed \u{b7} 1 works \u{b7} 1 not tried") orelse return error.NoTally);
+    const card = rowWith(&shot.grid, list, "stack card") orelse return error.NoCard;
+    const row = rowWith(&shot.grid, list, "stack row") orelse return error.NoRow;
+    try std.testing.expect(head + 1 < card and card < row);
+    const loose = rowWith(&shot.grid, list, "\u{25c7} no goal") orelse return error.NoLooseHead;
+    try std.testing.expectEqual(loose + 1, rowWith(&shot.grid, list, "1 landed \u{b7} 1 not tried") orelse return error.NoLooseTally);
+    const fix = rowWith(&shot.grid, list, "loose fix") orelse return error.NoLoose;
+    try std.testing.expect(row < loose and loose + 1 < fix);
+    try std.testing.expect(rowWith(&shot.grid, list, "stack foot") == null);
 }
 
 test "Making's list, really drawn, records the #N of a row that waits on a ticket as a ref" {

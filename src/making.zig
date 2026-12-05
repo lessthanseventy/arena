@@ -124,6 +124,8 @@ pub const Entry = struct {
     landed: bool = false,
     /// A step of a stack shown under it in a list its own stage is not: drawn dim, saying its stage.
     elsewhere: bool = false,
+    /// Of a row of Made: the second it landed, 0 when babylon sent none.
+    landed_at: i64 = 0,
     /// Of a row of the needs-you line: its place in babylon's `needs_you`; `ticket` is 0 when it has none.
     need: ?usize = null,
     /// Of the up-next list: its goal's top goal, its own place in next, and the first place of any
@@ -152,6 +154,8 @@ pub const Found = struct {
     /// A where-it-is list after up next (building to installed): its goals and stacks are always
     /// open, never folded.
     open: bool = false,
+    /// Made's list: each group is the goal its landed tickets are under, drawn as a goal's two rows.
+    goals: bool = false,
 
     pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
@@ -682,11 +686,16 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     }
     // up next is a planning list, which folds (his words, 11:36); the lines after it never fold
     out.open = panel == .where and line != where_up_next;
+    if (panel == .verdicts or panel == .untried or panel == .days) {
+        out.flat = true;
+        out.goals = true;
+        return;
+    }
     for (out.items[from..out.n]) |*entry| {
         settle(b, given, entry);
         entry.active = active(b, entry.ticket);
     }
-    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0) or panel == .verdicts or panel == .untried or panel == .days;
+    out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0);
     if (!out.flat) {
         if (panel == .where and line == where_up_next) return byNext(given, out.items[from..out.n]);
         return std.sort.insertion(Entry, out.items[from..out.n], {}, before);
