@@ -305,7 +305,7 @@ as on the picked card.
         │ Result: 205 passed                                                               │
         │                                                                                  │
         │ queued behind it: #391 menard, #402 arena                                        │
-        ╰─ L whole log  w watch  t ticket  u bump  W withdraw  j k scroll  q close ─────────────────╯
+        ╰─ L whole log  w watch  t ticket  u bump  W withdraw  j k scroll  q close ────────╯
 ```
 
 When a stage fails, its row is `✗` and the body is that check's output: the failing test's file,
