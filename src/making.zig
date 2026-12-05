@@ -1696,6 +1696,8 @@ test "a stack is a goal list's one row folded, its steps listed in the order the
     try std.testing.expect(!isFolded(&found, given, fold, 0));
     var shown: [8]Pickable = undefined;
     try std.testing.expectEqual(@as(usize, 4), pickables(&found, given, fold, &shown));
+    try std.testing.expect(shown[0] == .head);
+    for ([_]u32{ 2, 3, 4 }, shown[1..4]) |ticket, pick| try std.testing.expectEqual(ticket, found.items[pick.row].ticket);
 }
 
 test "a stack that lands each stays in its repo's batches, whoever builds it" {

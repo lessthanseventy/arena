@@ -463,7 +463,12 @@ key Escape
 
 sed 's/{"epic":600,"title":"Ship the lanes",/{"epic":600,"title":"Ship the lanes","stack":"one_session","land":"together",/' $tmp/board.tabs >$tmp/run/babylon/board.json
 check "a stack is one row in Making's list: ▣ with its number, a pip a step and landed of steps, its steps not rows of their own" await shows '▣ #600 Ship the lanes +.*[●◐◒○]+ +1/3'
-gone 'Wire the lanes'
+gone '#704 Wire'
+key Enter
+key Enter
+check "⏎ on the stack's row opens its steps under its two rows, the metadata row kept" await shows '▾ ▣ #600'
+see '#704 Wire.*step 2 of 3'
+key Escape
 cp $tmp/board.tabs $tmp/run/babylon/board.json
 
 outer resize-window -t o -x 105 -y 40
