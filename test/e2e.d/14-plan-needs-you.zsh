@@ -304,7 +304,7 @@ print -r -- '{"tickets":[{"id":7,"repo":"arena","title":"Builder","kind":"ticket
 check "the top bar's ▲ counts the builder's ask and not the planning one" await shows '▲ 1 '
 check "Want's tab carries the planning count" see 'Want ◇ 1'
 check "Making's needs-you line says what Want holds" see 'needs you · 1 in Want'
-mouse_tab ' Want '
+click ${(z)"$(spot ' Want ')"}
 check "Want opens on its window of plans with you" await shows '╭─ plans with you'
 check "which holds the planning ask" see '#4 Garden idea · ask'
 check "and not the builder's" gone '#7 Builder'
