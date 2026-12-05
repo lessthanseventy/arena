@@ -23,6 +23,8 @@ const win_top = @import("win_top.zig");
 const win_scope = @import("win_scope.zig");
 const app_mod = @import("app.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const draw_tabs = @import("draw_tabs.zig");
+const lane_ctl = @import("lane_ctl.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Spot = App.Spot;
@@ -376,6 +378,7 @@ pub fn dragTo(app: *App, m: keys.Mouse) !void {
         switch (held) {
             .select => |from| if (app.paneById(from.pane)) |pane| try app.copy(pane),
             .title => |id| if (m.release) try dropWindow(app, s, id, drop),
+            .card => |from| if (m.release) if (draw_tabs.lanesDrop(app, m, from)) |to| try lane_ctl.drop(app, from, to),
             else => {},
         }
         return;
@@ -383,6 +386,7 @@ pub fn dragTo(app: *App, m: keys.Mouse) !void {
     const ox: i32 = app.term_w - app.view_w;
     switch (app.drag) {
         .none, .thumb, .focus => {},
+        .card => app.dirty = true,
         // Past the pane's top or bottom the history scrolls under the pointer.
         .select => |from| {
             const pane = app.paneById(from.pane) orelse return;

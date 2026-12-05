@@ -435,6 +435,8 @@ pub const App = struct {
     /// The last move in next, for `u` to put back until `until`: the ticket and its place (from 1)
     /// before it.
     next_undo: ?struct { ticket: u32, at: usize, until: i64 } = null,
+    /// The last move on the lanes board, for `u` to put back until `until`.
+    lane_undo: ?LaneUndo = null,
     /// What the held left button is moving: the line after a pane, to resize it, a window by
     /// its title, along the strip.
     drag: union(enum) {
@@ -447,6 +449,8 @@ pub const App = struct {
         select: struct { pane: u32, x: u16, y: u16 },
         /// A click that focused a window: its program gets none of it, not even the let go.
         focus,
+        /// A card, or a lane's head (place 0), of the lanes board by where it was picked up.
+        card: @import("plan.zig").LanePick,
     } = .none,
     /// The session the open menu asks about closing.
     doomed: u32 = 0,
@@ -2322,6 +2326,8 @@ pub const App = struct {
     pub fn sentSaid(app: *const App) ?[]const u8 {
         return if (app.sent_len > 0 and app.now < app.sent_until) app.sent[0..app.sent_len] else null;
     }
+
+    pub const LaneUndo = struct { ticket: u32, move: bool, cmd: [80]u8 = undefined, len: usize, until: i64 };
 
     pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull, machine, drop }, id: u32 };
 

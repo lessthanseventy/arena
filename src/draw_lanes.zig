@@ -9,6 +9,7 @@ const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
+const lane_ctl = @import("lane_ctl.zig");
 const text_mod = @import("text.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
@@ -814,6 +815,24 @@ fn nextTop(col: Col, pick: sheets.LanePick, body: usize) usize {
 
 fn placeTop(counts: PlaceCounts, col: Col, pick: sheets.LanePick, body: usize) usize {
     return if (pick.lane == col.idx and pick.index > 0) (counts.lineOf(pick.index - 1) + 1) -| body else 0;
+}
+
+/// Where a card or head picked up at `from` lands when let go at cell (`x`, `y`): over a lane's
+/// head a card goes first, below its last card at its end; a head goes to the lane under it.
+pub fn dropAt(app: *const App, area: sheets.Rect, x: u16, y: u16, from: sheets.LanePick) ?lane_ctl.Drop {
+    const lanes = app.board.?.planLanes();
+    var span_buf: [max_cols]usize = undefined;
+    const g = geo(app, area, sheets.laneKept(spans(&app.board.?, &span_buf), app.home.?.lanePick()));
+    for (g.cols[0..g.n]) |col| {
+        if (col.kind != .lane or x < col.x or x >= col.x + col.w) continue;
+        if (from.index == 0) return .{ .head = col.at };
+        if (y < g.top or y >= g.top + g.h) return null;
+        const lane = lanes[col.at];
+        const hit = pickAt(app, area, x, y) orelse return .{ .card = .{ .lane = col.at, .at = lane.items.len + 1, .fix = false } };
+        const spot = lane_ctl.spotOf(lane, hit.index) orelse return .{ .card = .{ .lane = col.at, .at = 1, .fix = false } };
+        return .{ .card = .{ .lane = col.at, .at = spot.at, .fix = spot.fix } };
+    }
+    return null;
 }
 
 /// The place under (`x`, `y`) on the board: a head, a card, or a row of a next or to-place

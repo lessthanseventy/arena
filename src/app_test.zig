@@ -24,6 +24,7 @@ const tmux_sync = @import("tmux_sync.zig");
 const win_session = @import("win_session.zig");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const lane_ctl = @import("lane_ctl.zig");
 const leader = @import("leader.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const keybar = @import("keybar.zig");
@@ -7303,4 +7304,128 @@ test "a jump from Lately to a landed step of a folded goal never reports success
         try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
         try std.testing.expectEqual(@as(?u32, 6), sheet.picked(view.plan_pick).?.ticket);
     }
+}
+
+const lane_board =
+    \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],"plan":{"now":[],"goals":[],"lanes":[
+    \\{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"items":[],"fix":[]},
+    \\{"goal":20,"short":"swimlanes","title":"swimlanes","place":1,"stop_after":2890,"landed":0,"total":4,
+    \\ "fix":[{"ticket":2903,"repo":"arena","short":"a fix","role":"fix"}],
+    \\ "items":[{"ticket":2873,"repo":"arena","short":"model","role":"build"},
+    \\ {"ticket":2875,"repo":"arena","short":"planning","role":"prepare","try_first":true},
+    \\ {"ticket":2890,"repo":"arena","short":"the switch","role":"waiting"}]},
+    \\{"goal":10,"short":"nested","title":"nested","place":2,"landed":0,"total":1,"fix":[],
+    \\ "items":[{"ticket":2840,"repo":"arena","short":"tree","role":"build"}]}]}}
+;
+
+/// An app on Want's lanes board with the pick at lane `lane`, place `index`; `sent` takes what
+/// the keys send.
+fn lanesApp(app: *App, sent: std.Io.File, lane: usize, index: usize) !void {
+    app.* = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 40;
+    app.board = try tickets.Board.parse(std.testing.allocator, lane_board);
+    app.home = .{ .focus = .plan, .tab = .want };
+    app.home.?.setLanePick(.{ .lane = lane, .index = index });
+}
+
+fn sentLane(key: []const u8, lane: usize, index: usize, want: []const u8) !void {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesApp(&app, sent, lane, index);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    var got: [2048]u8 = undefined;
+    try plan_ctl.planKey(&app, key);
+    try expectSent(sent, &got, want);
+}
+
+test "J and K on a lane's card move it down and up its plan items through goal move" {
+    try sentLane("J", 1, 3, "babylon goal move 2875 --at 3");
+    try sentLane("K", 1, 3, "babylon goal move 2875 --at 1");
+}
+
+test "H and L on a card put it in the lane beside at the same place, and a fix item stays a fix" {
+    try sentLane("L", 1, 2, "babylon goal put 2873 --in 10 --at 1");
+    try sentLane("H", 2, 1, "babylon goal put 2840 --in 20 --at 1");
+    try sentLane("L", 1, 1, "babylon goal put 2903 --in 10 --fix");
+}
+
+test "H and L on a lane's head move the lane through goal order, and the fixes lane stays first" {
+    try sentLane("L", 1, 0, "babylon goal order 20 --at 2");
+    try sentLane("H", 2, 0, "babylon goal order 10 --at 1");
+}
+
+test "t toggles try first through goal try-first" {
+    try sentLane("t", 1, 3, "babylon goal try-first 2875 off");
+    try sentLane("t", 1, 2, "babylon goal try-first 2873 on");
+}
+
+test "S puts the stop line after the picked item, and off on the item that is already the stop" {
+    try sentLane("S", 1, 2, "babylon goal stop 20 --after 2873");
+    try sentLane("S", 1, 4, "babylon goal stop 20 --off");
+}
+
+test "u after a lane move sends the move that puts it back, and says so in the foot" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesApp(&app, sent, 1, 3);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    var got: [2048]u8 = undefined;
+    try plan_ctl.planKey(&app, "J");
+    try std.testing.expectEqualStrings("#2875 → 3 · u undo", app.report_said.?);
+    app.home.?.setLanePick(.{ .lane = 1, .index = 3 });
+    try plan_ctl.planKey(&app, "K");
+    try plan_ctl.planKey(&app, "u");
+    // two moves of one item in a row are put back to where the first began
+    try expectSent(sent, &got, "babylon goal move 2875 --at 2");
+    try std.testing.expect(app.lane_undo == null);
+    try plan_ctl.planKey(&app, "u");
+    try std.testing.expect(app.lane_undo == null);
+}
+
+fn droppedLane(from: sheets.LanePick, to: lane_ctl.Drop, want: []const u8) !void {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesApp(&app, sent, from.lane, from.index);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    var got: [2048]u8 = undefined;
+    try lane_ctl.drop(&app, from, to);
+    try expectSent(sent, &got, want);
+}
+
+test "a card dropped on another place of its lane, on another lane or on a fix slot sends one command" {
+    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 1, .at = 3, .fix = false } }, "babylon goal move 2873 --at 3");
+    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 2, .at = 2, .fix = false } }, "babylon goal put 2873 --in 10 --at 2");
+    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 2, .at = 1, .fix = true } }, "babylon goal put 2873 --in 10 --fix");
+}
+
+test "a head dropped over another lane sends goal order, and a card dropped where it was sends nothing" {
+    try droppedLane(.{ .lane = 1, .index = 0 }, .{ .head = 2 }, "babylon goal order 20 --at 2");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesApp(&app, sent, 1, 2);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    try lane_ctl.drop(&app, .{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 1, .at = 1, .fix = false } });
+    try lane_ctl.drop(&app, .{ .lane = 1, .index = 0 }, .{ .head = 0 });
+    try std.testing.expect(app.lane_undo == null);
 }

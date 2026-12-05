@@ -441,6 +441,7 @@ if section "babylon down" fresh; then source $root/test/e2e.d/24-babylon-down.zs
 if section "reopen ask" fresh; then source $root/test/e2e.d/25-reopen-ask.zsh; fi
 if section "interview ask" fresh; then source $root/test/e2e.d/26-interview-ask.zsh; fi
 if section "goals tree" fresh; then source $root/test/e2e.d/27-goals-tree.zsh; fi
+if section "plan lanes" fresh; then source $root/test/e2e.d/28-plan-lanes.zsh; fi
 
 section_close
 if ((sections_run == 0)); then

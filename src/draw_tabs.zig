@@ -21,6 +21,7 @@ const draw_making = @import("draw_making.zig");
 const making = @import("making.zig");
 const draw_machine = @import("draw_machine.zig");
 const draw_lanes = @import("draw_lanes.zig");
+const lane_ctl = @import("lane_ctl.zig");
 const machine = @import("machine.zig");
 const actions = @import("actions.zig");
 const App = app_mod.App;
@@ -174,6 +175,15 @@ pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.La
 }
 
 /// The frame's interior, where the lanes board is drawn.
+/// Where the card or head picked up at `from` lands when the pointer lets go at `m`.
+pub fn lanesDrop(app: *App, m: keys.Mouse, from: sheets.LanePick) ?lane_ctl.Drop {
+    var sheet: sheets.Sheet = undefined;
+    if (!plan_ctl.planSheet(app, &sheet)) return null;
+    const f = frame(app, &sheet);
+    if (!draw_lanes.on(app) or f.w < 40) return null;
+    return draw_lanes.dropAt(app, lanesArea(f), m.x, m.y, from);
+}
+
 fn lanesArea(f: Frame) sheets.Rect {
     return .{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 };
 }
@@ -928,13 +938,25 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
         add(out, &n, "space", "card", " ");
         add(out, &n, "⏎", "card", "\r");
         const at = view.lanePick();
+        const lanes = app.board.?.planLanes();
         if (draw_lanes.nextAtPick(app, at) != null) {
             add(out, &n, "J K", "move", "J");
             add(out, &n, "x", "drop", "x");
         } else if (draw_lanes.placeAtPick(app, at)) |row| {
             if (row.kind == .backlog or row.kind == .idea) add(out, &n, "x", if (row.kind == .backlog) "close" else "withdraw", "x");
+        } else if (at.lane < lanes.len) {
+            if (at.index == 0) {
+                if (!lanes[at.lane].fixes) add(out, &n, "H L", "move lane", "L");
+                if (lanes[at.lane].stop_after != null) add(out, &n, "S", "stop off", "S");
+            } else {
+                add(out, &n, "J K", "move", "J");
+                add(out, &n, "H L", "to lane", "L");
+                add(out, &n, "t", "try first", "t");
+                add(out, &n, "S", "stop here", "S");
+            }
         }
         add(out, &n, "#", "refs", "#");
+        if (app.lane_undo != null and app.now < app.lane_undo.?.until) add(out, &n, "u", "undo", "u");
         return out[0..n];
     }
 
@@ -1102,6 +1124,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         const again = std.meta.eql(view.lanePick(), at);
         view.setLanePick(at);
         app.dirty = true;
+        if (!(at.index == 0 and app.board.?.planLanes()[at.lane].fixes)) app.drag = .{ .card = at };
         if (!again) return;
         if (draw_lanes.opens(app, at)) |id| _ = try app.openDetail(id);
         return;

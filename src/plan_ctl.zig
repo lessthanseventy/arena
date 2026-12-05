@@ -17,6 +17,7 @@ const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const draw_swarm = @import("draw_swarm.zig");
 const draw_lanes = @import("draw_lanes.zig");
+const lane_ctl = @import("lane_ctl.zig");
 const side = @import("side.zig");
 const win_move = @import("win_move.zig");
 const win_now = @import("win_now.zig");
@@ -933,9 +934,9 @@ pub fn lanesKey(app: *App, key: []const u8) !bool {
         view.setLanePick(sheets.laneSide(spans, pick, is(key, &.{ "l", "\x1b[C", "\x1bOC" })));
     } else if (is(key, &.{ "\r", " " })) {
         if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
-    } else if (is(key, &.{ "J", "K", "x" })) {
+    } else if (is(key, &.{ "J", "K", "x" }) and (draw_lanes.nextAtPick(app, pick) != null or draw_lanes.placeAtPick(app, pick) != null)) {
         try sideRowKey(app, pick, key);
-    } else if (is(key, &blind_keys)) {
+    } else if (pick.lane < app.board.?.planLanes().len and try lane_ctl.key(app, key)) {} else if (is(key, &blind_keys)) {
         // keys that act on the plan's picked row, which this board does not draw
     } else return false;
     app.dirty = true;
@@ -1220,6 +1221,7 @@ pub const unpicked_menu = [_][]const u8{ "help", "marks", "undo", "needs", "list
 fn planMenu(app: *App, name: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
+    if (is(name, &.{"undo"}) and try lane_ctl.undo(app)) return;
     if (is(name, &.{"undo"}) and try undoNext(app)) return;
     if (is(name, &.{"undo"})) {
         const undo = app.undo orelse return;

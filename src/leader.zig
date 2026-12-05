@@ -154,7 +154,7 @@ pub fn items(app: *const App, group: menu.Group, out: *[max]Item) []const Item {
             l.planOr("×", "Withdraw", 'w', "withdraw", p.idea, "only an idea");
             l.planOr("×", "Withdraw from the pipeline", 'd', "pull", p.has(.pull), "only a ticket in the pipeline");
             l.planOr("⇡", "Bump in the pipeline", 'b', "bump", p.has(.bump), "only a ticket queued in the pipeline");
-            l.planOr("↶", if (app.undo) |*undo| undo.said() else "Put it back", 'u', "undo", app.next_undo != null or app.undo != null, "nothing to put back");
+            l.planOr("↶", if (app.undo) |*undo| undo.said() else "Put it back", 'u', "undo", app.next_undo != null or app.undo != null or app.lane_undo != null, "nothing to put back");
             l.planOr("+", "New ticket", '+', "new", p.goal or p.is(&.{.todo}), "pick a goal or a to-do");
             l.planOr("✎", "Comment", 'c', "comment", p.ticket, "only a ticket");
             l.planOr("?", "Comment, must answer", 'q', "comment_answer", p.ticket, "only a ticket");
