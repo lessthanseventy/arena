@@ -2449,7 +2449,7 @@ test "a word every row would say is left out: a plain idea's, an untried thing's
     var making = try planGridOn(&board, 120, .making);
     defer making.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&making.grid, "auto off") == null);
-    try std.testing.expect(anyRow(&making.grid, "waiting") == null);
+    try std.testing.expect(anyRow(&making.grid, "idle") == null);
 }
 
 const working_board =
@@ -3816,6 +3816,24 @@ test "Making's up next list heads a goal once, with its child goal's ticket unde
     }
     try std.testing.expectEqual(@as(usize, 1), heads);
     try std.testing.expect(swim != 0 and other != 0 and swim < other);
+}
+
+test "Making's where-it-is has a waiting line for a ticket another holds, and the head says idle for the rest" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Free","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Held","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":3,"repo":"arena","title":"Built","status":"doing","phase":"building","claimed_by":"%1"}
+        \\],"plan":{"now":[{"ticket":3,"repo":"arena","title":"Built","state":"building"}],"next":[],"goals":[],"ideas":[],"made":[]}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next + 6);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const line = anyRow(&shot.grid, "waiting").?;
+    try std.testing.expect(shot.grid.find(line, 0, 120, "1") != null);
+    try std.testing.expect(anyRow(&shot.grid, "idle 1") != null);
+    try std.testing.expect(anyRow(&shot.grid, "waiting 1") == null);
+    try std.testing.expect(anyRow(&shot.grid, "Held") != null);
 }
 
 test "Making's up next list draws each goal of a three-level tree once, the split under its parent" {

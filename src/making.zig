@@ -307,7 +307,7 @@ pub fn nowWord(item: tickets.NowItem) []const u8 {
 }
 
 /// The steps of a ticket's way to main in the order the human chose.
-const where_labels = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing" };
+const where_labels = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing", "waiting" };
 
 /// The line of what waits on the human: babylon's `needs_you` items, not tickets of the process.
 pub const where_needs = 0;
@@ -318,8 +318,13 @@ pub const where_reviewed = 4;
 
 const where_verifying = 5;
 
+const where_installing = 6;
+
+/// The line of tickets another ticket holds: blocked ones, which no stage line counts.
+const where_waiting = 7;
+
 /// Past the last line of where it is: a ticket that landed and finished installing is on none.
-const where_installed = 7;
+const where_installed = 8;
 
 /// The line of `where_labels` a card's `phase` puts it on; none for a ticket outside the process.
 /// A ticket waiting on another, sent back or held for the human stays in the step its work is in
@@ -328,16 +333,29 @@ const where_installed = 7;
 fn rowOf(card: *const tickets.Card) ?usize {
     const eql = std.mem.eql;
     const phase = card.phase orelse return null;
+    if (isBlocked(card)) return where_waiting;
     if (eql(u8, phase, "up_next")) return where_up_next;
     if (eql(u8, phase, "building") or eql(u8, phase, "held_ticket")) return where_up_next + 1;
     if (eql(u8, phase, "reviewing")) return where_up_next + 2;
     if (eql(u8, phase, "gate_queue")) return where_reviewed;
     if (eql(u8, phase, "verifying")) return where_verifying;
-    if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return where_installed - 1;
+    if (eql(u8, phase, "landing") or eql(u8, phase, "install_queue") or eql(u8, phase, "installing")) return where_installing;
     if (eql(u8, phase, "installed")) return where_installed;
     if (eql(u8, phase, "held_human") and card.status == .review) return where_reviewed;
     if (eql(u8, phase, "fixing") or eql(u8, phase, "held_human")) return if (card.heldBy() != null) where_up_next + 1 else where_up_next;
     return null;
+}
+
+/// Whether a ticket up next is held by another ticket: the only meaning "waiting" has.
+fn isBlocked(card: *const tickets.Card) bool {
+    const phase = card.phase orelse return false;
+    return std.mem.eql(u8, phase, "up_next") and card.blocked_by.len > 0;
+}
+
+/// The line of a ticket in a stack: a blocked step stands on up next, as a step not started does.
+fn stageOf(card: *const tickets.Card) ?usize {
+    const row = rowOf(card) orelse return null;
+    return if (row == where_waiting) where_up_next else row;
 }
 
 /// Whether something is working on `ticket` now, from babylon's own facts: its Claude building it
@@ -390,7 +408,7 @@ pub fn stackLine(b: *const tickets.Board, goal: tickets.Goal) ?usize {
     var line: ?usize = null;
     for (goal.steps) |step| {
         if (!stepOpen(step)) continue;
-        const row = if (cardOf(b, step.ticket)) |card| rowOf(card) orelse where_up_next else where_up_next;
+        const row = if (cardOf(b, step.ticket)) |card| stageOf(card) orelse where_up_next else where_up_next;
         if (row == where_installed) continue;
         line = @min(line orelse row, row);
     }
@@ -403,7 +421,7 @@ fn stackEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scop
     var counted = false;
     for (goal.steps) |step| {
         const card = cardOf(b, step.ticket) orelse continue;
-        const row = rowOf(card) orelse continue;
+        const row = stageOf(card) orelse continue;
         if (row == where_installed or (row != line and row <= where_up_next) or !scope.has(card.repo)) continue;
         const total = out.total;
         const at = out.n;
@@ -418,7 +436,7 @@ fn stackEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scop
 /// closed, `waiting` when it is up next but a ticket holds it, else the line's own word.
 pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
     if (!stepOpen(step)) return step.state;
-    const row = if (cardOf(b, step.ticket)) |card| rowOf(card) orelse where_up_next else where_up_next;
+    const row = if (cardOf(b, step.ticket)) |card| stageOf(card) orelse where_up_next else where_up_next;
     if (row == where_up_next and tickets.Wait.first(step.waits_on) != null) return "waiting";
     return if (row < where_labels.len) where_labels[row] else "landed";
 }
@@ -428,7 +446,7 @@ pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
 pub fn stackPips(b: *const tickets.Board, goal: tickets.Goal, buf: []u8) []const u8 {
     var n: usize = 0;
     for (goal.steps) |step| {
-        const pip: []const u8 = if (!stepOpen(step)) "\u{25cf}" else if (cardOf(b, step.ticket)) |card| switch (rowOf(card) orelse where_up_next) {
+        const pip: []const u8 = if (!stepOpen(step)) "\u{25cf}" else if (cardOf(b, step.ticket)) |card| switch (stageOf(card) orelse where_up_next) {
             where_up_next => "\u{25cb}",
             where_up_next + 1 => "\u{25d0}",
             else => "\u{25d2}",
@@ -965,7 +983,7 @@ fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
         e.rank = 9;
     };
     if (cardOf(b, e.ticket)) |card| if (rowOf(card)) |row| {
-        e.rank = if (row == where_up_next) 9 else @intCast(row);
+        e.rank = if (row == where_up_next or row == where_waiting) 9 else @intCast(row);
     };
     if (e.goal != no_goal and given.goals[e.goal].stack != null) e.rank = 0;
 }
@@ -1311,9 +1329,9 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
     return w.buffered();
 }
 
-/// `running 1 gate · 1 review · 5 Claudes · waiting 14`: what works on a ticket now, by kind, and
-/// how many of Making's rows (up next to installing, installed left out) nothing works on: the
-/// rows the list draws dim.
+/// `running 1 gate · 1 review · 5 Claudes · idle 14`: what works on a ticket now, by kind, and
+/// how many of Making's rows (up next to installing, installed left out) nothing works on and no
+/// ticket holds: the rows the list draws dim. Held tickets are the `waiting` line's.
 fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     const kinds = [_]struct { phase: []const u8, one: []const u8, many: []const u8 }{
         .{ .phase = "verifying", .one = "gate", .many = "gates" },
@@ -1328,7 +1346,7 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
         const phase = card.phase orelse continue;
         if (card.isEpic() or !scope.has(card.repo) or rowOf(card) == null or std.mem.eql(u8, phase, "installed")) continue;
         if (!active(b, card.id)) {
-            waiting += 1;
+            waiting += @intFromBool(!isBlocked(card));
             continue;
         }
         for (kinds, 0..) |k, i| if (std.mem.eql(u8, k.phase, phase)) {
@@ -1341,7 +1359,7 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
         w.print("{s}{d} {s}", .{ if (first) (if (w.buffered().len > 0) " \u{b7} running " else "running ") else " \u{b7} ", n, if (n == 1) k.one else k.many }) catch return;
         first = false;
     }
-    if (waiting > 0) w.print("{s}waiting {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", waiting }) catch return;
+    if (waiting > 0) w.print("{s}idle {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", waiting }) catch return;
 }
 
 /// The CPU as the head starts: `CPU: 11/12 · 3 gates, 4 builds waiting on CPU`, from job-slot's
@@ -1468,7 +1486,7 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_]usize{ 0, 3, 5, 0, 2, 1, 2 };
+    const want = [_]usize{ 0, 3, 5, 0, 2, 1, 2, 0 };
     for (want, ls.slice()) |n, line| try std.testing.expectEqual(n, line.count);
     var found: Found = .{};
     collect(&b, .{}, 0, .where, where_up_next + 1, &found);
@@ -1526,7 +1544,7 @@ test "an install held on gates names the first one and its minutes against its c
     defer b.deinit();
     var found: Found = .{};
     const at = tickets.epochOf("2026-12-05T18:11:30Z").?;
-    collect(&b, .{}, at, .where, where_installed - 1, &found);
+    collect(&b, .{}, at, .where, where_installing, &found);
     try std.testing.expectEqual(@as(usize, 4), found.n);
     try std.testing.expectEqualStrings("waits on menard's main gate \u{b7}  9 min of 20", found.items[0].why);
     try std.testing.expectEqualStrings("waits on #3074's gate", found.items[1].why);
@@ -1542,8 +1560,8 @@ test "where it is ends at installing: what is made and live is Made's, never a l
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
     try std.testing.expectEqual(where_installed, ls.n);
-    try std.testing.expectEqualStrings("installing", ls.items[where_installed - 1].label);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[where_installed - 1].count);
+    try std.testing.expectEqualStrings("installing", ls.items[where_installing].label);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_installing].count);
 }
 
 test "a goal's step that is no card still shows the name babylon gave it" {
@@ -1579,7 +1597,7 @@ test "where it is lists the steps in the order a ticket passes them, none off th
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    const want = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing" };
+    const want = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing", "waiting" };
     try std.testing.expectEqual(want.len, ls.n);
     for (want, ls.slice()) |label, line| try std.testing.expectEqualStrings(label, line.label);
 }
@@ -2038,11 +2056,36 @@ test "a verifying row counts its age from the gate's own start, not the stage's"
     try std.testing.expectEqualStrings("4m", found.items[0].why);
 }
 
-test "the head counts what runs by kind and what waits" {
+test "a lone ticket another holds is on the waiting line, not up next, and its lines sum to the rows the head counts" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Free","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Held","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":3,"repo":"arena","title":"Held too","status":"todo","phase":"up_next","blocked_by":[2]},
+        \\{"id":4,"repo":"arena","title":"Built","status":"doing","phase":"building","claimed_by":"%1"}
+        \\],"plan":{"now":[{"ticket":4,"repo":"arena","title":"Built","state":"building"}],"next":[],"goals":[],"ideas":[],"made":[]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqualStrings("waiting", ls.items[where_waiting].label);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_waiting].count);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next].count);
+    var sum: usize = 0;
+    for (ls.slice()[where_up_next..]) |line| sum += line.count;
+    try std.testing.expectEqual(@as(usize, 4), sum);
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_waiting, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    var buf: [200]u8 = undefined;
+    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "running 1 Claude \u{b7} idle 1"));
+}
+
+test "the head counts what runs by kind and what idles; a ticket another holds is the waiting line's" {
     var b = try tickets.Board.parse(std.testing.allocator, active_board);
     defer b.deinit();
     var buf: [200]u8 = undefined;
-    try std.testing.expectEqualStrings("running 1 gate · 1 review · 1 Claude · 1 install · waiting 2", headWords(&b, .{}, 0, &buf));
+    try std.testing.expectEqualStrings("running 1 gate · 1 review · 1 Claude · 1 install · idle 2", headWords(&b, .{}, 0, &buf));
 }
 
 test "the needs-you line counts and lists the human's items under the repo and goal picked" {

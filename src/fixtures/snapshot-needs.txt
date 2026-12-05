@@ -1,7 +1,7 @@
  ◆ babylon   ◆ all ▾                                          ◐ auto 2/6 · tools 2/8   ▲ 2   ✓ 49 today   ◆ orch restarting · o opens   ≡
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ╭─ Want ◇ 1  ─ Making ─ Made ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────────╮
- │ running 1 review · 2 Claudes · waiting 4 · arena 3/3 · babylon 0/3 · gate #1139 verifying now       auto started 2 of 6 · 6 in flight │
+ │ running 1 review · 2 Claudes · idle 3 · arena 3/3 · babylon 0/3 · gate #1139 verifying now          auto started 2 of 6 · 6 in flight │
  │  all ·  arena ▆▃█▇▅█  32 ·  babylon ▁▃▂▄▃▂   9                                                                               [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
  ││  everything                                                      2/24 landed ││  needs you · 1 in Want                            2 ││
@@ -11,7 +11,7 @@
  ││  stacks first-class                                    1 building 0/3 landed ││  reviewed                                         0 ││
  ││  whole ride                                            1 building 1/4 landed ││  verifying                                        0 ││
  ││  arena loose ends                                                            ││  installing                                       0 ││
- ││  babylon loose ends                                                          ││                                                     ││
+ ││  babylon loose ends                                                          ││  waiting                                          0 ││
  │╰──────────────────────────────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯│
  │╭─ needs you · 2 ───────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││▌ ✗ #1138 arena  sent back, free: the gate failed                  Ficciones   ││#1138 arena  sent back, free: the gate failed       ││
