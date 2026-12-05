@@ -284,7 +284,10 @@ fn display(found: *const making.Found, given: *const @import("board.zig").Plan, 
 fn displayWith(found: *const making.Found, given: *const @import("board.zig").Plan, fold: making.Fold, gaps: bool, out: []Disp) usize {
     var n: usize = 0;
     var last: ?u16 = null;
-    var last_parent: ?u32 = null;
+    var last_top: ?usize = null;
+    // the epics whose head or parent line the top goal's group has drawn: each is drawn once
+    var drawn: [16]u32 = undefined;
+    var drawn_n: usize = 0;
     var boxed: u32 = 0;
     var pick: usize = 0;
     for (found.slice(), 0..) |e, i| {
@@ -304,11 +307,21 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
             const folded = making.isFolded(found, given, fold, e.goal);
             const parent_epic: ?u32 = given.goals[e.goal].goal;
             const parent_at = if (parent_epic) |epic| goalOfEpic(given, epic) else null;
-            if (parent_epic != last_parent) if (parent_at) |pi| {
+            const top = topGoal(given, e.goal);
+            if (last_top != top) drawn_n = 0;
+            last_top = top;
+            if (parent_at) |pi| if (std.mem.indexOfScalar(u32, drawn[0..drawn_n], parent_epic.?) == null) {
                 out[n] = .{ .parent = @intCast(pi) };
                 n += 1;
+                if (drawn_n < drawn.len) {
+                    drawn[drawn_n] = parent_epic.?;
+                    drawn_n += 1;
+                }
             };
-            last_parent = parent_epic orelse given.goals[e.goal].epic;
+            if (drawn_n < drawn.len) {
+                drawn[drawn_n] = given.goals[e.goal].epic;
+                drawn_n += 1;
+            }
             out[n] = .{ .head = .{ .goal = e.goal, .pick = pick, .folded = folded, .nested = parent_at != null } };
             n += 1;
             pick += 1;
@@ -334,6 +347,12 @@ fn listTop(app: *const App, disp: []const Disp, deep: bool, pick_at: usize, rows
         break :natural 0;
     };
     return shownTop(app, list_slot, natural, disp.len, rows);
+}
+
+fn topGoal(given: anytype, goal: usize) usize {
+    var at = goal;
+    for (0..8) |_| at = goalOfEpic(given, given.goals[at].goal orelse break) orelse break;
+    return at;
 }
 
 fn goalOfEpic(given: anytype, epic: ?u32) ?usize {

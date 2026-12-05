@@ -3454,6 +3454,35 @@ test "Making's up next list heads a goal once, with its child goal's ticket unde
     try std.testing.expect(swim != 0 and other != 0 and swim < other);
 }
 
+test "Making's up next list draws each goal of a three-level tree once, the split under its parent" {
+    var board = try tickets.Board.parse(std.testing.allocator, making_mod.deep_board);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var top: usize = 0;
+    var cee: usize = 0;
+    var split: usize = 0;
+    var dee: usize = 0;
+    var tops: usize = 0;
+    var cees: usize = 0;
+    for (2..38) |y| {
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Topg") != null) {
+            top = y;
+            tops += 1;
+        }
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Ceeg") != null) {
+            cee = y;
+            cees += 1;
+        }
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Splitg") != null) split = y;
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Deeg") != null) dee = y;
+    }
+    try std.testing.expectEqual(@as(usize, 1), tops);
+    try std.testing.expectEqual(@as(usize, 1), cees);
+    try std.testing.expect(top != 0 and cee != 0 and split != 0 and dee != 0);
+    try std.testing.expect(top < cee and cee < split and split < dee);
+}
+
 test "Making's list heads every goal at one size and nests a goal split per repo under one parent line with its repo chips" {
     var board = try tickets.Board.parse(std.testing.allocator, split_goal);
     defer board.deinit();

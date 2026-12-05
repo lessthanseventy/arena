@@ -120,6 +120,8 @@ pub const Entry = struct {
     /// Of the up-next list: its goal's top goal, its own place in next, and the first place of any
     /// ticket of that top goal, which is where the goal's group stands.
     top: u16 = no_goal,
+    /// Its goal's place in a walk of its top goal's tree, parent before children: 0 for the top.
+    branch: u32 = 0,
     at: u32 = std.math.maxInt(u32),
     first: u32 = std.math.maxInt(u32),
 };
@@ -692,18 +694,30 @@ fn topOf(given: *const tickets.Plan, gi: u16) u16 {
     return at;
 }
 
+fn branchOf(given: *const tickets.Plan, at: u16, target: u16, n: *u32, level: u8) bool {
+    if (at == target) return true;
+    n.* += 1;
+    if (level > 8) return false;
+    for (given.goals[at].children) |child| if (placeOf(given, child)) |ci| {
+        if (branchOf(given, @intCast(ci), target, n, level + 1)) return true;
+    };
+    return false;
+}
+
 fn nextPlace(given: *const tickets.Plan, ticket: u32) u32 {
     for (given.next, 0..) |item, i| if (item.ticket == ticket) return @intCast(i);
     return std.math.maxInt(u32);
 }
 
 /// Orders the up-next list the way next does: one group a top goal, standing where the first of
-/// its tickets stands in next, the goal's own tickets then each child goal's (child goals in the
-/// plan's order), the tickets of one goal in next's order.
+/// its tickets stands in next, the goal's tree walked parent before children, the tickets of one
+/// goal in next's order.
 fn byNext(given: *const tickets.Plan, items: []Entry) void {
     for (items) |*e| {
         e.at = nextPlace(given, e.ticket);
         e.top = if (e.goal == no_goal) no_goal else topOf(given, e.goal);
+        e.branch = 0;
+        if (e.top != no_goal) _ = branchOf(given, e.top, e.goal, &e.branch, 0);
     }
     for (items) |*e| {
         e.first = e.at;
@@ -719,9 +733,7 @@ fn inNext(_: void, a: Entry, c: Entry) bool {
     if (a_last != (c.loose or c.goal == no_goal)) return !a_last;
     if (a.first != c.first) return a.first < c.first;
     if (a.top != c.top) return a.top < c.top;
-    const a_own = a.goal == a.top;
-    if (a_own != (c.goal == c.top)) return a_own;
-    if (a.goal != c.goal) return a.goal < c.goal;
+    if (a.branch != c.branch) return a.branch < c.branch;
     return a.at < c.at;
 }
 
@@ -751,7 +763,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
         .where => if (line == where_needs) needEntries(b, given, scope, out) else for (b.cards()) |*card| {
             const row = rowOf(card) orelse continue;
             if (row != line or row == where_installed or card.isEpic() or !scope.has(card.repo) or !inGoal(scope, given, card.id)) continue;
-            cardEntry(b, out, card, epoch, if (line == where_up_next) nextPlace(given, card.id) else std.math.maxInt(u32));
+            cardEntry(b, out, card, epoch, if (line == where_up_next) nextPlace(given, card.id) else std.math.maxInt(u32), std.fmt.count("{d}", .{given.next.len}));
         } else if (line == where_installed) for (given.made) |thing| {
             if (!thing.live or !scope.has(thing.repo) or !inGoal(scope, given, thing.ticket)) continue;
             out.add(thing.ticket, thing.repo, thing.short, "installed", .{});
@@ -820,7 +832,8 @@ fn needEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope
 
 /// A ticket of the process in the row of its phase, with the tag of what it waits on or how far its
 /// gate has got.
-fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, epoch: i64, place: u32) void {
+/// `place` is the ticket's place in next, said first in `digits` cells so the words after it start in one column.
+fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, epoch: i64, place: u32, digits: usize) void {
     var age: [16]u8 = undefined;
     const how = sheets.ago(&age, card.runningSince() orelse card.stage_at orelse card.claimed_at, epoch);
     var tag: [160]u8 = undefined;
@@ -853,8 +866,14 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
     }
     if (card.stops > 0 and !eql(u8, phase, "installed") and !eql(u8, phase, "fixing")) w.print("{s}stopped {d}\u{d7}", .{ if (w.buffered().len > 0) " \u{b7} " else "", card.stops }) catch {};
     const before_n = out.n;
-    var at: [16]u8 = undefined;
-    const said = if (place == std.math.maxInt(u32)) "" else std.fmt.bufPrint(&at, "next {d}", .{place + 1}) catch "";
+    var at: [32]u8 = undefined;
+    var aw: std.Io.Writer = .fixed(&at);
+    if (place != std.math.maxInt(u32)) {
+        aw.writeAll("next ") catch {};
+        for (std.fmt.count("{d}", .{place + 1})..digits) |_| aw.writeByte(' ') catch {};
+        aw.print("{d}", .{place + 1}) catch {};
+    }
+    const said = aw.buffered();
     const sep = if (said.len > 0 and (w.buffered().len > 0 or how.len > 0)) " \u{b7} " else "";
     out.add(card.id, card.repo, card.name(), "{s}{s}{s}{s}{s}", .{ said, sep, w.buffered(), if (w.buffered().len > 0 and how.len > 0) " \u{b7} " else "", how });
     if (out.n > before_n) out.items[before_n].order = detail.place orelse std.math.maxInt(u32);
@@ -887,7 +906,7 @@ pub fn gateWords(w: *std.Io.Writer, run: tickets.GateRun, with_bar: bool) void {
 }
 
 fn nowEntry(b: *const tickets.Board, out: *Found, item: tickets.NowItem, epoch: i64) void {
-    if (cardOf(b, item.ticket)) |card| if (card.phase != null) return cardEntry(b, out, card, epoch, std.math.maxInt(u32));
+    if (cardOf(b, item.ticket)) |card| if (card.phase != null) return cardEntry(b, out, card, epoch, std.math.maxInt(u32), 0);
     var age: [16]u8 = undefined;
     const how = sheets.ago(&age, item.since, epoch);
     if (item.waiting_on) |on| {
@@ -1286,6 +1305,52 @@ test "up next puts a goal's own ticket and its child goal's together, the group 
     try std.testing.expectEqualStrings("next 1", found.items[0].why);
     try std.testing.expectEqualStrings("next 3", found.items[1].why);
     try std.testing.expectEqualStrings("next 2", found.items[2].why);
+}
+
+/// A top goal T (30) with child C (31), D (32) and C's repo split S (33), the plan listing D
+/// before C; next runs D, C, S, T.
+pub const deep_board =
+    \\{"tickets":[
+    \\{"id":1,"repo":"arena","title":"in C","status":"todo","phase":"up_next"},
+    \\{"id":2,"repo":"arena","title":"in S","status":"todo","phase":"up_next"},
+    \\{"id":3,"repo":"arena","title":"in D","status":"todo","phase":"up_next"},
+    \\{"id":5,"repo":"arena","title":"in T","status":"todo","phase":"up_next"}],
+    \\"plan":{"now":[],"next":[
+    \\{"ticket":3,"repo":"arena","title":"in D","why":"","waits_on":[]},
+    \\{"ticket":1,"repo":"arena","title":"in C","why":"","waits_on":[]},
+    \\{"ticket":2,"repo":"arena","title":"in S","why":"","waits_on":[]},
+    \\{"ticket":5,"repo":"arena","title":"in T","why":"","waits_on":[]}],"ideas":[],"goals":[
+    \\{"epic":30,"title":"Topg","children":[31,32],"total":4,"landed":0,"steps":[{"ticket":1,"state":"next"},{"ticket":2,"state":"next"},{"ticket":3,"state":"next"},{"ticket":5,"state":"next"}]},
+    \\{"epic":32,"title":"Deeg","goal":30,"children":[],"total":1,"landed":0,"steps":[{"ticket":3,"state":"next"}]},
+    \\{"epic":31,"title":"Ceeg","goal":30,"children":[33],"total":2,"landed":0,"steps":[{"ticket":1,"state":"next"},{"ticket":2,"state":"next"}]},
+    \\{"epic":33,"title":"Splitg","goal":31,"children":[],"total":1,"landed":0,"steps":[{"ticket":2,"state":"next"}]}]}}
+;
+
+test "up next walks a three-level goal in tree order: the goal's own tickets, then each child with its own children" {
+    var b = try tickets.Board.parse(std.testing.allocator, deep_board);
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_up_next, &found);
+    const want = [_]u32{ 5, 1, 2, 3 };
+    try std.testing.expectEqual(want.len, found.n);
+    for (want, found.slice()) |ticket, e| try std.testing.expectEqual(ticket, e.ticket);
+}
+
+test "up next pads the place to the widest, so the words after it start in one column" {
+    var json: [8192]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&json);
+    w.writeAll("{\"tickets\":[") catch unreachable;
+    for (1..11) |i| w.print("{s}{{\"id\":{d},\"repo\":\"arena\",\"title\":\"t{d}\",\"status\":\"todo\",\"phase\":\"up_next\"}}", .{ if (i > 1) "," else "", i, i }) catch unreachable;
+    w.writeAll("],\"plan\":{\"now\":[],\"ideas\":[],\"goals\":[],\"next\":[") catch unreachable;
+    for (1..11) |i| w.print("{s}{{\"ticket\":{d},\"repo\":\"arena\",\"title\":\"t{d}\",\"why\":\"\",\"waits_on\":[]}}", .{ if (i > 1) "," else "", i, i }) catch unreachable;
+    w.writeAll("]}}") catch unreachable;
+    var b = try tickets.Board.parse(std.testing.allocator, w.buffered());
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_up_next, &found);
+    try std.testing.expectEqual(@as(usize, 10), found.n);
+    try std.testing.expectEqualStrings("next  1", found.items[0].why[0..7]);
+    try std.testing.expectEqualStrings("next 10", found.items[9].why[0..7]);
 }
 
 test "the reviewed list is in the gate line's order, not grouped by goal" {
