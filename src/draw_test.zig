@@ -4403,8 +4403,8 @@ test "the rollup draws a reviewing ticket's workers in order, its live line and 
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":7,"repo":"arena","title":"Title","short":"Seven","status":"review","phase":"reviewing","claimed_at":"2026-12-05T09:00:00Z","submitted_at":"2026-12-05T10:12:00Z",
         \\ "runs":[{"run":1,"stages":[
-        \\ {"name":"rebase","started_at":"2026-12-05T10:12:00Z","ended_at":"2026-12-05T10:12:02Z","result":"ok","line":"onto 6c59878"},
-        \\ {"name":"review","started_at":"2026-12-05T10:12:05Z","result":"running","line":"reading board.ex"}]}]}],
+        \\ {"name":"rebase","started_at":"2026-12-05T10:12:00Z","ended_at":"2026-12-05T10:12:02Z","result":"ok"},
+        \\ {"name":"review","started_at":"2026-12-05T10:12:05Z","result":"running"}]}]}],
         \\"plan":{"now":[{"ticket":7,"repo":"arena","state":"landing","stage":"reviewing","since":"2026-12-05T10:12:00Z"}],"next":[],"goals":[],"ideas":[]}}
     );
     defer board.deinit();
@@ -4425,8 +4425,8 @@ test "the rollup draws a reviewing ticket's workers in order, its live line and 
     }.at;
     try std.testing.expect(has(&seen, 0, "#7 Seven"));
     try std.testing.expect(has(&seen, 3, "✓ builder"));
-    try std.testing.expect(has(&seen, 4, "✓ rebase") and has(&seen, 4, "onto 6c59878"));
-    try std.testing.expect(has(&seen, 5, "review") and has(&seen, 5, "reading board.ex") and std.mem.endsWith(u8, std.mem.trimEnd(u8, seen[5], " "), "48s"));
+    try std.testing.expect(has(&seen, 4, "✓ rebase") and std.mem.endsWith(u8, std.mem.trimEnd(u8, seen[4], " "), "2s"));
+    try std.testing.expect(has(&seen, 5, "review") and std.mem.endsWith(u8, std.mem.trimEnd(u8, seen[5], " "), "48s"));
     try std.testing.expect(has(&seen, 6, "○ gate"));
     try std.testing.expect(has(&seen, 8, "○ install"));
     try std.testing.expect(has(&seen, 11, "space the ticket") and !has(&seen, 11, "⏎"));

@@ -111,9 +111,8 @@ fn firstLine(text: []const u8) []const u8 {
     return std.mem.trim(u8, text[0 .. std.mem.indexOfScalar(u8, text, '\n') orelse text.len], " \r");
 }
 
-/// What a stage says of itself: its live line while it runs, else its last line, else its result.
+/// What a stage says of itself: its result once it has ended, nothing while it runs.
 fn stageSaid(stage: tickets.RunStage) []const u8 {
-    if (stage.line) |line| if (line.len > 0) return firstLine(line);
     if (stage.result) |result| if (!running(stage)) return result;
     return "";
 }
@@ -152,7 +151,7 @@ pub fn rows(b: *const tickets.Board, card: *const tickets.Card, epoch: i64, up: 
         const first = ride.stages[0];
         rs.add(.{
             .mark = .bad,
-            .name = rs.print("run {d}", .{ride.run orelse i + 1}),
+            .name = rs.print("run {d}", .{i + 1}),
             .said = rs.print("{s} {s}", .{ last.name, stageSaid(last) }),
             .time = between(rs, first.started_at, last.ended_at),
             .past = true,
@@ -378,8 +377,8 @@ test "a ticket in review has the builder done, the review running with its line,
     var b = try boardOf(
         \\{"id":7,"repo":"arena","title":"T","status":"review","phase":"reviewing","claimed_at":"2026-12-05T09:00:00Z","submitted_at":"2026-12-05T10:12:00Z",
         \\ "runs":[{"run":1,"stages":[
-        \\ {"name":"rebase","started_at":"2026-12-05T10:12:00Z","ended_at":"2026-12-05T10:12:02Z","result":"ok","line":"onto 6c59878"},
-        \\ {"name":"review","started_at":"2026-12-05T10:12:05Z","result":"running","line":"reading board.ex"}]}]}
+        \\ {"name":"rebase","started_at":"2026-12-05T10:12:00Z","ended_at":"2026-12-05T10:12:02Z","result":"ok"},
+        \\ {"name":"review","started_at":"2026-12-05T10:12:05Z","result":"running"}]}]}
     ,
         \\{"ticket":7,"repo":"arena","state":"landing","stage":"reviewing","since":"2026-12-05T10:12:00Z"}
     );
@@ -395,9 +394,9 @@ test "a ticket in review has the builder done, the review running with its line,
     }
     try std.testing.expectEqualStrings("1h12", rs.items[0].time);
     try std.testing.expectEqualStrings("submitted", rs.items[0].said);
-    try std.testing.expectEqualStrings("onto 6c59878", rs.items[1].said);
+    try std.testing.expectEqualStrings("ok", rs.items[1].said);
     try std.testing.expectEqualStrings("2s", rs.items[1].time);
-    try std.testing.expectEqualStrings("reading board.ex", rs.items[2].said);
+    try std.testing.expectEqualStrings("", rs.items[2].said);
     try std.testing.expectEqualStrings("48s", rs.items[2].time);
 }
 
@@ -406,7 +405,7 @@ test "a run sent back is one dim line ahead of the builder fixing, from the last
         \\{"id":7,"repo":"arena","title":"T","status":"doing","phase":"fixing","claimed_at":"2026-12-05T09:00:00Z","stage_at":"2026-12-05T10:30:00Z",
         \\ "runs":[{"run":1,"stages":[
         \\ {"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:03:00Z","result":"ok"},
-        \\ {"name":"gate","started_at":"2026-12-05T10:03:00Z","ended_at":"2026-12-05T10:11:00Z","result":"no","line":"red: plan board step 4"}]}]}
+        \\ {"name":"gate","started_at":"2026-12-05T10:03:00Z","ended_at":"2026-12-05T10:11:00Z","result":"no"}]}]}
     ,
         \\{"ticket":7,"repo":"arena","state":"building","pane":"%3","session":{"state":"working","doing":"Edit e2e.zsh"}}
     );
@@ -417,7 +416,7 @@ test "a run sent back is one dim line ahead of the builder fixing, from the last
     try std.testing.expect(before.past);
     try std.testing.expectEqual(Mark.bad, before.mark);
     try std.testing.expectEqualStrings("run 1", before.name);
-    try std.testing.expectEqualStrings("gate red: plan board step 4", before.said);
+    try std.testing.expectEqualStrings("gate no", before.said);
     try std.testing.expectEqualStrings("11m", before.time);
     try std.testing.expectEqualStrings("builder", rs.items[1].name);
     try std.testing.expectEqual(Mark.running, rs.items[1].mark);
