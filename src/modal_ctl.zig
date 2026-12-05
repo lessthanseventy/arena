@@ -901,7 +901,6 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             const asked = modalCard(app) orelse return;
             const ask = asked.ask orelse return;
             if (choice > ask.options.len) return;
-            view.detail = null;
             // through its Needs-you item where babylon lists one, so the row says it was sent
             // and a refusal is said, as an answer from the list is
             const key = [1]u8{'0' + choice};
