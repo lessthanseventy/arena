@@ -2368,7 +2368,7 @@ pub const App = struct {
     /// before it no longer can.
     pub fn tellBabylon(app: *App, comptime fmt: []const u8, args: anytype) !void {
         app.undo = null;
-        var buf: [160]u8 = undefined;
+        var buf: [512]u8 = undefined;
         const line = try std.fmt.bufPrint(&buf, fmt, args);
         var argv: [12][]const u8 = undefined;
         var n: usize = 0;

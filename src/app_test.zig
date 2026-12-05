@@ -7648,5 +7648,4 @@ test "x on a ticket whose Claude has a menard run going asks, and y cancels that
     app.cancelling = 41;
     try app.sentRefused("no run");
     try std.testing.expectEqual(@as(u32, 0), app.cancelling);
-    try std.testing.expectEqual(@as(u32, 41), app.cancelling);
 }
