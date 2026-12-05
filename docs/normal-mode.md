@@ -140,9 +140,9 @@ popup, `g` its gate run, and `q` `Esc` close.
 
 ### The gate's modal
 
-`j` `k` scroll the output, `L` the whole log in a window of its own, `w` watch the gate itself (read-only, on babylon's own tmux server), `t` the ticket's modal,
-`u` bump it up the queue and `W` withdraw it (after asking). These are `babylon bump` and
-`babylon withdraw`. `q` `Esc` close.
+`j` `k` scroll the output, `L` the whole log in a window of its own, `w` watch the gate itself
+(read-only, on babylon's own tmux server), `t` the ticket's modal, `u` bump it up the queue and
+`W` withdraw it (after asking). These are `babylon bump` and `babylon withdraw`. `q` `Esc` close.
 
 ### An ask's or a proposal's modal
 

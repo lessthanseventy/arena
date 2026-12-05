@@ -243,12 +243,12 @@ pub const Session = struct {
     placed: bool = false,
     /// Columns take the whole view, with no neighbour peeking.
     full: bool = false,
-    /// Made by `columnRun` for the middle column's command: off the lists like the gate. Marked
+    /// Made by `columnRun` for the middle column's command: off the lists. Marked
     /// `@arena_column` in tmux, so it stays off them after arena restarts.
     column: bool = false,
 
     /// An orchestrator's session, the machine-wide `orchestrator` (`babylon orchestrator` starts
-    /// it) or a project's `orchestrator-<project>`: kept off the lists with the gate.
+    /// it) or a project's `orchestrator-<project>`: kept off the lists.
     pub fn orchestrator(s: *const Session) bool {
         return std.mem.eql(u8, s.name, "orchestrator") or std.mem.startsWith(u8, s.name, "orchestrator-");
     }

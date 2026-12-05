@@ -864,6 +864,9 @@ test "an orchestrator's session, sorted last, is off the list and lists no agent
     orch.wins = .fromOwnedSlice(&helds);
     var two = [_]*Session{ &work, &orch };
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    var one = [_]*Session{&work};
+    app.sessions = .fromOwnedSlice(&one);
+    try std.testing.expectEqual(@as(?usize, null), app.orchestratorSession());
     app.sessions = .fromOwnedSlice(&two);
     try std.testing.expectEqual(@as(usize, 1), app.listedSessions());
     var found: [4]App.Agent = undefined;
