@@ -85,5 +85,5 @@ shows 'Made ─ Machine ─' || fail "the Machine tab is on the computer's proje
 menu v r
 key j j
 key Enter
-check "on another project there are four tabs again" await shows '◆ Shop ▾'
+check "on another project there are three tabs again, Machine gone" await shows '◆ Shop ▾'
 gone 'Made ─ Machine'

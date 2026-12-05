@@ -2708,11 +2708,14 @@ test "a made ticket's card lists its checks, a passed one ✓, one not right ✗
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":5,"repo":"arena","title":"shipped","status":"done","checks":[
         \\{"n":1,"text":"it opens","result":"ok"},{"n":2,"text":"it closes","result":"no"},{"n":3,"text":"it keeps","result":null}]}],
-        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+        \\"plan":{"now":[],"next":[],"goals":[],"made":[{"ticket":5,"repo":"arena","short":"shipped"}],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
     defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
     var lines: sheets.Lines = .{};
-    @import("win_detail.zig").checksField(&lines, &board.cards()[0], 0);
+    // the made card's own pane, so the test fails when Made's card does not list the checks
+    @import("side.zig").fill(&app, .{ .kind = .made, .ticket = 5 }, 60, &lines);
     var said: [3]bool = .{ false, false, false };
     for (lines.items[0..lines.n]) |line| {
         said[0] = said[0] or std.mem.indexOf(u8, line.text, "✓ it opens") != null;
