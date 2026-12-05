@@ -1238,6 +1238,7 @@ pub const Board = struct {
                 for (q.options, options) |option, *slot| slot.* = try cleanLine(arena, option);
                 q.options = options;
             }
+            if (std.mem.eql(u8, need.kind, "look") and (if (need.doc) |doc| doc.len == 0 else true)) try askedLook(arena, parsed.value.tickets, need);
             need.text = try cleanLine(arena, need.text);
             need.machine = try cleanLine(arena, need.machine);
             for (need.actions) |*action| action.label = try cleanLine(arena, action.label);
@@ -1484,6 +1485,24 @@ pub const Board = struct {
         var clean: std.ArrayList(u8) = .empty;
         try @import("text.zig").appendClean(&clean, arena, text);
         return clean.items;
+    }
+
+    /// A look with no doc names nothing to read: babylon's row ends "look at:" and its card says its
+    /// session asks. Say the ask's question instead, and who asked: babylon when no pane holds the ticket.
+    fn askedLook(arena: std.mem.Allocator, list: []const Card, need: *Need) !void {
+        const id = need.id;
+        if (!std.mem.startsWith(u8, id, "ask:")) return;
+        const end = std.mem.indexOfScalarPos(u8, id, 4, ':') orelse id.len;
+        const ask_id = std.fmt.parseInt(u32, id[4..end], 10) catch return;
+        const card = for (list) |*card| {
+            if (card.id == need.ticket orelse continue) break card;
+        } else return;
+        const ask = card.ask orelse return;
+        if (ask.id != ask_id or ask.question.len == 0) return;
+        const mark = std.mem.indexOf(u8, need.text, "look at:") orelse return;
+        need.text = try std.fmt.allocPrint(arena, "{s}asks: {s}", .{ need.text[0..mark], ask.question });
+        const about: []const u8 = if (card.heldBy() == null) "Babylon asks you to rule on this before the ticket goes on." else "Its session asks you to rule on this before it goes on.";
+        need.about = about;
     }
 
     fn cleanLine(arena: std.mem.Allocator, text: []const u8) ![]const u8 {

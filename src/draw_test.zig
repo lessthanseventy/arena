@@ -3666,3 +3666,33 @@ test "a repo's loose ends is drawn after the goals with no count and no bar, and
     for (0..65) |x| try std.testing.expect(g.find(panel_line.?, x, x + 1, "0") == null and g.find(panel_line.?, x, x + 1, "1") == null);
     for (0..40) |y| try std.testing.expect(g.find(y, 0, 120, "no goal") == null);
 }
+
+test "a look with no doc draws its question, not a bare \"look at:\", and says babylon asked when no pane holds the ticket" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":2888,"repo":"arena","title":"t","status":"review","claimed_by":null,"ask":{"id":374,"question":"Rule on its open comments"}}],
+        \\"needs_you":[
+        \\{"id":"ask:374","kind":"look","ticket":2888,"repo":"arena","text":"▲ #2888 arena  look at: ","doc":null,
+        \\ "about":"Its session asks you to read something before it goes on.",
+        \\ "actions":[{"key":"c","label":"change","argv":null,"needs":"words"}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    const need = board.needsYou()[0];
+    try std.testing.expect(std.mem.indexOf(u8, need.text, "look at:") == null);
+    try std.testing.expect(std.mem.indexOf(u8, need.text, "Rule on its open comments") != null);
+    try std.testing.expect(std.mem.indexOf(u8, need.about, "Babylon asks") != null);
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 80;
+    app.view_w = 80;
+    app.view_h = 40;
+    app.roles = bench.roles();
+    app.home = inNeeds();
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    var buf: [65536]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try win_move.paint(&app, &out, bench.roles(), &sheet, sheet.span(.rail).start, 0, 0, 70, false);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "Rule on its open") != null);
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "look at:") == null);
+}
