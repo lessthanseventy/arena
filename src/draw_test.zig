@@ -4720,7 +4720,7 @@ const review_board =
     \\"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 ;
 
-fn reviewShot(board: *tickets.Board, loaded: bool, scroll: usize) !struct { app: App, grid: bench.Grid, pane: sheets.Rect } {
+fn reviewShot(board: *tickets.Board, show: ?[]const u8, scroll: usize) !struct { app: App, grid: bench.Grid, pane: sheets.Rect } {
     var app = homeApp(board);
     app.view_w = 120;
     app.view_h = 38;
@@ -4728,7 +4728,7 @@ fn reviewShot(board: *tickets.Board, loaded: bool, scroll: usize) !struct { app:
     app.roles = bench.roles();
     app.home = .{ .alone = false, .focus = .plan, .tab = .making };
     app.side_folded = true;
-    if (loaded) app.review.loaded = review_mod.parse(std.testing.allocator, show_3002, false).?;
+    if (show) |text| app.review.loaded = review_mod.parse(std.testing.allocator, text, false).?;
     app.review.scroll = scroll;
     var buf: [262144]u8 = undefined;
     var out: Writer = .fixed(&buf);
@@ -4742,7 +4742,7 @@ fn reviewShot(board: *tickets.Board, loaded: bool, scroll: usize) !struct { app:
 test "Making's review pane lists a ticket's open must-change first, its closed comments dim with the ruling, and a note with no file under general" {
     var board = try tickets.Board.parse(std.testing.allocator, review_board);
     defer board.deinit();
-    var top = try reviewShot(&board, true, 0);
+    var top = try reviewShot(&board, show_3002, 0);
     defer top.app.grab.deinit(std.testing.allocator);
     defer top.app.review.deinit();
     try std.testing.expect(rowWith(&top.grid, top.pane, "review  fixed") != null);
@@ -4750,7 +4750,7 @@ test "Making's review pane lists a ticket's open must-change first, its closed c
     const open = rowWith(&top.grid, top.pane, "13-plan-board.zsh:465").?;
     try std.testing.expect(rowWith(&top.grid, top.pane, "must chan") == open);
     // the pane is a few rows tall here: scrolled down it shows the closed comment, then general
-    var down = try reviewShot(&board, true, 8);
+    var down = try reviewShot(&board, show_3002, 8);
     defer down.app.grab.deinit(std.testing.allocator);
     defer down.app.review.deinit();
     const closed = rowWith(&down.grid, down.pane, "making.zig:369").?;
@@ -4759,12 +4759,12 @@ test "Making's review pane lists a ticket's open must-change first, its closed c
     try std.testing.expect(rowWith(&down.grid, down.pane, "ruling: the answer holds") != null);
 }
 
-test "Making's review pane says a ticket has not been reviewed while babylon has said nothing of its runs" {
+test "Making's review pane says a ticket has not been reviewed when babylon shows it with no runs and no comments" {
     var board = try tickets.Board.parse(std.testing.allocator, review_board);
     defer board.deinit();
-    var shot = try reviewShot(&board, false, 0);
+    var shot = try reviewShot(&board, "[{\"id\":3002,\"short\":\"s\",\"title\":\"t\",\"comments\":[],\"runs\":[]}]", 0);
     defer shot.app.grab.deinit(std.testing.allocator);
     defer shot.app.review.deinit();
-    try std.testing.expect(rowWith(&shot.grid, shot.pane, "review") != null);
+    try std.testing.expect(rowWith(&shot.grid, shot.pane, "not reviewed yet") != null);
     try std.testing.expect(rowWith(&shot.grid, shot.pane, "13-plan-board") == null);
 }

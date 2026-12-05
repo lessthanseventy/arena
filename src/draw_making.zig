@@ -796,6 +796,8 @@ fn reviewPane(app: *App, w: *Writer, r: theme.Roles, pane: Rect, ids: []const u3
         const face = if (lit) r.pick else r.panel;
         if (lit) try bench.fill(w, pane.x + 1, pane.y + 1 + k, pane.w -| 2, face);
         try draw.sayCut(w, pane.x + 2, pane.y + 1 + k, line.text, width, reviewInk(r, line.ink), face, line.ink == .bright);
+        // rule 12: the picked comment's head says it with a glyph, not the lit row alone
+        if (lit and line.pick != null) try draw.sayCut(w, pane.x + 2, pane.y + 1 + k, "\u{25b8}", 1, r.text, face, true);
     }
     if (rev.scroll + rows < lines.len) {
         var more: [24]u8 = undefined;
