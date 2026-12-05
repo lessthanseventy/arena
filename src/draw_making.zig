@@ -618,7 +618,7 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     const inner_x = lay.list.x;
     const inner_w = lay.wide();
 
-    // the head: the CPU, each repo's slots, and what auto started ("for what" has each goal's progress)
+    // the head: the CPU, each repo's slots, and how many are in flight; the top bar says what auto started ("for what" has each goal's progress)
     var head_buf: [200]u8 = undefined;
     var auto_buf: [64]u8 = undefined;
     const auto_said = making.autoWords(b, &auto_buf);
