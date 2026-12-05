@@ -83,7 +83,7 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
 /// `cardActions`, and cancel run while the Claude holding `card` has a menard run going.
 pub fn actionsOf(app: *const App, card: *const tickets.Card, out: *[12]CardAction) []CardAction {
     const have = cardActions(card, out);
-    if (app.runningOf(card) == null or card.proposal != null or have.len == out.len) return have;
+    if (app.cancellableOf(card) == null or have.len == out.len) return have;
     out[have.len] = .cancel_run;
     return out[0 .. have.len + 1];
 }

@@ -956,7 +956,7 @@ pub fn lanesKey(app: *App, key: []const u8) !bool {
         // the picked item's Claude, or its start
     } else if (is(key, &.{ "\r", " " })) {
         if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
-    } else if (is(key, &.{"x"}) and (if (pickedCard(app)) |card| app.runningOf(card) != null else false)) {
+    } else if (is(key, &.{"x"}) and (if (pickedCard(app)) |card| app.cancellableOf(card) != null else false)) {
         try modal_ctl.act(app, .cancel_run);
     } else if (is(key, &.{ "J", "K", "x" }) and (draw_lanes.nextAtPick(app, pick) != null or draw_lanes.placeAtPick(app, pick) != null)) {
         try sideRowKey(app, pick, key);
@@ -1230,7 +1230,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{ "w", "t", "b" })) if (picked) |row| {
         if (try moveWhole(app, row, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog")) return;
     };
-    if (is(key, &.{"x"})) if (pickedCard(app)) |card| if (app.runningOf(card) != null) return modal_ctl.act(app, .cancel_run);
+    if (is(key, &.{"x"})) if (pickedCard(app)) |card| if (app.cancellableOf(card) != null) return modal_ctl.act(app, .cancel_run);
     if (is(key, &.{ "J", "K", "x", "e" })) return rowKey(app, &sheet, key);
     if (is(key, &.{"W"})) if (pickedCard(app)) |card| {
         if (card.status == .todo) return toNext(app, card.id, true);

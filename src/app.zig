@@ -4026,6 +4026,11 @@ pub const App = struct {
         return if (run.state == .running) run else null;
     }
 
+    /// The run `x` cancels on `card`: its running run, unless the card has a proposal, which `x` answers no.
+    pub fn cancellableOf(app: *const App, card: *const tickets.Card) ?menard_feed.Run {
+        return if (card.proposal != null) null else app.runningOf(card);
+    }
+
     /// Where ticket `ticket` of `repo` is checked out: its worktree, else the repo's own directory.
     pub fn checkoutOf(app: *const App, repo: []const u8, ticket: u32, buf: []u8) ?[]const u8 {
         const projects = app.projects_dir orelse return null;

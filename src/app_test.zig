@@ -7645,7 +7645,7 @@ test "x on a ticket whose Claude has a menard run going asks, and y cancels that
     try app.homeKey("y");
     var want_buf: [std.fs.max_path_bytes + 64]u8 = undefined;
     try expectSent(sent, &got, try std.fmt.bufPrint(&want_buf, "menard run --in {s}/arena/.worktrees/t760-in-a-goal cancel 41", .{app.projects_dir.?}));
-    app.cancelling = 41;
+    try std.testing.expectEqual(@as(u32, 41), app.cancelling);
     try app.sentRefused("no run");
     try std.testing.expectEqual(@as(u32, 0), app.cancelling);
 }
