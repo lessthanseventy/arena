@@ -885,7 +885,8 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         const i = top + k;
         if (i >= ls.n) break;
         const line = ls.items[i];
-        const bg = try bench.pickRow(w, r, inner_x, y, inner_w, if (picked != i) .none else if (deep) .resting else .focused);
+        const kept = deep and picked == null and panel == .goals and line.epic != null and line.epic.? == app.home.?.making_goal;
+        const bg = try bench.pickRow(w, r, inner_x, y, inner_w, if (kept) .resting else if (picked != i) .none else if (deep) .resting else .focused);
         var right_w: usize = 0;
         var count_buf: [24]u8 = undefined;
         const count = std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";

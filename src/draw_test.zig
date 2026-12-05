@@ -3442,6 +3442,25 @@ test "Making's picked line is the pick's bar across its panel with a ▌ while t
     }
 }
 
+test "gone into a line of where it is, for what keeps the goal the list is narrowed to raised, and no other row" {
+    var board = try tickets.Board.parse(std.testing.allocator, grid_board);
+    defer board.deinit();
+    const r = bench.roles();
+    var shot = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, 0), .making_goal = 9 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const lay = draw_tabs.makingLayout(&shot.app, &sheet).?;
+    const goals_at = std.mem.indexOfScalar(making_mod.Panel, &making_mod.panels, .goals).?;
+    const b = lay.boxes[goals_at];
+    const box: sheets.Rect = .{ .x = b.x, .y = b.y, .w = b.w, .h = b.h };
+    const kept = rowWith(&shot.grid, box, "A second goal").?;
+    try std.testing.expectEqual(r.raised, shot.grid.bgs[kept][box.x + 3]);
+    try std.testing.expectEqual(@as(u21, ' '), shot.grid.cps[kept][box.x + 1]);
+    const other = rowWith(&shot.grid, box, "menard goal").?;
+    try std.testing.expectEqual(r.panel, shot.grid.bgs[other][box.x + 3]);
+}
+
 test "gone into a line of Making, one row of the list under is the pick's bar across the list with a ▌" {
     var board = try tickets.Board.parse(std.testing.allocator, grid_board);
     defer board.deinit();
