@@ -1524,6 +1524,30 @@ test "a card names what blocks it once, the open blockers only, in the card and 
     try std.testing.expect(rowWith(&grid, card, "waits on #2995, #2996") == null);
 }
 
+test "an open card of an install held on a gate names the gate and its log path" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":7,"repo":"babylon","title":"Lights","kind":"ticket","status":"done","priority":"med","blocked_by":[],"phase":"install_queue",
+        \\"phase_detail":{"gates":1,"waits_on":[{"repo":"menard","kind":"main","started_at":"2026-12-05T18:02:00Z","cap_s":1200,"log":"/runs/menard-main.log"}]}}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 140;
+    app.view_w = 140;
+    app.view_h = 30;
+    app.roles = bench.roles();
+    var buf: [1 << 18]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    app.home = .{ .focus = .plan, .detail = 7 };
+    try planView(&app, &out, app.home.?);
+    const grid = try bench.Grid.init(out.buffered());
+    const rect = app.columnRect().?;
+    const card: sheets.Rect = .{ .x = rect.x, .y = rect.y, .w = rect.w, .h = rect.h };
+    try std.testing.expect(rowWith(&grid, card, "waits on menard's main gate") != null);
+    try std.testing.expect(rowWith(&grid, card, "/runs/menard-main.log") != null);
+}
+
 test "beside an open card the frame keeps the width it has with none: the card is drawn over it" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":7,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],

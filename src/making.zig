@@ -1059,23 +1059,21 @@ fn formatSpan(s: u32, w: *std.Io.Writer) std.Io.Writer.Error!void {
 const gate_bar_cells = 8;
 
 /// What an install waits on, the first gate of `gates` named and its minutes against its cap when
-/// it has started: "waits on menard's main gate · 11 min of 20", then "+N more" for the rest.
+/// it has started: "waits on menard's main gate · 11 min of 20". The minutes keep the cap's width, and
+/// the other gates are the card's to list, so nothing after the words moves as they change.
 fn waitGateWords(w: *std.Io.Writer, gates: []const tickets.WaitGate, epoch: i64) void {
     const one = gates[0];
-    if (std.mem.eql(u8, one.kind, "main")) {
-        w.print("waits on {s}'s main gate", .{one.repo}) catch return;
-    } else if (std.mem.eql(u8, one.kind, "hand")) {
-        w.writeAll("waits on a hand gate") catch return;
-    } else if (one.ticket) |t| {
-        w.print("waits on #{d}'s gate", .{t}) catch return;
-    } else {
-        w.print("waits on {s}'s gate", .{one.repo}) catch return;
-    }
+    w.writeAll("waits on ") catch return;
+    one.say(w);
     if (tickets.epochOf(one.started_at)) |began| {
-        w.print(" \u{b7} {d}", .{@divFloor(@max(epoch - began, 0), 60)}) catch return;
-        if (one.cap_s) |cap| w.print(" min of {d}", .{cap / 60}) catch return else w.writeAll(" min") catch return;
+        const minutes: u64 = @intCast(@divFloor(@max(epoch - began, 0), 60));
+        const cap: u64 = (one.cap_s orelse 0) / 60;
+        const room = std.fmt.count("{d}", .{cap});
+        w.writeAll(" \u{b7} ") catch return;
+        for (std.fmt.count("{d}", .{minutes})..room) |_| w.writeByte(' ') catch return;
+        w.print("{d}", .{minutes}) catch return;
+        if (one.cap_s != null) w.print(" min of {d}", .{cap}) catch return else w.writeAll(" min") catch return;
     }
-    if (gates.len > 1) w.print(" +{d} more", .{gates.len - 1}) catch return;
 }
 
 /// A running gate in words, `with_bar` a bar of its usual time before the time: `check 4m of ~6m, 12 done, with #2601`.
@@ -1392,11 +1390,11 @@ test "where it is reads each ticket's row off its phase, and a stale stage moves
     try std.testing.expectEqualStrings("needs you: ask", amber.state);
 }
 
-test "an install held on gates names the first one, its minutes against its cap, and counts the rest" {
+test "an install held on gates names the first one and its minutes against its cap, padded to the cap's width" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":5,"repo":"babylon","title":"E","status":"done","phase":"install_queue","phase_detail":{"gates":2,"waits_on":[
-        \\{"repo":"menard","kind":"main","started_at":"2026-12-05T18:00:00Z","cap_s":1200,"log":"/x/log"},
+        \\{"repo":"menard","kind":"main","started_at":"2026-12-05T18:02:00Z","cap_s":1200,"log":"/x/log"},
         \\{"repo":"app","kind":"ticket","ticket":3074,"started_at":null,"cap_s":600,"log":null}]}},
         \\{"id":6,"repo":"babylon","title":"F","status":"done","phase":"install_queue","phase_detail":{"gates":1,"waits_on":[
         \\{"repo":"app","kind":"ticket","ticket":3074,"started_at":null,"cap_s":600,"log":null}]}},
@@ -1410,7 +1408,7 @@ test "an install held on gates names the first one, its minutes against its cap,
     const at = tickets.epochOf("2026-12-05T18:11:30Z").?;
     collect(&b, .{}, at, .where, where_installed - 1, &found);
     try std.testing.expectEqual(@as(usize, 4), found.n);
-    try std.testing.expectEqualStrings("waits on menard's main gate \u{b7} 11 min of 20 +1 more", found.items[0].why);
+    try std.testing.expectEqualStrings("waits on menard's main gate \u{b7}  9 min of 20", found.items[0].why);
     try std.testing.expectEqualStrings("waits on #3074's gate", found.items[1].why);
     try std.testing.expectEqualStrings("waits on a hand gate", found.items[2].why);
     try std.testing.expectEqualStrings("waits on 2 gates", found.items[3].why);

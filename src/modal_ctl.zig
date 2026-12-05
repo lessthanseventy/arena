@@ -309,6 +309,13 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
         for (card.blocked_by) |id| wr.print(" #{d}", .{id}) catch {};
         head.add(.dim, "{s}", .{wr.buffered()});
     }
+    if (card.phase_detail) |detail| for (detail.waits_on) |gate| {
+        wr = .fixed(&meta);
+        wr.writeAll("waits on ") catch {};
+        gate.say(&wr);
+        if (gate.log) |log| wr.print(" \u{b7} log {s}", .{log}) catch {};
+        head.wrapped(.dim, inner, 2, "{s}", .{wr.buffered()});
+    };
     if (card.clash) |said| head.add(.warn, "◷ {s}", .{said});
     for (card.overlaps) |overlap| {
         wr = .fixed(&meta);
