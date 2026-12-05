@@ -6378,7 +6378,7 @@ const menu_effects = [_]struct { []const u8, []const []const u8 }{
     .{ "landing", &.{"landing"} },
     .{ "settings", &.{"settings"} },
     .{ "fold_side", &.{"folded"} },
-    // no gate runs on the walk's board, and the gate's session is not one the test has
+    // no gate runs on the walk's board, so g only says "no gate running"
     .{ "gate", &.{} },
 };
 
