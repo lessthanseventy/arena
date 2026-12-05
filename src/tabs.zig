@@ -1182,3 +1182,18 @@ test "a row of Making's list is idle when nothing works on it, and a gate-queued
     try std.testing.expect(queued.idle);
     try std.testing.expectEqualStrings("gate slot, 2nd", queued.state);
 }
+
+test "a gate-queued row in a batch says the batch's slot" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":2,"batch":2}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":3,"batch":2}}
+        \\],"plan":{"now":[{"ticket":2,"repo":"arena","state":"landing","stage":"queued","since":"2026-12-03T10:00:00Z"},
+        \\{"ticket":3,"repo":"arena","state":"landing","stage":"queued","since":"2026-12-03T10:00:00Z"}],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var words: Words = .{};
+    try std.testing.expectEqualStrings("gate slot, 2nd", describe(&b, entryRow(b.plan().?, 2, null), 0, &words).state);
+    try std.testing.expectEqualStrings("gate slot, 2nd", describe(&b, entryRow(b.plan().?, 3, null), 0, &words).state);
+}

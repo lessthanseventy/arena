@@ -1719,6 +1719,22 @@ test "the reviewed list is in the gate line's order, not grouped by goal" {
     try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
 }
 
+test "a later batch's head says which gate it rides in" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":2,"batch":2}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":3,"batch":2}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 1 ticket", found.items[0].head);
+    try std.testing.expectEqualStrings("arena \u{b7} rides together in the 2nd gate \u{b7} 2 tickets", found.items[1].head);
+    try std.testing.expectEqualStrings(found.items[1].head, found.items[2].head);
+}
+
 test "tickets of one batch or one gate run share a box head; every gate run and batch has one" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
