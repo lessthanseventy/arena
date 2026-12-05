@@ -720,6 +720,8 @@ fn unitsOf(b: *const tickets.Board, line: usize, found: *const Found) usize {
     const given = b.plan() orelse return found.total;
     var units: usize = found.total -| found.n;
     for (found.items[0..found.n], 0..) |e, i| {
+        // a stack's step listed under its stack from a later stage is in no batch or run of this line
+        if ((line == where_reviewed or line == where_verifying) and e.elsewhere and e.group == 0) continue;
         var first = true;
         for (found.items[0..i]) |o| {
             const same = if (line == where_reviewed or line == where_verifying)
@@ -1964,6 +1966,23 @@ test "a stack that lands each stays in its repo's batches, whoever builds it" {
     try std.testing.expectEqualStrings("babylon \u{b7} next gate \u{b7} 2 tickets", found.items[0].head);
     try std.testing.expectEqualStrings(found.items[0].head, found.items[1].head);
     try std.testing.expectEqualStrings("1 \u{b7} batch 1", found.items[0].why);
+}
+
+test "reviewed counts a stack's batch once, not its step already in a gate run" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+        \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"verifying","epic_id":20,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[]}}
+        \\],"plan":{"now":[],"next":[],"ideas":[],
+        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"each","total":2,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}]}]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    var ls: Lines = .{};
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 1), ls.items[where_reviewed].count);
 }
 
 const active_board =
