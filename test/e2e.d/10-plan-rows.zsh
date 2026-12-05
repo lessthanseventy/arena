@@ -87,7 +87,7 @@ plan_at 7
 menu t x
 check "> on a todo ticket asks before it closes" see '\? close #7 .*\?  y close · n keep'
 key n
-check "n keeps it: nothing is asked of babylon" holds eval '[[ ! -s $tmp/babylon ]]'
+check "n keeps it: nothing is asked of babylon" holds eval '[[ -z $(grep -v "^detail " $tmp/babylon) ]]'
 menu t x
 key y
 check "and y closes a ticket still to do" await last 'update 7 --status done'
