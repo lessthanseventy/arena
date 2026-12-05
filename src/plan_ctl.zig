@@ -1852,7 +1852,6 @@ pub fn planClick(app: *App, m: keys.Mouse) !void {
             .orch => try app.openDrawer(),
             .menu => app.openLeader(.root),
             .unpushed => try win_repos.open(app),
-            .claudes => try win_now.open(app),
             .decided => try win_decided.open(app),
             .machine => {},
         };

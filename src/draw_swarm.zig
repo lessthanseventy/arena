@@ -134,20 +134,19 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles) !void {
     const live = live_buf.fill(app);
     for (g.area.y..g.area.y + g.area.h) |yy| try bench.fill(w, g.area.x, yy, g.area.w, r.panel);
 
-    // the head: its name and type in words, then what is working, how many agents and what needs you
+    // the head: its name and type in words, then what is working and how many agents
     const c = swarm.counts(b, p, live);
     try draw.sayCut(w, g.area.x + 1, g.head, p.name, g.area.w / 2, r.text, r.panel, true);
     try bench.say(w, g.area.x + 2 + cellCount(p.name), g.head, p.type, r.dim, r.panel, false);
-    var segs: [3][32]u8 = undefined;
-    const words = [3][]const u8{
+    var segs: [2][32]u8 = undefined;
+    const words = [2][]const u8{
         std.fmt.bufPrint(&segs[0], "● {d} working", .{c.working}) catch "",
         std.fmt.bufPrint(&segs[1], "{d} agents", .{c.agents}) catch "",
-        std.fmt.bufPrint(&segs[2], "▲ {d} needs you", .{c.needs}) catch "",
     };
-    const nums = [3]usize{ c.working, c.agents, c.needs };
-    const inks = [3]@TypeOf(r.dim){ r.building, r.text, r.you };
+    const nums = [2]usize{ c.working, c.agents };
+    const inks = [2]@TypeOf(r.dim){ r.building, r.text };
     var x: usize = g.area.x + g.area.w -| 1;
-    var i: usize = 3;
+    var i: usize = 2;
     while (i > 0) {
         i -= 1;
         x -|= cellCount(words[i]);

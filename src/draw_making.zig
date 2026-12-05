@@ -406,8 +406,8 @@ fn goalOfEpic(given: anytype, epic: ?u32) ?usize {
 
 /// What goal `g` is doing in a few words: "2 building · 3 waiting on #2840 · next #2844".
 pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Goal, buf: []u8) []const u8 {
-    var building: usize = 0;
-    var landing: usize = 0;
+    const stage_words = [_][]const u8{ "building", "reviewing", "reviewed", "verifying", "installing" };
+    var staged: [stage_words.len]usize = @splat(0);
     var waiting: usize = 0;
     var on: ?u32 = null;
     var next: ?u32 = null;
@@ -417,7 +417,10 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
             if (item.ticket == step.ticket) break item;
         } else null;
         if (now) |item| {
-            if (std.mem.eql(u8, item.state, "landing")) landing += 1 else building += 1;
+            const word = making.nowWord(item);
+            for (stage_words, 0..) |known, i| if (std.mem.eql(u8, known, word)) {
+                staged[i] += 1;
+            };
         } else if (@import("board.zig").Wait.first(step.waits_on)) |wait| {
             waiting += 1;
             if (on == null) on = wait.ticket orelse wait.until;
@@ -431,11 +434,10 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
             if (wr.buffered().len > 0) wr.writeAll(" \u{b7} ") catch {};
         }
     }.put;
-    if (building > 0) w.print("{d} building", .{building}) catch {};
-    if (landing > 0) {
+    for (stage_words, staged) |word, n| if (n > 0) {
         sep(&w);
-        w.print("{d} landing", .{landing}) catch {};
-    }
+        w.print("{d} {s}", .{ n, word }) catch {};
+    };
     if (waiting > 0) {
         sep(&w);
         if (on) |id| w.print("{d} waiting on #{d}", .{ waiting, id }) catch {} else w.print("{d} waiting", .{waiting}) catch {};

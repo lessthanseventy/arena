@@ -294,6 +294,17 @@ pub const Scope = struct {
 };
 
 /// The steps of a ticket's way to main in the order the human chose.
+/// The stage word a ticket in `plan.now` stands at: building until it is handed to review, then the
+/// words of the where-it-is list. Past the gate, held and installing all read installing.
+pub fn nowWord(item: tickets.NowItem) []const u8 {
+    if (!std.mem.eql(u8, item.state, "landing")) return "building";
+    const stage = item.stage orelse "";
+    if (std.mem.eql(u8, stage, "reviewing") or std.mem.eql(u8, stage, "failed")) return "reviewing";
+    if (std.mem.eql(u8, stage, "queued")) return "reviewed";
+    if (std.mem.eql(u8, stage, "verifying")) return "verifying";
+    return "installing";
+}
+
 const where_labels = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing" };
 
 /// The line of what waits on the human: babylon's `needs_you` items, not tickets of the process.
@@ -2329,4 +2340,13 @@ test "a goal's building count leaves out what is held for the human or on a tick
     var ls: Lines = undefined;
     lines(&b, .{}, .goals, &ls);
     try std.testing.expectEqual(@as(usize, 1), ls.items[1].moving.?);
+}
+
+test "a ticket in plan.now is said by the where-it-is stage words, never `landing`" {
+    const word = nowWord;
+    try std.testing.expectEqualStrings("building", word(.{ .ticket = 1, .state = "building" }));
+    try std.testing.expectEqualStrings("reviewing", word(.{ .ticket = 1, .state = "landing", .stage = "reviewing" }));
+    try std.testing.expectEqualStrings("reviewed", word(.{ .ticket = 1, .state = "landing", .stage = "queued" }));
+    try std.testing.expectEqualStrings("verifying", word(.{ .ticket = 1, .state = "landing", .stage = "verifying" }));
+    try std.testing.expectEqualStrings("installing", word(.{ .ticket = 1, .state = "landing", .stage = "landing" }));
 }

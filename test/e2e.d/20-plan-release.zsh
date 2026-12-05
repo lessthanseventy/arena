@@ -11,7 +11,8 @@ $planless}
 BOARD
 key Tab
 check "Made opens with the release on its head line: its progress as N/M and P%" await shows 'R7 · open +31/44 +70%'
-check "what is left to try and in line" see '4 to try · 7 in line'
+check "what is in line, and no count of what is left to try (Made's not tried yet holds it)" see '7 in line'
+gone '4 to try'
 check "and the push is not yet, with what is left" see 'not ready to push \(13 left\)'
 check "the foot offers c to cut" see 'c cut release'
 check "and not p to push" gone 'p push'

@@ -647,19 +647,26 @@ pub fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: shee
     for (0..10) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
     try bench.say(w, rx + 1, y, bw.buffered(), draw.repoHue(r, said.repo).hue, r.panel, false);
     var count_buf: [48]u8 = undefined;
+    const stage_words = [_][]const u8{ "building", "reviewing", "reviewed", "verifying", "installing" };
+    var staged: [stage_words.len]usize = @splat(0);
     var on: usize = 0;
-    var landing: usize = 0;
     for (b.plan().?.now) |item| {
         for (goal.steps) |step| if (step.ticket == item.ticket) {
-            if (std.mem.eql(u8, item.state, "landing")) landing += 1 else on += 1;
+            const word = making.nowWord(item);
+            for (stage_words, 0..) |known, i| if (std.mem.eql(u8, known, word)) {
+                staged[i] += 1;
+                on += 1;
+            };
         };
     }
     const made = std.fmt.bufPrint(&count_buf, "{d} of {d} made", .{ goal.landed, goal.total }) catch "";
     try bench.say(w, rx + 12, y, made, if (goal.landed == goal.total) r.landed else r.dim, r.panel, false);
     if (goal.landed < goal.total) {
-        var on_buf: [48]u8 = undefined;
-        const who = if (on + landing == 0) " · no one is on it" else if (landing == 0) std.fmt.bufPrint(&on_buf, " · {d} building now", .{on}) catch "" else if (on == 0) std.fmt.bufPrint(&on_buf, " · {d} landing", .{landing}) catch "" else std.fmt.bufPrint(&on_buf, " · {d} building now · {d} landing", .{ on, landing }) catch "";
-        try draw.sayCut(w, rx + 12 + cellCount(made), y, who, inner -| (11 + cellCount(made)), if (on + landing == 0) r.dim else r.building, r.panel, false);
+        var on_buf: [96]u8 = undefined;
+        var ow: Writer = .fixed(&on_buf);
+        for (stage_words, staged) |word, n| if (n > 0) ow.print(" · {d} {s}", .{ n, word }) catch {};
+        const who = if (on == 0) " · no one is on it" else ow.buffered();
+        try draw.sayCut(w, rx + 12 + cellCount(made), y, who, inner -| (11 + cellCount(made)), if (on == 0) r.dim else r.building, r.panel, false);
     }
     y += 1;
     var used: usize = 0;

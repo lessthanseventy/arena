@@ -48,7 +48,7 @@ const plan_ctl = @import("plan_ctl.zig");
 const statusline = @import("statusline.zig");
 const making = @import("making.zig");
 
-const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [64]u8, gauge: [32]u8, release: [48]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, claudes: [24]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips, today_chips: statusline.Chips };
+const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [64]u8, gauge: [32]u8, release: [48]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips, today_chips: statusline.Chips };
 
 /// The head's pieces, in order: the restart chip, the unpushed chip (only while a release is
 /// built), auto, the machine, Your move, what is in flight, today, what was decided for the
@@ -57,10 +57,9 @@ const head_chip_restart = 0;
 const head_chip_unpushed = 1;
 const head_auto = 2;
 const head_machine = 3;
-const head_claudes = 5;
-const head_decided = 7;
-const head_orch = 8;
-const head_menu = 9;
+const head_decided = 6;
+const head_orch = 7;
+const head_menu = 8;
 
 /// The machine in words, both of one width so nothing beside it moves as its load crosses its
 /// cores; empty until the load is read. The numbers and what drives it are its peek's.
@@ -99,7 +98,7 @@ fn pausePiece(buf: []u8, pause: tickets.Pause) []const u8 {
 /// alone, cut at the edge, when none fits.
 /// Auto says its tools slots when babylon gives them and the room is there.
 const PlanHead = struct {
-    pieces: [10]struct { text: []const u8, style: vt.Style, chips: ?*const statusline.Chips = null },
+    pieces: [9]struct { text: []const u8, style: vt.Style, chips: ?*const statusline.Chips = null },
     keep: u16,
     start: usize,
     left_w: usize,
@@ -127,19 +126,17 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     const dim = ink(app, "dim", 8);
     const lead_w = cellCount(App.plan_title) + if (app.oneColumn()) cellCount(App.orch_link) + 2 else 0;
     const left_w = if (app.roles != null and app.home != null) win_scope.chipAt(app).x + win_scope.chipAt(app).room + 1 else lead_w;
-    var head: PlanHead = .{ .pieces = undefined, .keep = 0b11_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
+    var head: PlanHead = .{ .pieces = undefined, .keep = 0b1_1111_1111, .start = 0, .left_w = left_w, .lead_w = lead_w };
     // what goes first: auto's tools, then the heat chip and the CPU sparkline, then pieces
     const tries = [_]struct { tools: bool, compact: bool, keep: u16 }{
-        .{ .tools = true, .compact = false, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .compact = false, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1111_1111 },
-        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b10_0011_1111 else 0b11_1001_1111 },
-        .{ .tools = false, .compact = true, .keep = 0b10_0001_0111 },
-        .{ .tools = false, .compact = true, .keep = 0b10_0001_0100 },
-        .{ .tools = false, .compact = true, .keep = 0b10_0000_0100 },
+        .{ .tools = true, .compact = false, .keep = if (app.oneColumn()) 0b1_0001_1111 else 0b1_1111_1111 },
+        .{ .tools = false, .compact = false, .keep = if (app.oneColumn()) 0b1_0001_1111 else 0b1_1111_1111 },
+        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b1_0001_1111 else 0b1_1111_1111 },
+        .{ .tools = false, .compact = true, .keep = if (app.oneColumn()) 0b1_0001_1111 else 0b1_1101_1111 },
+        .{ .tools = false, .compact = true, .keep = 0b1_0001_0111 },
+        .{ .tools = false, .compact = true, .keep = 0b1_0001_0100 },
+        .{ .tools = false, .compact = true, .keep = 0b1_0000_0100 },
     };
-    const flying = given.now.len;
-    const claudes_text: []const u8 = std.fmt.bufPrint(&bufs.claudes, "{d} in flight", .{flying}) catch "";
     const restart_after = b.restartAfter();
     const chips = plan_ctl.machineChips(app);
     const restart_text: []const u8 = if (b.restart == null or !chips) "" else (if (restart_after.len > 0)
@@ -163,7 +160,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     for (tries) |try_| {
         const tools = try_.tools;
         // a board of an unreachable babylon is never drawn without saying so: piece 8 stays
-        head.keep = if (app.babylon_down) try_.keep | 0b01_0000_0000 else try_.keep;
+        head.keep = if (app.babylon_down) try_.keep | 0b0_1000_0000 else try_.keep;
         const plain: []const u8 = if (app.auto()) |state| (if (state.drain.on and state.drain.drained)
             std.fmt.bufPrint(&bufs.auto, "◐ drained: {s}", .{@import("text.zig").clip(state.drain.why orelse "", 24)})
         else if (state.drain.on)
@@ -207,7 +204,6 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
             .{ .text = auto, .style = if (pause != null) yours(app) else if (app.auto() != null) autoOn(app) else dim, .chips = auto_chips },
             .{ .text = machine_text, .style = if (app.load) |load| (if (load.over()) yours(app) else dim) else dim, .chips = machine_chips },
             .{ .text = std.fmt.bufPrint(&bufs.needs, "▲ {d}", .{needs_n}) catch "", .style = if (needs_n > 0) yours(app) else dim },
-            .{ .text = claudes_text, .style = if (flying > 0) .{} else dim },
             .{ .text = today_text, .style = dim, .chips = today_chips },
             .{ .text = decided_text, .style = dim },
             .{ .text = orchPiece(app, &bufs.orch), .style = dim },
@@ -222,7 +218,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
     }
     // too narrow for even that: the mark alone, right after what leads the head, cut at the board's edge
     if (app.babylon_down and head.start <= left_w) {
-        head.keep = 0b01_0000_0000;
+        head.keep = 0b0_1000_0000;
         head.start = left_w + 1;
         head.pieces[head_orch].text = @import("text.zig").clip(head.pieces[head_orch].text, app.boardW() -| head.start -| 3);
     }
@@ -326,7 +322,7 @@ fn orchPiece(app: *const App, buf: []u8) []const u8 {
 }
 
 /// What Plan's head holds at column `x`: its orchestrator state or its `≡`.
-pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claudes, machine, decided } {
+pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, machine, decided } {
     var bufs: PlanHeadBufs = undefined;
     const head = planHead(app, &bufs);
     if (head.start <= head.left_w) return null;
@@ -336,7 +332,6 @@ pub fn planHeadHit(app: *const App, x: u16) ?enum { orch, menu, unpushed, claude
         const end = at + cellCount(piece.text);
         if (x >= at and x < end) return switch (i) {
             head_chip_unpushed => .unpushed,
-            head_claudes => .claudes,
             head_machine => .machine,
             head_decided => .decided,
             head_orch => .orch,

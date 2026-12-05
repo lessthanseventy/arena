@@ -2783,7 +2783,7 @@ test "a made ticket's card lists its checks, a passed one ✓, one not right ✗
     try std.testing.expectEqualSlices(bool, &.{ true, true, true }, &said);
 }
 
-test "the head reads ▲ N, N in flight, ✓ N today, and says unpushed commits only while a release is built" {
+test "the head reads ▲ N and ✓ N today, no N in flight (Making's where it is holds it), and says unpushed commits only while a release is built" {
     const need = "{\"id\":\"push:arena:abc:0\",\"kind\":\"push\",\"ticket\":null,\"repo\":\"arena\",\"status\":true,\"text\":\"▲ arena: 3 unpushed\",\"actions\":[]}";
     const plan = "\"plan\":{\"now\":[{\"ticket\":1,\"repo\":\"arena\",\"state\":\"building\"},{\"ticket\":2,\"repo\":\"arena\",\"state\":\"building\"}],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":4,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}";
     var plain = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"needs_you\":[" ++ need ++ "]," ++ plan);
@@ -2791,10 +2791,10 @@ test "the head reads ▲ N, N in flight, ✓ N today, and says unpushed commits 
     var shot = try planGridOn(&plain, 120, .making);
     defer shot.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(shot.grid.find(0, 0, 120, "unpushed") == null);
-    try std.testing.expect(shot.grid.find(0, 0, 120, "2 in flight") != null);
-    const at_in = shot.grid.find(0, 0, 120, "2 in flight").?;
+    try std.testing.expect(shot.grid.find(0, 0, 120, "in flight") == null);
+    const at_needs = shot.grid.find(0, 0, 120, "▲ ").?;
     const at_today = shot.grid.find(0, 0, 120, "✓ 4 today").?;
-    try std.testing.expect(at_in < at_today);
+    try std.testing.expect(at_needs < at_today);
 
     var built = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"release\":{\"name\":\"r1\"},\"needs_you\":[" ++ need ++ "]," ++ plan);
     defer built.deinit();
@@ -4740,7 +4740,7 @@ test "a stack in the building list is two rows and its steps in flight under the
     defer shot.app.grab.deinit(std.testing.allocator);
     const head = anyRow(&shot.grid, "\u{25a3} #20 the stack").?;
     try std.testing.expect(shot.grid.find(head, 0, 120, "\u{25b8}") == null and shot.grid.find(head, 0, 120, "\u{25be}") == null);
-    try std.testing.expect(shot.grid.find(head + 1, 0, 120, "1 building \u{b7} 2 landing") != null);
+    try std.testing.expect(shot.grid.find(head + 1, 0, 120, "1 building \u{b7} 2 installing") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 80, "step two") != null);
     try std.testing.expect(shot.grid.find(head + 3, 0, 80, "step three") != null);
     try std.testing.expect(shot.grid.find(head + 4, 0, 80, "step four") != null);

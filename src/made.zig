@@ -24,12 +24,12 @@ const Thing = struct {
 /// The group of Made's list a landed ticket in no goal is under.
 pub const no_goal = std.math.maxInt(u32);
 
-/// The open release as Made's head says it: its progress, what is left to try, and where it stands
+/// The open release as Made's head says it: its progress, what is in line, and where it stands
 /// for a push.
 pub fn releaseWords(rel: tickets.Release, buf: []u8) []const u8 {
     var prog: [32]u8 = undefined;
     var w: std.Io.Writer = .fixed(buf);
-    w.print("{s} \u{b7} open {s} \u{b7} {d} to try \u{b7} {d} in line \u{b7} ", .{ rel.name, rel.progress(&prog), rel.to_try, rel.in_line }) catch return w.buffered();
+    w.print("{s} \u{b7} open {s} \u{b7} {d} in line \u{b7} ", .{ rel.name, rel.progress(&prog), rel.in_line }) catch return w.buffered();
     if (rel.done) w.writeAll("ready to push") catch {} else w.print("not ready to push ({d} left)", .{rel.total -| rel.landed()}) catch {};
     return w.buffered();
 }

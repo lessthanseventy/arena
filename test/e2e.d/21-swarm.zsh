@@ -27,6 +27,7 @@ key Enter
 check "the scope chip names the project" await shows '◆ bounty ▾'
 check "its head says its type in words and what works" see 'bounty +swarm.*● 1 working'
 check "the panels are made, running, needs you" see ' made .* running .* needs you '
+check "and its head does not count what needs you a second time" gone '▲ [0-9]+ needs you'
 check "and sessions under them" see ' sessions '
 check "a file at the top is its own row" see 'Next steps'
 check "a folder is a row with its count" see 'findings/matomo +2'

@@ -1,5 +1,7 @@
 # Stacks first class
 
+**Built.** Epic #2991 landed this design; the e2e section `stacks` walks it.
+
 The design for epic #2991, written in #2999. It is held to
 [the principles](~/projects/ficciones/docs/principles.md) and [what arena is](what-arena-is.md), and
 uses [the lanes doc](planning-lanes.md)'s marks: `◆` a goal, `▣ landed/steps` a stack, and the role
@@ -509,7 +511,7 @@ Lately goes (ask 301, question 1). `babylon history` keeps every event.
 **Duplicates for #3008 (step `try`) to take out by name:** the drawer's "your move" feed
 (`feed.zig`), which repeats Making's needs you and Made's to-try; the swarm head's `▲ N needs you`
 (`draw_swarm.zig`); Made's head `N to try`, which repeats `not tried yet`; the top bar's
-`N in flight`.
+`N in flight`. #3008 took out all but the feed; the feed goes with #3409.
 
 ## 7. Planning lives in Want
 
