@@ -307,7 +307,7 @@ col() { local l=$(settled | sed -n 24p); local pre=${l%%$1*}; print $(( ${#pre} 
 last() {
   [[ -f $tmp/babylon ]] || return 1
   if [[ $1 == detail\ * ]]; then grep -qxF -- "$1" $tmp/babylon; return; fi
-  [[ $(grep -v '^detail ' $tmp/babylon | tail -1) == $1 ]]
+  [[ $(grep -v '^detail \|^show ' $tmp/babylon | tail -1) == $1 ]]
 }
 first_is() { [[ $(screen | grep -oE "$1|$2" | head -1) =~ ^$1 ]] }
 plan_up='╭─ Want    ─'

@@ -1,0 +1,2 @@
+#!/bin/sh
+printf '{"id":%s,"short":"s","title":"t","comments":[{"id":5301,"line":42,"file":"lib/babylon/pipeline/review.ex","kind":"must_change","state":"open","author":"reviewer","words":"guard the empty run","answer":null,"answer_words":null,"ruling":null}],"runs":[{"run":"2026-11-24T10:00:00Z","stages":[{"name":"review","started_at":"2026-11-24T10:00:01Z","result":"request_changes","steps":[],"line":null}]}]}' "$2"

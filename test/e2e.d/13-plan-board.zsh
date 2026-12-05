@@ -60,6 +60,16 @@ key k k
 key j
 check "j picks the goal's line, the list narrowing to its tickets, each row's repo a column" see '#701 +First building +arena +[◐●○]+ Claude'
 see '#704 +Wire the lanes'
+outer resize-window -t o -x 270 -y 40
+key Enter
+check "Making's review pane beside the card reads the picked ticket's comments by file" see 'review.ex:42'
+key l
+check "l lights the pane and its foot says c closes" see 'c close'
+: >$tmp/babylon
+key c
+check "c closes the picked must-change comment, through babylon" await last 'comment-close 5301'
+key h h
+outer resize-window -t o -x 200 -y 40
 key C-Space
 check "the menu opens on the picked goal, its card first" see '◆ #600 Ship the lanes'
 see 'Its card +␣'

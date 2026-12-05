@@ -60,7 +60,7 @@ pub const Loaded = struct {
 /// What the shell wrote: a JSON array of `babylon show` answers.
 pub fn parse(gpa: std.mem.Allocator, text: []const u8, stack: bool) ?Loaded {
     var arena: std.heap.ArenaAllocator = .init(gpa);
-    const shown = std.json.parseFromSliceLeaky([]const Shown, arena.allocator(), text, .{ .ignore_unknown_fields = true }) catch {
+    const shown = std.json.parseFromSliceLeaky([]const Shown, arena.allocator(), text, .{ .ignore_unknown_fields = true, .allocate = .alloc_always }) catch {
         arena.deinit();
         return null;
     };
@@ -430,4 +430,14 @@ test "a stack's steps and a lone ticket's comments come out by file, the open mu
     try std.testing.expect(closed_at.? < general_at.?);
     try std.testing.expectEqual(Ink.warn, lines[must_at.?].ink);
     try std.testing.expectEqual(Ink.dim, lines[closed_at.?].ink);
+}
+
+test "what parse keeps does not point into the text it was given" {
+    const gpa = std.testing.allocator;
+    const text = try gpa.dupe(u8, fixture);
+    var loaded = parse(gpa, text, false).?;
+    defer loaded.deinit();
+    @memset(text, 0xff);
+    gpa.free(text);
+    try std.testing.expect(std.unicode.utf8ValidateSlice(loaded.shown[0].comments[0].words));
 }
