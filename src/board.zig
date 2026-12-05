@@ -1313,7 +1313,8 @@ pub const Board = struct {
             for (given.goals) |*goal| {
                 goal.title = try cleanLine(arena, goal.title);
                 if (goal.short) |short| goal.short = try cleanLine(arena, short);
-                const paragraph = std.mem.trim(u8, goal.body, " \r\n");
+                // Cleaned first: it drops a CRLF body's \r, so its blank line is a "\n\n" too.
+                const paragraph = std.mem.trim(u8, try cleanText(arena, goal.body), " \n");
                 goal.body = try cleanLine(arena, paragraph[0 .. std.mem.indexOf(u8, paragraph, "\n\n") orelse paragraph.len]);
                 for (goal.steps) |*step| if (step.short) |short| {
                     step.short = try cleanLine(arena, short);
@@ -1790,6 +1791,17 @@ const sample =
     \\{"id":5,"repo":null,"title":"Loose","kind":"ticket","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[],"epic_id":null,"session_note":"its session is left running: it holds #6"}
     \\]}
 ;
+
+test "a goal's body is cut to its first paragraph on one line, a CRLF body's blank line too" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"goals":[{"epic":1,"title":"g","body":"Why it is\r\nthere.\r\n\r\nNot this."},{"epic":2,"title":"h","body":"One\n\nTwo"},{"epic":3,"title":"i","body":null}]}}
+    );
+    defer b.deinit();
+    const goals = b.plan().?.goals;
+    try std.testing.expectEqualStrings("Why it is there.", goals[0].body);
+    try std.testing.expectEqualStrings("One", goals[1].body);
+    try std.testing.expectEqualStrings("", goals[2].body);
+}
 
 test "the board parses babylon's file, fields it does not draw left out" {
     var b = try Board.parse(std.testing.allocator, sample);
