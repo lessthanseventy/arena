@@ -191,6 +191,8 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
     const view = &app.home.?;
     const lanes = app.board.?.planLanes();
     const pick = kept(app, from);
+    // a board that came in while the card was held may have fewer lanes: the pick is then no lane
+    if (pick.lane >= lanes.len) return;
     const lane = lanes[pick.lane];
     switch (to) {
         .head => |over| {
