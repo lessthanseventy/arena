@@ -329,43 +329,49 @@ pub fn laneOpens(lane: tickets.Lane, index: usize) u32 {
     return if (laneItemAt(lane, index)) |item| item.ticket else lane.goal;
 }
 
-/// `pick` kept inside `lanes`, so a board that changed under it never leaves it past an edge.
-pub fn laneKept(lanes: []const tickets.Lane, pick: LanePick) LanePick {
-    if (lanes.len == 0) return .{};
-    const at = @min(pick.lane, lanes.len - 1);
-    return .{ .lane = at, .index = @min(pick.index, laneSpan(lanes[at]) - 1) };
+/// `pick` kept inside the columns, `spans` their places each (a head and then its rows), so a
+/// board that changed under it never leaves it past an edge.
+pub fn laneKept(spans: []const usize, pick: LanePick) LanePick {
+    if (spans.len == 0) return .{};
+    const at = @min(pick.lane, spans.len - 1);
+    return .{ .lane = at, .index = @min(pick.index, @max(spans[at], 1) - 1) };
 }
 
-/// The pick one place down or up its lane, stopping at the ends.
-pub fn laneStep(lanes: []const tickets.Lane, pick: LanePick, down: bool) LanePick {
-    const kept = laneKept(lanes, pick);
-    if (lanes.len == 0) return kept;
-    const last = laneSpan(lanes[kept.lane]) - 1;
+/// The pick one place down or up its column, stopping at the ends.
+pub fn laneStep(spans: []const usize, pick: LanePick, down: bool) LanePick {
+    const kept = laneKept(spans, pick);
+    if (spans.len == 0) return kept;
+    const last = @max(spans[kept.lane], 1) - 1;
     return .{ .lane = kept.lane, .index = if (down) @min(kept.index + 1, last) else kept.index -| 1 };
 }
 
-/// The pick in the lane left or right, at the same place or the last one there.
-pub fn laneSide(lanes: []const tickets.Lane, pick: LanePick, right: bool) LanePick {
-    const kept = laneKept(lanes, pick);
-    if (lanes.len == 0) return kept;
-    const to = if (right) @min(kept.lane + 1, lanes.len - 1) else kept.lane -| 1;
-    return laneKept(lanes, .{ .lane = to, .index = kept.index });
+/// The pick in the column left or right, at the same place or the last one there.
+pub fn laneSide(spans: []const usize, pick: LanePick, right: bool) LanePick {
+    const kept = laneKept(spans, pick);
+    if (spans.len == 0) return kept;
+    const to = if (right) @min(kept.lane + 1, spans.len - 1) else kept.lane -| 1;
+    return laneKept(spans, .{ .lane = to, .index = kept.index });
 }
 
-test "the lanes pick steps down a lane, stops at its ends and crosses to the lane beside at the same place" {
+test "the lanes pick steps down a column, stops at its ends and crosses to the column beside at the same place" {
     var fix = [_]tickets.LaneItem{.{ .ticket = 1 }};
     var items = [_]tickets.LaneItem{ .{ .ticket = 2 }, .{ .ticket = 3 } };
     var other = [_]tickets.LaneItem{.{ .ticket = 4 }};
     const lanes = [_]tickets.Lane{ .{ .goal = 10, .fix = &fix, .items = &items }, .{ .goal = 11, .items = &other } };
+    // a third column that is not a lane: its head and five rows
+    const spans = [_]usize{ laneSpan(lanes[0]), laneSpan(lanes[1]), 6 };
     var pick: LanePick = .{};
-    pick = laneStep(&lanes, pick, false);
+    pick = laneStep(&spans, pick, false);
     try std.testing.expectEqual(@as(usize, 0), pick.index);
-    pick = laneStep(&lanes, laneStep(&lanes, laneStep(&lanes, laneStep(&lanes, pick, true), true), true), true);
+    pick = laneStep(&spans, laneStep(&spans, laneStep(&spans, laneStep(&spans, pick, true), true), true), true);
     try std.testing.expectEqual(@as(usize, 3), pick.index);
     try std.testing.expectEqual(@as(u32, 3), laneItemAt(lanes[0], pick.index).?.ticket);
-    pick = laneSide(&lanes, pick, true);
+    pick = laneSide(&spans, pick, true);
     try std.testing.expectEqual(LanePick{ .lane = 1, .index = 1 }, pick);
-    try std.testing.expectEqual(LanePick{ .lane = 1, .index = 1 }, laneSide(&lanes, pick, true));
+    pick = laneSide(&spans, pick, true);
+    try std.testing.expectEqual(LanePick{ .lane = 2, .index = 1 }, pick);
+    try std.testing.expectEqual(LanePick{ .lane = 2, .index = 1 }, laneSide(&spans, pick, true));
+    try std.testing.expectEqual(LanePick{ .lane = 2, .index = 5 }, laneStep(&spans, .{ .lane = 2, .index = 9 }, true));
     try std.testing.expectEqual(@as(u32, 1), laneItemAt(lanes[0], 1).?.ticket);
     try std.testing.expectEqual(@as(u32, 10), laneOpens(lanes[0], 0));
     try std.testing.expectEqual(@as(u32, 2), laneOpens(lanes[0], 2));

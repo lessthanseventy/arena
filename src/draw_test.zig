@@ -3875,8 +3875,10 @@ test "a board with a project on next and no lanes draws Want as its next column,
     const row = try lanesRow(&shot.grid, "aleph · next");
     try std.testing.expect(shot.grid.find(try lanesRow(&shot.grid, "#1241"), 0, 120, "1 #1241 the page reader") != null);
     try std.testing.expect(row < try lanesRow(&shot.grid, "#1241"));
-    for ([_][]const u8{ "j", "k", "h", "l", "\r", " " }) |key| try plan_ctl.planKey(&shot.app, key);
-    try std.testing.expectEqual(sheets.LanePick{}, shot.app.home.?.lanePick());
+    try plan_ctl.planKey(&shot.app, "j");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 0, .index = 1 }, shot.app.home.?.lanePick());
+    try plan_ctl.planKey(&shot.app, "l");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 0 }, shot.app.home.?.lanePick());
 }
 
 test "on the lanes board h and l move the pick between lanes and j k down and up a lane, where no lanes keep h and l as they are" {
@@ -3901,6 +3903,92 @@ test "on the lanes board h and l move the pick between lanes and j k down and up
     defer plain.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(!draw_lanes.on(&plain.app));
     try std.testing.expect(anyRow(&plain.grid, "ideas") != null);
+    const was = plain.app.home.?.plan_pick;
     try plan_ctl.planKey(&plain.app, "l");
+    try std.testing.expect(plain.app.home.?.plan_pick != was);
     try std.testing.expectEqual(sheets.LanePick{}, plain.app.home.?.lanePick());
+}
+
+const place_board =
+    \\{"tickets":[],"backlog":[{"id":7,"repo":"arena","title":"someday card","status":"backlog"}],
+    \\"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
+    \\"plan":{"now":[],"goals":[],"next":[],
+    \\"ideas":[{"epic":300,"title":"a kept idea","state":"idea"}],
+    \\"lanes":[{"goal":20,"short":"swimlanes","title":"swimlanes","landed":0,"total":1,"fix":[],"items":[{"ticket":2873,"kind":"ticket","repo":"arena","short":"lanes model","role":"build"}]}],
+    \\"unplaced":{"arena":[{"ticket":2904,"short":"lane head click"}]}}}
+;
+
+test "the to-place column lists unplaced, ideas and backlog, each under its heading, and each row is picked by key and by click" {
+    var board = try tickets.Board.parse(std.testing.allocator, place_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    const g = shot.grid;
+    const unplaced = try lanesRow(&g, "#2904 lane head click");
+    const ideas_head = try lanesRow(&g, "ideas");
+    const idea = try lanesRow(&g, "◇ a kept idea");
+    const backlog_head = try lanesRow(&g, "backlog");
+    const backlog = try lanesRow(&g, "#7 someday card");
+    try std.testing.expect(unplaced < ideas_head and ideas_head + 1 == idea and idea < backlog_head and backlog_head + 1 == backlog);
+    const col = g.find(unplaced, 0, 120, "#2904").?;
+    try std.testing.expectEqual(col, g.find(idea, 0, 120, "◇").?);
+    try std.testing.expectEqual(col, g.find(backlog, 0, 120, "#7").?);
+
+    // columns: swimlanes (0), to place (1)
+    try plan_ctl.planKey(app, "l");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 0 }, app.home.?.lanePick());
+    try std.testing.expectEqual(@as(?u32, null), draw_lanes.opens(app, app.home.?.lanePick()));
+    const want = [_]u32{ 2904, 300, 7 };
+    for (want, 1..) |id, index| {
+        try plan_ctl.planKey(app, "j");
+        try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = index }, app.home.?.lanePick());
+        try std.testing.expectEqual(@as(?u32, id), draw_lanes.opens(app, app.home.?.lanePick()));
+    }
+    try plan_ctl.planKey(app, "j");
+    try std.testing.expectEqual(@as(usize, 3), app.home.?.lanePick().index);
+
+    try std.testing.expect(try mouse.homeMouse(app, .{ .code = 0, .x = @intCast(col + 3), .y = @intCast(idea), .release = false }));
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 2 }, app.home.?.lanePick());
+    try std.testing.expect(try mouse.homeMouse(app, .{ .code = 0, .x = @intCast(col + 3), .y = @intCast(backlog), .release = false }));
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 3 }, app.home.?.lanePick());
+
+    // x on a backlog row asks why it closes; on an idea it withdraws it
+    try plan_ctl.planKey(app, "x");
+    try std.testing.expect(app.prompt != null);
+    app.prompt = null;
+    app.normal = true;
+    app.home.?.setLanePick(.{ .lane = 1, .index = 2 });
+    try plan_ctl.planKey(app, "x");
+    try std.testing.expectEqual(@as(u32, 300), app.asking.?.id);
+}
+
+const next_board =
+    \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"},{"name":"aleph","repos":["menard"],"flow":"next"}],
+    \\"plan":{"now":[],"goals":[],"next":[
+    \\{"ticket":1241,"repo":"menard","title":"the page reader","why":"","set_by":"orchestrator","waits_on":[]},
+    \\{"ticket":1244,"repo":"menard","title":"contents page","why":"","set_by":"orchestrator","waits_on":[]}],
+    \\"lanes":[{"goal":20,"short":"swimlanes","title":"swimlanes","landed":0,"total":1,"fix":[],"items":[{"ticket":2873,"kind":"ticket","repo":"arena","short":"lanes model","role":"build"}]}]}}
+;
+
+test "a next column's rows are picked by key and click, and x asks to drop the picked one" {
+    var board = try tickets.Board.parse(std.testing.allocator, next_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    const g = shot.grid;
+    const first = try lanesRow(&g, "1 #1241");
+    const second = try lanesRow(&g, "2 #1244");
+    try std.testing.expectEqual(first + 2, second);
+    const col = g.find(first, 0, 120, "1 #1241").?;
+    try plan_ctl.planKey(app, "l");
+    try plan_ctl.planKey(app, "j");
+    try plan_ctl.planKey(app, "j");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 2 }, app.home.?.lanePick());
+    try std.testing.expectEqual(@as(?u32, 1244), draw_lanes.opens(app, app.home.?.lanePick()));
+    try std.testing.expect(try mouse.homeMouse(app, .{ .code = 0, .x = @intCast(col), .y = @intCast(first + 1), .release = false }));
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 1 }, app.home.?.lanePick());
+    try plan_ctl.planKey(app, "x");
+    try std.testing.expectEqual(@as(u32, 1241), app.asking.?.id);
 }

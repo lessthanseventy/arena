@@ -446,7 +446,6 @@ pub const HomeView = struct {
         return view.help or view.legend or view.claudes or view.decided or view.landing or view.claude != null or view.detail != null or view.item_open or view.repos or view.giving != null or view.into != null or view.settings_pick != null or view.goal_open or view.draft != null;
     }
 
-    /// The thing gone right into, while the rail is its rows.
     pub fn lanePick(view: HomeView) sheets.LanePick {
         return .{ .lane = view.lane_at, .index = view.lane_place };
     }
@@ -456,6 +455,7 @@ pub const HomeView = struct {
         view.lane_place = pick.index;
     }
 
+    /// The thing gone right into, while the rail is its rows.
     pub fn deepThing(view: HomeView) ?tabs.Deep {
         return if (view.deep) .{ .kind = view.deep_kind, .ticket = view.deep_ticket, .item = view.deep_item } else null;
     }

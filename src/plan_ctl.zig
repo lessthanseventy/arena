@@ -912,25 +912,53 @@ pub fn planKey(app: *App, key: []const u8) !void {
     }
 }
 
-/// The keys of the lanes board: `j` `k` down and up a lane, `h` `l` to the lane beside, and `⏎` or
-/// space open the picked card. Everything else is the plan's own.
+/// The keys of the lanes board: `j` `k` down and up a column, `h` `l` to the column beside, `⏎`
+/// or space open the picked card or row, and on a row of a next list `J` `K` `x` act as they do on
+/// next; on a backlog row `x` closes and on a kept idea it withdraws. Everything else is the
+/// plan's own.
 fn lanesKey(app: *App, key: []const u8) !bool {
     const view = &app.home.?;
-    const lanes = app.board.?.planLanes();
     if (view.columnOpen()) return false;
     const is = anyKey;
-    // with only next columns there is no lane to pick
-    if (lanes.len == 0) return isDown(key) or isUp(key) or is(key, &.{ "h", "l", "\r", " " });
+    var span_buf: [draw_lanes.max_cols]usize = undefined;
+    const spans = draw_lanes.spans(&app.board.?, &span_buf);
+    const pick = sheets.laneKept(spans, view.lanePick());
     if (isDown(key) or isUp(key)) {
-        view.setLanePick(sheets.laneStep(lanes, view.lanePick(), isDown(key)));
+        view.setLanePick(sheets.laneStep(spans, pick, isDown(key)));
     } else if (is(key, &.{"h"}) or is(key, &.{"l"})) {
-        view.setLanePick(sheets.laneSide(lanes, view.lanePick(), is(key, &.{"l"})));
+        view.setLanePick(sheets.laneSide(spans, pick, is(key, &.{"l"})));
     } else if (is(key, &.{ "\r", " " })) {
-        const kept = sheets.laneKept(lanes, view.lanePick());
-        _ = try app.openDetail(sheets.laneOpens(lanes[kept.lane], kept.index));
+        if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
+    } else if (is(key, &.{ "J", "K", "x" })) {
+        try sideRowKey(app, pick, key);
     } else return false;
     app.dirty = true;
     return true;
+}
+
+/// `J` `K` `x` on the board's pick. A row of a next list is moved in next, the pick going with it
+/// while its neighbour is in the same list; a backlog row asks why it closes; a kept idea is
+/// withdrawn. On a lane's card they do nothing: the invisible plan rows under the board must not
+/// take them.
+fn sideRowKey(app: *App, pick: sheets.LanePick, key: []const u8) !void {
+    const view = &app.home.?;
+    if (draw_lanes.nextAtPick(app, pick)) |at| {
+        var index = pick.index;
+        _ = try nextKey(app, at, &index, key);
+        if (index != pick.index and draw_lanes.nextAtPick(app, .{ .lane = pick.lane, .index = index }) != null) {
+            view.setLanePick(.{ .lane = pick.lane, .index = index });
+        }
+        return;
+    }
+    const row = draw_lanes.placeAtPick(app, pick) orelse return;
+    if (!anyKey(key, &.{"x"})) return;
+    switch (row.kind) {
+        .backlog => openClose(app, row.id),
+        .idea => for (app.board.?.plan().?.ideas) |idea| {
+            if (idea.epic == row.id and sheets.Sheet.ideaState(idea) == .idea) ask(app, .withdraw, idea.epic);
+        },
+        .unplaced => {},
+    }
 }
 
 fn planKeyIn(app: *App, key: []const u8) !void {

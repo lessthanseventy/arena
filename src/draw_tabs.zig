@@ -924,9 +924,18 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
     add(out, &n, "⌃space", "menu", leader_key);
     if (draw_lanes.on(app)) {
         add(out, &n, "j k", "pick", "j");
-        add(out, &n, "h l", "lane", "l");
+        add(out, &n, "h l", "column", "l");
         add(out, &n, "space", "card", " ");
         add(out, &n, "⏎", "card", "\r");
+        const at = view.lanePick();
+        if (draw_lanes.nextAtPick(app, at) != null) {
+            add(out, &n, "J K", "move", "J");
+            add(out, &n, "x", "drop", "x");
+        } else if (draw_lanes.placeAtPick(app, at)) |row| {
+            if (row.kind != .unplaced) add(out, &n, "x", if (row.kind == .backlog) "close" else "withdraw", "x");
+        }
+        if (plan_ctl.hasPanels(plan_ctl.tabShown(app))) add(out, &n, "[ ]", "repo", "]");
+        add(out, &n, "#", "refs", "#");
         return out[0..n];
     }
 
@@ -1025,6 +1034,7 @@ const leader_key = "\x00";
 /// The index in `sheet` of the rail's row drawn at (`x`, `y`).
 pub fn rowAt(app: *const App, sheet: *const sheets.Sheet, x: u16, y: u16) ?usize {
     const f = frame(app, sheet);
+    if (draw_lanes.on(app) and f.w >= 40) return null;
     if (makingLayout(app, sheet) != null or machineLayout(app, sheet) != null) return null;
     if (y <= f.y or y + 1 >= f.y + f.h or x <= f.x or x > f.x + f.rail) return null;
     const win = listed(app, sheet);
@@ -1094,8 +1104,7 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         view.setLanePick(at);
         app.dirty = true;
         if (!again) return;
-        const lane = app.board.?.planLanes()[at.lane];
-        _ = try app.openDetail(sheets.laneOpens(lane, at.index));
+        if (draw_lanes.opens(app, at)) |id| _ = try app.openDetail(id);
         return;
     }
     if (makingLayout(app, sheet)) |lay| {
