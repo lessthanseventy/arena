@@ -4620,3 +4620,15 @@ test "a stack's card draws its head, a row per step with its stage, the ride's w
     };
     try std.testing.expect(ride);
 }
+
+test "a click on a step the list does not hold leaves the stack folded as it was, and one it holds opens it and picks it" {
+    var board = try tickets.Board.parse(std.testing.allocator, stack_goals);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const folds = shot.app.folds;
+    try std.testing.expect(!try plan_ctl.pickStep(&shot.app, 999));
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&folds), std.mem.asBytes(&shot.app.folds));
+    try std.testing.expect(try plan_ctl.pickStep(&shot.app, 32));
+    try std.testing.expect(!std.mem.eql(u8, std.mem.asBytes(&folds), std.mem.asBytes(&shot.app.folds)));
+}

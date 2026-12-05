@@ -1490,17 +1490,20 @@ pub fn toggleFold(app: *App, row: sheets.Row) void {
 pub fn pickStep(app: *App, id: u32) !bool {
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
+    const before = app.folds;
     for (0..2) |_| {
-        if (!planSheet(app, &sheet)) return false;
+        if (!planSheet(app, &sheet)) break;
         for (sheet.rows[0..sheet.n]) |row| if (row.kind != .group and row.ticket == id) if (row.pick) |at| {
             view.plan_pick = at;
             app.dirty = true;
             return true;
         };
-        const head = sheet.picked(view.plan_pick) orelse return false;
-        if (head.kind != .group or head.part != 1) return false;
+        const head = sheet.picked(view.plan_pick) orelse break;
+        if (head.kind != .group or head.part != 1) break;
         toggleFold(app, head.*);
     }
+    // a list that does not hold the step keeps the fold it had
+    app.folds = before;
     return false;
 }
 
