@@ -1485,6 +1485,25 @@ pub fn toggleFold(app: *App, row: sheets.Row) void {
     app.dirty = true;
 }
 
+/// A click on a step row of a stack's card: the list picks that step, folding the stack out first
+/// when its steps are folded. False when the list has no such row.
+pub fn pickStep(app: *App, id: u32) !bool {
+    const view = &app.home.?;
+    var sheet: sheets.Sheet = undefined;
+    for (0..2) |_| {
+        if (!planSheet(app, &sheet)) return false;
+        for (sheet.rows[0..sheet.n]) |row| if (row.kind != .group and row.ticket == id) if (row.pick) |at| {
+            view.plan_pick = at;
+            app.dirty = true;
+            return true;
+        };
+        const head = sheet.picked(view.plan_pick) orelse return false;
+        if (head.kind != .group or head.part != 1) return false;
+        toggleFold(app, head.*);
+    }
+    return false;
+}
+
 /// Enter on a row of the Machine tab: an item's own action, as Needs you offers it; else its card.
 fn machineGo(app: *App, row: sheets.Row) !void {
     const b = &app.board.?;

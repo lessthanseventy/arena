@@ -4582,3 +4582,41 @@ test "the verifying list heads a together stack with one gate run, its steps und
     try std.testing.expectEqual(@as(usize, 1), heads);
     for ([_][]const u8{ "s one", "s two", "s three" }, 1..) |name, i| try std.testing.expect(shot.grid.find(head + i, 0, 68, name) != null);
 }
+
+test "a stack's card draws its head, a row per step with its stage, the ride's workers and what it waits on, and a click on a step row finds its ticket" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":21,"repo":"arena","title":"A","short":"first","status":"doing","phase":"building","claimed_at":"2026-12-05T10:00:00Z","epic_id":9},
+        \\{"id":22,"repo":"arena","title":"B","short":"second","status":"todo","phase":"up_next","blocked_by":[21],"epic_id":9}],
+        \\"plan":{"now":[{"ticket":21,"repo":"arena","state":"building","since":"2026-12-05T10:00:00Z"}],"next":[],"ideas":[],
+        \\"goals":[{"epic":9,"title":"Stack","short":"the stack","stack":"one_session","land":"together","total":2,"landed":0,
+        \\"steps":[{"state":"building","ticket":21,"short":"first"},{"state":"waiting","ticket":22,"short":"second","waits_on":[{"ticket":21}]}]}]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    app.epoch = tickets.epochOf("2026-12-05T10:05:00Z").?;
+    app.roles = bench.roles();
+    var buf: [16384]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    const rollup = @import("rollup.zig");
+    try rollup.paintStack(&app, &out, app.roles.?, board.plan().?.goals[0], 0, 0, 56, 20);
+    const g = try bench.Grid.init(out.buffered());
+    var rows: [20][64]u8 = undefined;
+    var seen: [20][]const u8 = undefined;
+    for (0..20) |y| seen[y] = g.line(&rows[y], y, 0, 56);
+    const has = struct {
+        fn at(lines: []const []const u8, y: usize, needle: []const u8) bool {
+            return std.mem.indexOf(u8, lines[y], needle) != null;
+        }
+    }.at;
+    try std.testing.expect(has(&seen, 0, "▣ #9 the stack") and has(&seen, 0, "0/2 landed"));
+    try std.testing.expect(has(&seen, 4, "#21 first") and has(&seen, 4, "building"));
+    try std.testing.expect(has(&seen, 5, "#22 second") and has(&seen, 5, "waits #21"));
+    try std.testing.expectEqual(@as(?u32, 22), rollup.stepUnder(5, 5));
+    try std.testing.expectEqual(@as(?u32, null), rollup.stepUnder(5, 0));
+    var ride = false;
+    for (0..20) |y| if (has(&seen, y, "the ride")) {
+        ride = true;
+    };
+    try std.testing.expect(ride);
+}

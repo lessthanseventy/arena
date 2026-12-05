@@ -585,7 +585,13 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     }
     if (lay.card) |card| {
         const picked: ?sheets.Row = if (deep) (if (sheet.picked(view.plan_pick)) |row| row.* else null) else null;
-        if (picked) |row| if (row.kind == .group) return rollup(app, w, r, card, row.item);
+        if (picked) |row| if (row.kind == .group) {
+            if (flight.on and given.goals[row.item].stack != null) {
+                app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
+                return flight.paintStack(app, w, r, given.goals[row.item], card.x, card.y + 1, card.w -| 1, card.h -| 2);
+            }
+            return rollup(app, w, r, card, row.item);
+        };
         const first_need: ?sheets.Row = if (found.items[0].need) |at_need| .{ .kind = .need, .ticket = b.needsYou()[at_need].ticket, .item = at_need } else null;
         const shown: sheets.Row = if (picked) |row| row else first_need orelse tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
         if (shown.ticket != null or shown.kind == .need) {

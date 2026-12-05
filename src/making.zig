@@ -383,6 +383,15 @@ fn stackEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scop
     }
 }
 
+/// The word of the line `step` is on, by the rule `stackPips` and the lists use: `landed` once it is
+/// closed, `waiting` when it is up next but a ticket holds it, else the line's own word.
+pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
+    if (!stepOpen(step)) return step.state;
+    const row = if (cardOf(b, step.ticket)) |card| rowOf(card) orelse where_up_next else where_up_next;
+    if (row == where_up_next and tickets.Wait.first(step.waits_on) != null) return "waiting";
+    return if (row < where_labels.len) where_labels[row] else "landed";
+}
+
 /// One glyph per step of a stack, in its order: `●` landed, `◐` building, `◒` in review, the gate or
 /// landing, `○` waiting; as many as fit `buf`.
 pub fn stackPips(b: *const tickets.Board, goal: tickets.Goal, buf: []u8) []const u8 {
@@ -462,7 +471,7 @@ fn inNow(given: *const tickets.Plan, ticket: u32) bool {
     return false;
 }
 
-fn cardOf(b: *const tickets.Board, id: u32) ?*const tickets.Card {
+pub fn cardOf(b: *const tickets.Board, id: u32) ?*const tickets.Card {
     for (b.cards()) |*card| if (card.id == id) return card;
     return null;
 }

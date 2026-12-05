@@ -10,6 +10,7 @@ const draw = @import("draw.zig");
 const tickets = @import("board.zig");
 const sheets = @import("plan.zig");
 const tabs = @import("tabs.zig");
+const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const app_mod = @import("app.zig");
 const Writer = std.Io.Writer;
@@ -33,6 +34,9 @@ pub const Row = struct {
     past: bool = false,
     /// The pane of the Claude that works it, on the builder's row while it builds.
     claude: ?u32 = null,
+    /// A stack's step row: the ticket it stands for, and where it stands, said at the right.
+    ticket: ?u32 = null,
+    stage: []const u8 = "",
 };
 
 /// The rows of one ticket, the text they point into, and its foot.
@@ -44,6 +48,13 @@ pub const Rows = struct {
     waits: []const u8 = "",
     /// ⏎ goes to this pane's Claude; none when it does what it does today.
     go: ?u32 = null,
+    /// A stack's card: its head `#epic name`, its pips, its tally and `landed/steps`; the first
+    /// `steps` rows are its steps, the rest the ride's workers.
+    head: []const u8 = "",
+    pips: []const u8 = "",
+    tally: []const u8 = "",
+    count: []const u8 = "",
+    steps: usize = 0,
 
     fn add(rs: *Rows, row: Row) void {
         if (rs.n == rs.items.len) return;
@@ -248,6 +259,48 @@ pub var builder_at: ?struct { x: u16, y: u16, w: u16, pane: u32 } = null;
 
 const time_w = 9;
 const name_w = 9;
+const stage_w = 12;
+
+/// One row at (`x`, `ly`) across `width` cells, and the second line under it when it has room for
+/// it (`left` rows are left from this one on, the last kept clear): how many rows it took.
+fn paintRow(app: *App, w: *Writer, r: theme.Roles, row: Row, x: u16, ly: u16, width: usize, left: usize) !usize {
+    try bench.fill(w, x, ly, width, r.panel);
+    const live = row.mark == .running;
+    const ink = if (live) r.text else r.dim;
+    const glyph_ink = switch (row.mark) {
+        .running => r.building,
+        .bad => r.failed,
+        .ok => r.landed,
+        .ahead => r.dim,
+    };
+    if (live) {
+        try bench.spin(w, x + 1, ly, app.now, app.motion, glyph_ink, r.panel);
+    } else {
+        try bench.say(w, x + 1, ly, switch (row.mark) {
+            .ok => "✓",
+            .bad => "✗",
+            else => "○",
+        }, glyph_ink, r.panel, false);
+    }
+    const right = x + width -| (draw.cellCount(row.time) + 1);
+    if (row.time.len > 0) try draw.sayCut(w, right, ly, row.time, time_w, r.dim, r.panel, false);
+    var said_x = x + 3 + name_w + 1;
+    if (row.ticket != null) {
+        // a stack's step: its name takes the room, where it stands is said at the right
+        const stage_x = x + width -| (stage_w + time_w);
+        try draw.sayCut(w, x + 3, ly, row.name, stage_x -| (x + 4), ink, r.panel, live);
+        try draw.sayCut(w, stage_x, ly, row.stage, stage_w, ink, r.panel, false);
+        said_x = x + 5;
+    } else {
+        try draw.sayCut(w, x + 3, ly, row.name, name_w, ink, r.panel, live);
+        const room = width -| (said_x - x) -| time_w;
+        try draw.sayCut(w, said_x, ly, row.said, room, ink, r.panel, live);
+    }
+    if (row.claude) |pane| builder_at = .{ .x = x, .y = ly, .w = @intCast(width), .pane = pane };
+    if (row.under.len == 0 or left <= 2) return 1;
+    try draw.sayCut(w, said_x, ly + 1, row.under, width -| (said_x - x), r.dim, r.panel, false);
+    return 2;
+}
 
 /// The rollup of `card` in the `rw` cells from column `rx` and the `body` rows from `top`.
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, card: *const tickets.Card, rx: u16, top: u16, rw: usize, body: usize) !void {
@@ -270,36 +323,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, card: *const tickets.Card, r
 
     for (rs.items[0..rs.n]) |row| {
         if (y + 1 >= body) break;
-        const ly = top + @as(u16, @intCast(y));
-        try bench.fill(w, x, ly, width, r.panel);
-        const live = row.mark == .running;
-        const ink = if (live) r.text else r.dim;
-        const glyph_ink = switch (row.mark) {
-            .running => r.building,
-            .bad => r.failed,
-            .ok => r.landed,
-            .ahead => r.dim,
-        };
-        if (live) {
-            try bench.spin(w, x + 1, ly, app.now, app.motion, glyph_ink, r.panel);
-        } else {
-            try bench.say(w, x + 1, ly, switch (row.mark) {
-                .ok => "✓",
-                .bad => "✗",
-                else => "○",
-            }, glyph_ink, r.panel, false);
-        }
-        try draw.sayCut(w, x + 3, ly, row.name, name_w, ink, r.panel, live);
-        const said_x = x + 3 + name_w + 1;
-        const room = width -| (said_x - x) -| time_w;
-        try draw.sayCut(w, said_x, ly, row.said, room, ink, r.panel, live);
-        if (row.time.len > 0) try draw.sayCut(w, x + width -| (draw.cellCount(row.time) + 1), ly, row.time, time_w, r.dim, r.panel, false);
-        if (row.claude) |pane| builder_at = .{ .x = x, .y = ly, .w = @intCast(width), .pane = pane };
-        y += 1;
-        if (row.under.len > 0 and y + 1 < body) {
-            try draw.sayCut(w, said_x, top + @as(u16, @intCast(y)), row.under, width -| (said_x - x), r.dim, r.panel, false);
-            y += 1;
-        }
+        y += try paintRow(app, w, r, row, x, top + @as(u16, @intCast(y)), width, body -| y);
     }
 
     y += 1;
@@ -314,6 +338,167 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, card: *const tickets.Card, r
         const keys_said: []const u8 = if (rs.go != null) "⏎ go to its Claude   space the ticket" else "space the ticket";
         try draw.sayCut(w, x + 1, ly, keys_said, width -| 1, r.dim, r.panel, false);
     }
+}
+
+/// What a step says it waits on: the one ticket, or how many tickets, never the first of several.
+fn blockers(rs: *Rows, step: tickets.Step) []const u8 {
+    var n: usize = 0;
+    var one: u32 = 0;
+    for (step.waits_on) |wait| if (wait.ticket orelse wait.until) |id| {
+        n += 1;
+        one = id;
+    };
+    if (n == 0) return "waiting";
+    return if (n == 1) rs.print("waits #{d}", .{one}) else rs.print("waits on {d}", .{n});
+}
+
+const ride_names = [_][]const u8{ "rebase", "review", "gate", "land", "install" };
+
+/// The rollup rows of the stack `goal` at second `epoch`: a row per step in stack order (running
+/// bright, landed and reviewed done, the rest not reached) with its stage and time, then the ride's
+/// workers read from the top step's last run, then what the stack waits on.
+pub fn stackRows(b: *const tickets.Board, goal: tickets.Goal, epoch: i64, rs: *Rows) void {
+    const eql = std.mem.eql;
+    var pips: [64]u8 = undefined;
+    rs.pips = rs.keep(making.stackPips(b, goal, &pips));
+    rs.head = rs.print("#{d} {s}", .{ goal.epic, goal.name() });
+    var landed: usize = 0;
+    var building: usize = 0;
+    var review: usize = 0;
+    var waiting: usize = 0;
+    var waits_at: ?usize = null;
+    for (goal.steps, 0..) |step, at| {
+        const word = making.stepWord(b, step);
+        const card = making.cardOf(b, step.ticket);
+        const item = nowItem(b, step.ticket);
+        const done = eql(u8, word, "landed") or eql(u8, word, "closed");
+        const live = eql(u8, word, "building") or eql(u8, word, "reviewing") or eql(u8, word, "verifying") or eql(u8, word, "installing");
+        if (done) landed += 1 else if (eql(u8, word, "building")) building += 1 else if (live or eql(u8, word, "reviewed")) review += 1 else waiting += 1;
+        if (!done and waits_at == null) waits_at = at;
+        const name = if (step.short) |s| s else if (card) |c| c.name() else "";
+        var row: Row = .{
+            .mark = if (done or eql(u8, word, "reviewed")) .ok else if (live) .running else .ahead,
+            .name = rs.print("#{d} {s}", .{ step.ticket, name }),
+            .stage = if (eql(u8, word, "waiting")) blockers(rs, step) else word,
+            .ticket = step.ticket,
+        };
+        if (live) if (card) |c| {
+            row.time = since(rs, if (eql(u8, word, "building")) c.claimed_at else c.stage_at orelse c.claimed_at, epoch);
+        };
+        if (eql(u8, word, "building")) if (item) |now_item| if (now_item.session) |session| {
+            if (session.doing) |tool| row.under = rs.keep(tool);
+        };
+        rs.add(row);
+    }
+    rs.steps = rs.n;
+    rs.count = rs.print("{d}/{d} landed", .{ landed, goal.steps.len });
+    var tally: Writer = .fixed(rs.buf[rs.used..]);
+    tally.print("{d} landed", .{landed}) catch {};
+    if (building > 0) tally.print(" \u{b7} {d} building", .{building}) catch {};
+    if (review > 0) tally.print(" \u{b7} {d} in review", .{review}) catch {};
+    if (waiting > 0) tally.print(" \u{b7} {d} waiting", .{waiting}) catch {};
+    rs.tally = tally.buffered();
+    rs.used += rs.tally.len;
+
+    if (goal.steps.len == 0) return;
+    const top_id = goal.steps[goal.steps.len - 1].ticket;
+    if (making.cardOf(b, top_id)) |top| {
+        var ride: Rows = .{};
+        rows(b, top, epoch, null, &ride);
+        for (ride.items[0..ride.n]) |row| {
+            const named = row.past or for (ride_names) |name| {
+                if (eql(u8, row.name, name)) break true;
+            } else false;
+            if (!named) continue;
+            var copy = row;
+            copy.name = if (row.past) rs.print("ride {s}", .{row.name["run ".len..]}) else rs.keep(row.name);
+            copy.said = rs.keep(row.said);
+            copy.time = rs.keep(row.time);
+            copy.under = rs.keep(row.under);
+            if (!row.past and eql(u8, row.name, "land") and goal.land != null and eql(u8, goal.land.?, "together")) copy.said = rs.print("together, {d} steps", .{goal.steps.len});
+            if (!row.past and eql(u8, row.name, "review") and row.mark == .ahead) copy.said = "the whole stack";
+            rs.add(copy);
+        }
+    }
+
+    // what the stack waits on: its first step not landed, in #2630's words
+    const at = waits_at orelse return;
+    const step = goal.steps[at];
+    if (b.plan()) |given| for (given.now, 0..) |now_item, k| {
+        if (now_item.ticket != step.ticket) continue;
+        var words: tabs.Words = .{};
+        const line = tabs.describe(b, .{ .kind = .now, .item = k, .ticket = step.ticket }, epoch, &words);
+        rs.waits = rs.print("#{d}, {s}", .{ step.ticket, line.state });
+        return;
+    };
+    rs.waits = rs.print("#{d}, {s}", .{ step.ticket, blockers(rs, step) });
+}
+
+/// Where the step rows of the stack card drawn last are, and the ticket each goes to: a click on
+/// one picks that step in the list. Set by `paintStack`, which clears it each frame.
+pub var step_at: struct { x: u16 = 0, w: u16 = 0, ys: [24]u16 = undefined, ids: [24]u32 = undefined, n: usize = 0 } = .{};
+
+/// The ticket of the step row of the stack card a press at (`x`, `y`) is on.
+pub fn stepUnder(x: u16, y: u16) ?u32 {
+    if (x < step_at.x or x >= step_at.x + step_at.w) return null;
+    for (step_at.ys[0..step_at.n], step_at.ids[0..step_at.n]) |at, id| if (at == y) return id;
+    return null;
+}
+
+/// The stack `goal`'s rollup in the `rw` cells from column `rx` and the `body` rows from `top`.
+pub fn paintStack(app: *App, w: *Writer, r: theme.Roles, goal: tickets.Goal, rx: u16, top: u16, rw: usize, body: usize) !void {
+    builder_at = null;
+    step_at.n = 0;
+    var rs: Rows = .{};
+    stackRows(&app.board.?, goal, app.epoch, &rs);
+    const x = rx + 1;
+    const width = rw -| 1;
+    var y: usize = 0;
+
+    try draw.sayCut(w, x, top, "\u{25a3}", 1, r.text, r.panel, true);
+    const count_w = draw.cellCount(rs.count) + 1;
+    try draw.sayCut(w, x + 2, top, rs.head, width -| (count_w + 3), r.text, r.panel, true);
+    try draw.sayCut(w, x + width -| count_w, top, rs.count, count_w, r.dim, r.panel, false);
+    var line: [160]u8 = undefined;
+    const sub = std.fmt.bufPrint(&line, "{s}  {s}", .{ rs.pips, rs.tally }) catch rs.tally;
+    try draw.sayCut(w, x + 2, top + 1, sub, width -| 2, r.dim, r.panel, false);
+    y = 3;
+    try draw.sayCut(w, x + 1, top + @as(u16, @intCast(y)), "steps", width -| 1, r.dim, r.panel, false);
+    y += 1;
+
+    step_at.x = x;
+    step_at.w = @intCast(width);
+    for (rs.items[0..rs.steps]) |*row| {
+        if (y + 1 >= body) break;
+        const ly = top + @as(u16, @intCast(y));
+        if (row.mark == .running and std.mem.eql(u8, row.stage, "building")) if (making.cardOf(&app.board.?, row.ticket.?)) |card| {
+            row.claude = claudeOf(app, card);
+        };
+        if (step_at.n < step_at.ys.len) {
+            step_at.ys[step_at.n] = ly;
+            step_at.ids[step_at.n] = row.ticket.?;
+            step_at.n += 1;
+        }
+        y += try paintRow(app, w, r, row.*, x, ly, width, body -| y);
+    }
+
+    y += 1;
+    if (y + 1 < body and rs.n > rs.steps) {
+        try draw.sayCut(w, x + 1, top + @as(u16, @intCast(y)), "the ride", width -| 1, r.dim, r.panel, false);
+        y += 1;
+        for (rs.items[rs.steps..rs.n]) |row| {
+            if (y + 1 >= body) break;
+            y += try paintRow(app, w, r, row, x, top + @as(u16, @intCast(y)), width, body -| y);
+        }
+    }
+    y += 1;
+    if (y + 1 < body and rs.waits.len > 0) {
+        const ly = top + @as(u16, @intCast(y));
+        try bench.say(w, x + 1, ly, "waits", r.dim, r.panel, false);
+        try draw.sayCut(w, x + 10, ly, rs.waits, width -| 10, r.text, r.panel, false);
+        y += 1;
+    }
+    if (y < body) try draw.sayCut(w, x + 1, top + @as(u16, @intCast(y)), "click a step to pick it   space the stack's card", width -| 1, r.dim, r.panel, false);
 }
 
 /// Whether a press at (`x`, `y`) is on the builder row of the rollup drawn last: the pane of the
@@ -479,4 +664,97 @@ test "a queued ticket the human holds keeps its run under way, and a review that
     try std.testing.expectEqual(Mark.ok, rs.items[0].mark);
     try std.testing.expectEqualStrings("review", rs.items[2].name);
     try std.testing.expectEqual(Mark.ok, rs.items[2].mark);
+}
+
+fn stackOf(comptime ticket: []const u8, comptime now: []const u8, comptime steps: []const u8) !tickets.Board {
+    return tickets.Board.parse(std.testing.allocator, board_head ++ ticket ++ "],\"plan\":{\"now\":[" ++ now ++ "],\"next\":[],\"ideas\":[],\"goals\":[{\"epic\":9,\"title\":\"Stack\",\"short\":\"the stack\",\"stack\":\"one_session\",\"land\":\"together\",\"total\":2,\"landed\":0,\"steps\":[" ++ steps ++ "]}]}}");
+}
+
+test "a stack in build has its building step running with its tool, the next step waiting on it, and the ride not reached" {
+    var b = try stackOf(
+        \\{"id":21,"repo":"arena","title":"A","short":"first","status":"doing","phase":"building","claimed_at":"2026-12-05T10:00:00Z","epic_id":9},
+        \\{"id":22,"repo":"arena","title":"B","short":"second","status":"todo","phase":"up_next","blocked_by":[21],"epic_id":9}
+    ,
+        \\{"ticket":21,"repo":"arena","state":"building","pane":"%12","since":"2026-12-05T10:00:00Z","session":{"state":"working","doing":"Edit draw.zig"}}
+    ,
+        \\{"state":"building","ticket":21,"short":"first"},{"state":"waiting","ticket":22,"short":"second","waits_on":[{"ticket":21}]}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    stackRows(&b, b.plan().?.goals[0], epochAt("2026-12-05T10:05:00Z"), &rs);
+    try std.testing.expectEqual(@as(usize, 2), rs.steps);
+    try std.testing.expectEqualStrings("#9 the stack", rs.head);
+    try std.testing.expectEqualStrings("0/2 landed", rs.count);
+    try std.testing.expectEqual(Mark.running, rs.items[0].mark);
+    try std.testing.expectEqualStrings("building", rs.items[0].stage);
+    try std.testing.expectEqualStrings("5m", rs.items[0].time);
+    try std.testing.expectEqualStrings("Edit draw.zig", rs.items[0].under);
+    try std.testing.expectEqual(Mark.ahead, rs.items[1].mark);
+    try std.testing.expectEqualStrings("waits #21", rs.items[1].stage);
+    try std.testing.expect(rs.n > rs.steps);
+    for (rs.items[rs.steps..rs.n]) |row| try std.testing.expectEqual(Mark.ahead, row.mark);
+    try std.testing.expectEqualStrings("#21, Claude", rs.waits);
+}
+
+test "a stack riding the gate has its landed step done and the ride's gate running, read from the top step" {
+    var b = try stackOf(
+        \\{"id":31,"repo":"arena","title":"A","short":"first","status":"done","phase":"installed","epic_id":9},
+        \\{"id":32,"repo":"arena","title":"B","short":"second","status":"review","phase":"gate_queue","phase_detail":{"place":1,"batch":1},"submitted_at":"2026-12-05T10:00:00Z","claimed_at":"2026-12-05T09:00:00Z","epic_id":9,
+        \\ "runs":[{"run":1,"stages":[
+        \\ {"name":"rebase","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:00:02Z","result":"ok"},
+        \\ {"name":"review","started_at":"2026-12-05T10:00:05Z","ended_at":"2026-12-05T10:02:00Z","result":"ok"},
+        \\ {"name":"gate","started_at":"2026-12-05T10:02:00Z","result":"running"}]}]}
+    ,
+        \\{"ticket":32,"repo":"arena","state":"landing","stage":"verifying","since":"2026-12-05T10:00:00Z"}
+    ,
+        \\{"state":"landed","ticket":31,"short":"first"},{"state":"landing","ticket":32,"short":"second"}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    stackRows(&b, b.plan().?.goals[0], epochAt("2026-12-05T10:05:00Z"), &rs);
+    try std.testing.expectEqual(Mark.ok, rs.items[0].mark);
+    try std.testing.expectEqualStrings("landed", rs.items[0].stage);
+    try std.testing.expectEqualStrings("1/2 landed", rs.count);
+    var gate: ?Row = null;
+    var land: ?Row = null;
+    for (rs.items[rs.steps..rs.n]) |row| {
+        if (std.mem.eql(u8, row.name, "gate")) gate = row;
+        if (std.mem.eql(u8, row.name, "land")) land = row;
+    }
+    try std.testing.expectEqual(Mark.running, gate.?.mark);
+    try std.testing.expectEqualStrings("together, 2 steps", land.?.said);
+}
+
+test "a stack whose step 2 was sent back shows the run sent back as a dim ride line and the step building again" {
+    var b = try stackOf(
+        \\{"id":41,"repo":"arena","title":"A","short":"first","status":"done","phase":"installed","epic_id":9},
+        \\{"id":42,"repo":"arena","title":"B","short":"second","status":"doing","phase":"building","claimed_at":"2026-12-05T09:00:00Z","epic_id":9,
+        \\ "runs":[{"run":1,"stages":[{"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:02:00Z","result":"request_changes"}]}]}
+    ,
+        \\{"ticket":42,"repo":"arena","state":"building","pane":"%3","since":"2026-12-05T10:03:00Z"}
+    ,
+        \\{"state":"landed","ticket":41,"short":"first"},{"state":"building","ticket":42,"short":"second"}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    stackRows(&b, b.plan().?.goals[0], epochAt("2026-12-05T10:05:00Z"), &rs);
+    try std.testing.expectEqual(Mark.running, rs.items[1].mark);
+    try std.testing.expectEqualStrings("building", rs.items[1].stage);
+    try std.testing.expect(rs.items[rs.steps].past);
+    try std.testing.expectEqual(Mark.bad, rs.items[rs.steps].mark);
+    try std.testing.expectEqualStrings("ride 1", rs.items[rs.steps].name);
+}
+
+test "a step with two open blockers says how many, not the first" {
+    var b = try stackOf(
+        \\{"id":51,"repo":"arena","title":"A","short":"a","status":"doing","phase":"building","epic_id":9},
+        \\{"id":52,"repo":"arena","title":"B","short":"b","status":"doing","phase":"building","epic_id":9},
+        \\{"id":53,"repo":"arena","title":"C","short":"c","status":"todo","phase":"up_next","blocked_by":[51,52],"epic_id":9}
+    , "", 
+        \\{"state":"building","ticket":51},{"state":"building","ticket":52},{"state":"waiting","ticket":53,"waits_on":[{"ticket":51},{"ticket":52}]}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    stackRows(&b, b.plan().?.goals[0], 0, &rs);
+    try std.testing.expectEqualStrings("waits on 2", rs.items[2].stage);
 }
