@@ -339,7 +339,7 @@ check "and Enter closes it with that why, through babylon" await eval 'grep -q "
 key h
 
 key BTab
-check "shift-Tab twice from Want goes to Made" see '✗ Slow redraw'
+check "shift-Tab from Want goes to Made" see '✗ Slow redraw'
 key Tab
 key Tab
 check "and Tab twice is Making again, its pick where it was left" see 'for what › tlon loose ends'
