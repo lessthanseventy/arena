@@ -3766,16 +3766,18 @@ test "the a picker draws landed/total for a goal and none for a repo's loose end
     var shot = try planGridHome(&board, 140, .{ .alone = false, .focus = .plan, .tab = .making, .into = 3 });
     defer shot.app.grab.deinit(std.testing.allocator);
     const g = shot.grid;
+    // the picker is drawn over Making, whose own rows keep their counts: look inside the picker only
+    const box = @import("win_into.zig").rect(&shot.app).?;
     var ship = false;
     var loose = false;
-    for (0..40) |y| {
-        if (g.find(y, 0, 120, "#8 Ship") != null) {
-            // the box over the list also names the goal, in its own field, without a count
-            if (g.find(y, 0, 120, "4/5") != null) ship = true;
+    for (box.y..box.y + box.h) |y| {
+        if (g.find(y, box.x, box.x + box.w, "#8 Ship") != null) {
+            ship = true;
+            try std.testing.expect(g.find(y, box.x, box.x + box.w, "4/5") != null);
         }
-        if (g.find(y, 0, 120, "#9 arena loose ends") != null) {
+        if (g.find(y, box.x, box.x + box.w, "#9 arena loose ends") != null) {
             loose = true;
-            try std.testing.expect(g.find(y, 0, 120, "2/3") == null);
+            try std.testing.expect(g.find(y, box.x, box.x + box.w, "2/3") == null);
         }
     }
     try std.testing.expect(ship and loose);
