@@ -176,6 +176,9 @@ pub const Found = struct {
     starts: bool = false,
     /// Up next's list: its goal rows say how many steps wait apart from the rows listed.
     up_next: bool = false,
+    /// A where-it-is list from building to installing that groups by goal: the stage word of its
+    /// line, which its goal rows lead with.
+    stage: []const u8 = "",
 
     pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
@@ -823,6 +826,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     }
     out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0);
     if (!out.flat) {
+        if (panel == .where and line > where_up_next and line < where_waiting) out.stage = where_labels[line];
         if (panel == .where and line == where_up_next) {
             out.up_next = true;
             out.starts = given.next.len > 0;

@@ -5313,3 +5313,27 @@ test "Made's list of one goal's untried tickets is not headed by the goal's name
         try std.testing.expectEqual(title + 1, row);
     }
 }
+
+test "Making's installing list leads a goal's line with its own stage: 2 installing · 1 building · 1 waiting on #4, not the goal's waiting alone" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Inst A","status":"review","phase":"installing","epic_id":50,"blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Inst B","status":"review","phase":"installing","epic_id":50,"blocked_by":[]},
+        \\{"id":3,"repo":"arena","title":"Build C","status":"doing","phase":"building","epic_id":50,"blocked_by":[]},
+        \\{"id":5,"repo":"arena","title":"Held D","status":"todo","phase":"up_next","epic_id":50,"blocked_by":[4]}],
+        \\"plan":{"now":[{"ticket":1,"repo":"arena","title":"Inst A","state":"installing"},{"ticket":2,"repo":"arena","title":"Inst B","state":"installing"},
+        \\{"ticket":3,"repo":"arena","title":"Build C","state":"building"}],"next":[],
+        \\"goals":[{"epic":50,"title":"Ship","total":4,"landed":0,"steps":[
+        \\{"ticket":1,"state":"installing"},{"ticket":2,"state":"installing"},{"ticket":3,"state":"building"},
+        \\{"ticket":5,"state":"waiting","waits_on":[{"ticket":4}]}]}],"ideas":[],"made":[]}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next + 5);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "2 installing \u{b7} 1 building \u{b7} 1 waiting on #4") != null);
+    try std.testing.expect(anyRow(&shot.grid, "2 installing \u{b7} 2 installing") == null);
+
+    var building = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next + 1);
+    defer building.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&building.grid, "1 building \u{b7} 2 installing \u{b7} 1 waiting on #4") != null);
+}

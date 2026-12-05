@@ -407,8 +407,9 @@ fn goalOfEpic(given: anytype, epic: ?u32) ?usize {
 /// Most blockers a goal's line names; past it the line says only how many wait.
 const max_blockers = 3;
 
-/// What goal `g` is doing in a few words: "2 building · 3 waiting on #2840 · 1 on #2851 · next #2844".
-pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Goal, buf: []u8) []const u8 {
+/// What goal `g` is doing in a few words: "2 building · 3 waiting on #2840 · 1 on #2851 · next #2844". A stage
+/// word equal to `lead` is left out, for a line that already opens with it.
+pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Goal, lead: []const u8, buf: []u8) []const u8 {
     const stage_words = [_][]const u8{ "building", "reviewing", "reviewed", "verifying", "installing" };
     var staged: [stage_words.len]usize = @splat(0);
     var waiting: usize = 0;
@@ -445,7 +446,7 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
             if (wr.buffered().len > 0) wr.writeAll(" \u{b7} ") catch {};
         }
     }.put;
-    for (stage_words, staged) |word, n| if (n > 0) {
+    for (stage_words, staged) |word, n| if (n > 0 and !std.mem.eql(u8, word, lead)) {
         sep(&w);
         w.print("{d} {s}", .{ n, word }) catch {};
     };
@@ -461,7 +462,7 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
         sep(&w);
         w.print("next #{d}", .{id}) catch {};
     }
-    if (w.buffered().len == 0) w.writeAll(if (g.landed == g.total) "all landed" else "nothing moving") catch {};
+    if (w.buffered().len == 0 and lead.len == 0) w.writeAll(if (g.landed == g.total) "all landed" else "nothing moving") catch {};
     return w.buffered();
 }
 
@@ -587,13 +588,25 @@ fn listWords(b: *const tickets.Board, found: *const making.Found, goal: u16, buf
     return w.buffered();
 }
 
-/// The line under a head: what its goal is doing, or in up next what the list shows of it.
+/// What a stage's list shows of goal `goal` and the rest of what it is doing: "2 installing · 7 waiting on #2995".
+fn stageWords(given: *const @import("board.zig").Plan, found: *const making.Found, goal: u16, buf: []u8) []const u8 {
+    var listed: usize = 0;
+    for (found.slice()) |e| listed += @intFromBool(e.goal == goal and !e.elsewhere);
+    var w: Writer = .fixed(buf);
+    w.print("{d} {s}", .{ listed, found.stage }) catch {};
+    var rest: [80]u8 = undefined;
+    const more = doing(given, given.goals[goal], found.stage, &rest);
+    if (more.len > 0) w.print(" \u{b7} {s}", .{more}) catch {};
+    return w.buffered();
+}
+
+/// The line under a head: what its goal is doing, or in a stage's list what the list shows of it.
 fn groupSub(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, goal: u16, found: *const making.Found) !void {
     const b = &app.board.?;
     const given = b.plan() orelse return;
     try bench.fill(w, x, y, width, r.panel);
     var said: [160]u8 = undefined;
-    const words = if (found.up_next) listWords(b, found, goal, &said) else doing(given, given.goals[goal], &said);
+    const words = if (found.up_next) listWords(b, found, goal, &said) else if (found.stage.len > 0) stageWords(given, found, goal, &said) else doing(given, given.goals[goal], "", &said);
     try draw.sayCut(w, x + 5, y, words, width -| 6, r.dim, r.panel, false);
 }
 
