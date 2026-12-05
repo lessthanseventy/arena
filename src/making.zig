@@ -616,6 +616,11 @@ fn repoRank(out: *const Found, from: usize, repo: []const u8) u32 {
     return 0;
 }
 
+fn listed(out: *const Found, from: usize, ticket: u32) bool {
+    for (out.items[from..out.n]) |o| if (o.ticket == ticket) return true;
+    return false;
+}
+
 /// Sets `group` and `head` on the entries from `from`: each running gate with its train, and in the
 /// reviewed list each repo's coming batch of its own gate line, a stack's queued steps as one group.
 /// The reviewed list is ordered repo by repo.
@@ -625,11 +630,14 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
         if (line == where_verifying) {
             var key = e.ticket;
             var n: usize = 1;
-            if (card.gate_run) |run| {
-                for (run.train) |t| key = @min(key, t);
-                n += run.train.len;
-            }
-            e.group = key;
+            const repo = card.repo orelse "";
+            if (card.gate_run) |run| for (run.train) |t| {
+                const mate = cardOf(b, t) orelse continue;
+                if (!std.mem.eql(u8, mate.repo orelse "", repo) or !listed(out, from, t)) continue;
+                key = @min(key, t);
+                n += 1;
+            };
+            e.group = (repoRank(out, from, repo) + 1) << 20 | (key & 0xf_ffff);
             const s = if (n == 1) "" else "s";
             e.head = if (card.gate_run) |run|
                 headFor(out, "gate run \u{b7} {d} ticket{s} \u{b7} {f}", .{ n, s, span(run.elapsed_s.run) })
@@ -1405,11 +1413,39 @@ test "tickets of one batch or one gate run share a box head; every gate run and 
     var running: Found = .{};
     collect(&b, .{}, 0, .where, where_verifying, &running);
     try std.testing.expectEqualStrings("gate run \u{b7} 2 tickets \u{b7} 5m", running.items[0].head);
-    try std.testing.expectEqual(@as(u32, 4), running.items[0].group);
+    try std.testing.expectEqual(running.items[0].group, running.items[1].group);
+    try std.testing.expect(running.items[0].group != running.items[2].group);
     try std.testing.expectEqual(@as(u32, 5), running.items[1].ticket);
     try std.testing.expectEqual(@as(u32, 6), running.items[2].ticket);
     try std.testing.expectEqualStrings("gate run \u{b7} 1 ticket \u{b7} 5s", running.items[2].head);
-    try std.testing.expectEqual(@as(u32, 6), running.items[2].group);
+}
+
+test "verifying runs of two repos each keep their own header, whatever their trains list" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":3,"repo":"babylon","title":"A","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[7,8]}},
+        \\{"id":7,"repo":"babylon","title":"B","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[3,8]}},
+        \\{"id":8,"repo":"babylon","title":"C","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[3,7]}},
+        \\{"id":9,"repo":"menard","title":"D","status":"review","phase":"verifying","gate_run":{"stage":"own","elapsed_s":{"stage":5,"run":5},"train":[3]}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_verifying, &found);
+    try std.testing.expectEqual(@as(usize, 4), found.n);
+    var babylon: u32 = 0;
+    var menard: u32 = 0;
+    for (found.items[0..found.n]) |e| {
+        if (e.ticket == 9) {
+            menard = e.group;
+            try std.testing.expectEqualStrings("gate run \u{b7} 1 ticket \u{b7} 5s", e.head);
+        } else {
+            if (babylon != 0) try std.testing.expectEqual(babylon, e.group);
+            babylon = e.group;
+            try std.testing.expectEqualStrings("gate run \u{b7} 3 tickets \u{b7} 5m", e.head);
+        }
+    }
+    try std.testing.expect(babylon != menard);
 }
 
 test "each repo's gate line is its own batches, a stack one group, and a held row says what holds it" {
