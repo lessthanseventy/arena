@@ -463,6 +463,7 @@ key Escape
 
 sed 's/{"epic":600,"title":"Ship the lanes",/{"epic":600,"title":"Ship the lanes","stack":"one_session","land":"together",/' $tmp/board.tabs >$tmp/run/babylon/board.json
 check "a stack is one row in Making's list: ▣ with its number, a pip a step and landed of steps, its steps not rows of their own" await shows '▣ #600 Ship the lanes +.*[●◐◒○]+ +1/3'
+# the step's own row (its number, then its title) is what must be gone folded, and what ⏎ shows
 gone '#704 Wire'
 key Enter
 key Enter
