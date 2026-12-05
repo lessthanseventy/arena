@@ -461,10 +461,21 @@ const Walk = struct {
         return w.scope.folds.get(treeKey(), goal.epic) orelse !w.many;
     }
 
+    fn isLane(w: *const Walk, goal: tickets.Goal) bool {
+        for (w.b.planLanes()) |lane| if (lane.goal == goal.epic) return true;
+        return false;
+    }
+
+    /// The lanes' goals first, in the lanes' order, then the rest in the plan's.
     fn tops(w: *Walk) void {
         w.n = 0;
+        for (w.b.planLanes()) |lane| if (placeOf(w.given, lane.goal)) |i| {
+            const goal = w.given.goals[i];
+            if (goal.goal == null and !isLoose(w.b, goal)) w.visit(i, 0);
+        };
         for ([_]bool{ false, true }) |loose| for (w.given.goals, 0..) |goal, i| {
             if (isLoose(w.b, goal) != loose) continue;
+            if (goal.goal == null and !loose and w.isLane(goal)) continue;
             const parent = goal.goal orelse {
                 w.visit(i, 0);
                 continue;
@@ -1765,4 +1776,47 @@ test "a ticket linked to a parent beside its child goals is counted and listed o
     collect(&b, .{}, 0, .goals, 0, &found);
     try std.testing.expectEqual(@as(usize, 2), found.n);
     for (found.items[0..found.n]) |e| try std.testing.expectEqual(@as(u16, if (e.ticket == 23) 0 else 1), e.goal);
+}
+
+/// Where a lane is, in one line: what builds or runs, what prepares, its fix, then a hold or its
+/// stop line; `clean` for a lane with no item.
+pub fn laneWhere(lane: tickets.Lane, buf: []u8) []const u8 {
+    var w: std.Io.Writer = .fixed(buf);
+    var any = false;
+    const roles = [_]struct { role: []const u8, mark: []const u8, word: []const u8 }{
+        .{ .role = "build", .mark = "◐", .word = "building" },
+        .{ .role = "reviewed", .mark = "◒", .word = "in review" },
+        .{ .role = "prepare", .mark = "◔", .word = "preparing" },
+        .{ .role = "fix", .mark = "◬", .word = "fixing" },
+    };
+    for (roles) |entry| for ([2][]tickets.LaneItem{ lane.fix, lane.items }) |part| for (part) |item| {
+        if (!std.mem.eql(u8, item.role, entry.role)) continue;
+        w.print("{s}{s} {s} #{d}", .{ if (any) " · " else "", entry.mark, entry.word, item.ticket }) catch return w.buffered();
+        any = true;
+        break;
+    };
+    for (lane.items) |item| if (std.mem.eql(u8, item.role, "held")) {
+        w.print("{s}⊘ #{d} held: {s}", .{ if (any) " · " else "", item.ticket, item.why }) catch return w.buffered();
+        any = true;
+        break;
+    };
+    if (lane.stop_after) |n| {
+        w.print("{s}stop after #{d}", .{ if (any) " · " else "", n }) catch return w.buffered();
+        any = true;
+    }
+    if (!any) w.writeAll("clean") catch {};
+    return w.buffered();
+}
+
+test "a lane says where it is: what builds, what prepares, its fix, a hold and its stop line" {
+    var items = [_]tickets.LaneItem{
+        .{ .ticket = 1, .role = "build" },
+        .{ .ticket = 2, .role = "prepare" },
+        .{ .ticket = 3, .role = "held", .why = "stop line" },
+        .{ .ticket = 4, .role = "waiting" },
+    };
+    var fix = [_]tickets.LaneItem{.{ .ticket = 9, .role = "fix" }};
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("◐ building #1 · ◔ preparing #2 · ◬ fixing #9 · ⊘ #3 held: stop line · stop after #2", laneWhere(.{ .goal = 5, .items = &items, .fix = &fix, .stop_after = 2 }, &buf));
+    try std.testing.expectEqualStrings("clean", laneWhere(.{ .goal = 5 }, &buf));
 }

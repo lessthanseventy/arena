@@ -306,3 +306,67 @@ pub fn ago(buf: []u8, since: ?[]const u8, epoch: i64) []const u8 {
     if (mins < 24 * 60) return std.fmt.bufPrint(buf, "{d}h{d:0>2}", .{ @divFloor(mins, 60), @mod(mins, 60) }) catch "";
     return std.fmt.bufPrint(buf, "{d}d", .{@divFloor(mins, 24 * 60)}) catch "";
 }
+
+/// The pick on the lanes board: a lane, and a place in it. Place 0 is the lane's head; then its
+/// fix items, then its plan items, the order the board draws them.
+pub const LanePick = struct { lane: usize = 0, index: usize = 0 };
+
+/// How many places a lane has to pick: its head, then each fix item and plan item.
+pub fn laneSpan(lane: tickets.Lane) usize {
+    return 1 + lane.fix.len + lane.items.len;
+}
+
+/// The item at place `index` of `lane`; null at the head or past its end.
+pub fn laneItemAt(lane: tickets.Lane, index: usize) ?*const tickets.LaneItem {
+    if (index == 0) return null;
+    if (index <= lane.fix.len) return &lane.fix[index - 1];
+    if (index - 1 - lane.fix.len < lane.items.len) return &lane.items[index - 1 - lane.fix.len];
+    return null;
+}
+
+/// The ticket opening the place `index` of `lane` opens: its item's, or its goal's at the head.
+pub fn laneOpens(lane: tickets.Lane, index: usize) u32 {
+    return if (laneItemAt(lane, index)) |item| item.ticket else lane.goal;
+}
+
+/// `pick` kept inside `lanes`, so a board that changed under it never leaves it past an edge.
+pub fn laneKept(lanes: []const tickets.Lane, pick: LanePick) LanePick {
+    if (lanes.len == 0) return .{};
+    const at = @min(pick.lane, lanes.len - 1);
+    return .{ .lane = at, .index = @min(pick.index, laneSpan(lanes[at]) - 1) };
+}
+
+/// The pick one place down or up its lane, stopping at the ends.
+pub fn laneStep(lanes: []const tickets.Lane, pick: LanePick, down: bool) LanePick {
+    const kept = laneKept(lanes, pick);
+    if (lanes.len == 0) return kept;
+    const last = laneSpan(lanes[kept.lane]) - 1;
+    return .{ .lane = kept.lane, .index = if (down) @min(kept.index + 1, last) else kept.index -| 1 };
+}
+
+/// The pick in the lane left or right, at the same place or the last one there.
+pub fn laneSide(lanes: []const tickets.Lane, pick: LanePick, right: bool) LanePick {
+    const kept = laneKept(lanes, pick);
+    if (lanes.len == 0) return kept;
+    const to = if (right) @min(kept.lane + 1, lanes.len - 1) else kept.lane -| 1;
+    return laneKept(lanes, .{ .lane = to, .index = kept.index });
+}
+
+test "the lanes pick steps down a lane, stops at its ends and crosses to the lane beside at the same place" {
+    var fix = [_]tickets.LaneItem{.{ .ticket = 1 }};
+    var items = [_]tickets.LaneItem{ .{ .ticket = 2 }, .{ .ticket = 3 } };
+    var other = [_]tickets.LaneItem{.{ .ticket = 4 }};
+    const lanes = [_]tickets.Lane{ .{ .goal = 10, .fix = &fix, .items = &items }, .{ .goal = 11, .items = &other } };
+    var pick: LanePick = .{};
+    pick = laneStep(&lanes, pick, false);
+    try std.testing.expectEqual(@as(usize, 0), pick.index);
+    pick = laneStep(&lanes, laneStep(&lanes, laneStep(&lanes, laneStep(&lanes, pick, true), true), true), true);
+    try std.testing.expectEqual(@as(usize, 3), pick.index);
+    try std.testing.expectEqual(@as(u32, 3), laneItemAt(lanes[0], pick.index).?.ticket);
+    pick = laneSide(&lanes, pick, true);
+    try std.testing.expectEqual(LanePick{ .lane = 1, .index = 1 }, pick);
+    try std.testing.expectEqual(LanePick{ .lane = 1, .index = 1 }, laneSide(&lanes, pick, true));
+    try std.testing.expectEqual(@as(u32, 1), laneItemAt(lanes[0], 1).?.ticket);
+    try std.testing.expectEqual(@as(u32, 10), laneOpens(lanes[0], 0));
+    try std.testing.expectEqual(@as(u32, 2), laneOpens(lanes[0], 2));
+}

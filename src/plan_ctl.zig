@@ -16,6 +16,7 @@ const grab_mod = @import("grab.zig");
 const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const draw_swarm = @import("draw_swarm.zig");
+const draw_lanes = @import("draw_lanes.zig");
 const side = @import("side.zig");
 const win_move = @import("win_move.zig");
 const win_now = @import("win_now.zig");
@@ -911,11 +912,33 @@ pub fn planKey(app: *App, key: []const u8) !void {
     }
 }
 
+/// The keys of the lanes board: `j` `k` down and up a lane, `h` `l` to the lane beside, and `⏎` or
+/// space open the picked card. Everything else is the plan's own.
+fn lanesKey(app: *App, key: []const u8) !bool {
+    const view = &app.home.?;
+    const lanes = app.board.?.planLanes();
+    if (view.columnOpen()) return false;
+    const is = anyKey;
+    // with only next columns there is no lane to pick
+    if (lanes.len == 0) return isDown(key) or isUp(key) or is(key, &.{ "h", "l", "\r", " " });
+    if (isDown(key) or isUp(key)) {
+        view.setLanePick(sheets.laneStep(lanes, view.lanePick(), isDown(key)));
+    } else if (is(key, &.{"h"}) or is(key, &.{"l"})) {
+        view.setLanePick(sheets.laneSide(lanes, view.lanePick(), is(key, &.{"l"})));
+    } else if (is(key, &.{ "\r", " " })) {
+        const kept = sheets.laneKept(lanes, view.lanePick());
+        _ = try app.openDetail(sheets.laneOpens(lanes[kept.lane], kept.index));
+    } else return false;
+    app.dirty = true;
+    return true;
+}
+
 fn planKeyIn(app: *App, key: []const u8) !void {
     app.clearSentRefused();
     const view = &app.home.?;
     const is = anyKey;
     if (draw_swarm.on(app) and try draw_swarm.key(app, key)) return;
+    if (draw_lanes.on(app) and try lanesKey(app, key)) return;
     if (try refKey(app, key)) return;
     if (is(key, &.{page_down})) return paneScroll(app, app.side_page, true);
     if (is(key, &.{page_up})) return paneScroll(app, app.side_page, false);

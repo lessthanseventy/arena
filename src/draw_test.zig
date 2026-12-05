@@ -23,6 +23,7 @@ const draw_strip = @import("draw_strip.zig");
 const draw_prompt = @import("draw_prompt.zig");
 const draw_popup = @import("draw_popup.zig");
 const draw_plan = @import("draw_plan.zig");
+const draw_lanes = @import("draw_lanes.zig");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const modal_ctl = @import("modal_ctl.zig");
@@ -3742,4 +3743,164 @@ test "a look with no doc draws its question and its reminder, not a bare \"look 
     try win_move.paint(&app, &out, bench.roles(), &sheet, sheet.span(.rail).start, 0, 0, 70, false);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "Rule on its open") != null);
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "look at:") == null);
+}
+
+const lanes_board =
+    \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena","babylon"],"flow":"lanes"},{"name":"aleph","repos":["menard"],"flow":"next"}],
+    \\"plan":{"now":[],"goals":[{"epic":20,"title":"swimlanes","short":"swimlanes","landed":3,"total":22,"steps":[]},
+    \\{"epic":1,"title":"Ficciones fixes","short":"fixes","landed":0,"total":0,"steps":[]}],
+    \\"next":[{"ticket":1241,"repo":"menard","title":"the page reader","why":"","set_by":"orchestrator","waits_on":[]}],
+    \\"lanes":[
+    \\{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"landed":0,"total":0,"items":[],"fix":[]},
+    \\{"goal":20,"short":"swimlanes","title":"swimlanes","stop_after":2890,"landed":3,"total":22,
+    \\ "fix":[{"ticket":2903,"kind":"ticket","repo":"babylon","short":"board key's name","role":"fix","stage":"fixing review of #2877"}],
+    \\ "items":[
+    \\ {"ticket":2873,"kind":"stack","repo":"babylon","short":"lanes model","role":"build","step":"2 of 5","stage":"building #2878"},
+    \\ {"ticket":2875,"kind":"stack","repo":"arena","short":"lanes Planning","role":"prepare","try_first":true,"stage":"preparing"},
+    \\ {"ticket":2890,"kind":"ticket","repo":"babylon","short":"the switch","role":"waiting"},
+    \\ {"ticket":2895,"kind":"ticket","repo":"menard","short":"in the shell","role":"held","why":"stop line"}]}],
+    \\"unplaced":{"arena":[{"ticket":2904,"short":"lane head click"}]}}}
+;
+
+/// The row of the grid that has `needle`, in the whole width.
+fn lanesRow(g: *const bench.Grid, needle: []const u8) !usize {
+    return rowWith(g, .{ .x = 0, .y = 0, .w = 120, .h = 40 }, needle) orelse error.NotDrawn;
+}
+
+test "Want on lanes draws a lane's head in its frame with its count, and the fixes lane as one clean column" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    const head = try lanesRow(&g, "◆ swimlanes");
+    const at = g.find(head, 0, 120, "◆ swimlanes").?;
+    // the head sits in the box's top border, and its count is on the same row
+    try std.testing.expectEqual(@as(u21, '╭'), g.cps[head][at - 3]);
+    try std.testing.expect(g.find(head, at, 120, "3/22 13%") != null);
+    try std.testing.expect(g.find(head, 0, at, "◆ fixes") != null);
+    const clean = try lanesRow(&g, "clean");
+    try std.testing.expect(clean > head);
+    try std.testing.expect(g.find(try lanesRow(&g, "Ficciones"), 0, 120, "on lanes · 2 lanes") != null);
+    for ([_][]const u8{ "will start", "backlog", "ideas" }) |old| try std.testing.expect(anyRow(&g, old) == null);
+}
+
+test "Want on lanes marks each card by its role, the stack's step and the try-first flag" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    const building = try lanesRow(&g, "#2873");
+    const at = g.find(building, 0, 120, "#2873").?;
+    try std.testing.expectEqual(@as(u21, '◐'), g.cps[building][at - 2]);
+    try std.testing.expect(g.find(building, at, 120, "▣ 2 of 5") != null);
+    const preparing = try lanesRow(&g, "#2875");
+    try std.testing.expectEqual(@as(u21, '◔'), g.cps[preparing][g.find(preparing, 0, 120, "#2875").? - 2]);
+    try std.testing.expect(g.find(preparing, 0, 120, "⚑") != null);
+    const held = try lanesRow(&g, "#2895");
+    try std.testing.expectEqual(@as(u21, '⊘'), g.cps[held][g.find(held, 0, 120, "#2895").? - 2]);
+    try std.testing.expect(g.find(held + 1, 0, 120, "held: stop line") != null);
+}
+
+test "Want on lanes draws the fix slot above the plan, and the stop rule after the stop item" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    const stop_line = try lanesRow(&g, "stop after #2890");
+    const fix_rule = try lanesRow(&g, "┄ fix ┄");
+    const fix_card = try lanesRow(&g, "#2903");
+    const plan_rule = try lanesRow(&g, "┄ plan ┄");
+    try std.testing.expect(stop_line < fix_rule and fix_rule < fix_card and fix_card < plan_rule);
+    try std.testing.expectEqual(@as(u21, '◬'), g.cps[fix_card][g.find(fix_card, 0, 120, "#2903").? - 2]);
+    const stop_rule = try lanesRow(&g, "╌ stop ╌");
+    try std.testing.expect(stop_rule > try lanesRow(&g, "#2890") and stop_rule < try lanesRow(&g, "#2895"));
+}
+
+test "Want on lanes draws a project on next as a column after the lanes, and the unplaced as the last" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    const next_row = try lanesRow(&g, "aleph · next");
+    try std.testing.expectEqual(@as(u21, '╭'), g.cps[next_row][g.find(next_row, 0, 120, "aleph · next").? - 2]);
+    try std.testing.expect(g.find(try lanesRow(&g, "Ficciones"), 0, 120, "▸ aleph · next") == null);
+
+    var few = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"},{"name":"aleph","repos":["menard"],"flow":"next"}],
+        \\"plan":{"now":[],"goals":[],"next":[
+        \\{"ticket":1241,"repo":"menard","title":"the page reader","set_by":"orchestrator"},
+        \\{"ticket":1244,"repo":"menard","title":"a contents page","set_by":"orchestrator"}],
+        \\"lanes":[{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"items":[],"fix":[]},
+        \\{"goal":20,"short":"swimlanes","title":"swimlanes","items":[{"ticket":2873,"repo":"arena","short":"lanes model","role":"build"}],"fix":[]}]}}
+    );
+    defer few.deinit();
+    var two = try planGridOn(&few, 120, .want);
+    defer two.app.grab.deinit(std.testing.allocator);
+    const row = try lanesRow(&two.grid, "aleph · next");
+    try std.testing.expectEqual(@as(u21, '╭'), two.grid.cps[row][two.grid.find(row, 0, 120, "aleph · next").? - 2]);
+    const first = try lanesRow(&two.grid, "#1241");
+    try std.testing.expect(two.grid.find(first, 0, 120, "1 #1241 the page reader") != null);
+    try std.testing.expect(two.grid.find(try lanesRow(&two.grid, "#1244"), 0, 120, "2 #1244") != null);
+}
+
+test "Making's for what says where a lane is, after its goal's name" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    const row = try lanesRow(&g, "swimlanes");
+    try std.testing.expect(g.find(row, 0, 120, "◐ building #2873") != null);
+    // the lanes' order, the fixes lane first though its goal is last among the plan's
+    const fixes = try lanesRow(&g, "fixes");
+    try std.testing.expect(fixes < row);
+    try std.testing.expect(g.find(fixes, 0, 120, "clean") != null);
+}
+
+test "a board with a project on next and no lanes draws Want as its next column, and its keys move nothing" {
+    const next_only =
+        \\{"tickets":[],"projects":[{"name":"aleph","repos":["menard"],"flow":"next"}],
+        \\"plan":{"now":[],"goals":[],"next":[{"ticket":1241,"repo":"menard","title":"the page reader","set_by":"orchestrator"}],"lanes":[]}}
+    ;
+    var board = try tickets.Board.parse(std.testing.allocator, next_only);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(draw_lanes.on(&shot.app));
+
+    const row = try lanesRow(&shot.grid, "aleph · next");
+    try std.testing.expect(shot.grid.find(try lanesRow(&shot.grid, "#1241"), 0, 120, "1 #1241 the page reader") != null);
+    try std.testing.expect(row < try lanesRow(&shot.grid, "#1241"));
+    for ([_][]const u8{ "j", "k", "h", "l", "\r", " " }) |key| try plan_ctl.planKey(&shot.app, key);
+    try std.testing.expectEqual(sheets.LanePick{}, shot.app.home.?.lanePick());
+}
+
+test "on the lanes board h and l move the pick between lanes and j k down and up a lane, where no lanes keep h and l as they are" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    try plan_ctl.planKey(app, "l");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 0 }, app.home.?.lanePick());
+    try plan_ctl.planKey(app, "j");
+    try plan_ctl.planKey(app, "j");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 2 }, app.home.?.lanePick());
+    try plan_ctl.planKey(app, "h");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 0, .index = 0 }, app.home.?.lanePick());
+    try plan_ctl.planKey(app, "k");
+    try std.testing.expectEqual(sheets.LanePick{ .lane = 0, .index = 0 }, app.home.?.lanePick());
+
+    var none = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"plan\":{\"now\":[],\"goals\":[],\"next\":[],\"lanes\":[]}}");
+    defer none.deinit();
+    var plain = try planGridOn(&none, 120, .want);
+    defer plain.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(!draw_lanes.on(&plain.app));
+    try std.testing.expect(anyRow(&plain.grid, "ideas") != null);
+    try plan_ctl.planKey(&plain.app, "l");
+    try std.testing.expectEqual(sheets.LanePick{}, plain.app.home.?.lanePick());
 }

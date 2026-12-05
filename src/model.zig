@@ -388,6 +388,9 @@ pub const HomeView = struct {
     /// back.
     tab: tabs.Tab = .making,
     want_pick: usize = 0,
+    /// The pick on the lanes board, which Want draws when babylon sends lanes.
+    lane_at: usize = 0,
+    lane_place: usize = 0,
     making_pick: usize = 0,
     made_pick: usize = 0,
     lately_pick: usize = 0,
@@ -444,6 +447,15 @@ pub const HomeView = struct {
     }
 
     /// The thing gone right into, while the rail is its rows.
+    pub fn lanePick(view: HomeView) sheets.LanePick {
+        return .{ .lane = view.lane_at, .index = view.lane_place };
+    }
+
+    pub fn setLanePick(view: *HomeView, pick: sheets.LanePick) void {
+        view.lane_at = pick.lane;
+        view.lane_place = pick.index;
+    }
+
     pub fn deepThing(view: HomeView) ?tabs.Deep {
         return if (view.deep) .{ .kind = view.deep_kind, .ticket = view.deep_ticket, .item = view.deep_item } else null;
     }

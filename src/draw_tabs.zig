@@ -20,6 +20,7 @@ const plan_ctl = @import("plan_ctl.zig");
 const draw_making = @import("draw_making.zig");
 const making = @import("making.zig");
 const draw_machine = @import("draw_machine.zig");
+const draw_lanes = @import("draw_lanes.zig");
 const machine = @import("machine.zig");
 const actions = @import("actions.zig");
 const App = app_mod.App;
@@ -172,6 +173,11 @@ pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.La
     return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app, &need));
 }
 
+/// The frame's interior, where the lanes board is drawn.
+fn lanesArea(f: Frame) sheets.Rect {
+    return .{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 };
+}
+
 /// Machine's panels, where the frame is wide and tall enough to hold them, as Making's.
 pub fn machineLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_machine.Layout {
     if (app.home == null or plan_ctl.tabShown(app) != .machine or listed(app, sheet) != .rail) return null;
@@ -261,6 +267,7 @@ fn tabFrame(app: *App, w: *Writer, r: theme.Roles, sheet: *const sheets.Sheet, v
         if (cut.len == told.len) try bench.say(w, (end - 2) -| cellCount(told), f.y + f.h - 1, told, r.text, r.panel, false);
     }
 
+    if (draw_lanes.on(app) and f.w >= 40) return draw_lanes.paint(app, w, r, lanesArea(f));
     if (panels) |lay| return draw_making.paint(app, w, r, lay, sheet);
     if (machine_panels) |lay| return draw_machine.paint(app, w, r, lay, sheet);
 
@@ -915,6 +922,13 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
         }
     }.one;
     add(out, &n, "⌃space", "menu", leader_key);
+    if (draw_lanes.on(app)) {
+        add(out, &n, "j k", "pick", "j");
+        add(out, &n, "h l", "lane", "l");
+        add(out, &n, "space", "card", " ");
+        add(out, &n, "⏎", "card", "\r");
+        return out[0..n];
+    }
 
     if (view.deep) add(out, &n, "←", "back", "h");
     if (picked) |row| {
@@ -1073,6 +1087,16 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         const press = keybar.pressAt("", keysOf(app, sheet.picked(view.plan_pick), view.*, &key_list), m.x - f.x - 2) orelse return;
         if (std.mem.eql(u8, press, leader_key)) return app.openLeader(.root);
         return plan_ctl.planKey(app, press);
+    }
+    if (draw_lanes.on(app) and f.w >= 40) {
+        const at = draw_lanes.pickAt(app, lanesArea(f), m.x, m.y) orelse return;
+        const again = std.meta.eql(view.lanePick(), at);
+        view.setLanePick(at);
+        app.dirty = true;
+        if (!again) return;
+        const lane = app.board.?.planLanes()[at.lane];
+        _ = try app.openDetail(sheets.laneOpens(lane, at.index));
+        return;
     }
     if (makingLayout(app, sheet)) |lay| {
         _ = try draw_making.click(app, sheet, lay, m);

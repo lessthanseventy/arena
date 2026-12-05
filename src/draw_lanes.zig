@@ -1,0 +1,586 @@
+//! Want's body for a project on lanes: every lane a column side by side, each a box with its head,
+//! stop line, fix slot and dense cards; the fixes lane pinned at the left, the unplaced work and
+//! a project on next as columns after the lanes, and the picked item's detail under them.
+const std = @import("std");
+const theme = @import("theme.zig");
+const color = @import("color.zig");
+const bench = @import("parts.zig");
+const app_mod = @import("app.zig");
+const tickets = @import("board.zig");
+const sheets = @import("plan.zig");
+const draw = @import("draw.zig");
+const text_mod = @import("text.zig");
+const App = app_mod.App;
+const Writer = std.Io.Writer;
+const Lane = tickets.Lane;
+const LaneItem = tickets.LaneItem;
+
+/// A lane's width, and a narrower screen's wider one: fewer lanes fit, so each reads better.
+const lane_w = 39;
+const lane_w_narrow = 44;
+const narrow_below = 150;
+/// The fixes lane's width while it holds nothing.
+const clean_w = 14;
+const gap = 1;
+const max_cols = 32;
+
+pub const ColKind = enum { lane, next, place };
+pub const Col = struct { kind: ColKind, at: usize, x: usize, w: usize };
+
+pub const Geo = struct {
+    cols: [max_cols]Col = undefined,
+    n: usize = 0,
+    /// The row the lanes' boxes start on, and their height.
+    top: usize = 0,
+    h: usize = 0,
+    /// The detail band: its first row and height; none when the frame is too short.
+    band_y: usize = 0,
+    band_h: usize = 0,
+    x: usize = 0,
+    w: usize = 0,
+    y: usize = 0,
+    /// How many columns the frame holds in all, and the first and last shown of them.
+    all: usize = 0,
+    first: usize = 0,
+    after: usize = 0,
+
+    fn add(g: *Geo, col: Col) void {
+        if (g.n < g.cols.len) {
+            g.cols[g.n] = col;
+            g.n += 1;
+        }
+    }
+};
+
+/// Whether the plan shows the lanes board: Want's tab, not gone into a thing, with lanes sent or
+/// a project on next that has a list.
+pub fn on(app: *const App) bool {
+    const view = app.home orelse return false;
+    const b = if (app.board) |*b| b else return false;
+    if (view.tab != .want or view.deep) return false;
+    var nexts: [8]usize = undefined;
+    return b.planLanes().len > 0 or nextProjects(b, &nexts) > 0;
+}
+
+fn laneW(width: usize) usize {
+    return if (width < narrow_below) lane_w_narrow else lane_w;
+}
+
+fn colWidth(lanes: []const Lane, kind: ColKind, at: usize, width: usize) usize {
+    if (kind == .lane and lanes[at].fixes and lanes[at].items.len + lanes[at].fix.len == 0) return clean_w;
+    return laneW(width);
+}
+
+/// The projects not on lanes that have a next list: each is a column after the lanes.
+fn nextProjects(b: *const tickets.Board, out: []usize) usize {
+    var n: usize = 0;
+    const given = b.plan() orelse return 0;
+    for (b.projects(), 0..) |pr, i| {
+        if (pr.inLanes() or pr.kept() or pr.repos.len == 0) continue;
+        if (nextOf(given, pr, null) == 0) continue;
+        if (n < out.len) {
+            out[n] = i;
+            n += 1;
+        }
+    }
+    return n;
+}
+
+fn nextOf(given: *const tickets.Plan, pr: tickets.Project, nth: ?usize) usize {
+    var seen: usize = 0;
+    for (given.next) |item| {
+        const repo = item.repo orelse continue;
+        const mine = for (pr.repos) |r| {
+            if (std.mem.eql(u8, r, repo)) break true;
+        } else false;
+        if (!mine) continue;
+        if (nth) |want| if (seen == want) return item.ticket;
+        seen += 1;
+    }
+    return if (nth == null) seen else 0;
+}
+
+/// Where the columns go in the frame's interior `area`, the pick's lane kept in view by scrolling
+/// whole lanes. Nothing but moving the pick to a lane past the edge scrolls them.
+pub fn geo(app: *const App, area: sheets.Rect, pick: sheets.LanePick) Geo {
+    const b = &app.board.?;
+    const lanes = b.planLanes();
+    var g: Geo = .{ .x = area.x, .y = area.y, .w = area.w };
+    const width: usize = area.w;
+    const band: usize = if (width < narrow_below) 13 else 14;
+    g.band_h = if (area.h >= band + 12) band else 0;
+    g.top = area.y + 1;
+    g.band_y = area.y + area.h - g.band_h;
+    g.h = (if (g.band_h > 0) g.band_y -| 1 else area.y + area.h) -| g.top;
+
+    var cols: [max_cols]Col = undefined;
+    var n: usize = 0;
+    for (lanes, 0..) |lane, i| {
+        _ = lane;
+        if (n < cols.len) {
+            cols[n] = .{ .kind = .lane, .at = i, .x = 0, .w = colWidth(lanes, .lane, i, width) };
+            n += 1;
+        }
+    }
+    var projects: [8]usize = undefined;
+    for (projects[0..nextProjects(b, &projects)]) |p| if (n < cols.len) {
+        cols[n] = .{ .kind = .next, .at = p, .x = 0, .w = laneW(width) };
+        n += 1;
+    };
+    if (n < cols.len) {
+        cols[n] = .{ .kind = .place, .at = 0, .x = 0, .w = laneW(width) };
+        n += 1;
+    }
+    g.all = n;
+
+    const pinned: usize = if (lanes.len > 0 and lanes[0].fixes) 1 else 0;
+    const kept = sheets.laneKept(lanes, pick);
+    var first: usize = pinned;
+    while (true) {
+        var x: usize = area.x + 1;
+        var seen_pick = false;
+        for (cols[0..n], 0..) |col, i| {
+            if (i >= pinned and i < first) continue;
+            if (x + col.w > area.x + width) break;
+            x += col.w + gap;
+            if (col.kind == .lane and col.at == kept.lane) seen_pick = true;
+        }
+        if (seen_pick or lanes.len == 0 or first + 1 >= n) {
+            break;
+        }
+        first += 1;
+    }
+    g.first = first;
+    var x: usize = area.x + 1;
+    for (cols[0..n], 0..) |col, i| {
+        if (i >= pinned and i < first) continue;
+        if (x + col.w > area.x + width) break;
+        var c = col;
+        c.x = x;
+        g.add(c);
+        x += col.w + gap;
+        g.after = i + 1;
+    }
+    return g;
+}
+
+const Mark = struct { glyph: []const u8, ink: color.RGB };
+
+fn roleMark(r: theme.Roles, role: []const u8) Mark {
+    const is = std.mem.eql;
+    if (is(u8, role, "build")) return .{ .glyph = "◐", .ink = r.building };
+    if (is(u8, role, "prepare")) return .{ .glyph = "◔", .ink = r.building };
+    if (is(u8, role, "fix")) return .{ .glyph = "◬", .ink = r.failed };
+    if (is(u8, role, "held")) return .{ .glyph = "⊘", .ink = r.dim };
+    if (is(u8, role, "landed")) return .{ .glyph = "●", .ink = r.landed };
+    if (is(u8, role, "waiting")) return .{ .glyph = "○", .ink = r.queued };
+    return .{ .glyph = "◒", .ink = r.checking };
+}
+
+fn doingWords(item: LaneItem, buf: []u8) []const u8 {
+    const is = std.mem.eql;
+    if (is(u8, item.role, "held")) return std.fmt.bufPrint(buf, "held: {s}", .{item.why}) catch "held";
+    if (item.stage) |stage| if (stage.len > 0) return stage;
+    if (is(u8, item.role, "build")) return "building";
+    if (is(u8, item.role, "prepare")) return "preparing";
+    if (is(u8, item.role, "fix")) return "fixing";
+    if (is(u8, item.role, "waiting")) return "waiting";
+    if (is(u8, item.role, "landed")) return "landed";
+    return "in review";
+}
+
+fn laneName(lanes: []const Lane, goal: u32) []const u8 {
+    for (lanes) |lane| if (lane.goal == goal) return lane.name();
+    return "";
+}
+
+const Extra = struct { text: []const u8, ink: enum { wait, seam, dim } };
+
+/// The `k`th line under a card's two: a wait on another lane, one waiting on it, a seam, or the
+/// note that its files are unknown; null past the last.
+fn extraLine(lanes: []const Lane, lane_i: usize, item: LaneItem, k: usize, buf: []u8) ?Extra {
+    var at: usize = 0;
+    for (item.waits_on) |wait| {
+        if (at == k) return .{ .text = std.fmt.bufPrint(buf, "▸ waits #{d} ◆ {s}", .{ wait.ticket, laneName(lanes, wait.goal) }) catch "", .ink = .wait };
+        at += 1;
+    }
+    for (lanes, 0..) |lane, li| {
+        if (li == lane_i) continue;
+        for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |other| for (other.waits_on) |wait| {
+            if (wait.ticket != item.ticket) continue;
+            if (at == k) return .{ .text = std.fmt.bufPrint(buf, "◂ #{d} waits on it ◆ {s}", .{ other.ticket, lane.name() }) catch "", .ink = .dim };
+            at += 1;
+        };
+    }
+    for (item.seams) |seam| {
+        if (at == k) {
+            const file: []const u8 = if (seam.files.len > 0) seam.files[0] else "";
+            if (seam.files.len > 1) return .{ .text = std.fmt.bufPrint(buf, "⚠ seam #{d} {s} +{d}", .{ seam.ticket, file, seam.files.len - 1 }) catch "", .ink = .seam };
+            return .{ .text = std.fmt.bufPrint(buf, "⚠ seam #{d} {s}", .{ seam.ticket, file }) catch "", .ink = .seam };
+        }
+        at += 1;
+    }
+    if (item.files_unknown and at == k) return .{ .text = "? files unknown", .ink = .dim };
+    return null;
+}
+
+fn cardHeight(lanes: []const Lane, lane_i: usize, item: LaneItem) usize {
+    var buf: [160]u8 = undefined;
+    var k: usize = 0;
+    while (extraLine(lanes, lane_i, item, k, &buf) != null) k += 1;
+    return 2 + k;
+}
+
+fn flat(lane: Lane) bool {
+    return lane.fixes;
+}
+
+/// Where place `index` (1 and up) of lane `lane_i` is in its box's body, counted from the body's
+/// first row, and how many rows it takes.
+fn place(lanes: []const Lane, lane_i: usize, index: usize) struct { off: usize, h: usize } {
+    const lane = lanes[lane_i];
+    var off: usize = if (flat(lane)) 0 else 2;
+    var at: usize = 1;
+    for (lane.fix) |item| {
+        const h = cardHeight(lanes, lane_i, item);
+        if (at == index) return .{ .off = off, .h = h };
+        off += h;
+        at += 1;
+    }
+    if (!flat(lane)) off += 1;
+    for (lane.items) |item| {
+        const h = cardHeight(lanes, lane_i, item);
+        if (at == index) return .{ .off = off, .h = h };
+        off += h;
+        at += 1;
+        if (lane.stop_after == item.ticket) off += 1;
+    }
+    return .{ .off = off, .h = 0 };
+}
+
+/// How far a lane's body is scrolled so its pick shows: none unless the pick is lower than the body.
+fn bodyTop(lanes: []const Lane, pick: sheets.LanePick, lane_i: usize, body: usize) usize {
+    if (pick.lane != lane_i or pick.index == 0) return 0;
+    const at = place(lanes, lane_i, pick.index);
+    return (at.off + at.h) -| body;
+}
+
+fn laneProject(app: *const App) []const u8 {
+    const b = &app.board.?;
+    for (b.projects()) |pr| if (pr.inLanes() and !pr.computer) return pr.name;
+    return "";
+}
+
+fn percent(landed: u32, total: u32) u32 {
+    return if (total == 0) 0 else landed * 100 / total;
+}
+
+/// The lanes board in the frame's interior `area`.
+pub fn paint(app: *App, w: *Writer, r: theme.Roles, area: sheets.Rect) !void {
+    const view = app.home.?;
+    const b = &app.board.?;
+    const lanes = b.planLanes();
+    const pick = sheets.laneKept(lanes, view.lanePick());
+    const g = geo(app, area, pick);
+    const focused = !app.columnFocused();
+    for (area.y..area.y + area.h) |yy| try bench.fill(w, area.x, yy, area.w, r.panel);
+
+    var head: [160]u8 = undefined;
+    const said = if (lanes.len == 0)
+        "on next"
+    else
+        std.fmt.bufPrint(&head, "{s} · on lanes · {d} lanes", .{ laneProject(app), lanes.len }) catch "";
+    try draw.sayCut(w, area.x + 1, area.y, said, area.w -| 2, r.text, r.panel, false);
+    var range: [64]u8 = undefined;
+    var lo: usize = lanes.len;
+    var hi: usize = 0;
+    for (g.cols[0..g.n]) |col| if (col.kind == .lane) {
+        lo = @min(lo, col.at);
+        hi = @max(hi, col.at);
+    };
+    var more_buf: [96]u8 = undefined;
+    if (lanes.len > 0) {
+        const ranged = std.fmt.bufPrint(&range, "lanes {d}–{d} of {d}{s}", .{ lo + 1, hi + 1, lanes.len, if (g.after < g.all) moreWords(app, g, &more_buf) else "" }) catch "";
+        try bench.say(w, area.x + area.w -| 1 -| text_mod.cells(ranged), area.y, ranged, r.dim, r.panel, false);
+    }
+
+    for (g.cols[0..g.n]) |col| switch (col.kind) {
+        .lane => try paintLane(app, w, r, g, col, lanes, pick, focused),
+        .next => try paintNext(app, w, r, g, col),
+        .place => try paintPlace(app, w, r, g, col),
+    };
+    if (g.band_h > 0 and lanes.len > 0) try paintBand(app, w, r, g, lanes, pick);
+}
+
+/// What is past the right edge, named: the next lane, a project's next list, or the unplaced.
+fn moreWords(app: *const App, g: Geo, buf: []u8) []const u8 {
+    const b = &app.board.?;
+    const lanes = b.planLanes();
+    var shown: usize = 0;
+    for (g.cols[0..g.n]) |col| shown = @max(shown, @intFromBool(col.kind == .lane) * (col.at + 1));
+    if (shown < lanes.len) return std.fmt.bufPrint(buf, "   ▸ {s}", .{lanes[shown].name()}) catch "";
+    var nexts: [8]usize = undefined;
+    const n = nextProjects(b, &nexts);
+    for (nexts[0..n]) |p| {
+        const hidden = for (g.cols[0..g.n]) |col| {
+            if (col.kind == .next and col.at == p) break false;
+        } else true;
+        if (hidden) return std.fmt.bufPrint(buf, "   ▸ {s} · next", .{b.projects()[p].name}) catch "";
+    }
+    return "   ▸ to place";
+}
+
+fn box(w: *Writer, x: usize, y: usize, width: usize, h: usize, edge: color.RGB, bg: color.RGB) !void {
+    try bench.say(w, x, y, "╭", edge, bg, false);
+    try draw.repeat(w, x + 1, y, "─", width -| 2, edge, bg);
+    try bench.say(w, x + width - 1, y, "╮", edge, bg, false);
+    for (y + 1..y + h - 1) |yy| {
+        try bench.say(w, x, yy, "│", edge, bg, false);
+        try bench.say(w, x + width - 1, yy, "│", edge, bg, false);
+    }
+    try bench.say(w, x, y + h - 1, "╰", edge, bg, false);
+    try draw.repeat(w, x + 1, y + h - 1, "─", width -| 2, edge, bg);
+    try bench.say(w, x + width - 1, y + h - 1, "╯", edge, bg, false);
+}
+
+fn rule(w: *Writer, x: usize, y: usize, width: usize, glyph: []const u8, label: []const u8, ink: color.RGB, bg: color.RGB) !void {
+    var buf: [96]u8 = undefined;
+    const line = std.fmt.bufPrint(&buf, "{s} {s} ", .{ glyph, label }) catch return;
+    try bench.say(w, x, y, line, ink, bg, false);
+    try draw.repeat(w, x + text_mod.cells(line), y, glyph, width -| text_mod.cells(line), ink, bg);
+}
+
+fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []const Lane, pick: sheets.LanePick, focused: bool) !void {
+    _ = app;
+    const lane = lanes[col.at];
+    const picked_lane = pick.lane == col.at;
+    const edge = if (picked_lane and focused) r.text else r.dim;
+    const x = col.x;
+    const inner = col.w -| 2;
+    try box(w, x, g.top, col.w, g.h, edge, r.panel);
+
+    // the head in the frame: ◆ and the short name, then landed/total and the percent
+    const head_bg = if (picked_lane and pick.index == 0) (if (focused) r.pick else r.raised) else r.panel;
+    var count: [32]u8 = undefined;
+    const counts = if (clean(lane)) std.fmt.bufPrint(&count, "{d}/{d}", .{ lane.landed, lane.total }) catch "" else std.fmt.bufPrint(&count, " {d}/{d} {d}% ", .{ lane.landed, lane.total, percent(lane.landed, lane.total) }) catch "";
+    if (clean(lane)) {
+        try bench.say(w, x + 1, g.top, "─", edge, r.panel, false);
+        try draw.sayCut(w, x + 2, g.top, " ◆ fixes ", inner -| 2, r.text, head_bg, true);
+        try bench.say(w, x + 1, g.top + 1, " ", r.dim, r.panel, false);
+        try draw.sayCut(w, x + 2, g.top + 1, counts, inner -| 1, r.dim, r.panel, false);
+        try draw.sayCut(w, x + 2, g.top + 2, "clean", inner -| 1, r.dim, r.panel, false);
+        return;
+    }
+    const counts_w = text_mod.cells(counts);
+    if (picked_lane and pick.index == 0 and focused) try bench.say(w, x + 1, g.top, "▌", r.accent, head_bg, true);
+    var title_buf: [96]u8 = undefined;
+    const title = std.fmt.bufPrint(&title_buf, " ◆ {s} ", .{lane.name()}) catch "";
+    try draw.sayCut(w, x + 2, g.top, title, inner -| counts_w -| 5, r.text, head_bg, true);
+    try bench.say(w, x + col.w - 3 - counts_w, g.top, counts, r.text, r.panel, false);
+
+    const body_y = g.top + 1;
+    const body_h = g.h -| 2;
+    const top = bodyTop(lanes, pick, col.at, body_h);
+    const cx = x + 1;
+    const cw = inner;
+    // a row of the body at `off` is drawn when it is in the scrolled window
+    const row_at = struct {
+        fn y(off: usize, scrolled: usize, by: usize, bh: usize) ?usize {
+            if (off < scrolled or off - scrolled >= bh) return null;
+            return by + off - scrolled;
+        }
+    }.y;
+    if (!flat(lane)) {
+        if (row_at(0, top, body_y, body_h)) |yy| {
+            var stop: [48]u8 = undefined;
+            const said_stop = if (lane.stop_after) |n| std.fmt.bufPrint(&stop, " stop after #{d}", .{n}) catch "" else " no stop line";
+            try draw.sayCut(w, cx, yy, said_stop, cw, if (lane.stop_after != null) r.text else r.dim, r.panel, false);
+        }
+        if (row_at(1, top, body_y, body_h)) |yy| try rule(w, cx + 1, yy, cw - 2, "┄", if (lane.fix.len == 0) "fix · none" else "fix", r.dim, r.panel);
+    }
+    var index: usize = 1;
+    for (lane.fix) |item| {
+        const at = place(lanes, col.at, index);
+        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, focused);
+        index += 1;
+    }
+    if (!flat(lane)) {
+        const off = if (lane.fix.len > 0) place(lanes, col.at, lane.fix.len).off + place(lanes, col.at, lane.fix.len).h else 2;
+        if (row_at(off, top, body_y, body_h)) |yy| try rule(w, cx + 1, yy, cw - 2, "┄", "plan", r.dim, r.panel);
+    }
+    for (lane.items) |item| {
+        const at = place(lanes, col.at, index);
+        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, focused);
+        if (lane.stop_after == item.ticket) if (row_at(at.off + at.h, top, body_y, body_h)) |yy| try rule(w, cx + 1, yy, cw - 2, "╌", "stop", r.dim, r.panel);
+        index += 1;
+    }
+}
+
+fn clean(lane: Lane) bool {
+    return lane.fixes and lane.items.len + lane.fix.len == 0;
+}
+
+fn paintCard(w: *Writer, r: theme.Roles, lanes: []const Lane, lane_i: usize, item: LaneItem, x: usize, width: usize, body_y: usize, body_h: usize, off: usize, top: usize, picked: bool, focused: bool) !void {
+    const h = cardHeight(lanes, lane_i, item);
+    var line: usize = 0;
+    while (line < h) : (line += 1) {
+        if (off + line < top or off + line - top >= body_h) continue;
+        const yy = body_y + off + line - top;
+        const bg = if (picked) (if (focused) r.pick else r.raised) else r.panel;
+        try bench.fill(w, x, yy, width, bg);
+        if (picked and focused) try bench.say(w, x, yy, "▌", r.accent, bg, true);
+        if (line == 0) {
+            const mark = roleMark(r, item.role);
+            try bench.say(w, x + 1, yy, mark.glyph, mark.ink, bg, false);
+            var right_buf: [32]u8 = undefined;
+            var right: []const u8 = "";
+            if (std.mem.eql(u8, item.kind, "stack")) right = std.fmt.bufPrint(&right_buf, "▣ {s}", .{item.step orelse ""}) catch "";
+            const flag: []const u8 = if (item.try_first) "⚑ " else "";
+            const right_w = text_mod.cells(right) + text_mod.cells(flag);
+            const hue = draw.repoHue(r, item.repo).hue;
+            var id: [16]u8 = undefined;
+            const id_said = std.fmt.bufPrint(&id, "#{d}", .{item.ticket}) catch "";
+            try bench.say(w, x + 3, yy, id_said, hue, bg, false);
+            const name_x = x + 4 + text_mod.cells(id_said);
+            try draw.sayCut(w, name_x, yy, item.name(), width -| (name_x - x) -| right_w -| 2, r.text, bg, false);
+            if (flag.len > 0) try bench.say(w, x + width -| right_w -| 1, yy, flag, r.you, bg, true);
+            if (right.len > 0) try bench.say(w, x + width -| text_mod.cells(right) -| 1, yy, right, r.dim, bg, false);
+        } else if (line == 1) {
+            const hue = draw.repoHue(r, item.repo).hue;
+            try draw.sayCut(w, x + 3, yy, item.repo, width -| 4, hue, bg, false);
+            var words: [160]u8 = undefined;
+            try draw.sayCut(w, x + 4 + text_mod.cells(item.repo), yy, doingWords(item, &words), width -| (5 + text_mod.cells(item.repo)), r.dim, bg, false);
+        } else {
+            var buf: [160]u8 = undefined;
+            const extra = extraLine(lanes, lane_i, item, line - 2, &buf) orelse continue;
+            const ink = switch (extra.ink) {
+                .wait => r.queued,
+                .seam => r.you,
+                .dim => r.dim,
+            };
+            try draw.sayCut(w, x + 3, yy, extra.text, width -| 4, ink, bg, false);
+        }
+    }
+}
+
+fn paintNext(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col) !void {
+    const b = &app.board.?;
+    const given = b.plan().?;
+    const p = b.projects()[col.at];
+    try box(w, col.x, g.top, col.w, g.h, r.dim, r.panel);
+    var title: [96]u8 = undefined;
+    const said = std.fmt.bufPrint(&title, "{s} · next", .{p.name}) catch "";
+    try draw.sayCut(w, col.x + 2, g.top, said, col.w -| 8, r.text, r.panel, true);
+    const n = nextOf(given, p, null);
+    var count: [16]u8 = undefined;
+    const counted = std.fmt.bufPrint(&count, "{d}", .{n}) catch "";
+    try bench.say(w, col.x + col.w - 2 - text_mod.cells(counted), g.top, counted, r.dim, r.panel, false);
+    var y = g.top + 1;
+    for (0..n) |i| {
+        if (y + 2 > g.top + g.h - 1) break;
+        const ticket = nextOf(given, p, i);
+        const item = for (given.next) |it| {
+            if (it.ticket == ticket) break it;
+        } else continue;
+        var line: [160]u8 = undefined;
+        const row = std.fmt.bufPrint(&line, "{d} #{d} {s}", .{ i + 1, item.ticket, item.name() }) catch "";
+        try draw.sayCut(w, col.x + 2, y, row, col.w -| 4, r.text, r.panel, false);
+        const hue = draw.repoHue(r, item.repo).hue;
+        try draw.sayCut(w, col.x + 5, y + 1, item.repo orelse "", col.w -| 7, hue, r.panel, false);
+        y += 2;
+    }
+}
+
+fn paintPlace(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col) !void {
+    const given = app.board.?.plan().?;
+    try box(w, col.x, g.top, col.w, g.h, r.dim, r.panel);
+    var total: usize = 0;
+    for (given.unplaced.map.values()) |list| total += list.len;
+    var count: [16]u8 = undefined;
+    const counted = std.fmt.bufPrint(&count, "{d}", .{total}) catch "";
+    try draw.sayCut(w, col.x + 2, g.top, "to place", col.w -| 8, r.text, r.panel, true);
+    try bench.say(w, col.x + col.w - 2 - text_mod.cells(counted), g.top, counted, r.dim, r.panel, false);
+    var y = g.top + 1;
+    const last = g.top + g.h - 1;
+    if (y < last) try draw.sayCut(w, col.x + 2, y, "unplaced · in no lane", col.w -| 4, r.dim, r.panel, false);
+    y += 1;
+    for (given.unplaced.map.keys(), given.unplaced.map.values()) |repo, list| {
+        for (list) |item| {
+            if (y >= last) return;
+            var line: [160]u8 = undefined;
+            const row = std.fmt.bufPrint(&line, "#{d} {s}", .{ item.ticket, item.short orelse item.title }) catch "";
+            try draw.sayCut(w, col.x + 2, y, row, col.w -| 4 -| text_mod.cells(repo) -| 1, r.text, r.panel, false);
+            try bench.say(w, col.x + col.w - 2 - text_mod.cells(repo), y, repo, draw.repoHue(r, repo).hue, r.panel, false);
+            y += 1;
+        }
+    }
+}
+
+fn paintBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane, pick: sheets.LanePick) !void {
+    _ = app;
+    const lane = lanes[pick.lane];
+    const x = g.x + 1;
+    const width = g.w -| 2;
+    try box(w, x, g.band_y, width, g.band_h, r.dim, r.panel);
+    var title_buf: [160]u8 = undefined;
+    var t: []const u8 = "";
+    var lines: [10][160]u8 = undefined;
+    var n: usize = 0;
+    const put = struct {
+        fn one(store: *[10][160]u8, at: *usize, comptime fmt: []const u8, args: anytype) void {
+            if (at.* == store.len) return;
+            _ = std.fmt.bufPrint(&store[at.*], fmt ++ "\x00", args) catch return;
+            at.* += 1;
+        }
+    }.one;
+    if (sheets.laneItemAt(lane, pick.index)) |item| {
+        t = std.fmt.bufPrint(&title_buf, "{s} #{d} {s} ─ in ◆ {s}", .{ if (std.mem.eql(u8, item.kind, "stack")) "▣" else "▪", item.ticket, item.name(), lane.name() }) catch "";
+        put(&lines, &n, "repo      {s}", .{item.repo});
+        put(&lines, &n, "goal      ◆ #{d} {s}   {d}/{d}", .{ lane.goal, lane.name(), lane.landed, lane.total });
+        put(&lines, &n, "role      {s} · {s}{s}", .{ item.role, item.stage orelse "", if (item.step != null) " · step " else "" });
+        if (item.step) |s| put(&lines, &n, "steps     {s}", .{s});
+        for (item.waits_on) |wait| put(&lines, &n, "waits     #{d} ◆ {s}", .{ wait.ticket, laneName(lanes, wait.goal) });
+        for (item.seams) |seam| put(&lines, &n, "seams     #{d} {d} shared file(s)", .{ seam.ticket, seam.files.len });
+        if (item.why.len > 0) put(&lines, &n, "why       {s}", .{item.why});
+        if (item.try_first) put(&lines, &n, "try first on", .{});
+    } else {
+        t = std.fmt.bufPrint(&title_buf, "◆ {s} {d}/{d}", .{ lane.name(), lane.landed, lane.total }) catch "";
+        put(&lines, &n, "{s}", .{lane.title});
+        if (lane.stop_after) |s| put(&lines, &n, "stop      after #{d}", .{s}) else put(&lines, &n, "stop      none", .{});
+        var counts: [4]usize = @splat(0);
+        for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |it| {
+            const is = std.mem.eql;
+            if (is(u8, it.role, "build")) counts[0] += 1 else if (is(u8, it.role, "prepare")) counts[1] += 1 else if (is(u8, it.role, "held")) counts[3] += 1 else counts[2] += 1;
+        };
+        put(&lines, &n, "items     {d} building · {d} preparing · {d} waiting · {d} held", .{ counts[0], counts[1], counts[2], counts[3] });
+    }
+    var tbuf: [160]u8 = undefined;
+    const tt = std.fmt.bufPrint(&tbuf, " {s} ", .{t}) catch "";
+    try draw.sayCut(w, x + 2, g.band_y, tt, width -| 4, r.text, r.panel, true);
+    for (lines[0..n], 0..) |*line, i| {
+        if (i + 2 >= g.band_h) break;
+        try draw.sayCut(w, x + 2, g.band_y + 1 + i, std.mem.sliceTo(line, 0), width -| 4, r.text, r.panel, false);
+    }
+}
+
+/// The lane place under (`x`, `y`) on the board: a head, or a card, by the rows `paintLane` drew.
+pub fn pickAt(app: *const App, area: sheets.Rect, x: u16, y: u16) ?sheets.LanePick {
+    const b = &app.board.?;
+    const lanes = b.planLanes();
+    const pick = sheets.laneKept(lanes, app.home.?.lanePick());
+    const g = geo(app, area, pick);
+    for (g.cols[0..g.n]) |col| {
+        if (col.kind != .lane or x < col.x or x >= col.x + col.w) continue;
+        if (y < g.top or y >= g.top + g.h) return null;
+        if (y == g.top) return .{ .lane = col.at, .index = 0 };
+        const lane = lanes[col.at];
+        const top = bodyTop(lanes, pick, col.at, g.h -| 2);
+        const row = y - g.top - 1 + top;
+        for (1..sheets.laneSpan(lane)) |index| {
+            const at = place(lanes, col.at, index);
+            if (row >= at.off and row < at.off + at.h) return .{ .lane = col.at, .index = index };
+        }
+        return null;
+    }
+    return null;
+}

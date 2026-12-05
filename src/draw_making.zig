@@ -685,6 +685,19 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         const ink = if (line.count == 0 and line.moving == null) r.dim else hue;
         const indent = @as(usize, line.depth) * 2;
         label_room -|= indent;
+        var lane_said = false;
+        if (panel == .goals and line.depth == 0 and !line.parent) if (line.epic) |epic| for (app.board.?.planLanes()) |lane| if (lane.goal == epic) {
+            // a lane's row says where it is, after its name
+            var where_buf: [200]u8 = undefined;
+            const words = making.laneWhere(lane, &where_buf);
+            const name_w = @min(cellCount(line.label), label_room * 2 / 5);
+            if (label_room >= 40) {
+                try draw.sayCut(w, inner_x + 2 + indent, y, line.label, name_w, ink, bg, true);
+                try draw.sayCut(w, inner_x + 4 + indent + name_w, y, words, label_room -| (name_w + 4), r.dim, bg, false);
+                lane_said = true;
+            }
+        };
+        if (lane_said) continue;
         if (line.parent) {
             try bench.say(w, inner_x + 2 + indent, y, if (line.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
             try draw.sayCut(w, inner_x + 4 + indent, y, line.label, label_room -| 2, ink, bg, false);
