@@ -652,7 +652,8 @@ pub const Goal = struct {
     goal: ?u32 = null,
     children: []u32 = &.{},
     repo: ?[]const u8 = null,
-    /// `one_session` or `per_step` when the goal is a stack, null when it is not.
+    /// Who builds the stack (`team`, `one_session`, `auto`, `per_step`), null when the goal is not one;
+    /// how it lands is `land`.
     stack: ?[]const u8 = null,
     /// `together` or `each` when the goal is a stack: whether its steps land as one train or one by one.
     land: ?[]const u8 = null,
