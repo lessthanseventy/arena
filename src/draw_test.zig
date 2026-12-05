@@ -637,7 +637,7 @@ test "a card's popup in Workbench's look: a window with its ✕, the title whole
     try eq(r.raised, (try bench.probe(drawn, options[1].x, options[1].y)).bg);
 }
 
-test "an interview's card in Workbench lights each question's picked option once, the recommended until another is picked, and names the pick" {
+test "an interview's card in Workbench shows the focused question's options, lights the picked one, the recommended until another is picked, and counts the change" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     defer app.grab.deinit(std.testing.allocator);
     app.term_w = 100;

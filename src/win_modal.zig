@@ -502,7 +502,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     }
     var ask_buf: [32]u8 = undefined;
     var asking_buf: [240]u8 = undefined;
-    const hint = if (plan_ctl.askingText(app, &asking_buf)) |question| question else if (card) |it| (if (app.home.?.reopening) (std.fmt.bufPrint(&ask_buf, " reopen #{d}? y/n ", .{it.id}) catch " reopen? y/n ") else if (modal_ctl.questionsOf(app, it) != null) " h l question \u{b7} 1-9 pick \u{b7} R all recommended \u{b7} w words " else if (it.status != .done) " j k scroll " else if (folded) " space more " else " space less ") else " j k scroll ";
+    const hint = if (plan_ctl.askingText(app, &asking_buf)) |question| question else if (card) |it| (if (app.home.?.reopening) (std.fmt.bufPrint(&ask_buf, " reopen #{d}? y/n ", .{it.id}) catch " reopen? y/n ") else if (modal_ctl.questionsOf(app, it) != null) " h l question \u{b7} 1-9 pick \u{b7} \u{23ce} next \u{b7} R all recommended \u{b7} w words " else if (it.status != .done) " j k scroll " else if (folded) " space more " else " space less ") else " j k scroll ";
     if (end + cellCount(hint) < rect.x + rect.w - 2) try bench.say(w, end, foot, hint, r.dim, r.panel, false);
 }
 
