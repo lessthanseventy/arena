@@ -247,12 +247,6 @@ pub const Session = struct {
     /// `@arena_column` in tmux, so it stays off them after arena restarts.
     column: bool = false,
 
-    /// babylon's own session, where its pipeline runs gates: kept last, off the lists and the
-    /// agents, and reached from the board.
-    pub fn gate(s: *const Session) bool {
-        return std.mem.eql(u8, s.name, "babylon-gate");
-    }
-
     /// An orchestrator's session, the machine-wide `orchestrator` (`babylon orchestrator` starts
     /// it) or a project's `orchestrator-<project>`: kept off the lists with the gate.
     pub fn orchestrator(s: *const Session) bool {
@@ -275,7 +269,7 @@ pub const Session = struct {
     }
 
     pub fn unlisted(s: *const Session) bool {
-        return s.gate() or s.orchestrator() or s.column;
+        return s.orchestrator() or s.column;
     }
 
     pub fn focused(s: *const Session) ?*Window {

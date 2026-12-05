@@ -2979,12 +2979,16 @@ pub const App = struct {
         _ = try app.openText(id, "gate", true);
     }
 
-    /// The gate's modal on the run in progress, or the gate's session while none shows one.
+    /// The gate's modal on the run in progress; with none, the foot says so.
     pub fn gateModal(app: *App) !void {
         var runs: [1]*const tickets.Card = undefined;
         const b = if (app.board) |*b| b else return;
         if (b.running(&runs) > 0) return app.openGate(runs[0].id);
-        try app.toGate();
+        app.clearReportSaid();
+        app.report_said = try app.gpa.dupe(u8, "no gate running");
+        app.report_failed = false;
+        app.report_until = app.now + copied_ms;
+        app.dirty = true;
     }
 
     fn openText(app: *App, id: u32, comptime cmd: []const u8, gate: bool) !bool {
@@ -3659,12 +3663,6 @@ pub const App = struct {
         view.back = null;
     }
 
-    fn toGate(app: *App) !void {
-        const at = app.gateSession() orelse return;
-        try app.closeBoard();
-        try app.sessionTo(at);
-    }
-
     /// To the orchestrator, started first when it is not running and gone to once its session shows.
     fn toOrchestrator(app: *App) !void {
         if (app.orchestratorSession()) |at| {
@@ -3801,7 +3799,7 @@ pub const App = struct {
     };
 
     /// What a modal button does when pressed.
-    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, take_all, claude, whole_log, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no, reopen_ask: u8, refs, answer: [2]u8, send_answers };
+    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, take_all, claude, whole_log, watch, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no, reopen_ask: u8, refs, answer: [2]u8, send_answers };
 
     /// A button of the modal frame, where it is drawn and clicked: 0-based. It reads ` key label `.
     pub const ModalButton = struct {
@@ -4215,12 +4213,6 @@ pub const App = struct {
         var n: usize = 0;
         while (n < app.sessions.items.len and !app.sessions.items[n].unlisted()) n += 1;
         return n;
-    }
-
-    /// Where babylon's session is, when it is there.
-    pub fn gateSession(app: *const App) ?usize {
-        for (app.listedSessions()..app.sessions.items.len) |i| if (app.sessions.items[i].gate()) return i;
-        return null;
     }
 
     /// Where the orchestrator's session is, when it is running: the focused card's project's own,

@@ -470,6 +470,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
         const all = [_]ModalButton{
             .{ .action = .{ .gate_step = null }, .key = "Tab", .label = "step", .x = 0, .y = foot },
             .{ .action = .whole_log, .key = "L", .label = "whole log", .x = 0, .y = foot },
+            .{ .action = .watch, .key = "w", .label = "watch", .x = 0, .y = foot },
             .{ .action = .ticket, .key = "t", .label = "ticket", .x = 0, .y = foot },
             .{ .action = .bump, .key = "u", .label = "bump", .x = 0, .y = foot },
             .{ .action = .withdraw, .key = "W", .label = "withdraw", .x = 0, .y = foot },
@@ -1023,6 +1024,7 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
         },
         .gate_step => |at| view.gate_pick = at orelse if (view.gate_pick) |now| (if (now + 1 < app_mod.gate_stages.len) now + 1 else 0) else 0,
         .whole_log => try ticketWindow(app, "babylon gate {d} | less", .{view.detail orelse return}),
+        .watch => try ticketWindow(app, "env -u TMUX tmux -L babylon attach -r -t babylon-gate", .{}),
         .ticket => _ = try app.openDetail(view.detail orelse return),
         .bump => try app.tellBabylon("babylon bump {d}", .{view.detail orelse return}),
         .withdraw => if (view.withdrawing) {
@@ -1135,6 +1137,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     if (view.gate) {
         if (is(key, &.{"\t"})) return pressModal(app, .{ .gate_step = null });
         if (is(key, &.{"L"})) return pressModal(app, .whole_log);
+        if (is(key, &.{"w"})) return pressModal(app, .watch);
         if (is(key, &.{"t"})) return pressModal(app, .ticket);
         if (is(key, &.{"u"})) return pressModal(app, .bump);
         if (is(key, &.{"W"})) {

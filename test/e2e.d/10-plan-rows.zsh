@@ -106,23 +106,21 @@ check "and its holder's state" see 'its Claude: '
 key Enter
 check "and ⏎ in it opens the Claude holding it in the middle column" await shows 'esc back   i type   d changes   PgUp PgDn scroll'
 key Escape
-inner new-session -d -s babylon-gate -n gate sh
 plan_at 7
 menu b g
-check "g on Plan shows the gate" see '╭─ 1 gate '
-plan_home
+check "g on Plan with no gate running says so, and opens nothing" see 'no gate running'
 board_json <<'BOARD'
 {"tickets":[{"id":21,"repo":"arena","title":"Running","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"reviewing","stage":"reviewing"},{"id":22,"repo":"arena","title":"Waiting","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"gate_queue","stage":"queued"}],"plan":{"now":[{"ticket":21,"repo":"arena","title":"Running","state":"landing","stage":"reviewing","since":"2026-11-24T10:00:00Z"},{"ticket":22,"repo":"arena","title":"Waiting","state":"landing","stage":"queued","place":1,"since":"2026-11-24T10:00:00Z"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
-see 'reviewing +1'
 plan_at 21
+see '◆ #21 · arena'
 menu b g
 check "g on Plan with a run in progress opens the gate's modal on it" see '╭─ gate · #21 '
 check "its stages with their marks and times" see '✓ rebase +ok +4s'
 check "the failed one's result" see '✗ gate +failed +1m 58s'
 check "and its failing output under them" see '│ expected 1, found 0 +│'
 check "and what is queued behind it" see 'queued behind it: #22 arena'
-check "with its keys in the foot" see '╰─ Tab step ─ L whole log ─ t ticket ─ u bump ─ W withdraw ─ q close'
+check "with its keys in the foot" see '╰─ Tab step ─ L whole log ─ w watch ─ t ticket ─ u bump ─ W withdraw ─ q close'
 key Tab
 key Tab
 key Tab
@@ -142,6 +140,8 @@ key u
 check "u bumps it through babylon" await last 'bump 21'
 key q
 key q
+key M-b
+plan_home
 check "the head says what holds the gate slot, and for how long" see 'gate #21 reviewing'
 plan_at 22
 : >$tmp/babylon
@@ -199,6 +199,5 @@ key Enter
 starting() { [[ -f $tmp/babylon && $(tail -1 $tmp/babylon) == orchestrator ]] }
 check "o on Plan opens the drawer, and ⏎ in it starts the orchestrator when it is not running" await starting
 key M-h
-inner kill-session -t '=babylon-gate'
 await in_session alpha
 leave "plan rows"

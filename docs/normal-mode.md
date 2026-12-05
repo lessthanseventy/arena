@@ -140,7 +140,7 @@ popup, `g` its gate run, and `q` `Esc` close.
 
 ### The gate's modal
 
-`j` `k` scroll the output, `L` the whole log in a window of its own, `t` the ticket's modal,
+`j` `k` scroll the output, `L` the whole log in a window of its own, `w` watch the gate itself (read-only, on babylon's own tmux server), `t` the ticket's modal,
 `u` bump it up the queue and `W` withdraw it (after asking). These are `babylon bump` and
 `babylon withdraw`. `q` `Esc` close.
 
@@ -305,7 +305,7 @@ as on the picked card.
         │ Result: 205 passed                                                               │
         │                                                                                  │
         │ queued behind it: #391 menard, #402 arena                                        │
-        ╰─ L whole log  t ticket  u bump  W withdraw  j k scroll  q close ─────────────────╯
+        ╰─ L whole log  w watch  t ticket  u bump  W withdraw  j k scroll  q close ─────────────────╯
 ```
 
 When a stage fails, its row is `✗` and the body is that check's output: the failing test's file,

@@ -853,44 +853,57 @@ test "a review state is read from its number, and what is not one is none" {
     try std.testing.expectEqual(Review.none, Review.of(5));
 }
 
-test "babylon's own session, sorted last, is off the list and lists no agents" {
-    var gate: Window = .{ .id = 1, .claude = .working };
+test "an orchestrator's session, sorted last, is off the list and lists no agents" {
+    var held: Window = .{ .id = 1, .claude = .working };
     var mine: Window = .{ .id = 2, .claude = .working };
-    var gates = [_]*Window{&gate};
+    var helds = [_]*Window{&held};
     var mines = [_]*Window{&mine};
-    var babylon: Session = .{ .id = 1, .name = @constCast("babylon-gate") };
-    babylon.wins = .fromOwnedSlice(&gates);
-    try std.testing.expect(!(Session{ .id = 9, .name = @constCast("babylon") }).gate());
     var work: Session = .{ .id = 2, .name = @constCast("work") };
     work.wins = .fromOwnedSlice(&mines);
-    var sessions = [_]*Session{ &work, &babylon };
+    var orch: Session = .{ .id = 3, .name = @constCast("orchestrator") };
+    orch.wins = .fromOwnedSlice(&helds);
+    var two = [_]*Session{ &work, &orch };
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    app.sessions = .fromOwnedSlice(&sessions);
+    app.sessions = .fromOwnedSlice(&two);
     try std.testing.expectEqual(@as(usize, 1), app.listedSessions());
-    try std.testing.expectEqual(@as(?usize, 1), app.gateSession());
     var found: [4]App.Agent = undefined;
     try std.testing.expectEqual(@as(usize, 1), app.agents(&found));
     try std.testing.expectEqual(@as(u32, 2), found[0].win.id);
-    try std.testing.expectEqual(@as(?usize, null), app.orchestratorSession());
-
-    var orch: Session = .{ .id = 3, .name = @constCast("orchestrator") };
-    var three = [_]*Session{ &work, &babylon, &orch };
-    app.sessions = .fromOwnedSlice(&three);
-    try std.testing.expectEqual(@as(usize, 1), app.listedSessions());
-    try std.testing.expectEqual(@as(?usize, 1), app.gateSession());
-    try std.testing.expectEqual(@as(?usize, 2), app.orchestratorSession());
+    try std.testing.expectEqual(@as(?usize, 1), app.orchestratorSession());
 
     var tlon: Session = .{ .id = 4, .name = @constCast("orchestrator-tlon") };
-    var four = [_]*Session{ &work, &babylon, &orch, &tlon };
-    app.sessions = .fromOwnedSlice(&four);
+    var three = [_]*Session{ &work, &orch, &tlon };
+    app.sessions = .fromOwnedSlice(&three);
     try std.testing.expectEqual(@as(usize, 1), app.listedSessions());
-    try std.testing.expectEqual(@as(?usize, 2), app.orchestratorSession());
+    try std.testing.expectEqual(@as(?usize, 1), app.orchestratorSession());
     try std.testing.expect(tlon.orchestratorOf("Tlon"));
     try std.testing.expect(!tlon.orchestratorOf("tl"));
     var dashed: Session = .{ .id = 5, .name = @constCast("orchestrator-my-proj") };
     try std.testing.expect(dashed.orchestratorOf("My Proj"));
     try std.testing.expect(dashed.orchestratorOf("My & Proj"));
     try std.testing.expect(!dashed.orchestratorOf("My Proj!"));
+}
+
+test "w on the gate card opens a read-only attach to babylon's own tmux server in a window, and g with no run says so" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try tryApp(sent, "{\"tickets\":[]}");
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.clearReportSaid();
+    var got: [2048]u8 = undefined;
+
+    try app.gateModal();
+    try std.testing.expectEqualStrings("no gate running", app.report_said.?);
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+    try std.testing.expectEqual(@as(usize, 0), (try sentText(sent, &got)).len);
+
+    app.home.?.gate = true;
+    app.home.?.detail = 7;
+    try modal_ctl.modalKey(&app, "w");
+    try expectSent(sent, &got, "env -u TMUX tmux -L babylon attach -r -t babylon-gate");
 }
 
 test "a session shows the review state that most wants looking at" {
