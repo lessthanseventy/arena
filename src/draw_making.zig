@@ -308,7 +308,7 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
                 out[n] = .{ .parent = @intCast(pi) };
                 n += 1;
             };
-            last_parent = parent_epic;
+            last_parent = parent_epic orelse given.goals[e.goal].epic;
             out[n] = .{ .head = .{ .goal = e.goal, .pick = pick, .folded = folded, .nested = parent_at != null } };
             n += 1;
             pick += 1;

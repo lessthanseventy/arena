@@ -3435,6 +3435,25 @@ const split_goal =
     \\"ideas":[],"made":[]}}
 ;
 
+test "Making's up next list heads a goal once, with its child goal's ticket under it, and in next's order" {
+    var board = try tickets.Board.parse(std.testing.allocator, making_mod.next_board);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var swim: usize = 0;
+    var other: usize = 0;
+    var heads: usize = 0;
+    for (2..38) |y| {
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Swim") != null) {
+            swim = y;
+            heads += 1;
+        }
+        if (shot.grid.find(y, 0, 120, "\u{25c6} Other") != null) other = y;
+    }
+    try std.testing.expectEqual(@as(usize, 1), heads);
+    try std.testing.expect(swim != 0 and other != 0 and swim < other);
+}
+
 test "Making's list heads every goal at one size and nests a goal split per repo under one parent line with its repo chips" {
     var board = try tickets.Board.parse(std.testing.allocator, split_goal);
     defer board.deinit();
