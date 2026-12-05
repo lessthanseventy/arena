@@ -34,8 +34,6 @@ rm $tmp/down
 key Enter
 check "⏎ sends every pick, the question left alone as recommended" await last 'call answer_ask {"id":9,"choices":[2,2,1]}'
 click ${(z)$(spot '#935  asks')}
-await shows '▌ ▲ #935'
-click ${(z)$(spot '#935  asks')}
-await shows '2. Who sees it'
+await shows '╭─ #935 ─'
 key y
 check "y sends every recommended at once" await last 'call answer_ask {"id":10,"choices":[1,2,2]}'
