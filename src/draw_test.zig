@@ -1909,6 +1909,10 @@ test "a card's modal lists its decisions under a heading, newest first, each a b
     try std.testing.expect(std.mem.indexOf(u8, rows[first], "- lead answer \u{b7} andrew") != null);
     try std.testing.expect(find(&rows, "approved") != null and find(&rows, "2026-12-05") != null);
     try std.testing.expect(std.mem.indexOf(u8, rows[second], "- session ended \u{b7} babylon") != null);
+    // the scroll reaches them: a card with no stage note counts its decisions' rows too
+    const with = app.detailRows();
+    board.parsed.value.tickets[0].decisions = &.{};
+    try std.testing.expect(with >= app.detailRows() + 4);
 }
 
 test "a done card's modal has a blank row between its sections, its fixes and follow-ups each a bullet row, and the hash seven long" {

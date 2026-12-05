@@ -3081,7 +3081,7 @@ pub const App = struct {
         const body = if (body_folded) "\n" ++ "details \u{25b8}" else if (app.detail.items.len > 0) app.detail.items else "…";
         var lines = DetailLines.init(body, inner);
         while (lines.next()) |_| n += 1;
-        if (modal_ctl.modalCard(app)) |card| if (card.stage_note.len > 0) {
+        if (modal_ctl.modalCard(app)) |card| if (card.stage_note.len > 0 or card.decisions.len > 0) {
             var note_buf: [4096]u8 = undefined;
             var note = DetailLines.init(text_mod.noted(&note_buf, card.stage_note, card.landing, card.decisions), inner);
             while (note.next()) |_| n += 1;
