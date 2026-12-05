@@ -19,7 +19,32 @@ pub fn installFailed(card: *const tickets.Card) bool {
 
 /// A ticket babylon sent back (stage `failed`): whether its Claude is at work on it, why it came
 /// back, when, and what it waits on before anyone has to act: its `waiting_on`, else an open blocker.
-pub const Back = struct { fixing: bool, idle: bool, cause: []const u8, at: ?[]const u8, waits: ?tickets.WaitingOn = null };
+pub const Back = struct {
+    fixing: bool,
+    idle: bool,
+    cause: []const u8,
+    at: ?[]const u8,
+    waits: ?tickets.WaitingOn = null,
+    /// Whether its holder's pane has not read the send-back, and since when in seconds; none
+    /// when babylon names no pane.
+    unread: ?bool = null,
+    unread_at: ?i64 = null,
+};
+
+/// How long a send-back may stay unread before its Claude counts as never woken: babylon's wake
+/// hook reads it to a session in seconds, whatever the load.
+pub const unread_grace_s = 60;
+
+/// What Needs you says of a sent-back ticket whose Claude sits idle with nothing recorded to wait
+/// on, or none while the send-back is young and unread, the wake hook still at it.
+pub fn idleBackSaid(app: *const App, item: tickets.NowItem) ?[]const u8 {
+    const back = sentBack(app, item) orelse return null;
+    if (!back.idle or back.waits != null or item.paused) return null;
+    const unread = back.unread orelse return "sent back: its Claude is idle";
+    if (!unread) return "sent back: read, its Claude stopped";
+    if (back.unread_at) |at| if (app.epoch - at < unread_grace_s) return null;
+    return "sent back: its Claude never woke";
+}
 
 pub fn sentBack(app: *const App, item: tickets.NowItem) ?Back {
     if (!std.mem.eql(u8, item.stage orelse "", "failed")) return null;
@@ -31,6 +56,8 @@ pub fn sentBack(app: *const App, item: tickets.NowItem) ?Back {
         .idle = win != null and mark != .waiting and mark != .working and mark != .background,
         .cause = if (card) |c| text_mod.sentBackCause(c.stage_note) else "",
         .at = if (card) |c| c.stage_at orelse item.since else item.since,
+        .unread = if (card) |c| c.back_unread else null,
+        .unread_at = if (card) |c| tickets.epochOf(c.back_unread_since) else null,
         .waits = item.waiting_on orelse if (card) |c| c.waiting_on orelse
             if (c.blocked_by.len > 0) tickets.WaitingOn{ .ticket = c.blocked_by[0] } else null else null,
     };

@@ -331,15 +331,15 @@ pub fn syncWaiting(app: *App) !void {
     };
     if (b.plan()) |given| for (given.now) |row| {
         if (side.onItsRun(app, row)) continue;
-        const idle_back = if (side.sentBack(app, row)) |back| back.idle and back.waits == null and !row.paused else false;
-        if (row.stalled == null and !idle_back) continue;
+        const idle_back = side.idleBackSaid(app, row);
+        if (row.stalled == null and idle_back == null) continue;
         const said = for (b.needsYou()) |need| {
             if (need.ticket == row.ticket and std.mem.eql(u8, need.kind, "stopped")) break true;
         } else for (items.items) |item| {
             if (item.ticket == row.ticket) break true;
         } else false;
         if (said) continue;
-        try texts.writer.writeAll(if (row.stalled != null) "stuck: its Claude has stopped" else "sent back: its Claude is idle");
+        try texts.writer.writeAll(if (row.stalled != null) "stuck: its Claude has stopped" else idle_back.?);
         try ends.append(app.gpa, texts.written().len);
         try items.append(app.gpa, .{
             .id = try std.fmt.allocPrint(app.gpa, "stuck:{d}", .{row.ticket}),

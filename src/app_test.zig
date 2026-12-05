@@ -4836,6 +4836,49 @@ test "a sent-back ticket with an idle Claude is in Needs you, unless it waits on
     try std.testing.expectEqualStrings("sent back: its Claude is idle", needs[0].text);
 }
 
+test "a send-back its Claude has not read shows nothing for a minute, then never woke; one it read and left says stopped" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    const gpa = std.testing.allocator;
+    var app: App = .{ .gpa = gpa, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(gpa);
+    const pane = try Pane.create(app.gpa, app.io, 12, 80, 24);
+    defer pane.destroy(gpa);
+    var win: Window = .{ .id = 2, .name = @constCast("i"), .claude = .none };
+    defer win.panes.deinit(gpa);
+    try win.panes.append(gpa, pane);
+    var slots = [_]*Window{&win};
+    var s: Session = .{ .id = 1, .name = @constCast("s"), .wins = .fromOwnedSlice(&slots) };
+    var list = [_]*Session{&s};
+    app.sessions = .fromOwnedSlice(&list);
+    const unread =
+        \\{"tickets":[{"id":1356,"repo":"arena","title":"b","status":"doing","stage":"failed","stage_note":"the gate is red (exit 1)","back_unread":true,"back_unread_since":"2026-12-05T10:00:00.250000Z"}],"plan":{"now":[{"ticket":1356,"repo":"arena","title":"b","state":"building","stage":"failed","pane":"%12"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    ;
+    const read =
+        \\{"tickets":[{"id":1356,"repo":"arena","title":"b","status":"doing","stage":"failed","stage_note":"the gate is red (exit 1)","back_unread":false,"back_unread_since":null}],"plan":{"now":[{"ticket":1356,"repo":"arena","title":"b","state":"building","stage":"failed","pane":"%12"}],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]}}}
+    ;
+    const since = tickets.epochOf("2026-12-05T10:00:00Z").?;
+    const cases = [_]struct { json: []const u8, after: i64, said: ?[]const u8 }{
+        .{ .json = unread, .after = 10, .said = null },
+        .{ .json = unread, .after = 59, .said = null },
+        .{ .json = unread, .after = 120, .said = "sent back: its Claude never woke" },
+        .{ .json = read, .after = 10, .said = "sent back: read, its Claude stopped" },
+    };
+    for (cases) |case| {
+        app.epoch = since + case.after;
+        app.board = try tickets.Board.parse(gpa, case.json);
+        defer app.board.?.deinit();
+        try plan_ctl.syncWaiting(&app);
+        const needs = app.board.?.needsYou();
+        if (case.said) |words| {
+            try std.testing.expectEqual(@as(usize, 1), needs.len);
+            try std.testing.expectEqualStrings(words, needs[0].text);
+        } else try std.testing.expectEqual(@as(usize, 0), needs.len);
+    }
+}
+
 test "a picked project narrows new tickets to its home repo" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
