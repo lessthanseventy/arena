@@ -261,8 +261,8 @@ const Disp = union(enum) {
 };
 
 /// A found ticket opens at most five lines: a gap, its goal's parent line, its goal's head, the
-/// line under the head and the ticket's own row.
-const disp_max = sheets.max_rows * 5;
+/// line under the head and the ticket's own row; up next opens with one more, its starts-next line.
+const disp_max = sheets.max_rows * 5 + 1;
 
 fn foldOf(app: *const App, scope: making.Scope, at: anytype) making.Fold {
     return .{ .folds = &app.folds, .key = making.foldKey(scope.repos, scope.goal, at.panel, at.line) };
