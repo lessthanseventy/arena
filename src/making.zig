@@ -682,7 +682,8 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
 }
 
 /// Whether `need` is getting work into the system, not work waiting on the human: an ask, look or
-/// interview on an epic, a backlog ticket or a `plan` ticket. Those belong to Want, not Making.
+/// interview on an epic (in the backlog or not) or a `plan` ticket. Those belong to Want, not Making;
+/// an ask on a plain backlog ticket is the human's, in Making's needs-you (ask 355).
 pub fn isPlanning(b: *const tickets.Board, need: tickets.Need) bool {
     const eql = std.mem.eql;
     if (!(eql(u8, need.kind, "ask") or eql(u8, need.kind, "look") or eql(u8, need.kind, "interview"))) return false;
