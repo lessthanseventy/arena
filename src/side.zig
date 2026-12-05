@@ -163,7 +163,7 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
                 else => @tagName(card.status),
             };
             const stage = lines.print("{s} · {s}{s}{s}{s}", .{ where, card.priority, queued, if (filed.len > 0) " · filed " else "", filed });
-            const wait = if (card.blocked_by.len > 0) lines.print("waits #{d}", .{card.blocked_by[0]}) else "";
+            const wait = win_detail.blockerWords(lines, card.blocked_by);
             win_detail.fill(app, lines, .{ .ticket = id, .title = card.title, .wait = wait, .stage = stage }, ww, 0);
         },
         .idea => {

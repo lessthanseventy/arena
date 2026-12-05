@@ -63,6 +63,14 @@ pub fn waitWords(lines: *sheets.Lines, on: []const tickets.Wait) []const u8 {
     return if (first.ticket) |t| lines.print("waits #{d}", .{t}) else lines.print("after #{d}", .{first.until.?});
 }
 
+/// `#N #M` for the open blockers `ids`, the whole of what a card waits on; empty for none.
+pub fn blockerWords(lines: *sheets.Lines, ids: []const u32) []const u8 {
+    var buf: [128]u8 = undefined;
+    var wr: std.Io.Writer = .fixed(&buf);
+    for (ids, 0..) |id, i| wr.print("{s}#{d}", .{ if (i > 0) " " else "", id }) catch break;
+    return lines.print("{s}", .{wr.buffered()});
+}
+
 /// The stack goal `card` is the epic of.
 pub fn stackGoal(given: *const tickets.Plan, card: *const tickets.Card) ?tickets.Goal {
     for (given.goals) |goal| if (goal.epic == card.id and goal.stack != null) return goal;

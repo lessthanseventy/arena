@@ -5008,7 +5008,7 @@ test "every box opened from Plan is the one column left of the orchestrator, and
     try std.testing.expectEqual(card.x, plan_ctl.goalRect(&app).?.x);
 }
 
-test "with the drawer and a middle column open, Plan, the column and the drawer sit side by side, Plan taking what is left" {
+test "with the drawer and a card open, Plan keeps the width it has and the card is drawn over it" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 220;
     app.view_w = 60;
@@ -5016,9 +5016,8 @@ test "with the drawer and a middle column open, Plan, the column and the drawer 
     app.home = .{ .detail = 7 };
     app.side_folded = false;
     const card = app.columnRect().?;
-    try std.testing.expectEqual(app.boardW(), card.x);
-    try std.testing.expectEqual(@as(u16, 60), card.x);
-    try std.testing.expectEqual(app.term_w - app.view_w, card.x + card.w);
+    try std.testing.expectEqual(app.term_w - app.view_w, app.boardW());
+    try std.testing.expect(card.x + card.w <= app.boardW());
     app.home = .{};
     try std.testing.expectEqual(app.term_w - app.view_w, app.boardW());
     app.side_folded = true;

@@ -452,6 +452,8 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
         }
         // the field above the words says the stage already
         if (std.mem.startsWith(u8, line, "stage:")) continue;
+        // the card's own `waits` field says what blocks it, the open ones only
+        if (n < 6 and std.mem.startsWith(u8, line, "blocked by")) continue;
         if (!std.mem.startsWith(u8, line, "  ")) in_comments = false;
         if (std.mem.eql(u8, line, "comments:")) {
             in_comments = true;

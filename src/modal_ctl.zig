@@ -293,7 +293,7 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
     if (moved) |other| movedLine(head, other);
     if (card.blocked_by.len > 0) {
         wr = .fixed(&meta);
-        wr.writeAll("blocked by") catch {};
+        wr.writeAll("waits on") catch {};
         for (card.blocked_by) |id| wr.print(" #{d}", .{id}) catch {};
         head.add(.dim, "{s}", .{wr.buffered()});
     }

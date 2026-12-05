@@ -2701,7 +2701,7 @@ pub const App = struct {
     pub fn boardW(app: *const App) u16 {
         const room = app.columnRoom();
         const view = app.home orelse return room;
-        if (!view.columnOpen()) return room;
+        if (!view.columnOpen() or view.claude == null) return room;
         const left = room -| detailWidth(room).box;
         return if (left >= plan_min) left else room;
     }

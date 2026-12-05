@@ -1416,7 +1416,84 @@ test "with a Needs you item's card open, its line shows that item marked ▸ and
     try std.testing.expect(y_seen);
 }
 
-test "beside an open card the frame stays as the rail alone: its tabs, its things, no rule" {
+test "an open card is drawn over Making: every cell outside it is as it was" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":3000,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[2995,2996]},
+        \\{"id":2995,"repo":"arena","title":"First","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+        \\{"id":2996,"repo":"arena","title":"Second","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":3,"follow_ups":0,"by_repo":{"arena":3}}}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 220;
+    app.view_w = 120;
+    app.view_h = 30;
+    app.roles = bench.roles();
+    app.home = .{ .focus = .plan };
+    var shut_buf: [1 << 18]u8 = undefined;
+    var shut: Writer = .fixed(&shut_buf);
+    try planView(&app, &shut, app.home.?);
+    const room = app.boardW();
+
+    app.home = .{ .focus = .plan, .detail = 3000 };
+    try std.testing.expectEqual(room, app.boardW());
+    const rect = app.columnRect().?;
+    var open_buf: [1 << 18]u8 = undefined;
+    var open: Writer = .fixed(&open_buf);
+    try planView(&app, &open, app.home.?);
+
+    var a_line: [1024]u8 = undefined;
+    var b_line: [1024]u8 = undefined;
+    for (0..app.view_h) |y| {
+        const a = try screenRow(shut.buffered(), app.term_w, y, &a_line);
+        const b = try screenRow(open.buffered(), app.term_w, y, &b_line);
+        // the card's shadow is the row under it
+        if (y < rect.y or y > rect.y + rect.h) {
+            try std.testing.expectEqualStrings(a, b);
+            continue;
+        }
+        try std.testing.expectEqualStrings(a[0..cellOffset(a, rect.x)], b[0..cellOffset(b, rect.x)]);
+    }
+}
+
+/// The byte offset in `row` of its `cell`th character, or its end.
+fn cellOffset(row: []const u8, cell: usize) usize {
+    var at: usize = 0;
+    var n: usize = 0;
+    while (at < row.len and n < cell) : (n += 1) at += std.unicode.utf8ByteSequenceLength(row[at]) catch 1;
+    return @min(at, row.len);
+}
+
+test "a card in Making names what blocks it on one line, the open blockers only" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":3000,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[2995,2996]},
+        \\{"id":2995,"repo":"arena","title":"First","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+        \\{"id":2996,"repo":"arena","title":"Second","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":3,"follow_ups":0,"by_repo":{"arena":3}}}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 220;
+    app.view_w = 120;
+    app.view_h = 30;
+    app.roles = bench.roles();
+    app.home = .{ .focus = .plan, .detail = 3000 };
+    var buf: [1 << 18]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var line: [1024]u8 = undefined;
+    var said: usize = 0;
+    for (0..app.view_h) |y| {
+        const row = try screenRow(out.buffered(), app.term_w, y, &line);
+        if (std.mem.indexOf(u8, row, "waits on #2995 #2996") != null) said += 1;
+        try std.testing.expect(std.mem.indexOf(u8, row, "blocked by") == null);
+    }
+    try std.testing.expectEqual(@as(usize, 1), said);
+}
+
+test "beside an open card the frame keeps the width it has with none: the card is drawn over it" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":7,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
         \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":1,"follow_ups":0,"by_repo":{"arena":1}}}}
@@ -1432,7 +1509,7 @@ test "beside an open card the frame stays as the rail alone: its tabs, its thing
     var out: Writer = .fixed(&buf);
     try planView(&app, &out, app.home.?);
     const slot = plan_ctl.planSlot(&app, .rail);
-    try std.testing.expect(slot.w < 60);
+    try std.testing.expect(slot.w >= 60);
     var line: [1024]u8 = undefined;
 
     const top = try screenRow(out.buffered(), app.term_w, slot.y, &line);

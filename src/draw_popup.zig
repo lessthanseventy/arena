@@ -240,7 +240,7 @@ pub fn lookBox(app: *App, w: *Writer, look: App.Look) !void {
         var rel: [120]u8 = undefined;
         var rw: Writer = .fixed(&rel);
         if (card.blocked_by.len > 0) {
-            rw.writeAll("blocked by") catch {};
+            rw.writeAll("waits on") catch {};
             for (card.blocked_by) |id| rw.print(" #{d}", .{id}) catch {};
         }
         var blocks = false;
