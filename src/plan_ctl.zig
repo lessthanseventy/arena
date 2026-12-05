@@ -956,6 +956,8 @@ pub fn lanesKey(app: *App, key: []const u8) !bool {
         // the picked item's Claude, or its start
     } else if (is(key, &.{ "\r", " " })) {
         if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
+    } else if (is(key, &.{"x"}) and (if (pickedCard(app)) |card| app.runningOf(card) != null else false)) {
+        try modal_ctl.act(app, .cancel_run);
     } else if (is(key, &.{ "J", "K", "x" }) and (draw_lanes.nextAtPick(app, pick) != null or draw_lanes.placeAtPick(app, pick) != null)) {
         try sideRowKey(app, pick, key);
     } else if (pick.lane < app.board.?.planLanes().len and try lane_ctl.key(app, key)) {} else if (is(key, &blind_keys)) {
@@ -1072,6 +1074,10 @@ pub fn askingText(app: *const App, buf: []u8) ?[]const u8 {
         .machine => std.fmt.bufPrint(buf, "run {s}?  y run · n keep", .{app.actions.items[asked.id].label()}),
         .priority => std.fmt.bufPrint(buf, "priority of #{d} {s}, now {s}:  l low · m med · h high · n keep", .{ asked.id, name, if (card) |it| it.priority else "?" }),
         .drop => std.fmt.bufPrint(buf, "drop #{d} {s} from next?  x again · esc keep", .{ asked.id, name }),
+        .cancel_run => if (app.runById(asked.id)) |run| blk: {
+            var age: [8]u8 = undefined;
+            break :blk std.fmt.bufPrint(buf, "cancel run #{d} ({s}, {s})?  y cancel · n keep", .{ run.id, run.what(), @import("draw.zig").ago(&age, app.epoch, @intCast(@max(1, run.started))) });
+        } else std.fmt.bufPrint(buf, "run #{d} has ended  n ok", .{asked.id}),
         inline else => |what| std.fmt.bufPrint(buf, @tagName(what) ++ " #{d} {s}?  y " ++ @tagName(what) ++ " · n keep", .{ asked.id, name }),
     } catch null;
 }
@@ -1094,6 +1100,10 @@ pub fn answer(app: *App, key: []const u8) !void {
             };
         },
         .machine => if (is(key, &.{"y"})) try actions.start(app, id),
+        .cancel_run => if (is(key, &.{"y"}) and app.runById(id) != null) {
+            try app.tellBabylon("menard run cancel {d}", .{id});
+            app.cancelling = id;
+        },
         .drop => if (is(key, &.{"x"})) try dropNext(app, id),
         .cut => if (is(key, &.{"y"})) {
             _ = try app.runNeed("release", &.{ "babylon", "release", "cut" });
@@ -1216,6 +1226,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{ "w", "t", "b" })) if (picked) |row| {
         if (try moveWhole(app, row, if (is(key, &.{"w"})) "next" else if (is(key, &.{"t"})) "todo" else "backlog")) return;
     };
+    if (is(key, &.{"x"})) if (pickedCard(app)) |card| if (app.runningOf(card) != null) return modal_ctl.act(app, .cancel_run);
     if (is(key, &.{ "J", "K", "x", "e" })) return rowKey(app, &sheet, key);
     if (is(key, &.{"W"})) if (pickedCard(app)) |card| {
         if (card.status == .todo) return toNext(app, card.id, true);

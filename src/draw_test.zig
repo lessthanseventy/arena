@@ -4791,3 +4791,34 @@ test "Making's review pane says a ticket has not been reviewed when babylon show
     try std.testing.expect(rowWith(&shot.grid, shot.pane, "not reviewed yet") != null);
     try std.testing.expect(rowWith(&shot.grid, shot.pane, "13-plan-board") == null);
 }
+
+test "a doing ticket whose Claude has a menard run going says it running, then cancelling, then cancelled" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"Held","kind":"ticket","status":"doing","claimed_by":"%7"}],
+        \\"plan":{"now":[],"next":[]}}
+    );
+    defer board.deinit();
+    var app = wrapApp(&board, 40);
+    defer app.menard.deinit(std.testing.allocator);
+    app.epoch = 1000;
+    const say = "tests green, 2";
+    var entry: menard_feed.Entry = .{ .pane = 7, .at = 990, .kind = .green, .len = say.len, .text = undefined };
+    @memcpy(entry.text[0..say.len], say);
+    entry.run = .{ .id = 41, .started = 880, .state = .running, .target_len = 3, .target = undefined };
+    @memcpy(entry.run.?.target[0..3], "e2e");
+    try app.menard.append(std.testing.allocator, entry);
+    var buf: [160]u8 = undefined;
+    const card = &board.cards()[0];
+    const running = benchState(&app, card, app.roles.?, &buf).?.label;
+    try std.testing.expect(std.mem.startsWith(u8, running, "\u{f013} running e2e #41 "));
+    try std.testing.expect(std.mem.endsWith(u8, running, " 2m"));
+    app.cancelling = 41;
+    try std.testing.expect(std.mem.indexOf(u8, benchState(&app, card, app.roles.?, &buf).?.label, "cancelling\u{2026} #41 e2e") != null);
+    app.menard.items[0].run.?.state = .cancelled;
+    app.menard.items[0].run.?.ended = 995;
+    const cancelled = benchState(&app, card, app.roles.?, &buf).?;
+    try std.testing.expect(std.mem.indexOf(u8, cancelled.label, "cancelled #41 e2e") != null);
+    try std.testing.expectEqual(app.roles.?.dim, cancelled.lead);
+    app.epoch = 1100;
+    try std.testing.expect(std.mem.indexOf(u8, benchState(&app, card, app.roles.?, &buf).?.label, "tests green, 2") != null);
+}

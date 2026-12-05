@@ -80,6 +80,14 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
     return out[0..n];
 }
 
+/// `cardActions`, and cancel run while the Claude holding `card` has a menard run going.
+pub fn actionsOf(app: *const App, card: *const tickets.Card, out: *[12]CardAction) []CardAction {
+    const have = cardActions(card, out);
+    if (app.runningOf(card) == null or have.len == out.len) return have;
+    out[have.len] = .cancel_run;
+    return out[0 .. have.len + 1];
+}
+
 /// Edit opens $EDITOR in a window of its own; priority is asked for, low, med or high;
 /// close and reopen move a ticket between to do and done, the columns between being a claim's
 /// and the pipeline's. Each through babylon's command line. An action the picked card has not
@@ -92,7 +100,7 @@ pub fn act(app: *App, action: CardAction) !void {
         return;
     }
     var have: [12]CardAction = undefined;
-    if (std.mem.indexOfScalar(CardAction, cardActions(card, &have), action) == null) {
+    if (std.mem.indexOfScalar(CardAction, actionsOf(app, card, &have), action) == null) {
         var why: [96]u8 = undefined;
         if (action == .handoff) try app.sentRefused(std.fmt.bufPrint(&why, "no Claude holds #{d}: there is nobody to hand it off", .{card.id}) catch return);
         if (action == .give) try app.sentRefused(std.fmt.bufPrint(&why, "#{d} cannot be given: {s}", .{ card.id, if (card.holder() != null) "a Claude holds it already" else if (card.isEpic()) "it is a goal, give one of its steps" else if (card.blocked_by.len > 0) "it waits on another ticket" else "only a ticket to do can be" }) catch return);
@@ -119,6 +127,7 @@ pub fn act(app: *App, action: CardAction) !void {
         .gate => try app.openGate(card.id),
         .pull => plan_ctl.ask(app, .pull, card.id),
         .bump => try app.tellBabylon("babylon bump {d}", .{card.id}),
+        .cancel_run => plan_ctl.ask(app, .cancel_run, (app.runningOf(card) orelse return).id),
         // landed, sent back or reopened, the card has nothing more to ask: it closes on the next thing
         .land => {
             try settleProposal(app, "land", card.id, card.id);
@@ -601,7 +610,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             }
         }
         var have: [12]CardAction = undefined;
-        for (cardActions(card, &have)) |action| {
+        for (actionsOf(app, card, &have)) |action| {
             if ((action == .go and shown > 0) or action == .reopen or (action == .give and app.takers() == 0)) continue;
             const key: []const u8 = switch (action) {
                 .go => "⏎",
@@ -620,6 +629,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
                 .send_back => "s",
                 .pull => "w",
                 .bump => "u",
+                .cancel_run => "x",
                 else => continue,
             };
             const label = if (action == .close and card.status == .backlog) (if (card.isEpic()) "close idea…" else "close ticket…") else if (action == .close) "close ticket" else app.buttonLabel("", card.id, action.label());
@@ -1154,6 +1164,7 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     if (is(key, &.{"g"})) return app.openGate(view.detail orelse return);
     if (is(key, &.{"d"})) return app.openAskDoc(view.detail orelse return);
     if (is(key, &.{"x"})) if (modalCard(app)) |open| {
+        if (app.runningOf(open) != null) return pressModal(app, .{ .card = .cancel_run });
         if (open.proposal != null) return pressModal(app, .{ .card = .no });
         if (open.status == .backlog) return pressModal(app, .{ .card = .close });
     };

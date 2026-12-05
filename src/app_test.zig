@@ -3,6 +3,7 @@ const keys = @import("keys.zig");
 const menu = @import("menu.zig");
 const tickets = @import("board.zig");
 const feed = @import("feed.zig");
+const menard_feed = @import("menard_feed.zig");
 const sheets = @import("plan.zig");
 const capture = @import("report.zig");
 const draw = @import("draw.zig");
@@ -7598,4 +7599,44 @@ test "on the lanes board ⏎ goes to the picked item as it does on every list, a
     try plan_ctl.planKey(&app, "\r");
     len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'start' '2890'") != null);
+}
+
+test "x on a ticket whose Claude has a menard run going asks, and y cancels that run" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try movesApp(&app, sent, .making);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    defer app.menard.deinit(std.testing.allocator);
+    app.board.?.deinit();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":326,"repo":"arena","kind":"epic","title":"board","status":"doing"},
+        \\{"id":760,"repo":"arena","title":"in a goal","status":"doing","epic_id":326,"claimed_by":"%7"}],
+        \\"plan":{"goals":[{"epic":326,"title":"board","landed":0,"total":1,"steps":[{"ticket":760,"state":"doing"}]}]}}
+    );
+    app.epoch = 1000;
+    var got: [4096]u8 = undefined;
+    try pickTicket(&app, .step, 760);
+
+    try plan_ctl.planDo(&app, "x");
+    try std.testing.expect(app.asking == null);
+
+    var run = menard_feed.Run{ .id = 41, .started = 880, .state = .running, .target_len = 3, .target = undefined };
+    @memcpy(run.target[0..3], "e2e");
+    try app.menard.append(std.testing.allocator, .{ .pane = 7, .at = 880, .kind = .quiet, .len = 0, .text = undefined, .run = run });
+
+    try plan_ctl.planDo(&app, "x");
+    var said: [240]u8 = undefined;
+    try std.testing.expectEqualStrings("cancel run #41 (e2e, 2m)?  y cancel · n keep", plan_ctl.askingText(&app, &said).?);
+    try app.homeKey("n");
+    try std.testing.expect(std.mem.indexOf(u8, try sentText(sent, &got), "cancel") == null);
+
+    try plan_ctl.planDo(&app, "x");
+    try app.homeKey("y");
+    try expectSent(sent, &got, "menard run cancel 41");
+    try std.testing.expectEqual(@as(u32, 41), app.cancelling);
 }

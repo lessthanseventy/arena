@@ -954,6 +954,7 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
         add(out, &n, "space", "card", " ");
         add(out, &n, "⏎", "go", "\r");
         add(out, &n, "PgDn", "detail", plan_ctl.page_down);
+        if (plan_ctl.pickedCard(app)) |card| if (app.runningOf(card) != null) add(out, &n, "x", "cancel run", "x");
         const at = view.lanePick();
         const lanes = app.board.?.planLanes();
         if (draw_lanes.nextAtPick(app, at) != null) {
@@ -1026,6 +1027,7 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
             else => {},
         }
     }
+    if (plan_ctl.pickedCard(app)) |card| if (app.runningOf(card) != null) add(out, &n, "x", "cancel run", "x");
     if (plan_ctl.releaseKeys(app, picked)) |rel| {
         add(out, &n, "c", "cut release", "c");
         if (rel.done) add(out, &n, "p", "push", "p");

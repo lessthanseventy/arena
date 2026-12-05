@@ -921,6 +921,8 @@ pub fn repoHue(r: theme.Roles, repo: ?[]const u8) struct { glyph: []const u8, hu
 /// The cells menard's words take on a card's state chip, and the 3 of its age after them: the chip
 /// is as wide on every line, so what follows it does not move.
 const menard_say_cells = 40;
+/// How long a cancelled run stays said, in seconds, before the session's last word shows again.
+const cancelled_shown_s = 60;
 const spaces = "                                        ";
 
 /// What menard last said of the work of the Claude holding `card` and how long ago, in the
@@ -929,13 +931,29 @@ fn menardSay(app: *const App, card: *const tickets.Card, r: theme.Roles, buf: []
     const last = menard_feed.of(app.menard.items, card.holder() orelse return null) orelse return null;
     var cut_buf: [128]u8 = undefined;
     var age_buf: [8]u8 = undefined;
-    const age = ago(&age_buf, app.epoch, @intCast(@max(0, last.at)));
-    const said = clipMark(&cut_buf, last.say(), menard_say_cells);
+    var run_buf: [64]u8 = undefined;
+    var since = last.at;
+    var words = last.say();
+    var tinted: ?color.RGB = null;
+    if (last.run) |run| {
+        if (run.state == .running) {
+            since = run.started;
+            words = if (app.cancelling == run.id) (std.fmt.bufPrint(&run_buf, "cancelling\u{2026} #{d} {s}", .{ run.id, run.what() }) catch "cancelling\u{2026}") else (std.fmt.bufPrint(&run_buf, "running {s} #{d}", .{ run.what(), run.id }) catch "running");
+            tinted = if (app.cancelling == run.id) r.dim else r.building;
+        } else if (run.state == .cancelled and app.epoch - run.ended < cancelled_shown_s) {
+            since = run.ended;
+            words = std.fmt.bufPrint(&run_buf, "cancelled #{d} {s}", .{ run.id, run.what() }) catch "cancelled";
+            tinted = r.dim;
+        }
+    }
+    if (words.len == 0) return null;
+    const age = ago(&age_buf, app.epoch, @intCast(@max(0, since)));
+    const said = clipMark(&cut_buf, words, menard_say_cells);
     const label = std.fmt.bufPrint(buf, "\u{f013} {s}{s} {s}{s}", .{ said, spaces[0 .. menard_say_cells - cellCount(said)], spaces[0..3 -| age.len], age }) catch return null;
-    const tint = switch (last.kind) {
+    const tint = tinted orelse switch (last.kind) {
         .red => r.failed,
         .green => r.landed,
-        .edit => r.text,
+        .edit, .quiet => r.text,
         .refused => r.you,
     };
     return .{ .label = label, .ink = tint };

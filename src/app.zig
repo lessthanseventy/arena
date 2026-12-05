@@ -310,6 +310,8 @@ pub const App = struct {
     /// Where the hooks keep each session's record, and the last of what menard said of its work.
     sessions_dir: ?[]const u8 = null,
     menard: std.ArrayList(menard_feed.Entry) = .empty,
+    /// The menard run `x` has asked to cancel, until the feed says it ended.
+    cancelling: u32 = 0,
     /// The directory that holds each repo's checkout, where a doc named by a repo is read from.
     projects_dir: ?[]const u8 = null,
     /// The tickets whose detail babylon was asked to write and arena has yet to take in.
@@ -2343,7 +2345,7 @@ pub const App = struct {
 
     pub const LaneUndo = struct { ticket: u32, move: bool, cmd: [80]u8 = undefined, len: usize, until: i64 };
 
-    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull, machine, drop }, id: u32 };
+    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull, machine, drop, cancel_run }, id: u32 };
 
     pub const Undo = struct {
         said_buf: [48]u8 = undefined,
@@ -3767,6 +3769,8 @@ pub const App = struct {
         pull,
         /// A ticket queued in the pipeline: to the front.
         bump,
+        /// A menard run its Claude has going: cancel it (asks first).
+        cancel_run,
 
         /// The key that does it, as the box on the board writes it.
         pub fn key(action: CardAction) []const u8 {
@@ -3790,6 +3794,7 @@ pub const App = struct {
                 .send_back => "s",
                 .pull => "w",
                 .bump => "u",
+                .cancel_run => "x",
             };
         }
 
@@ -3814,6 +3819,7 @@ pub const App = struct {
                 .send_back => "send back",
                 .pull => "withdraw",
                 .bump => "bump",
+                .cancel_run => "cancel run",
             };
         }
     };
@@ -4012,6 +4018,18 @@ pub const App = struct {
     /// Rows the board's head takes: its title bar, then its tabs. The columns' top edge is the next, and their lines start under it.
     pub const head_rows: u16 = 2;
     pub const first_line: u16 = head_rows + 1;
+
+    /// The run menard says the Claude holding `card` has going, when it has one.
+    pub fn runningOf(app: *const App, card: *const tickets.Card) ?menard_feed.Run {
+        const run = (menard_feed.of(app.menard.items, card.holder() orelse return null) orelse return null).run orelse return null;
+        return if (run.state == .running) run else null;
+    }
+
+    /// The run numbered `id` while it is the one its session has going.
+    pub fn runById(app: *const App, id: u32) ?menard_feed.Run {
+        for (app.menard.items) |e| if (e.run) |run| if (run.id == id and run.state == .running) return run;
+        return null;
+    }
 
     /// The card with ticket `id`, on the board or in the backlog.
     pub fn cardById(app: *const App, id: u32) ?*const tickets.Card {

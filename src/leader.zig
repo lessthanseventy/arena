@@ -44,7 +44,7 @@ fn pickedOf(app: *const App, have: *[12]CardAction) Picked {
     if (!onPlan(app)) return .{};
     if (draw_lanes.on(app)) {
         const card = plan_ctl.pickedCard(app) orelse return .{};
-        return .{ .have = modal_ctl.cardActions(card, have), .ticket = !card.isEpic() };
+        return .{ .have = modal_ctl.actionsOf(app, card, have), .ticket = !card.isEpic() };
     }
     const view = app.home.?;
     var sheet: sheets.Sheet = undefined;
@@ -54,7 +54,7 @@ fn pickedOf(app: *const App, have: *[12]CardAction) Picked {
     p.in_next = row.kind == .entry and sheets.nextPlace(app.board.?.plan().?, row.ticket.?) != null;
     if (row.kind == .idea) p.idea = sheets.Sheet.ideaState(app.board.?.plan().?.ideas[row.item]) == .idea;
     if (plan_ctl.pickedCard(app)) |card| {
-        p.have = modal_ctl.cardActions(card, have);
+        p.have = modal_ctl.actionsOf(app, card, have);
         p.ticket = !card.isEpic();
     }
     return p;

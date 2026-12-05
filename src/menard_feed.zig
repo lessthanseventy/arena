@@ -1,7 +1,23 @@
 const std = @import("std");
 
-/// What menard last said of a session's work, from the last line of `sessions/<id>.menard`.
-pub const Kind = enum { edit, red, green, refused };
+/// What menard last said of a session's work, from `sessions/<id>.menard`: the last of its
+/// edit, test and refusal lines, and the last run it started.
+pub const Kind = enum { edit, red, green, refused, quiet };
+
+/// A menard run of the session: its number, what it runs, when it started and how it ended.
+pub const Run = struct {
+    pub const State = enum { running, green, red, cancelled };
+    id: u32,
+    started: i64,
+    ended: i64 = 0,
+    state: State,
+    target_len: u8,
+    target: [24]u8,
+
+    pub fn what(r: *const Run) []const u8 {
+        return r.target[0..r.target_len];
+    }
+};
 
 pub const Entry = struct {
     pane: u32,
@@ -9,6 +25,7 @@ pub const Entry = struct {
     kind: Kind,
     len: u8,
     text: [96]u8,
+    run: ?Run = null,
 
     pub fn say(e: *const Entry) []const u8 {
         return e.text[0..e.len];
@@ -32,10 +49,25 @@ pub fn parseLine(pane: u32, line: []const u8) ?Entry {
     return e;
 }
 
-/// The last non-blank line of `text`.
-fn lastLine(text: []const u8) []const u8 {
-    const trimmed = std.mem.trimEnd(u8, text, " \r\n\t");
-    return if (std.mem.lastIndexOfScalar(u8, trimmed, '\n')) |i| trimmed[i + 1 ..] else trimmed;
+/// `run` after a `kind:"run"` line: a start opens a run, a later line of the same number ends
+/// it; a line that is no run line, or has no number, leaves `run` as it was.
+pub fn foldRun(run: *?Run, line: []const u8) void {
+    const Line = struct { kind: []const u8 = "", id: u32 = 0, target: []const u8 = "", started_at: i64 = 0, ended_at: i64 = 0, result: []const u8 = "" };
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const got = std.json.parseFromSliceLeaky(Line, arena.allocator(), line, .{ .ignore_unknown_fields = true }) catch return;
+    if (!std.mem.eql(u8, got.kind, "run") or got.id == 0) return;
+    if (run.*) |*open| if (open.id == got.id) {
+        if (got.ended_at != 0) open.ended = got.ended_at;
+        if (got.ended_at != 0) open.state = if (std.mem.eql(u8, got.result, "green")) .green else if (std.mem.eql(u8, got.result, "cancelled")) .cancelled else .red;
+        return;
+    };
+    if (got.started_at == 0) return;
+    var fresh: Run = .{ .id = got.id, .started = got.started_at, .state = .running, .target_len = 0, .target = undefined };
+    const n = @min(got.target.len, fresh.target.len);
+    @memcpy(fresh.target[0..n], got.target[0..n]);
+    fresh.target_len = @intCast(n);
+    run.* = fresh;
 }
 
 /// The pane a session record names, as its number.
@@ -49,6 +81,12 @@ fn paneOf(record: []const u8) ?u32 {
     return std.fmt.parseInt(u32, pane[1..], 10) catch null;
 }
 
+fn sameRun(a: ?Run, b: ?Run) bool {
+    const x = a orelse return b == null;
+    const y = b orelse return false;
+    return x.id == y.id and x.state == y.state and x.started == y.started and x.ended == y.ended and std.mem.eql(u8, x.what(), y.what());
+}
+
 /// Reads every session's last menard line from `dir_path` into `out`, replacing what it held;
 /// returns whether that changed.
 pub fn refresh(gpa: std.mem.Allocator, io: std.Io, dir_path: []const u8, out: *std.ArrayList(Entry)) bool {
@@ -56,7 +94,7 @@ pub fn refresh(gpa: std.mem.Allocator, io: std.Io, dir_path: []const u8, out: *s
     defer fresh.deinit(gpa);
     scan(gpa, io, dir_path, &fresh);
     const same = fresh.items.len == out.items.len and for (fresh.items, out.items) |a, b| {
-        if (a.pane != b.pane or a.at != b.at or a.kind != b.kind or !std.mem.eql(u8, a.say(), b.say())) break false;
+        if (a.pane != b.pane or a.at != b.at or a.kind != b.kind or !std.mem.eql(u8, a.say(), b.say()) or !sameRun(a.run, b.run)) break false;
     } else true;
     if (same) return false;
     out.clearRetainingCapacity();
@@ -79,7 +117,15 @@ fn scan(gpa: std.mem.Allocator, io: std.Io, dir_path: []const u8, out: *std.Arra
         const pane = paneOf(record) orelse continue;
         const text = dir.readFileAlloc(io, entry.name, gpa, .limited(1 << 20)) catch continue;
         defer gpa.free(text);
-        var e = parseLine(pane, lastLine(text)) orelse continue;
+        var said: ?Entry = null;
+        var run: ?Run = null;
+        var lines = std.mem.tokenizeScalar(u8, text, '\n');
+        while (lines.next()) |line| {
+            if (parseLine(pane, line)) |got| said = got;
+            foldRun(&run, line);
+        }
+        var e = said orelse (if (run != null) Entry{ .pane = pane, .at = 0, .kind = .quiet, .len = 0, .text = undefined } else continue);
+        e.run = run;
         const stat = dir.statFile(io, entry.name, .{}) catch continue;
         e.at = @intCast(@divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
         out.append(gpa, e) catch return;
@@ -103,11 +149,25 @@ test "a menard line becomes an entry: a red test, a green one, an edit, a refusa
     try std.testing.expect(parseLine(7, "not json") == null);
 }
 
-test "the last line of a file is the one read, and a session's record names its pane" {
-    try std.testing.expectEqualStrings("b", lastLine("a\nb\n\n"));
-    try std.testing.expectEqualStrings("a", lastLine("a"));
+test "a session's record names its pane" {
     try std.testing.expectEqual(@as(?u32, 1692), paneOf("{\"id\":\"x\",\"pane\":\"%1692\"}"));
     try std.testing.expectEqual(@as(?u32, null), paneOf("{\"id\":\"x\"}"));
+}
+
+test "a run's start and end lines fold into one run; the other lines leave it" {
+    var run: ?Run = null;
+    foldRun(&run, "{\"kind\":\"edit\",\"say\":\"edited a.ex +1\"}");
+    try std.testing.expect(run == null);
+    foldRun(&run, "{\"v\":1,\"at\":5,\"kind\":\"run\",\"id\":7,\"target\":\"e2e\",\"started_at\":100}");
+    try std.testing.expectEqual(Run.State.running, run.?.state);
+    try std.testing.expectEqualStrings("e2e", run.?.what());
+    foldRun(&run, "{\"kind\":\"test\",\"ok\":true,\"say\":\"tests green, 2\"}");
+    try std.testing.expectEqual(Run.State.running, run.?.state);
+    foldRun(&run, "{\"v\":1,\"kind\":\"run\",\"id\":7,\"ended_at\":160,\"result\":\"cancelled\"}");
+    try std.testing.expectEqual(Run.State.cancelled, run.?.state);
+    foldRun(&run, "{\"kind\":\"run\",\"id\":8,\"target\":\"check\",\"started_at\":170}");
+    try std.testing.expectEqual(@as(u32, 8), run.?.id);
+    try std.testing.expectEqual(Run.State.running, run.?.state);
 }
 
 test "refresh pairs each .menard with the pane of its record" {
