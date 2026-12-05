@@ -321,13 +321,14 @@ const where_verifying = 5;
 const where_installing = 6;
 
 /// The line of tickets another ticket holds: blocked ones, which no stage line counts.
-const where_waiting = 7;
+pub const where_waiting = 7;
 
 /// Past the last line of where it is: a ticket that landed and finished installing is on none.
 const where_installed = 8;
 
 /// The line of `where_labels` a card's `phase` puts it on; none for a ticket outside the process.
-/// A ticket waiting on another, sent back or held for the human stays in the step its work is in
+/// A ticket up next that another holds is on the waiting line. One held on a ticket while built,
+/// sent back or held for the human stays in the step its work is in
 /// (reviewed for one held at the gate queue; else building while a Claude holds it, else up next),
 /// and says why in its row.
 fn rowOf(card: *const tickets.Card) ?usize {
@@ -360,7 +361,7 @@ fn stageOf(card: *const tickets.Card) ?usize {
 
 /// Whether something is working on `ticket` now, from babylon's own facts: its Claude building it
 /// with nothing awaited, stalled or paused, or the pipeline running a stage of it. Queued, held,
-/// sent back, awaited and parked are waiting.
+/// sent back, awaited and parked are not.
 pub fn active(b: *const tickets.Board, ticket: u32) bool {
     const card = cardOf(b, ticket) orelse return false;
     const eql = std.mem.eql;

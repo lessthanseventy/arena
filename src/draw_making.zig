@@ -962,7 +962,7 @@ fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line:
         .goals => if (line.epic) |epic| (if (goalOfEpic(b.plan() orelse return r.text, epic)) |gi| draw.goalHue(b, r, b.plan().?.goals[gi]) else r.text) else if (i == 0) r.text else r.dim,
         .where => switch (i) {
             making.where_needs => r.you,
-            1 => r.queued,
+            1, making.where_waiting => r.queued,
             2 => r.building,
             3, 4, 5, 6 => r.checking,
             else => r.landed,

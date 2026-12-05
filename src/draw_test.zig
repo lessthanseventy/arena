@@ -3827,7 +3827,7 @@ test "Making's where-it-is has a waiting line for a ticket another holds, and th
         \\],"plan":{"now":[{"ticket":3,"repo":"arena","title":"Built","state":"building"}],"next":[],"goals":[],"ideas":[],"made":[]}}
     );
     defer board.deinit();
-    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next + 6);
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_waiting);
     defer shot.app.grab.deinit(std.testing.allocator);
     const line = anyRow(&shot.grid, "waiting").?;
     try std.testing.expect(shot.grid.find(line, 0, 120, "1") != null);
