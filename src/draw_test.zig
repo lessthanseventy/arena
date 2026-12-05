@@ -4105,3 +4105,34 @@ test "on the lanes board the leader menu runs nothing on the plan's hidden pick,
         try std.testing.expect(app.asking == null and app.sentSaid() == null);
     }
 }
+
+test "Want on lanes, a card held over another draws a gap row where it will land, and none when nothing is held" {
+    var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
+    defer board.deinit();
+    var plain = try planGridOn(&board, 120, .want);
+    defer plain.app.grab.deinit(std.testing.allocator);
+    const row = try lanesRow(&plain.grid, "#2873");
+    const col = plain.grid.find(row, 0, 120, "#2873").?;
+    try std.testing.expect(plain.grid.find(row, 0, 120, "╌╌╌╌╌╌╌╌") == null);
+
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .want };
+    app.side_folded = true;
+    app.drag = .{ .card = .{ .lane = 0, .index = 1 } };
+    app.pointer = .{ .x = @intCast(col), .y = @intCast(row) };
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const held = try bench.Grid.init(out.buffered());
+    var hit: ?usize = null;
+    for (row -| 1..row + 2) |y| if (held.find(y, 0, 120, "╌╌╌╌╌╌╌╌") != null) {
+        hit = y;
+    };
+    try std.testing.expect(hit != null);
+}

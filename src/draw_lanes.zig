@@ -501,6 +501,30 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, area: sheets.Rect) !void {
     if (g.band_h > 0) {
         if (pick.lane < lanes.len) try paintBand(app, w, r, g, lanes, pick) else try paintSideBand(app, w, r, g, pick);
     }
+    if (app.drag == .card) try paintDrop(app, w, r, g, lanes, pick, area);
+}
+
+/// While a card or head is held: a `╌╌` row where the card will land, or a `┃` gutter down the
+/// lane a head will take the place of.
+fn paintDrop(app: *App, w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane, pick: sheets.LanePick, area: sheets.Rect) !void {
+    const to = dropAt(app, area, app.pointer.x, app.pointer.y, app.drag.card) orelse return;
+    switch (to) {
+        .head => |over| for (g.cols[0..g.n]) |col| if (col.kind == .lane and col.at == over) {
+            for (g.top..g.top + g.h) |yy| try bench.say(w, col.x, yy, "┃", r.accent, r.panel, true);
+        },
+        .card => |c| for (g.cols[0..g.n]) |col| if (col.kind == .lane and col.at == c.lane) {
+            const lane = lanes[c.lane];
+            const index = if (c.fix) c.at else lane.fix.len + c.at;
+            const body_h = g.h -| 2;
+            const top = bodyTop(lanes, pick, c.lane, body_h);
+            const off = if (index < sheets.laneSpan(lane)) place(lanes, c.lane, index).off else if (sheets.laneSpan(lane) == 1) @as(usize, if (flat(lane)) 0 else 2) else blk: {
+                const last = place(lanes, c.lane, sheets.laneSpan(lane) - 1);
+                break :blk last.off + last.h;
+            };
+            if (off < top or off - top >= body_h) return;
+            try draw.repeat(w, col.x + 1, g.top + 1 + off - top, "╌", col.w -| 2, r.accent, r.panel);
+        },
+    }
 }
 
 /// What is past the right edge, named: the next lane, a project's next list, or the unplaced.
