@@ -63,19 +63,19 @@ pub const Rows = struct {
     }
 };
 
-/// The phases in which a card's last run is the one under way; before them, every run is past.
-fn ridesNow(phase: []const u8) bool {
-    const eql = std.mem.eql;
-    inline for (.{ "reviewing", "gate_queue", "verifying", "landing", "install_queue", "installing", "installed" }) |name| {
-        if (eql(u8, phase, name)) return true;
-    }
-    return false;
+/// Whether the builder has handed `card` on, so its last run is the one under way: it is in review,
+/// tried or done, and not sent back to fix. A held ticket goes by its status too (babylon's
+/// `held_human` is a queued ticket as well as one being built).
+fn handedOn(card: *const tickets.Card) bool {
+    if (std.mem.eql(u8, card.phase orelse "", "fixing")) return false;
+    return card.status == .review or card.status == .@"try" or card.status == .done;
 }
 
-/// Whether a stage's `result` is a bad end: a send-back, a failure or an interruption.
+/// Whether a stage's `result` is a bad end: a send-back, a failure or an interruption. A review's
+/// `fix` is not one: babylon says it "approved it after small fixes".
 fn badResult(result: []const u8) bool {
     const eql = std.mem.eql;
-    inline for (.{ "no", "fix", "request_changes", "interrupted", "failed", "red" }) |name| {
+    inline for (.{ "no", "request_changes", "interrupted", "failed", "red" }) |name| {
         if (eql(u8, result, name)) return true;
     }
     return false;
@@ -143,7 +143,8 @@ pub fn rows(b: *const tickets.Board, card: *const tickets.Card, epoch: i64, up: 
     const eql = std.mem.eql;
     const item = nowItem(b, card.id);
 
-    const under_way = ridesNow(phase) and card.runs.len > 0;
+    const handed = handedOn(card);
+    const under_way = handed and card.runs.len > 0;
     const past = if (under_way) card.runs[0 .. card.runs.len - 1] else card.runs;
     for (past, 0..) |ride, i| {
         if (ride.stages.len == 0) continue;
@@ -158,11 +159,11 @@ pub fn rows(b: *const tickets.Board, card: *const tickets.Card, epoch: i64, up: 
         });
     }
 
-    const building = eql(u8, phase, "building") or eql(u8, phase, "fixing");
-    if (under_way) {
+    const building = eql(u8, phase, "fixing") or card.status == .doing;
+    if (handed) {
         rs.add(.{ .mark = .ok, .name = "builder", .said = "submitted", .time = between(rs, card.claimed_at, card.submitted_at) });
     } else if (building) {
-        var said: []const u8 = if (eql(u8, phase, "fixing")) "fixing" else "building";
+        var said: []const u8 = if (eql(u8, phase, "fixing")) "fixing" else if (std.mem.startsWith(u8, phase, "held_")) "held" else "building";
         var under: []const u8 = "";
         var claude: ?u32 = null;
         if (item) |now_item| {
@@ -461,4 +462,21 @@ test "a ticket waiting for a gate slot has every worker not reached but the buil
     try std.testing.expectEqual(Mark.ok, rs.items[2].mark);
     for (rs.items[3..rs.n]) |row| try std.testing.expectEqual(Mark.ahead, row.mark);
     try std.testing.expectEqualStrings("gate slot, 2nd", rs.waits);
+}
+
+test "a queued ticket the human holds keeps its run under way, and a review that fixed it is done well" {
+    var b = try boardOf(
+        \\{"id":7,"repo":"arena","title":"T","status":"review","phase":"held_human","phase_detail":{"why":"hold"},"submitted_at":"2026-12-05T10:00:00Z","claimed_at":"2026-12-05T09:00:00Z",
+        \\ "runs":[{"run":1,"stages":[{"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:03:00Z","result":"fix"}]}]}
+    ,
+        \\{"ticket":7,"repo":"arena","state":"landing","stage":"queued"}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    rows(&b, &b.cards()[0], 0, null, &rs);
+    try std.testing.expect(!rs.items[0].past);
+    try std.testing.expectEqualStrings("builder", rs.items[0].name);
+    try std.testing.expectEqual(Mark.ok, rs.items[0].mark);
+    try std.testing.expectEqualStrings("review", rs.items[2].name);
+    try std.testing.expectEqual(Mark.ok, rs.items[2].mark);
 }
