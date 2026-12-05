@@ -179,10 +179,8 @@ mouse 35 118 1 M
 key Tab
 check "each tab keeps its own pick: Made has the line it was left on" see '▌ earlier'
 key Tab
-key Tab
 key j
 check "j goes down Want's first panel, line by line" see '▌ planning'
-key Tab
 key Tab
 key Tab
 key Tab

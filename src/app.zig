@@ -3117,8 +3117,11 @@ pub const App = struct {
         };
         if (modal_ctl.modalCard(app)) |card| if (app.board) |*b| {
             var history_buf: [4096]u8 = undefined;
-            var history = DetailLines.init(text_mod.history(&history_buf, b.events(), card.id), inner);
-            while (history.next()) |_| n += 1;
+            const said = text_mod.history(&history_buf, b.events(), card.id);
+            if (said.len > 0) {
+                var history = DetailLines.init(said, inner);
+                while (history.next()) |_| n += 1;
+            }
         };
         return n;
     }
