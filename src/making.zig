@@ -318,8 +318,6 @@ pub const where_needs = 0;
 
 pub const where_up_next = 1;
 
-pub const where_reviewing = 3;
-
 pub const where_reviewed = 4;
 
 const where_verifying = 5;
@@ -772,22 +770,20 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
     found.total = 0;
     found.used = 0;
     collect(b, scope, 0, panel, line, found);
-    if (panel == .where and line >= where_up_next + 1 and line <= where_verifying) return unitsOf(b, line, found, false);
+    if (panel == .where and line >= where_up_next + 1 and line <= where_verifying) return unitsOf(b, line, found);
     return found.total;
 }
 
 /// What a stage line counts: the gate runs and batches of the gate lines, the stacks and lone
 /// tickets of building and reviewing, a stack once however many of its steps are in.
-fn unitsOf(b: *const tickets.Board, line: usize, found: *const Found, only_active: bool) usize {
+fn unitsOf(b: *const tickets.Board, line: usize, found: *const Found) usize {
     const given = b.plan() orelse return found.total;
-    var units: usize = if (only_active) 0 else found.total -| found.n;
+    var units: usize = found.total -| found.n;
     for (found.items[0..found.n], 0..) |e, i| {
-        if (only_active and !e.active) continue;
         // a stack's step listed under its stack from a later stage is in no batch or run of this line
         if ((line == where_reviewed or line == where_verifying) and e.elsewhere and e.group == 0) continue;
         var first = true;
         for (found.items[0..i]) |o| {
-            if (only_active and !o.active) continue;
             const same = if (line == where_reviewed or line == where_verifying)
                 (if (e.group != 0) o.group == e.group else false)
             else if (cardOf(b, e.ticket)) |card| (if (tickets.stackOf(given, card)) |gi| (if (cardOf(b, o.ticket)) |oc| tickets.stackOf(given, oc) == gi else false) else false) else false;
@@ -1362,7 +1358,7 @@ fn waitTicket(item: tickets.Next) ?u32 {
 pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) []const u8 {
     const given = b.plan() orelse return "";
     var w: std.Io.Writer = .fixed(buf);
-    cpuWords(&w, b, scope);
+    cpuWords(&w, b);
     runningWords(&w, b, scope);
     for (repoNames(b, scope)) |repo| {
         var working: usize = 0;
@@ -1407,10 +1403,10 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
             counts[i] += 1;
         };
     }
-    counts[0] = runsOf(b, scope, where_verifying);
-    counts[1] = runsOf(b, scope, where_reviewing);
+    counts[0] = runsOf(b, scope, "verifying");
+    counts[1] = runsOf(b, scope, "reviewing");
     var first = true;
-    if (building_n > 0) w.print("building {d} ({d} busy)", .{ building_n, busy }) catch return;
+    if (building_n > 0) w.print("{s}building {d} ({d} busy)", .{ if (w.buffered().len > 0) " \u{b7} " else "", building_n, busy }) catch return;
     for (kinds, counts) |k, n| {
         if (n == 0) continue;
         const lead = if (!first) " \u{b7} " else if (w.buffered().len == 0) "running " else " \u{b7} running ";
@@ -1422,12 +1418,12 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
 
 /// The CPU as the head starts: `CPU: 11/12 · 1 gate, 2 reviews, 4 builds waiting on CPU`, a gate or review per run, from job-slot's
 /// load and target on the board; nothing while the board does not carry them.
-fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
+fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board) void {
     const m = b.machine() orelse return;
     const load = m.load orelse return;
     const target = m.target orelse return;
-    const gates = runsOf(b, scope, where_verifying);
-    const reviews = runsOf(b, scope, where_reviewing);
+    const gates = runsOf(b, .{}, "verifying");
+    const reviews = runsOf(b, .{}, "reviewing");
     const waiting = m.waiting orelse 0;
     w.print("CPU: {d}/{d}", .{ load, target }) catch return;
     var sep: []const u8 = " · ";
@@ -1442,12 +1438,28 @@ fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     if (waiting > 0) w.print("{s}{d} build{s} waiting on CPU", .{ sep, waiting, if (waiting == 1) "" else "s" }) catch return;
 }
 
-/// How many gate runs or review runs work now on stage line `line`: a train or a stack under one
-/// run is one, not its tickets.
-fn runsOf(b: *const tickets.Board, scope: Scope, line: usize) usize {
-    var found: Found = .{};
-    collect(b, scope, 0, .where, line, &found);
-    return unitsOf(b, line, &found, true);
+/// How many runs of the pipeline work now on tickets in `phase` (verifying or reviewing): a gate
+/// train or a stack under one run is one, not its tickets, whatever else its steps are doing.
+fn runsOf(b: *const tickets.Board, scope: Scope, phase: []const u8) usize {
+    const given = b.plan() orelse return 0;
+    var keys: [256]u64 = undefined;
+    var n: usize = 0;
+    for (b.cards()) |*card| {
+        const at = card.phase orelse continue;
+        if (card.isEpic() or !scope.has(card.repo) or !std.mem.eql(u8, at, phase) or !active(b, card.id)) continue;
+        var key: u64 = @as(u64, card.id) << 1;
+        if (tickets.stackOf(given, card)) |gi| {
+            if (std.mem.eql(u8, phase, "reviewing") or togetherOf(given, card) != null) key = @as(u64, given.goals[gi].epic) << 1 | 1;
+        } else if (card.gate_run) |run| for (run.train) |t| {
+            key = @min(key, @as(u64, t) << 1);
+        };
+        if (std.mem.indexOfScalar(u64, keys[0..n], key) != null) continue;
+        if (n < keys.len) {
+            keys[n] = key;
+            n += 1;
+        }
+    }
+    return n;
 }
 
 pub fn isGate(stage: []const u8) bool {
@@ -2173,6 +2185,20 @@ test "the head counts what runs by kind and what idles; a ticket another holds i
     defer b.deinit();
     var buf: [200]u8 = undefined;
     try std.testing.expectEqualStrings("building 1 (1 busy) · running 1 gate · 1 review · 1 install · idle 2", headWords(&b, .{}, 0, &buf));
+}
+
+test "a review on one step of a stack counts whatever its other steps do, and the CPU is the machine's whatever repo is picked" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"doing","phase":"building","epic_id":20},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":3,"repo":"babylon","title":"C","status":"review","phase":"reviewing"}
+        \\],"machine":{"load":5,"target":12},"plan":{"now":[],"next":[],"ideas":[],"goals":[{"epic":20,"title":"S","stack":"team","land":"each","total":2,"landed":0,"steps":[{"ticket":1,"state":"x"},{"ticket":2,"state":"x"}]}]}}
+    );
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("CPU: 5/12 \u{b7} 2 reviews \u{b7} building 1 (1 busy) \u{b7} running 2 reviews", headWords(&b, .{}, 0, &buf));
+    try std.testing.expectEqualStrings("CPU: 5/12 \u{b7} 2 reviews \u{b7} building 1 (1 busy) \u{b7} running 1 review", headWords(&b, .{ .repos = &.{"arena"} }, 0, &buf));
 }
 
 test "the head's building count says how many Claudes of them are busy; a stalled one is building, not busy, and a held one is neither" {
