@@ -1125,7 +1125,8 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
         const again = std.meta.eql(view.lanePick(), at);
         view.setLanePick(at);
         app.dirty = true;
-        if (!(at.index == 0 and app.board.?.planLanes()[at.lane].fixes)) app.drag = .{ .card = at };
+        const lanes = app.board.?.planLanes();
+        if (at.lane < lanes.len and !(at.index == 0 and lanes[at.lane].fixes)) app.drag = .{ .card = at };
         if (!again) return;
         if (draw_lanes.opens(app, at)) |id| _ = try app.openDetail(id);
         return;
