@@ -67,9 +67,8 @@ pub const rail_only_below = 60;
 /// The frame where it sits. The rail's width goes by the frame's with no card open, never by
 /// what is in it, so the rule between the two stays put from tab to tab and as a card opens: 60
 /// cells in a frame of 200, 54 of 150, 50 of 110, 40 of 90, and half of a narrower one; under
-/// `rail_only_below` cells the rail is the whole of it. Beside an open card the frame is the rail
-/// alone, as the card is the picked thing's detail: no wider than with no card, narrower only
-/// where the card leaves it less.
+/// `rail_only_below` cells the rail is the whole of it. An open card is drawn over the frame, so
+/// it keeps its width; beside a Claude's column it is the rail alone.
 pub fn frame(app: *const App, _: *const sheets.Sheet) Frame {
     const at = plan_ctl.planSlot(app, .rail);
     const rail = @min(railOf(app.columnRoom() -| 2), at.w -| 3);
@@ -452,8 +451,7 @@ fn ticketWords(app: *const App, w: *Writer, r: theme.Roles, x: usize, top: u16, 
         }
         // the field above the words says the stage already
         if (std.mem.startsWith(u8, line, "stage:")) continue;
-        // the card's own `waits` field says what blocks it, the open ones only
-        if (n < 6 and std.mem.startsWith(u8, line, "blocked by")) continue;
+
         if (!std.mem.startsWith(u8, line, "  ")) in_comments = false;
         if (std.mem.eql(u8, line, "comments:")) {
             in_comments = true;

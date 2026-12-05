@@ -293,6 +293,7 @@ const BoardFile = struct {
         std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
         app.side.clearRetainingCapacity();
         @import("text.zig").appendClean(&app.side, app.gpa, text) catch return app.side.clearRetainingCapacity();
+        @import("text.zig").dropBlockers(app.gpa, &app.side) catch return app.side.clearRetainingCapacity();
         @import("draw_tabs.zig").commentsFirst(app.gpa, &app.side) catch {};
         app.dirty = true;
     }
@@ -308,6 +309,7 @@ const BoardFile = struct {
         if (app.home) |view| if (!view.gate and !view.item_open and !view.repos) if (view.detail) |id| {
             const text_mod = @import("text.zig");
             if (text_mod.detailTicket(clean.items) == id) {
+                text_mod.dropBlockers(app.gpa, &clean) catch {};
                 var tight: std.ArrayList(u8) = .empty;
                 const epic = if (app.cardById(id)) |card| card.isEpic() else false;
                 if (text_mod.appendTicket(&tight, app.gpa, clean.items, epic)) {

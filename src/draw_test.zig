@@ -1454,6 +1454,9 @@ test "an open card is drawn over Making: every cell outside it is as it was" {
             continue;
         }
         try std.testing.expectEqualStrings(a[0..cellOffset(a, rect.x)], b[0..cellOffset(b, rect.x)]);
+        // past the card and its shadow's column to the row's end
+        const edge = rect.x + rect.w + 1;
+        try std.testing.expectEqualStrings(a[cellOffset(a, edge)..], b[cellOffset(b, edge)..]);
     }
 }
 
@@ -1465,32 +1468,59 @@ fn cellOffset(row: []const u8, cell: usize) usize {
     return @min(at, row.len);
 }
 
-test "a card in Making names what blocks it on one line, the open blockers only" {
+/// What `babylon detail` prints of #3000, one blocker landed (#2999) and two open.
+const blocked_detail = "#3000 Lights\narena · todo · med\nblocked by #2999, blocked by #2995, blocked by #2996, in epic #2991\nwaits on #2995, #2996\n\nIts words.\n";
+
+test "a card names what blocks it once, the open blockers only, in the card and in the pane" {
     var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":3000,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[2995,2996]},
-        \\{"id":2995,"repo":"arena","title":"First","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
-        \\{"id":2996,"repo":"arena","title":"Second","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
-        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":3,"follow_ups":0,"by_repo":{"arena":3}}}}
+        \\{"tickets":[{"id":3000,"repo":"arena","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[2995,2996]}],
+        \\"plan":{"now":[],"next":[{"ticket":3000,"repo":"arena","title":"Lights","why":"","waits_on":[{"ticket":2995},{"ticket":2996}]}],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
     defer board.deinit();
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 220;
+    defer app.side.deinit(std.testing.allocator);
+    defer app.detail.deinit(std.testing.allocator);
+    app.term_w = 120;
     app.view_w = 120;
     app.view_h = 30;
     app.roles = bench.roles();
-    app.home = .{ .focus = .plan, .detail = 3000 };
+    const text = @import("text.zig");
+    try text.appendClean(&app.side, std.testing.allocator, blocked_detail);
+    try text.dropBlockers(std.testing.allocator, &app.side);
+    app.side_of = 3000;
+    var clean: std.ArrayList(u8) = .empty;
+    defer clean.deinit(std.testing.allocator);
+    try text.appendClean(&clean, std.testing.allocator, blocked_detail);
+    try text.dropBlockers(std.testing.allocator, &clean);
+    try text.appendTicket(&app.detail, std.testing.allocator, clean.items, false);
+
     var buf: [1 << 18]u8 = undefined;
     var out: Writer = .fixed(&buf);
+    app.home = .{ .focus = .plan };
     try planView(&app, &out, app.home.?);
-    var line: [1024]u8 = undefined;
-    var said: usize = 0;
-    for (0..app.view_h) |y| {
-        const row = try screenRow(out.buffered(), app.term_w, y, &line);
-        if (std.mem.indexOf(u8, row, "waits on #2995 #2996") != null) said += 1;
-        try std.testing.expect(std.mem.indexOf(u8, row, "blocked by") == null);
+    var grid = try bench.Grid.init(out.buffered());
+    const whole: sheets.Rect = .{ .x = 0, .y = 0, .w = app.term_w, .h = app.view_h };
+    try std.testing.expect(rowWith(&grid, whole, "#2995 #2996") != null);
+    try std.testing.expect(rowWith(&grid, whole, "#2999") == null);
+    try std.testing.expect(rowWith(&grid, whole, "blocked by") == null);
+    try std.testing.expect(rowWith(&grid, whole, "#2995, #2996") == null);
+
+    out = .fixed(&buf);
+    app.home = .{ .focus = .plan, .detail = 3000 };
+    try planView(&app, &out, app.home.?);
+    grid = try bench.Grid.init(out.buffered());
+    const rect = app.columnRect().?;
+    const card: sheets.Rect = .{ .x = rect.x, .y = rect.y, .w = rect.w, .h = rect.h };
+    const first = rowWith(&grid, card, "#2995 #2996").?;
+    var again: usize = 0;
+    for (first + 1..card.y + card.h) |y| {
+        if (grid.find(y, card.x, card.x + card.w, "#2995") != null) again += 1;
     }
-    try std.testing.expectEqual(@as(usize, 1), said);
+    try std.testing.expectEqual(@as(usize, 0), again);
+    try std.testing.expect(rowWith(&grid, card, "#2999") == null);
+    try std.testing.expect(rowWith(&grid, card, "blocked by") == null);
+    try std.testing.expect(rowWith(&grid, card, "waits on #2995, #2996") == null);
 }
 
 test "beside an open card the frame keeps the width it has with none: the card is drawn over it" {

@@ -2696,8 +2696,8 @@ pub const App = struct {
         return view.focus == .orchestrator and (!view.boxed() or view.aside) and app.sideDue();
     }
 
-    /// Plan's width: the screen less the drawer's, and less the middle column's when one is open
-    /// and leaves Plan `plan_min` cells.
+    /// Plan's width: the screen less the drawer's, and less the middle column's when a Claude's is
+    /// open and leaves Plan `plan_min` cells; every other box is drawn over Plan, which keeps its width.
     pub fn boardW(app: *const App) u16 {
         const room = app.columnRoom();
         const view = app.home orelse return room;

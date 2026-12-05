@@ -369,6 +369,53 @@ pub fn detailTicket(text: []const u8) ?u32 {
     return std.fmt.parseInt(u32, text[1..end], 10) catch null;
 }
 
+/// Takes what blocks a ticket out of babylon's `detail` text in `text`, in its header block (up
+/// to the first blank line): the `blocked by #N` items of the links line, the line when they were
+/// all it had, and the `waits on #N, #M` line. The card says the open blockers once itself.
+pub fn dropBlockers(gpa: Allocator, text: *std.ArrayList(u8)) !void {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    var header = true;
+    var lines = std.mem.splitScalar(u8, text.items, '\n');
+    var first = true;
+    while (lines.next()) |line| {
+        if (header and line.len == 0) header = false;
+        if (header and !first) {
+            if (std.mem.startsWith(u8, line, "waits on #")) continue;
+            if (std.mem.indexOf(u8, line, "blocked by #") != null) {
+                var kept: usize = 0;
+                var items = std.mem.splitSequence(u8, line, ", ");
+                while (items.next()) |item| {
+                    if (std.mem.startsWith(u8, item, "blocked by #")) continue;
+                    if (kept > 0) try out.appendSlice(gpa, ", ");
+                    try out.appendSlice(gpa, item);
+                    kept += 1;
+                }
+                if (kept == 0) continue;
+                try out.append(gpa, '\n');
+                continue;
+            }
+        }
+        first = false;
+        try out.appendSlice(gpa, line);
+        if (lines.index != null) try out.append(gpa, '\n');
+    }
+    text.deinit(gpa);
+    text.* = out;
+}
+
+test "the header's blockers are taken out of babylon's detail, its other links kept" {
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(std.testing.allocator);
+    try text.appendSlice(std.testing.allocator, "#9 T\nrepo · todo\nblocked by #2999, blocked by #2995, in epic #40\nwaits on #2995, #2996\n\nwaits on #5 is body.\n");
+    try dropBlockers(std.testing.allocator, &text);
+    try std.testing.expectEqualStrings("#9 T\nrepo · todo\nin epic #40\n\nwaits on #5 is body.\n", text.items);
+    text.clearRetainingCapacity();
+    try text.appendSlice(std.testing.allocator, "#9 T\nrepo · todo\nblocked by #2999\nwaits on #2995\n\nbody");
+    try dropBlockers(std.testing.allocator, &text);
+    try std.testing.expectEqualStrings("#9 T\nrepo · todo\n\nbody", text.items);
+}
+
 /// One link kind of a ticket and its ids, as `holds 25 · #1 #2`.
 const LinkGroup = struct { kind: []const u8, ids: std.ArrayList([]const u8) = .empty };
 
