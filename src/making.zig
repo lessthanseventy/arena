@@ -1135,8 +1135,8 @@ test "the panels count the fixture board's work, and each line's tickets are as 
     lines(&b, .{}, .where, &ls);
     try std.testing.expectEqualStrings("up next", ls.items[where_up_next].label);
     try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next + 1].count);
-    try std.testing.expectEqual(@as(usize, 1), ls.items[where_reviewed].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_up_next + 1].count);
+    try std.testing.expectEqual(@as(usize, 3), ls.items[where_reviewed].count);
 }
 
 test "where it is reads each ticket's row off its phase, and a stale stage moves none" {

@@ -1,19 +1,19 @@
- ◆ babylon   ◆ all ▾                            ◐ auto 2/6 · tools 2/8   ▲ 3   6 in flight   ✓ 48 today   ◆ orch restarting · o opens   ≡
+ ◆ babylon   ◆ all ▾                            ◐ auto 2/6 · tools 2/8   ▲ 3   6 in flight   ✓ 49 today   ◆ orch restarting · o opens   ≡
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ╭─ Want 1  ─ Making ─ Made ─ Lately ─ Machine ──────────────────────────────────────────────────────────────────────────────────────────╮
- │ running 1 Claude · waiting 2 · arena 3/3 · babylon 0/3 · gate #1139 verifying now                   auto started 2 of 6 · 6 in flight │
+ │ running 1 review · 2 Claudes · waiting 4 · arena 3/3 · babylon 0/3 · gate #1139 verifying now       auto started 2 of 6 · 6 in flight │
  │  all ·  arena ▆▃█▇▅█  32 ·  babylon ▁▃▂▄▃▂   9                                                                               [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
- ││▌ everything                                                               19 ││  needs you                                        2 ││
+ ││▌ everything                                                               22 ││  needs you                                        2 ││
  ││  fixes  clean                                                            0/0 ││  up next                                          1 ││
- ││  The orchestrator's drawer…  ◐ building #2873 · ◔ preparing #2875…   1/3 0/2 ││  building                                         1 ││
- ││  Doing and Planning: Plan…   ◒ in review #2840                      5/10 0/5 ││  reviewing                                        0 ││
- ││  stacks first-class                                                  0/3 2/3 ││  reviewed                                         1 ││
- ││  arena loose ends                                                            ││  verifying                                        0 ││
- ││  babylon loose ends                                                          ││  installing                                       0 ││
- ││                                                                              ││  installed                                        2 ││
+ ││  The orchestrator's drawer…  ◐ building #2873 · ◔ preparing #2875…   1/3 0/2 ││  building                                         2 ││
+ ││  Doing and Planning: Plan…   ◒ in review #2840                      5/10 0/5 ││  reviewing                                        1 ││
+ ││  stacks first-class                                                  0/3 2/3 ││  reviewed                                         3 ││
+ ││  whole ride                                                          1/4 0/3 ││  verifying                                        0 ││
+ ││  arena loose ends                                                            ││  installing                                       0 ││
+ ││  babylon loose ends                                                          ││  installed                                        2 ││
  │╰──────────────────────────────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯│
- │╭─ everything · 19 ─────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
+ │╭─ everything · 22 ─────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││ ▸ ◆ The orchestrator's drawer has a foot of 3–6 suggestions it…     ━──── 1/3 ││                                                    ││
  ││     1 waiting on #1142                                                        ││stage    waiting                                    ││
  ││                                                                               ││                                                    ││
@@ -23,6 +23,9 @@
  ││ ▸ ◆ stacks first-class                                              ───── 0/3 ││                                                    ││
  ││     1 building · 1 landing · 1 waiting on #1443                               ││                                                    ││
  ││                                                                               ││                                                    ││
+ ││ ▸ ◆ whole ride                                                      ━──── 1/4 ││                                                    ││
+ ││     1 waiting on #1603                                                        ││                                                    ││
+ ││                                                                               ││                                                    ││
  ││ ▸ ◇ arena loose ends                                                          ││                                                    ││
  ││     2 building · next #1144                                                   ││                                                    ││
  ││                                                                               ││                                                    ││
@@ -30,9 +33,6 @@
  ││     1 building · 1 landing                                                    ││                                                    ││
  ││   ○ #1241 aleph: the page reader                                     menard   ││                                                    ││
  ││   ○ #1244 a book's contents page                                     menard   ││                                                    ││
- ││                                                                               ││                                                    ││
- ││                                                                               ││                                                    ││
- ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││
  │╰───────────────────────────────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────╯│

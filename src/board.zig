@@ -191,6 +191,8 @@ pub const Card = struct {
     /// When it was handed in to the pipeline, and when it was closed, in the same form.
     submitted_at: ?[]const u8 = null,
     closed_at: ?[]const u8 = null,
+    /// When its builder first began on it, in the same form as `claimed_at`.
+    started_at: ?[]const u8 = null,
     /// The pane a chain handed it to, as `%7`, until that pane claims it.
     handed_to: ?[]const u8 = null,
     /// The landed ticket whose pane still holds it, while it is handed.
@@ -686,6 +688,8 @@ pub const Goal = struct {
     paused: bool = false,
     /// The first paragraph of the epic's body, on one line: why the goal is there.
     body: []const u8 = "",
+    /// When work on it began, in the same form as a card's `claimed_at`.
+    started_at: ?[]const u8 = null,
 
     /// What a row shows: its short name, else its title.
     pub fn name(goal: Goal) []const u8 {
@@ -787,7 +791,23 @@ pub const Idea = struct {
 /// The hours a landings sparkline shows: the newest of the seven babylon sends, the hour so far last.
 pub const landed_hours = 6;
 
-pub const LandedToday = struct { count: u32 = 0, newest: []u32 = &.{} };
+pub const LandedToday = struct {
+    count: u32 = 0,
+    newest: []u32 = &.{},
+    /// Every ticket that landed today, newest first.
+    all: []LandedOne = &.{},
+};
+
+/// One ticket that landed today: `live` when nothing is left for the human to install or restart.
+pub const LandedOne = struct {
+    ticket: u32,
+    short: []const u8 = "",
+    repo: ?[]const u8 = null,
+    epic: ?u32 = null,
+    started_at: ?[]const u8 = null,
+    at: ?[]const u8 = null,
+    live: bool = false,
+};
 
 /// A thing that landed, as Made lists it: its ticket's short name, what changed in plain words
 /// when babylon has them, and the human's verdict on it: `works`, `not_right`, else `untried`.
@@ -936,6 +956,8 @@ pub const Plan = struct {
     unplaced: std.json.ArrayHashMap([]Unplaced) = .{},
     ideas: []Idea = &.{},
     landed_today: LandedToday = .{},
+    /// How many of today's landed tickets are installed.
+    installed_today: u32 = 0,
     made: []Made = &.{},
     made_by_goal: []MadeProject = &.{},
     not_planned: NotPlanned = .{},
@@ -1341,6 +1363,7 @@ pub const Board = struct {
                 today.newest[kept_ids] = id;
                 kept_ids += 1;
             }
+            for (today.all) |*one| one.short = try cleanLine(arena, one.short);
             today.count -|= @intCast(today.newest.len - kept_ids);
             today.newest = today.newest[0..kept_ids];
         }
@@ -2511,7 +2534,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.decisions board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.backlog.comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.back_unread board.backlog.back_unread_since board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.decisions board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.backlog.comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.back_unread board.backlog.back_unread_since board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly board.backlog.started_at ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
@@ -2700,4 +2723,59 @@ test "a stack's word counts its open steps: building, landing, landed, and a fix
     try eq("landing 2/3", stackWord(&buf, .{ .open = 3, .building = 0, .submitted = 2 }));
     try eq("landed 3/3", stackWord(&buf, .{ .landed = 3 }));
     try eq("building 0/3", stackWord(&buf, .{ .open = 3 }));
+}
+
+test "a card's and a goal's started_at, today's landed list and installed count are read, and an older board has none" {
+    const eq = std.testing.expectEqualStrings;
+    var board = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"title":"a","status":"doing","started_at":"2026-11-26T17:10:00Z"},{"id":2,"title":"older","status":"doing"}],
+        \\"plan":{"goals":[
+        \\{"epic":1,"title":"g","started_at":"2026-11-26T17:20:00Z","steps":[]},{"epic":2,"title":"h","steps":[]}],
+        \\"installed_today":3,
+        \\"landed_today":{"count":2,"newest":[],"all":[
+        \\{"ticket":5,"short":"live\u0007 one","repo":"arena","epic":1,"started_at":"2026-11-26T17:20:00Z","at":"2026-11-26T17:55:00Z","live":true},
+        \\{"ticket":6,"short":"waits","repo":null,"epic":null,"started_at":null,"at":"2026-11-26T18:00:00Z","live":false}]}}}
+    );
+    defer board.deinit();
+    try eq("2026-11-26T17:10:00Z", board.cards()[0].started_at.?);
+    try std.testing.expect(board.cards()[1].started_at == null);
+    const given = board.plan().?;
+    try eq("2026-11-26T17:20:00Z", given.goals[0].started_at.?);
+    try std.testing.expect(given.goals[1].started_at == null);
+    try std.testing.expectEqual(@as(u32, 3), given.installed_today);
+    const all = given.landed_today.all;
+    try std.testing.expectEqual(@as(usize, 2), all.len);
+    try std.testing.expect(std.mem.indexOfScalar(u8, all[0].short, 7) == null);
+    try std.testing.expectEqual(@as(?u32, 1), all[0].epic);
+    try std.testing.expect(all[0].live and !all[1].live);
+    try std.testing.expect(all[1].repo == null and all[1].started_at == null);
+
+    var older = try Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"landed_today":{"count":1,"newest":[]}}}
+    );
+    defer older.deinit();
+    try std.testing.expectEqual(@as(usize, 0), older.plan().?.landed_today.all.len);
+    try std.testing.expectEqual(@as(u32, 0), older.plan().?.installed_today);
+}
+
+test "the snapshot board carries a four-step stack, a lone ticket in review and today's landed list" {
+    var board = try Board.parse(std.testing.allocator, @embedFile("fixtures/snapshot-board.json"));
+    defer board.deinit();
+    const given = board.plan().?;
+    const goal = for (given.goals) |g| {
+        if (g.epic == 1600) break g;
+    } else return error.TestUnexpectedResult;
+    try std.testing.expectEqual(@as(usize, 4), goal.steps.len);
+    try std.testing.expect(goal.started_at != null);
+    var queued: usize = 0;
+    var lone: ?*const Card = null;
+    for (board.cards()) |*card| {
+        if (std.mem.eql(u8, card.phase orelse "", "gate_queue") and card.epic_id == 1600) queued += 1;
+        if (card.id == 1610) lone = card;
+    }
+    try std.testing.expectEqual(@as(usize, 2), queued);
+    try std.testing.expectEqual(@as(usize, 2), lone.?.runs.len);
+    try std.testing.expectEqual(@as(u32, 1), lone.?.open_comments.?.must_change);
+    try std.testing.expectEqual(@as(usize, 2), given.landed_today.all.len);
+    try std.testing.expect(given.landed_today.all[0].live and !given.landed_today.all[1].live);
 }
