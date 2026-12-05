@@ -174,7 +174,6 @@ pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.La
     return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app, &need));
 }
 
-/// The frame's interior, where the lanes board is drawn.
 /// Where the card or head picked up at `from` lands when the pointer lets go at `m`.
 pub fn lanesDrop(app: *App, m: keys.Mouse, from: sheets.LanePick) ?lane_ctl.Drop {
     var sheet: sheets.Sheet = undefined;
@@ -184,6 +183,7 @@ pub fn lanesDrop(app: *App, m: keys.Mouse, from: sheets.LanePick) ?lane_ctl.Drop
     return draw_lanes.dropAt(app, lanesArea(f), m.x, m.y, from);
 }
 
+/// The frame's interior, where the lanes board is drawn.
 fn lanesArea(f: Frame) sheets.Rect {
     return .{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 };
 }
