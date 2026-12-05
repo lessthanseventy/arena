@@ -116,6 +116,20 @@ pub const OpenComments = struct {
     }
 };
 
+/// One review comment of a ticket: who wrote it and of what `kind`, whether it is still `open`,
+/// its `words`, and the `run` it was made on.
+pub const Comment = struct {
+    run: ?[]const u8 = null,
+    kind: []const u8 = "",
+    state: []const u8 = "",
+    author: []const u8 = "",
+    words: []const u8 = "",
+
+    pub fn open(c: Comment) bool {
+        return std.mem.eql(u8, c.state, "open");
+    }
+};
+
 pub const Parked = struct { why: []const u8 = "" };
 
 /// What a phase needs for a tag: `held_ticket` the ticket, `held_human` why (ask, words or hold),
@@ -245,6 +259,8 @@ pub const Card = struct {
     parked: ?Parked = null,
     /// The ticket's body, when babylon sends it: a fix step's says what the last ride found wrong.
     body: []const u8 = "",
+    /// Every review comment of it, oldest first.
+    comments: []Comment = &.{},
 
     /// When the stage running on it now began, from the last ride's last stage; null when none runs.
     pub fn runningSince(card: *const Card) ?[]const u8 {
@@ -2491,7 +2507,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.decisions board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.decisions board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.backlog.comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');

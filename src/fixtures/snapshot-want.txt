@@ -10,7 +10,7 @@
  │ │            │ │ ┄ plan ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄ │ │   arena in gate #2841 3m                 │                              │
  │ │            │ │ ◐ #2873 lanes · babylon model   ▣ 2 of 5 │ │ ○ #2844 board shows the tree             │                              │
  │ │            │ │   babylon building #2878 12m             │ │   babylon waiting                        │                              │
- │ │            │ │   ▸ waits #2844 ◆ nested goals           │ │   ◂ #2873 waits on it ◆ swimlanes        │                              │
+ │ │            │ │   ▸ waits #2844 ◆ nested goals           │▸│   ◂ #2873 waits on it ◆ swimlanes        │                              │
  │ │            │ │ ◔ #2875 lanes · arena…        ⚑ ▣ 1 of 5 │ │   ? files unknown                        │                              │
  │ │            │ │   arena preparing #2885                  │ │                                          │                              │
  │ │            │ │   ⚠ seam #2843 lib/babylon/plan.ex +1    │ │                                          │                              │

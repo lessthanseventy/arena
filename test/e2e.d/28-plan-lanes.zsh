@@ -2,12 +2,12 @@
 plain
 outer resize-window -t o -x 200 -y 40
 board_json <<'BOARD'
-{"tickets":[],"backlog":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
+{"tickets":[{"id":901,"repo":"arena","title":"first card","kind":"ticket","status":"doing","body":"The first card.","comments":[{"run":"2026-12-04T06:00:00Z","kind":"note","state":"open","author":"reviewer","words":"older words"},{"run":"2026-12-04T07:00:00Z","kind":"must_change","state":"open","author":"human","words":"newest words here"}]}],"backlog":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
 "plan":{"now":[],"next":[],"goals":[],"ideas":[],"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}},
 "lanes":[{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"landed":0,"total":0,"items":[],"fix":[]},
 {"goal":20,"short":"alpha","title":"alpha","place":1,"landed":0,"total":3,"fix":[],"items":[
 {"ticket":901,"repo":"arena","short":"first card","role":"build"},
-{"ticket":902,"repo":"arena","short":"second card","role":"waiting"},
+{"ticket":902,"repo":"arena","short":"second card","role":"waiting","waits_on":[{"ticket":911,"goal":30}]},
 {"ticket":903,"repo":"arena","short":"third card","role":"waiting"}]},
 {"goal":30,"short":"beta","title":"beta","place":2,"landed":0,"total":1,"fix":[],"items":[
 {"ticket":911,"repo":"arena","short":"other card","role":"build"}]}]}}
@@ -19,6 +19,9 @@ see 'first card'
 see 'other card'
 : >$tmp/babylon
 key l j
+check "a wait on the next lane is a triangle in the gutter between the two lanes" see "│▸│"
+check "the picked card's detail shows its newest comment with who and what" see "human must_change .*newest words here"
+check "and the count of open comments" see "comments  ❝ 2 open"
 key J
 check "J on the first card of a lane moves it down one place through babylon" await last 'goal move 901 --at 2'
 key u

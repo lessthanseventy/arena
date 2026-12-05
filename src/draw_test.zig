@@ -4136,3 +4136,95 @@ test "Want on lanes, a card held over another draws a gap row where it will land
     };
     try std.testing.expect(hit != null);
 }
+
+const linked_board =
+    \\{"tickets":[{"id":2873,"repo":"babylon","title":"lanes model","status":"doing","body":"Part of the lanes stack.\n\nThe model first.\nThen the keys.\nNot shown fourth line.",
+    \\"checks":[{"n":1,"text":"open Planning and see the lanes","result":"ok","said":""},{"n":2,"text":"second step","result":null,"said":""}],
+    \\"ask":{"id":5,"question":"Which lane first?","options":["a","b"],"asked_at":"2026-11-23T07:00:00Z"},
+    \\"comments":[
+    \\{"run":"2026-11-23T06:00:00Z","kind":"must_change","state":"closed","author":"oldest","words":"the oldest words"},
+    \\{"run":"2026-11-23T06:30:00Z","kind":"note","state":"open","author":"reviewer","words":"second words"},
+    \\{"run":"2026-11-23T06:45:00Z","kind":"must_answer","state":"open","author":"reviewer","words":"third words\nand a second line"},
+    \\{"run":"2026-11-23T07:00:00Z","kind":"note","state":"open","author":"human","words":"newest words"}]}],
+    \\"projects":[{"name":"Ficciones","repos":["arena","babylon"],"flow":"lanes"}],
+    \\"plan":{"now":[],"goals":[],"next":[],
+    \\"lanes":[
+    \\{"goal":20,"short":"alpha","title":"alpha","landed":0,"total":2,"items":[
+    \\ {"ticket":2873,"kind":"ticket","repo":"babylon","short":"lanes model","role":"build","waits_on":[{"ticket":2900,"goal":30}],
+    \\  "seams":[{"ticket":2910,"goal":30,"files":["lib/a.ex","lib/b.ex"]}]},
+    \\ {"ticket":2874,"kind":"ticket","repo":"babylon","short":"alpha two","role":"waiting"}],"fix":[]},
+    \\{"goal":30,"short":"beta","title":"beta","landed":0,"total":2,"items":[
+    \\ {"ticket":2900,"kind":"ticket","repo":"arena","short":"beta one","role":"waiting"},
+    \\ {"ticket":2910,"kind":"ticket","repo":"arena","short":"beta two","role":"waiting","waits_on":[{"ticket":2874,"goal":20}],"seams":[{"ticket":2873,"goal":20,"files":["lib/a.ex","lib/b.ex"]}]}],"fix":[]}],
+    \\"unplaced":{}}}
+;
+
+test "Want on lanes draws a wait between neighbouring lanes as a triangle in the gutter, toward the lane it waits on" {
+    var board = try tickets.Board.parse(std.testing.allocator, linked_board);
+    defer board.deinit();
+    var shot = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 0, .lane_place = 1 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    const waits = try lanesRow(&g, "▸ waits #2900 ◆ beta");
+    const x = g.find(waits, 0, 120, "▸ waits #2900").?;
+    const beta = try lanesRow(&g, "◆ beta");
+    const beta_x = g.find(beta, 0, 120, "◆ beta").? - 3;
+    // the lane's right edge, then the gutter, then beta's box: the triangle sits in the gutter
+    try std.testing.expectEqual(@as(u21, '▸'), g.cps[waits][beta_x - 1]);
+    try std.testing.expect(beta_x - 1 > x);
+    const back = try lanesRow(&g, "◂ waits #2874 ◆ alpha");
+    try std.testing.expectEqual(@as(u21, '◂'), g.cps[back][beta_x - 1]);
+    // no other row of the gutter has one
+    var seen: usize = 0;
+    for (0..38) |y| {
+        if (g.cps[y][beta_x - 1] == '▸' or g.cps[y][beta_x - 1] == '◂') seen += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 2), seen);
+}
+
+test "Want on lanes names a seam on both items, and the band lists every shared file" {
+    var board = try tickets.Board.parse(std.testing.allocator, linked_board);
+    defer board.deinit();
+    var shot = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 0, .lane_place = 1 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    var marks: usize = 0;
+    for (0..38) |y| if (g.find(y, 0, 120, "⚠ seam #2873 lib/a.ex +1") != null or g.find(y, 0, 120, "⚠ seam #2910 lib/a.ex +1") != null) {
+        marks += 1;
+    };
+    try std.testing.expectEqual(@as(usize, 2), marks);
+    try std.testing.expect(anyRow(&g, "seams     #2910 lib/a.ex, lib/b.ex") != null);
+}
+
+test "Want on lanes: with an item picked, the item at the other end of its wait has the hover ground, and no card moves" {
+    var board = try tickets.Board.parse(std.testing.allocator, linked_board);
+    defer board.deinit();
+    var picked = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 0, .lane_place = 1 });
+    defer picked.app.grab.deinit(std.testing.allocator);
+    var other = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 0, .lane_place = 2 });
+    defer other.app.grab.deinit(std.testing.allocator);
+    const row = try lanesRow(&picked.grid, "#2900");
+    const at = picked.grid.find(row, 0, 120, "#2900").?;
+    try std.testing.expect(!std.meta.eql(picked.grid.bgs[row][at], other.grid.bgs[row][at]));
+    try std.testing.expectEqual(row, try lanesRow(&other.grid, "#2900"));
+}
+
+test "Want on lanes: the detail band shows the picked item's body head, checks, ask and its newest three comments" {
+    var board = try tickets.Board.parse(std.testing.allocator, linked_board);
+    defer board.deinit();
+    var shot = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 0, .lane_place = 1 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const g = shot.grid;
+    try std.testing.expect(anyRow(&g, "Part of the lanes stack.") != null);
+    try std.testing.expect(anyRow(&g, "Then the keys.") != null);
+    try std.testing.expect(anyRow(&g, "Not shown fourth line.") == null);
+    try std.testing.expect(anyRow(&g, "checks    1/2 tried · open Planning and see the lanes") != null);
+    try std.testing.expect(anyRow(&g, "asks      ? Which lane first?") != null);
+    try std.testing.expect(anyRow(&g, "comments  ❝ 3 open") != null);
+    try std.testing.expect(anyRow(&g, "human note 10m  newest words") != null);
+    try std.testing.expect(anyRow(&g, "third words") != null);
+    try std.testing.expect(anyRow(&g, "second words") != null);
+    try std.testing.expect(anyRow(&g, "the oldest words") == null);
+    try std.testing.expect(anyRow(&g, "and a second line") == null);
+    try std.testing.expect(anyRow(&g, "↓ 1 older, on the card") != null);
+}

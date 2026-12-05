@@ -382,21 +382,32 @@ fn laneName(lanes: []const Lane, goal: u32) []const u8 {
     return "";
 }
 
-const Extra = struct { text: []const u8, ink: enum { wait, seam, dim } };
+const Extra = struct { text: []const u8, ink: enum { wait, seam, dim }, other: ?usize = null };
+
+fn laneIndex(lanes: []const Lane, goal: u32) ?usize {
+    for (lanes, 0..) |lane, i| if (lane.goal == goal) return i;
+    return null;
+}
+
+/// The triangle of a link line: it points toward the lane at the other end.
+fn toward(lane_i: usize, other: ?usize) []const u8 {
+    return if ((other orelse lane_i) < lane_i) "◂" else "▸";
+}
 
 /// The `k`th line under a card's two: a wait on another lane, one waiting on it, a seam, or the
 /// note that its files are unknown; null past the last.
 fn extraLine(lanes: []const Lane, lane_i: usize, item: LaneItem, k: usize, buf: []u8) ?Extra {
     var at: usize = 0;
     for (item.waits_on) |wait| {
-        if (at == k) return .{ .text = std.fmt.bufPrint(buf, "▸ waits #{d} ◆ {s}", .{ wait.ticket, laneName(lanes, wait.goal) }) catch "", .ink = .wait };
+        const other = laneIndex(lanes, wait.goal);
+        if (at == k) return .{ .text = std.fmt.bufPrint(buf, "{s} waits #{d} ◆ {s}", .{ toward(lane_i, other), wait.ticket, laneName(lanes, wait.goal) }) catch "", .ink = .wait, .other = other };
         at += 1;
     }
     for (lanes, 0..) |lane, li| {
         if (li == lane_i) continue;
         for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |other| for (other.waits_on) |wait| {
             if (wait.ticket != item.ticket) continue;
-            if (at == k) return .{ .text = std.fmt.bufPrint(buf, "◂ #{d} waits on it ◆ {s}", .{ other.ticket, lane.name() }) catch "", .ink = .dim };
+            if (at == k) return .{ .text = std.fmt.bufPrint(buf, "{s} #{d} waits on it ◆ {s}", .{ toward(lane_i, li), other.ticket, lane.name() }) catch "", .ink = .dim, .other = li };
             at += 1;
         };
     }
@@ -488,8 +499,10 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, area: sheets.Rect) !void {
         hi = @max(hi, col.at);
     };
     var more_buf: [96]u8 = undefined;
+    var range_said: []const u8 = "";
     if (lanes.len > 0) {
         const ranged = std.fmt.bufPrint(&range, "lanes {d}–{d} of {d}{s}", .{ lo + 1, hi + 1, lanes.len, if (g.after < g.all) moreWords(app, g, &more_buf) else "" }) catch "";
+        range_said = ranged;
         try bench.say(w, area.x + area.w -| 1 -| text_mod.cells(ranged), area.y, ranged, r.dim, r.panel, false);
     }
 
@@ -500,6 +513,15 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, area: sheets.Rect) !void {
     };
     if (g.band_h > 0) {
         if (pick.lane < lanes.len) try paintBand(app, w, r, g, lanes, pick) else try paintSideBand(app, w, r, g, pick);
+    }
+    if (lanes.len > 0) {
+        try paintGutters(w, r, g, lanes, pick);
+        var link: [96]u8 = undefined;
+        if (offscreenLink(lanes, g, pick, &link)) |named| {
+            const from = area.x + 4 + text_mod.cells(said);
+            const to = area.x + area.w -| 2 -| text_mod.cells(range_said);
+            if (to > from) try draw.sayCut(w, from, area.y, named, to - from, r.dim, r.panel, false);
+        }
     }
     if (app.drag == .card) try paintDrop(app, w, r, g, lanes, pick, area);
 }
@@ -616,7 +638,7 @@ fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []c
     var index: usize = 1;
     for (lane.fix) |item| {
         const at = place(lanes, col.at, index);
-        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, focused);
+        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, linkedToPick(lanes, pick, item), focused);
         index += 1;
     }
     if (!flat(lane)) {
@@ -625,23 +647,82 @@ fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []c
     }
     for (lane.items) |item| {
         const at = place(lanes, col.at, index);
-        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, focused);
+        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, linkedToPick(lanes, pick, item), focused);
         if (lane.stop_after == item.ticket) if (row_at(at.off + at.h, top, body_y, body_h)) |yy| try rule(w, cx + 1, yy, cw - 2, "╌", "stop", r.dim, r.panel);
         index += 1;
     }
+}
+
+/// Whether `item` is at the other end of a wait of the picked item.
+fn linkedToPick(lanes: []const Lane, pick: sheets.LanePick, item: LaneItem) bool {
+    const picked = sheets.laneItemAt(lanes[pick.lane], pick.index) orelse return false;
+    if (picked.ticket == item.ticket) return false;
+    for (picked.waits_on) |wait| if (wait.ticket == item.ticket) return true;
+    for (item.waits_on) |wait| if (wait.ticket == picked.ticket) return true;
+    return false;
+}
+
+/// The link lines of cards whose other end is the lane beside theirs, drawn again as a triangle
+/// in the gutter between the two, on the row of the line. Never moves a column.
+fn paintGutters(w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane, pick: sheets.LanePick) !void {
+    const body_h = g.h -| 2;
+    for (g.cols[0..g.n], 0..) |col, i| {
+        if (col.kind != .lane) continue;
+        const lane = lanes[col.at];
+        const top = bodyTop(lanes, pick, col.at, body_h);
+        const right_of = if (i + 1 < g.n and g.cols[i + 1].kind == .lane) g.cols[i + 1].at else null;
+        const left_of = if (i > 0 and g.cols[i - 1].kind == .lane) g.cols[i - 1].at else null;
+        var index: usize = 1;
+        for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |item| {
+            const at = place(lanes, col.at, index);
+            index += 1;
+            var buf: [160]u8 = undefined;
+            var k: usize = 0;
+            while (extraLine(lanes, col.at, item, k, &buf)) |extra| : (k += 1) {
+                if (extra.ink != .wait) continue;
+                const other = extra.other orelse continue;
+                const row = at.off + 2 + k;
+                if (row < top or row - top >= body_h) continue;
+                const gx = if (other == right_of) col.x + col.w else if (other == left_of) col.x -| 1 else continue;
+                try bench.say(w, gx, g.top + 1 + row - top, toward(col.at, other), if (extra.ink == .wait) r.queued else r.dim, r.panel, false);
+            }
+        };
+    }
+}
+
+/// The picked item's link to a lane that is not on screen, as `▸ #2844 in nested goals`.
+fn offscreenLink(lanes: []const Lane, g: Geo, pick: sheets.LanePick, buf: []u8) ?[]const u8 {
+    const picked = sheets.laneItemAt(lanes[pick.lane], pick.index) orelse return null;
+    const shown = struct {
+        fn f(geo_: Geo, li: usize) bool {
+            for (geo_.cols[0..geo_.n]) |col| if (col.kind == .lane and col.at == li) return true;
+            return false;
+        }
+    }.f;
+    for (picked.waits_on) |wait| {
+        const li = laneIndex(lanes, wait.goal) orelse continue;
+        if (!shown(g, li)) return std.fmt.bufPrint(buf, "{s} #{d} in {s}", .{ toward(pick.lane, li), wait.ticket, laneName(lanes, wait.goal) }) catch null;
+    }
+    for (lanes, 0..) |lane, li| {
+        if (shown(g, li)) continue;
+        for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |other| for (other.waits_on) |wait| {
+            if (wait.ticket == picked.ticket) return std.fmt.bufPrint(buf, "{s} #{d} in {s}", .{ toward(pick.lane, li), other.ticket, lane.name() }) catch null;
+        };
+    }
+    return null;
 }
 
 fn clean(lane: Lane) bool {
     return lane.fixes and lane.items.len + lane.fix.len == 0;
 }
 
-fn paintCard(w: *Writer, r: theme.Roles, lanes: []const Lane, lane_i: usize, item: LaneItem, x: usize, width: usize, body_y: usize, body_h: usize, off: usize, top: usize, picked: bool, focused: bool) !void {
+fn paintCard(w: *Writer, r: theme.Roles, lanes: []const Lane, lane_i: usize, item: LaneItem, x: usize, width: usize, body_y: usize, body_h: usize, off: usize, top: usize, picked: bool, linked_to_pick: bool, focused: bool) !void {
     const h = cardHeight(lanes, lane_i, item);
     var line: usize = 0;
     while (line < h) : (line += 1) {
         if (off + line < top or off + line - top >= body_h) continue;
         const yy = body_y + off + line - top;
-        const bg = if (picked) (if (focused) r.pick else r.raised) else r.panel;
+        const bg = if (picked) (if (focused) r.pick else r.raised) else if (linked_to_pick) r.raised else r.panel;
         try bench.fill(w, x, yy, width, bg);
         if (picked and focused) try bench.say(w, x, yy, "▌", r.accent, bg, true);
         if (line == 0) {
@@ -784,50 +865,129 @@ fn paintSideBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, pick: sheets.Lan
     try draw.sayCut(w, x + 2, g.band_y + 1, more, width -| 4, r.text, r.panel, false);
 }
 
+/// `s` cut to its first line and to `n` bytes, not inside a character.
+fn clip(s: []const u8, n: usize) []const u8 {
+    var end = @min(std.mem.indexOfScalar(u8, s, '\n') orelse s.len, n);
+    while (end > 0 and end < s.len and s[end] & 0xC0 == 0x80) end -= 1;
+    return s[0..end];
+}
+
+const Lines = struct {
+    store: [24][160]u8 = undefined,
+    n: usize = 0,
+
+    fn put(l: *Lines, comptime fmt: []const u8, args: anytype) void {
+        if (l.n == l.store.len) return;
+        _ = std.fmt.bufPrint(&l.store[l.n], fmt ++ "\x00", args) catch return;
+        l.n += 1;
+    }
+
+    fn at(l: *Lines, i: usize) []const u8 {
+        return std.mem.sliceTo(&l.store[i], 0);
+    }
+};
+
+fn cardOf(b: *const tickets.Board, id: u32) ?*const tickets.Card {
+    for (b.cards()) |*card| if (card.id == id) return card;
+    return null;
+}
+
+/// The right half of the band for the picked ticket's card: its checks, asks and comments.
+fn cardLines(out: *Lines, card: *const tickets.Card, epoch: i64) void {
+    var tried: usize = 0;
+    for (card.checks) |c| {
+        if (c.tried()) tried += 1;
+    }
+    if (card.checks.len > 0) out.put("checks    {d}/{d} tried · {s}", .{ tried, card.checks.len, clip(card.checks[0].text, 100) });
+    if (card.ask) |ask| {
+        var age: [16]u8 = undefined;
+        out.put("asks      ? {s}  {s}", .{ clip(ask.question, 100), sheets.ago(&age, ask.asked_at, epoch) });
+    }
+    var open: usize = 0;
+    for (card.comments) |c| {
+        if (c.open()) open += 1;
+    }
+    if (card.comments.len > 0) out.put("comments  ❝ {d} open", .{open});
+    const shown = @min(card.comments.len, 3);
+    for (0..shown) |i| {
+        const c = card.comments[card.comments.len - 1 - i];
+        var age: [16]u8 = undefined;
+        out.put("  {s} {s} {s}  {s}", .{ c.author, c.kind, sheets.ago(&age, c.run, epoch), clip(c.words, 100) });
+    }
+    if (card.comments.len > shown) out.put("  ↓ {d} older, on the card", .{card.comments.len - shown});
+}
+
 fn paintBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane, pick: sheets.LanePick) !void {
-    _ = app;
     const lane = lanes[pick.lane];
     const x = g.x + 1;
     const width = g.w -| 2;
     try box(w, x, g.band_y, width, g.band_h, r.dim, r.panel);
     var title_buf: [160]u8 = undefined;
     var t: []const u8 = "";
-    var lines: [10][160]u8 = undefined;
-    var n: usize = 0;
-    const put = struct {
-        fn one(store: *[10][160]u8, at: *usize, comptime fmt: []const u8, args: anytype) void {
-            if (at.* == store.len) return;
-            _ = std.fmt.bufPrint(&store[at.*], fmt ++ "\x00", args) catch return;
-            at.* += 1;
-        }
-    }.one;
+    var left: Lines = .{};
+    var right: Lines = .{};
     if (sheets.laneItemAt(lane, pick.index)) |item| {
         t = std.fmt.bufPrint(&title_buf, "{s} #{d} {s} ─ in ◆ {s}", .{ if (std.mem.eql(u8, item.kind, "stack")) "▣" else "▪", item.ticket, item.name(), lane.name() }) catch "";
-        put(&lines, &n, "repo      {s}", .{item.repo});
-        put(&lines, &n, "goal      ◆ #{d} {s}   {d}/{d}", .{ lane.goal, lane.name(), lane.landed, lane.total });
-        put(&lines, &n, "role      {s} · {s}{s}", .{ item.role, item.stage orelse "", if (item.step != null) " · step " else "" });
-        if (item.step) |s| put(&lines, &n, "steps     {s}", .{s});
-        for (item.waits_on) |wait| put(&lines, &n, "waits     #{d} ◆ {s}", .{ wait.ticket, laneName(lanes, wait.goal) });
-        for (item.seams) |seam| put(&lines, &n, "seams     #{d} {d} shared file(s)", .{ seam.ticket, seam.files.len });
-        if (item.why.len > 0) put(&lines, &n, "why       {s}", .{item.why});
-        if (item.try_first) put(&lines, &n, "try first on", .{});
+        const card = cardOf(&app.board.?, item.ticket);
+        if (card) |c| {
+            var lines = std.mem.tokenizeScalar(u8, c.body, '\n');
+            var said: usize = 0;
+            while (lines.next()) |line| {
+                if (said == 3) break;
+                const head = std.mem.trim(u8, line, " \t\r");
+                if (head.len == 0) continue;
+                left.put("{s}", .{clip(head, 150)});
+                said += 1;
+            }
+        }
+        left.put("repo      {s}", .{item.repo});
+        left.put("goal      ◆ #{d} {s}   {d}/{d}", .{ lane.goal, lane.name(), lane.landed, lane.total });
+        left.put("role      {s} · {s}{s}", .{ item.role, item.stage orelse "", if (item.step != null) " · step " else "" });
+        if (item.step) |s| left.put("steps     {s}", .{s});
+        for (item.waits_on) |wait| left.put("waits     #{d} ◆ {s}", .{ wait.ticket, laneName(lanes, wait.goal) });
+        for (lanes) |other_lane| for ([2][]LaneItem{ other_lane.fix, other_lane.items }) |part| for (part) |other| for (other.waits_on) |wait| {
+            if (wait.ticket == item.ticket) left.put("blocks    #{d} ◆ {s}", .{ other.ticket, other_lane.name() });
+        };
+        for (item.seams) |seam| {
+            var files: [150]u8 = undefined;
+            var len: usize = 0;
+            for (seam.files) |file| {
+                const part = std.fmt.bufPrint(files[len..], "{s}{s}", .{ if (len > 0) ", " else "", file }) catch break;
+                len += part.len;
+            }
+            left.put("seams     #{d} {s}", .{ seam.ticket, files[0..len] });
+        }
+        if (item.files_unknown) left.put("seams     ? files unknown", .{});
+        if (item.why.len > 0) left.put("why       {s}", .{clip(item.why, 140)});
+        if (item.try_first) left.put("try first on", .{});
+        if (lane.stop_after) |s| left.put("stop      after #{d}", .{s});
+        if (card) |c| cardLines(&right, c, app.epoch);
     } else {
         t = std.fmt.bufPrint(&title_buf, "◆ {s} {d}/{d}", .{ lane.name(), lane.landed, lane.total }) catch "";
-        put(&lines, &n, "{s}", .{lane.title});
-        if (lane.stop_after) |s| put(&lines, &n, "stop      after #{d}", .{s}) else put(&lines, &n, "stop      none", .{});
+        left.put("{s}", .{lane.title});
+        if (lane.stop_after) |s| left.put("stop      after #{d}", .{s}) else left.put("stop      none", .{});
         var counts: [4]usize = @splat(0);
         for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |it| {
             const is = std.mem.eql;
             if (is(u8, it.role, "build")) counts[0] += 1 else if (is(u8, it.role, "prepare")) counts[1] += 1 else if (is(u8, it.role, "held")) counts[3] += 1 else counts[2] += 1;
         };
-        put(&lines, &n, "items     {d} building · {d} preparing · {d} waiting · {d} held", .{ counts[0], counts[1], counts[2], counts[3] });
+        left.put("items     {d} building · {d} preparing · {d} waiting · {d} held", .{ counts[0], counts[1], counts[2], counts[3] });
     }
     var tbuf: [160]u8 = undefined;
     const tt = std.fmt.bufPrint(&tbuf, " {s} ", .{t}) catch "";
     try draw.sayCut(w, x + 2, g.band_y, tt, width -| 4, r.text, r.panel, true);
-    for (lines[0..n], 0..) |*line, i| {
-        if (i + 2 >= g.band_h) break;
-        try draw.sayCut(w, x + 2, g.band_y + 1 + i, std.mem.sliceTo(line, 0), width -| 4, r.text, r.panel, false);
+    const rows = g.band_h -| 2;
+    const two = g.w >= 110;
+    const half = if (two) (width -| 4) / 2 else width -| 4;
+    for (0..left.n) |i| {
+        if (i >= rows) break;
+        try draw.sayCut(w, x + 2, g.band_y + 1 + i, left.at(i), half -| 1, r.text, r.panel, false);
+    }
+    for (0..right.n) |i| {
+        const row = if (two) i else left.n + i;
+        if (row >= rows) break;
+        const at_x = if (two) x + 2 + half else x + 2;
+        try draw.sayCut(w, at_x, g.band_y + 1 + row, right.at(i), half -| 1, r.text, r.panel, false);
     }
 }
 
