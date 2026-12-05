@@ -109,7 +109,7 @@ swimlanes (the `▌` edge, amber on the lighter ground). #2873 waits on #2844 in
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
    ✓ nothing needs you · R1 356/444  80%
   6 working · ◐ lanes · babylon model building 12m · ◔ Planning lanes: design doc preparing 3m · ◒ Making cards: rollup in review 2m · +3
- ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ ╭─ Want ─ Making ─ Made ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │Ficciones · on lanes · 5 lanes                                                                                                         lanes 1–5 of 5   ▸ aleph · next                                                 │
  │╭─ ◆ fixes ──╮ ╭─ ◆ swimlanes ──────────── 3/22 14% ─╮ ╭─ ◆ nested goals ────────── 0/10 0% ─╮ ╭─ ◆ see what runs… ────── 49/59 83% ─╮ ╭─ ◆ ask him less ──────── 24/30 80% ─╮  ╭─ to place ───────────────────── 15 ─╮│
  ││ 0/0        │ │ stop after #2890                    │ │ no stop line                        │ │ stop after #2420                    │ │ no stop line                        │  │ unplaced · in no lane               ││
@@ -167,7 +167,7 @@ the next list, as `▸ … to place` says. The detail band takes one column of f
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
    ✓ nothing needs you · R1 356/444  80%
   6 working · ◐ lanes · babylon model 12m · ◔ Planning lanes: design doc 3m · +4
- ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ───────────────────────────────────────────────────────────────╮
+ ╭─ Want ─ Making ─ Made ─ Machine ───────────────────────────────────────────────────────────────────────╮
  │Ficciones · on lanes                                     lanes 1–2 of 5   ▸ 3 more · to place            │
  │╭─ ◆ fixes ──╮ ╭─ ◆ swimlanes ───────────────── 3/22 14% ─╮ ╭─ ◆ nested goals ─────────────── 0/10 0% ─╮ │
  ││ 0/0        │ │ stop after #2890                         │ │ no stop line                             │ │
@@ -319,7 +319,7 @@ role mark, never `◆`. The goal tag at a row's end is a goal ref (`· ◆ swiml
 The Making tab's body, from its first row down; the head above it is as on main.
 
 ```
- ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+ ╭─ Want ─ Making ─ Made ─ Machine ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
  │see what runs,…    49/59 · send-backs cost…   64/67 · faster, steadier…  21/26 · plans and goals 5/6 · nested goals 0/10 · stacks are the…    0/7 · swimlanes 3/22 · CPU: 23/24…   auto started 2 of 6 · 6 in flight   │
  │ all ·  arena ·  babylon ·  ficciones ·  menard                                                                                                                                                              [ ] repo  │
  │╭─ for what ───────────────────────────────────────────────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────────────────────────────────────────────╮│
@@ -347,7 +347,7 @@ The Making tab's body, from its first row down; the head above it is as on main.
 ### At 110 × 51
 
 ```
- ╭─ Want ─ Making ─ Made ─ Lately ─ Machine ───────────────────────────────────────────────────────────────╮
+ ╭─ Want ─ Making ─ Made ─ Machine ───────────────────────────────────────────────────────────────────────╮
  │see what runs,…    49/59 · send-backs cost…   64/67 · CPU: 23/24 ·…  auto started 2 of 6 · 6 in flight   │
  │ all ·  arena ·  babylon ·  ficciones ·  menard                                                [ ] repo  │
  │╭─ for what ────────────────────────────────────────────────────╮╭─ where it is ────────────────────────╮│
