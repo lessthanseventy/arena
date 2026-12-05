@@ -3372,6 +3372,45 @@ test "Making's list, really drawn, records the #N of a row that waits on a ticke
     try std.testing.expect(!ref.goal);
 }
 
+test "Making's reviewed list names the deepest open blocker of a chain, not its first link" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":9,"repo":"arena","title":"root","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":10,"repo":"arena","title":"middle","status":"todo","phase":"up_next","blocked_by":[9]},
+        \\{"id":11,"repo":"arena","title":"chained","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1},"blocked_by":[10]},
+        \\{"id":12,"repo":"arena","title":"crowded","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":2,"batch":1},"blocked_by":[9,10,11]}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .making, .where, making_mod.where_reviewed);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const pane = draw_tabs.makingLayout(&shot.app, &sheet).?.list;
+    const list: sheets.Rect = .{ .x = pane.x, .y = pane.y, .w = pane.w, .h = pane.h };
+    try std.testing.expect(rowWith(&shot.grid, list, "waits on #9") != null);
+    try std.testing.expect(rowWith(&shot.grid, list, "waits on 3") != null);
+    try std.testing.expect(rowWith(&shot.grid, list, "waits on #10") == null);
+}
+
+test "Making's goal steps name the deepest open blocker of a chain, and count when a step has several" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"repo":"arena","title":"root","kind":"ticket","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[],"epic_id":null},
+        \\{"id":2,"repo":"arena","title":"middle","kind":"ticket","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[1],"epic_id":null},
+        \\{"id":3,"repo":"arena","title":"chained","kind":"ticket","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[2],"epic_id":9},
+        \\{"id":4,"repo":"arena","title":"crowded","kind":"ticket","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[1,2],"epic_id":9},
+        \\{"id":9,"repo":"arena","title":"a goal","kind":"epic","status":"todo","priority":"med","labels":[],"claimed_by":null,"branch":null,"blocked_by":[],"epic_id":null}],
+        \\"plan":{"now":[],"next":[],"goals":[{"epic":9,"title":"a goal","total":2,"landed":0,"steps":[{"ticket":3,"state":"waiting","waits_on":[{"ticket":2}]},{"ticket":4,"state":"waiting","waits_on":[{"ticket":1},{"ticket":2}]}]}],
+        \\"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var shot = try planGridOn(&board, 140, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "waits on #1") != null);
+    try std.testing.expect(anyRow(&shot.grid, "waits on 2") != null);
+    try std.testing.expect(anyRow(&shot.grid, "waits on #2") == null);
+}
+
 test "a ref's cue keeps the ground the frame drew it on, and the inverse of a picked row" {
     var buf: [65536]u8 = undefined;
     var out: Writer = .fixed(&buf);

@@ -1189,6 +1189,7 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
     const phase = card.phase orelse "";
     const eql = std.mem.eql;
     var flag_buf: [96]u8 = undefined;
+    var blocker: [32]u8 = undefined;
     if (flagOf(card, &flag_buf)) |flag| {
         w.writeAll(flag.text) catch {};
     } else if (eql(u8, phase, "held_ticket")) {
@@ -1200,7 +1201,7 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
         const count = stackHold(b, card).?;
         w.print("waits on its stack \u{b7} {d} of {d} in", .{ count.submitted, count.open }) catch {};
     } else if (eql(u8, phase, "gate_queue") and card.blocked_by.len > 0) {
-        w.print("waits on #{d}", .{card.blocked_by[0]}) catch {};
+        w.writeAll(blockWords(b, card, &blocker)) catch {};
     } else if (eql(u8, phase, "gate_queue")) {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
@@ -1284,6 +1285,25 @@ fn nowEntry(b: *const tickets.Board, out: *Found, item: tickets.NowItem, epoch: 
     out.add(item.ticket, item.repo, item.name(), "{s} {s}", .{ item.stage orelse item.state, how });
 }
 
+/// What a ticket's open blockers say: one blocker is followed down its own single blocker to the
+/// deepest one still open, and several are counted, `waits on 3`, since no one of them is the answer.
+fn blockWords(b: *const tickets.Board, card: *const tickets.Card, buf: []u8) []const u8 {
+    if (card.blocked_by.len > 1) return std.fmt.bufPrint(buf, "waits on {d}", .{card.blocked_by.len}) catch "waits on";
+    return std.fmt.bufPrint(buf, "waits on #{d}", .{deepestBlocker(b, card.blocked_by[0])}) catch "waits on";
+}
+
+/// The ticket a wait on `id` ends at: `id`, or the one it waits on alone, down to the first that
+/// is ready or waits on several.
+pub fn deepestBlocker(b: *const tickets.Board, id: u32) u32 {
+    var on = id;
+    for (0..32) |_| {
+        const next = cardOf(b, on) orelse break;
+        if (next.blocked_by.len != 1) break;
+        on = next.blocked_by[0];
+    }
+    return on;
+}
+
 /// A step of a goal: where it is, or why it is not moving.
 fn stepEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, ticket: u32, step_name: []const u8, epoch: i64) void {
     const repo = repoOf(b, given, ticket);
@@ -1296,7 +1316,10 @@ fn stepEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, t
     };
     if (cardOf(b, ticket)) |card| {
         if (card.parked) |p| return out.add(ticket, repo, name, "parked: {s}", .{p.why});
-        if (card.blocked_by.len > 0) return out.add(ticket, repo, name, "waits on #{d}", .{card.blocked_by[0]});
+        if (card.blocked_by.len > 0) {
+            var blocker: [32]u8 = undefined;
+            return out.add(ticket, repo, name, "{s}", .{blockWords(b, card, &blocker)});
+        }
     }
     out.add(ticket, repo, name, "", .{});
 }
@@ -2157,6 +2180,41 @@ test "a list is in the order the work started, so a row that becomes active keep
         try std.testing.expectEqual(@as(u32, 3), found.items[2].ticket);
         try std.testing.expectEqual(phase.len == 8, found.items[0].active);
     }
+}
+
+test "a gate-queued row names the deepest open blocker of a chain, or counts several" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":9,"repo":"arena","title":"root","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":10,"repo":"arena","title":"middle","status":"todo","phase":"up_next","blocked_by":[9]},
+        \\{"id":11,"repo":"arena","title":"chained","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":1,"batch":1},"blocked_by":[10]},
+        \\{"id":12,"repo":"arena","title":"crowded","status":"review","phase":"gate_queue","gate_batch":1,"phase_detail":{"place":2,"batch":1},"blocked_by":[9,10,11]}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[],"made":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqualStrings("waits on #9", found.items[0].why);
+    try std.testing.expectEqualStrings("waits on 3", found.items[1].why);
+}
+
+test "a waiting row names the deepest open blocker of a chain, or counts several" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Root","status":"doing","phase":"building","claimed_by":"%1"},
+        \\{"id":2,"repo":"arena","title":"Mid","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":3,"repo":"arena","title":"Top","status":"todo","phase":"up_next","blocked_by":[2]},
+        \\{"id":4,"repo":"arena","title":"Many","status":"todo","phase":"up_next","blocked_by":[1,2,3]}
+        \\],"plan":{"now":[{"ticket":1,"repo":"arena","title":"Root","state":"building"}],"next":[],"goals":[],"ideas":[],"made":[]}}
+    );
+    defer b.deinit();
+    const given = b.plan().?;
+    var found: Found = .{};
+    for ([_]u32{ 2, 3, 4 }) |id| stepEntry(&b, given, &found, id, "", 0);
+    try std.testing.expectEqualStrings("waits on #1", found.items[0].why);
+    try std.testing.expectEqualStrings("waits on #1", found.items[1].why);
+    try std.testing.expectEqualStrings("waits on 3", found.items[2].why);
 }
 
 test "a verifying row counts its age from the gate's own start, not the stage's" {

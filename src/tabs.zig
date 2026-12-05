@@ -245,6 +245,18 @@ fn waitLine(b: *const tickets.Board, given: *const tickets.Plan, under: ?u32, ow
     if (files or sameFiles(b, own, on)) line.note = "same files";
 }
 
+/// Says `waits on N` in `line` when more than one ticket is waited on, since none is the answer.
+fn manyWaits(on: []const tickets.Wait, words: *Words, line: *Line) bool {
+    var n: usize = 0;
+    for (on) |wait| {
+        if (wait.ticket != null) n += 1;
+    }
+    if (n < 2) return false;
+    line.mark = .waiting;
+    line.state = std.fmt.bufPrint(&words.state, "waits on {d}", .{n}) catch "waits on";
+    return true;
+}
+
 /// The tickets that hold ticket `id` back: its steps' links, next's waits and holds, its card's blocks.
 fn waitsOf(b: *const tickets.Board, given: *const tickets.Plan, id: u32, out: []u32) []u32 {
     var n: usize = 0;
@@ -673,7 +685,8 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             };
             const card = cardOf(b, id) orelse return .{ .name = nameOf(given, b, id) };
             if (card.parked) |parked| return .{ .mark = .held, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "parked: {s}", .{parked.why}) catch "parked" };
-            if (card.blocked_by.len > 0) return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "waits" };
+            if (card.blocked_by.len > 1) return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "waits on {d}", .{card.blocked_by.len}) catch "waits" };
+            if (card.blocked_by.len == 1) return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = std.fmt.bufPrint(&words.state, "waits on #{d}", .{making.deepestBlocker(b, card.blocked_by[0])}) catch "waits" };
             return .{ .mark = .none, .repo = card.repo, .name = card.name() };
         },
         .machine => {
@@ -731,7 +744,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             var line: Line = .{ .mark = .next, .repo = item.repo, .name = item.name() };
             const under = if (row.under) |_| row.under else if (goalOf(given, item.ticket)) |at| given.goals[at].epic else null;
             if (tickets.Wait.first(item.waits_on)) |on| {
-                if (on.ticket) |t| waitLine(b, given, under, item.ticket, "waits on", t, false, words, &line) else waitLine(b, given, under, item.ticket, "after", on.until.?, false, words, &line);
+                if (manyWaits(item.waits_on, words, &line)) {} else if (on.ticket) |t| waitLine(b, given, under, item.ticket, "waits on", making.deepestBlocker(b, t), false, words, &line) else waitLine(b, given, under, item.ticket, "after", on.until.?, false, words, &line);
             } else if (item.held) |held| if (!heldByAll(held)) {
                 const files = std.mem.eql(u8, held.why, "overlap");
                 if (held.by != null and (files or std.mem.eql(u8, held.why, "blocked"))) {
@@ -753,7 +766,8 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             const name = if (card) |c| c.name() else step.short orelse nameOf(given, b, step.ticket);
             if (tickets.Wait.first(step.waits_on)) |wait| {
                 var line: Line = .{ .repo = repo, .name = name };
-                if (wait.ticket) |on| waitLine(b, given, given.goals[row.item].epic, step.ticket, "waits on", on, false, words, &line) else waitLine(b, given, given.goals[row.item].epic, step.ticket, "after", wait.until.?, false, words, &line);
+                if (manyWaits(step.waits_on, words, &line)) return line;
+                if (wait.ticket) |on| waitLine(b, given, given.goals[row.item].epic, step.ticket, "waits on", making.deepestBlocker(b, on), false, words, &line) else waitLine(b, given, given.goals[row.item].epic, step.ticket, "after", wait.until.?, false, words, &line);
                 return line;
             }
             const eql = std.mem.eql;
@@ -766,7 +780,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
         },
         .todo, .backlog => {
             const card = cardOf(b, row.ticket orelse 0) orelse return .{ .name = "" };
-            const state = if (card.blocked_by.len > 0) std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "" else if (sheets.nextPlace(given, card.id)) |at| std.fmt.bufPrint(&words.state, "next {d}", .{at}) catch "" else "";
+            const state = if (card.blocked_by.len > 1) std.fmt.bufPrint(&words.state, "waits on {d}", .{card.blocked_by.len}) catch "" else if (card.blocked_by.len == 1) std.fmt.bufPrint(&words.state, "waits on #{d}", .{making.deepestBlocker(b, card.blocked_by[0])}) catch "" else if (sheets.nextPlace(given, card.id)) |at| std.fmt.bufPrint(&words.state, "next {d}", .{at}) catch "" else "";
             return .{ .mark = if (row.kind == .backlog) .idea else if (card.blocked_by.len > 0) .waiting else .next, .repo = card.repo, .name = card.name(), .state = state, .time = sheets.ago(&words.time, card.inserted_at, epoch) };
         },
         .made => {
