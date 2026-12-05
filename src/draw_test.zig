@@ -661,20 +661,78 @@ test "an interview's card in Workbench lights each question's picked option once
     const drawn = out.buffered();
 
     var buttons: [48]App.ModalButton = undefined;
+    // only the question in focus is drawn: its three options, the picked one on its own ground
     var seen: usize = 0;
+    var lit_bg: ?@TypeOf(r.accent) = null;
+    var other_bg: ?@TypeOf(r.accent) = null;
     for (modal_ctl.modalButtons(&app, &buttons)) |b| {
         if (b.action != .answer) continue;
         seen += 1;
-        const q = b.action.answer[0];
-        const lit = if (q == 0) b.action.answer[1] == 3 else b.action.answer[1] == 2;
-        try std.testing.expectEqual(if (lit) r.accent else r.raised, (try bench.probe(drawn, b.x, b.y)).bg);
+        try std.testing.expectEqual(@as(u8, 0), b.action.answer[0]);
+        const bg = (try bench.probe(drawn, b.x, b.y)).bg;
+        if (b.action.answer[1] == 3) lit_bg = bg else if (other_bg) |was| try std.testing.expect(std.meta.eql(was, bg)) else other_bg = bg;
     }
-    try std.testing.expectEqual(@as(usize, 6), seen);
+    try std.testing.expectEqual(@as(usize, 3), seen);
+    try std.testing.expect(!std.meta.eql(lit_bg.?, other_bg.?));
     var head: App.CardHead = undefined;
     modal_ctl.modalHead(&app, app.cardById(4).?, 70, false, &head);
     var named = false;
-    for (head.lines[0..head.n]) |line| named = named or std.mem.indexOf(u8, line, "changed: z") != null;
+    for (head.lines[0..head.n]) |line| named = named or std.mem.indexOf(u8, line, "1 changed from recommended") != null;
     try std.testing.expect(named);
+}
+
+const seven_questions =
+    \\{"tickets":[{"id":4,"repo":"tlon","title":"d","status":"doing","priority":"med","ask":{"id":9,"question":"Seven things","options":[]}}],
+    \\"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"#4 tlon  asks: Seven things\n1. A",
+    \\"question_list":[
+    \\{"question":"arena has no docs/what-it-is.md, but it has docs/what-arena-is.md, from 2026-11-26 and partly superseded by meta-first.md. The plan's first step writes the what-it-is page with you, and the page is the one every later step is held to. Which way should it go?","options":["Rewrite docs/what-arena-is.md under the five headings, folding in what meta-first.md superseded and the tab list from this design; you read it as a check","Write a new docs/what-it-is.md, as the other repos have","Leave the page as it is"],"recommend":1,"risks":"the rewrite costs one read of yours; on no, the old page stays half superseded"},
+    \\{"question":"Second?","options":["x","y"],"recommend":2},{"question":"Third?","options":["x","y"],"recommend":1},{"question":"Fourth?","options":["x","y"],"recommend":1},
+    \\{"question":"Fifth?","options":["x","y"],"recommend":2},{"question":"Sixth?","options":["x","y"],"recommend":1},{"question":"Seventh?","options":["x","y"],"recommend":1}],
+    \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{}"]}]}],
+    \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+test "a seven-question interview's card shows question 1 whole at 110 wide, its options whole and its risks under the picked one, and l shows question 2" {
+    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
+    defer app.grab.deinit(std.testing.allocator);
+    app.term_w = 110;
+    app.view_w = 110;
+    app.view_h = 40;
+    app.roles = bench.roles();
+    app.board = try tickets.Board.parse(std.testing.allocator, seven_questions);
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 4 };
+    const card = app.cardById(4).?;
+    var head: App.CardHead = undefined;
+    modal_ctl.modalHead(&app, card, 100, false, &head);
+    var question: [512]u8 = undefined;
+    var joined: Writer = .fixed(&question);
+    var heading = false;
+    var risks = false;
+    var option_rows: usize = 0;
+    for (head.lines[0..head.n], head.kinds[0..head.n]) |line, kind| {
+        try std.testing.expect(std.mem.indexOf(u8, line, "\u{2026}") == null);
+        heading = heading or std.mem.eql(u8, line, "question 1 of 7");
+        risks = risks or std.mem.indexOf(u8, line, "risks: the rewrite costs one read of yours") != null;
+        if (kind == .plain) try joined.print("{s} ", .{line});
+        option_rows += @intFromBool(kind == .choice);
+    }
+    try std.testing.expect(heading);
+    try std.testing.expect(risks);
+    try std.testing.expect(std.mem.indexOf(u8, joined.buffered(), "Which way should it go?") != null);
+    // the first option runs on over rows, the others are one row each
+    try std.testing.expect(option_rows >= 4);
+
+    try modal_ctl.modalKey(&app, "l");
+    modal_ctl.modalHead(&app, card, 100, false, &head);
+    var second = false;
+    var first = false;
+    for (head.lines[0..head.n]) |line| {
+        second = second or std.mem.eql(u8, line, "question 2 of 7");
+        first = first or std.mem.indexOf(u8, line, "Which way should it go?") != null;
+    }
+    try std.testing.expect(second);
+    try std.testing.expect(!first);
 }
 
 test "the orchestrator's column in Workbench: Your move's three items are tiles led by their kind's chip, each with its buttons raised" {

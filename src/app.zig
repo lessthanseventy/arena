@@ -3834,7 +3834,7 @@ pub const App = struct {
     };
 
     /// What a modal button does when pressed.
-    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, take_all, claude, whole_log, watch, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no, reopen_ask: u8, refs, answer: [2]u8, send_answers };
+    pub const ModalAction = union(enum) { close, need: u8, card: CardAction, option: u8, sub: u8, step: u8, moved, words, take_all, claude, whole_log, watch, gate_step: ?u8, ticket, bump, withdraw, tried_ok, tried_no, copy_check, run_check, details, try_page, open_check, diff_check, pick: u8, row_ok: u8, row_no: u8, reopen_no, reopen_ask: u8, refs, answer: [2]u8, send_answers, focus: u8, next_question };
 
     /// A button of the modal frame, where it is drawn and clicked: 0-based. It reads ` key label `.
     pub const ModalButton = struct {
@@ -3867,7 +3867,7 @@ pub const App = struct {
 
     /// What a card's modal says of it above its body, a line each.
     pub const CardHead = struct {
-        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, page, heading, mark, step, moved, big, under };
+        pub const Kind = enum { plain, dim, warn, options, check, sub, shell, sheet, fold, page, heading, mark, step, moved, big, under, choice };
         buf: [4096]u8 = undefined,
         used: usize = 0,
         lines: [96][]const u8 = undefined,
@@ -3886,9 +3886,6 @@ pub const App = struct {
         page: ?usize = null,
         /// The first of the lines of the open ask's options, a button each, and its words after.
         options: ?usize = null,
-        /// Of an interview given as data: the line of each question's options, one row each.
-        qrows: [16]usize = undefined,
-        qn: usize = 0,
         /// The first of a to-try ticket's check lines, one each.
         checks: ?usize = null,
         /// The first of its Claude's subagent lines, one each, and how many.

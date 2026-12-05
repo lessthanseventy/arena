@@ -7053,23 +7053,60 @@ test "an interview on a card is answered question by question: picks by digit, f
     try modal_ctl.modalKey(&app, "3");
     var head: App.CardHead = undefined;
     modal_ctl.modalHead(&app, app.cardById(4).?, 70, true, &head);
-    var changed: usize = 0;
-    for (head.lines[0..head.n]) |line| changed += @intFromBool(std.mem.indexOf(u8, line, "changed") != null);
-    try std.testing.expectEqual(@as(usize, 2), changed);
+    var changed = false;
+    for (head.lines[0..head.n]) |line| changed = changed or std.mem.indexOf(u8, line, "2 changed from recommended") != null;
+    try std.testing.expect(changed);
 
-    // a click on an option picks it as its digit does
+    // a click on a line of the focused question's option picks it as its digit does
     var buttons: [48]App.ModalButton = undefined;
     const click = for (modal_ctl.modalButtons(&app, &buttons)) |b| {
-        if (b.action == .answer and b.action.answer[0] == 0 and b.action.answer[1] == 1) break b;
+        if (b.action == .answer and b.action.answer[0] == 2 and b.action.answer[1] == 1) break b;
     } else return error.TestUnexpectedResult;
     try modal_ctl.pressModal(&app, click.action);
     try modal_ctl.pressModal(&app, .{ .answer = .{ 0, 2 } });
+    try modal_ctl.pressModal(&app, .{ .answer = .{ 2, 3 } });
 
     try modal_ctl.modalKey(&app, "\r");
     var got: [1024]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "choices") != null);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "[2,3,3]") != null);
+}
+
+test "R on an open interview takes every recommended and sends, ahead of reopening an answered ask, and ⏎ before the last question only steps on" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.pending.deinit(std.testing.allocator);
+    app.term_w = 110;
+    app.view_w = 110;
+    app.view_h = 40;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[
+        \\{"id":4,"repo":"tlon","title":"d","status":"backlog","ask":{"id":9,"question":"Two things","options":[]},"answered_asks":[{"id":3,"heading":"Earlier","answer":"yes"}]}
+        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"#4 tlon  asks: Two things\n1. A?\n2. B?",
+        \\"question_list":[{"question":"A?","options":["x","y"],"recommend":1},{"question":"B?","options":["x","y"],"recommend":2}],
+        \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{\"id\":9,\"choices\":[1,2]}"]},{"key":"c","label":"in words","argv":["babylon","answer","9","--words"],"needs":"words"}]}]}
+    );
+    defer app.board.?.deinit();
+    app.home = .{ .detail = 4 };
+
+    // ⏎ on the first question goes to the second and sends nothing
+    try modal_ctl.modalKey(&app, "\r");
+    try std.testing.expectEqual(@as(u8, 1), app.home.?.q_pick);
+    try std.testing.expect(app.flying("ask:9", 4) == null);
+
+    try modal_ctl.modalKey(&app, "R");
+    try std.testing.expect(app.flying("ask:9", 4) != null);
+    var got: [1024]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'answer_ask'") != null);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "choices") != null);
+    // R took every recommended and did not ask to reopen the earlier ask
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.reopening_ask);
 }
 
 test "each board read takes the machine's load and heat for the sparklines, one a bucket" {

@@ -334,21 +334,15 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
         }
         if (interview) |iv| {
             if (iv.list.len > 0) {
-                for (iv.list, 0..) |q, i| {
-                    const changed = iv.picked[i] != picks.recommended(q);
-                    const now = if (changed and iv.picked[i] <= q.options.len) q.options[iv.picked[i] - 1] else "";
-                    head.wrapped(.dim, inner, 2, "{s}{d}. {s}{s}{s}", .{ if (i == iv.focus) "\u{25b8} " else "  ", i + 1, q.question, if (changed) " \u{b7} changed: " else "", now });
-                    head.qrows[i] = head.n;
-                    head.qn = i + 1;
-                    head.add(.options, "", .{});
-                }
+                interviewHead(iv, inner, head);
             } else {
                 var rest = std.mem.splitScalar(u8, iv.text, '\n');
                 while (rest.next()) |question| head.wrap(.dim, question, inner, 3);
             }
         }
         head.options = head.n;
-        for (0..@min(ask.options.len, max_ask_options) + @intFromBool(interview != null) + @intFromBool(words)) |_| head.add(.options, "", .{});
+        const interview_rows: usize = if (interview) |iv| (if (iv.list.len > 0) 2 else 1) else 0;
+        for (0..@min(ask.options.len, max_ask_options) + interview_rows + @intFromBool(words)) |_| head.add(.options, "", .{});
     }
     var found: [3]tickets.Answered = undefined;
     for (card.reopenables(&found), 0..) |a, i| head.wrapped(.dim, inner, 2, "{c} ✓ asked #{d} {s}: {s}", .{ reopen_keys[i], a.id, a.heading, a.answer });
@@ -363,6 +357,50 @@ fn factsHead(card: *const tickets.Card, inner: usize, epoch: i64, words: bool, i
         }
         head.checkLines(.mark, card.checks, inner, if (squeeze) |f| .{ .rows = f.rows, .pick = null, .rect_w = f.rect_w } else null);
     }
+}
+
+const choice_lead = 4;
+
+/// The question in focus of `iv`, whole: its head and the dots of which questions differ from the recommended, its words, each option numbered and wrapped under its number, and the picked option's risks.
+fn interviewHead(iv: Interview, inner: usize, head: *CardHead) void {
+    const at = @min(iv.focus, iv.list.len - 1);
+    const q = iv.list[at];
+    head.add(.warn, "question {d} of {d}", .{ at + 1, iv.list.len });
+    var dots: [max_questions * 6 + 40]u8 = undefined;
+    var wr: Writer = .fixed(&dots);
+    var changed: usize = 0;
+    for (iv.list, 0..) |other, i| {
+        const differs = iv.picked[i] != picks.recommended(other);
+        changed += @intFromBool(differs);
+        const dot = if (differs) "\u{25c9}" else "\u{25cb}";
+        if (i == at) wr.print("[{s}]", .{dot}) catch {} else wr.print(" {s} ", .{dot}) catch {};
+    }
+    wr.print("  {d} changed from recommended", .{changed}) catch {};
+    head.add(.dim, "{s}", .{wr.buffered()});
+    head.wrap(.plain, q.question, inner, head.lines.len);
+    const recommended = picks.recommended(q);
+    const picked = iv.picked[at];
+    for (q.options[0..@min(q.options.len, max_ask_options)], 1..) |option, number| {
+        var lines = DetailLines.init(option, inner -| choice_lead);
+        var first = true;
+        while (lines.next()) |line| : (first = false) {
+            const line_at = head.n;
+            if (first)
+                head.add(.choice, "{d} {s} {s}", .{ number, if (number == recommended) "\u{2605}" else " ", line })
+            else
+                head.add(.choice, "    {s}", .{line});
+            if (head.n > line_at) {
+                head.of[line_at] = @intCast(number);
+                head.more[line_at] = !first;
+            }
+        }
+        if (number == picked) if (q.risks) |risks| if (risks.len > 0) {
+            var said = DetailLines.init(risks, inner -| choice_lead -| 7);
+            var lead = true;
+            while (said.next()) |line| : (lead = false) head.add(.dim, "    {s}{s}", .{ if (lead) "risks: " else "       ", line });
+        };
+    }
+    head.add(.dim, "\u{2605} recommended, and picked until you pick another", .{});
 }
 
 fn checkHead(card: *const tickets.Card, ask_first: bool, inner: usize, squeeze: ?CardHead.Fit, head: *CardHead) void {
@@ -519,18 +557,17 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             claudeHead(win, &head);
             if (head.subs_n > 0) subs = .{ .win = win, .line = head.subs.?, .n = head.subs_n };
         }
-        if (questionsOf(app, card)) |qs| for (qs[0..@min(qs.len, head.qn)], 0..) |q, qi| {
-            const y = rect.y + 1 + @as(u16, @intCast(head.qrows[qi]));
-            var ox = x;
-            for (q.options[0..@min(q.options.len, max_ask_options)], 1..) |option, number| {
-                const key = if (number == picks.recommended(q)) recommended_keys[number - 1] else pick_keys[number - 1];
-                const button: ModalButton = .{ .action = .{ .answer = .{ @intCast(qi), @intCast(number) } }, .key = key, .label = option, .x = ox, .y = y };
-                if (y >= foot or ox + button.width() > right or n == out.len) break;
-                out[n] = button;
+        const focus: u8 = if (questionsOf(app, card)) |qs| @intCast(@min(app.home.?.q_pick, qs.len - 1)) else 0;
+        // each line of an option is a click on it, as wide as the card's text
+        if (questionsOf(app, card) != null) {
+            const inner = detailWidth(app.columnRoom()).inner;
+            for (head.lines[0..head.n], head.kinds[0..head.n], 0..) |_, kind, at| {
+                const y = rect.y + 1 + @as(u16, @intCast(at));
+                if (kind != .choice or y >= foot or n == out.len) continue;
+                out[n] = .{ .action = .{ .answer = .{ focus, head.of[at] } }, .key = "", .label = click_row[0..@min(inner -| 3, click_row.len)], .x = x, .y = y };
                 n += 1;
-                ox += button.width() + 1;
             }
-        };
+        }
         var shown: usize = 0;
         if (head.options) |line| if (card.ask) |ask| {
             shown = @min(ask.options.len, max_ask_options);
@@ -540,10 +577,29 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
                 out[n] = .{ .action = .{ .option = @intCast(number) }, .key = "123456789"[number - 1 ..][0..1], .label = option, .x = x, .y = y };
                 n += 1;
             }
+            if (questionsOf(app, card)) |qs| {
+                const y = rect.y + 1 + @as(u16, @intCast(line + shown));
+                const last = focus + 1 == qs.len;
+                const row = [_]ModalButton{
+                    .{ .action = .{ .focus = if (focus > 0) focus - 1 else @intCast(qs.len - 1) }, .key = "h", .label = "\u{2039} question", .x = 0, .y = y },
+                    .{ .action = .{ .focus = if (last) 0 else focus + 1 }, .key = "l", .label = "question \u{203a}", .x = 0, .y = y },
+                    .{ .action = .next_question, .key = "\u{23ce}", .label = if (last) "send every pick" else "next question", .x = 0, .y = y },
+                };
+                var ox = x;
+                for (row) |item| {
+                    var button = item;
+                    button.x = ox;
+                    if (y >= foot or ox + button.width() > right or n == out.len) break;
+                    out[n] = button;
+                    n += 1;
+                    ox += button.width() + 1;
+                }
+                shown += 1;
+            }
             if (askAll(app, card)) |a| {
                 const y = rect.y + 1 + @as(u16, @intCast(line + shown));
                 if (y < foot and n < out.len) {
-                    out[n] = .{ .action = .take_all, .key = a.action.key, .label = a.action.label, .x = x, .y = y };
+                    out[n] = .{ .action = .take_all, .key = if (questionsOf(app, card) != null) "R" else a.action.key, .label = if (questionsOf(app, card) != null) "take every recommended and send" else a.action.label, .x = x, .y = y };
                     n += 1;
                 }
                 shown += 1;
@@ -551,7 +607,7 @@ pub fn modalButtons(app: *const App, out: []ModalButton) []ModalButton {
             if (words) |w| {
                 const y = rect.y + 1 + @as(u16, @intCast(line + shown));
                 if (y < foot and n < out.len) {
-                    out[n] = .{ .action = .words, .key = w.action.key, .label = w.action.label, .x = x, .y = y };
+                    out[n] = .{ .action = .words, .key = if (questionsOf(app, card) != null) "w" else w.action.key, .label = if (questionsOf(app, card) != null) "my own words for this question" else w.action.label, .x = x, .y = y };
                     n += 1;
                 }
             }
@@ -851,13 +907,13 @@ pub fn questionsOf(app: *const App, card: *const tickets.Card) ?[]const tickets.
 }
 
 /// The option of question `i` of `card`'s open interview that is picked now, from 1.
-pub fn pickedOf(app: *const App, card: *const tickets.Card, i: usize) u8 {
+pub fn pickedOf(app: *const App, card: *const tickets.Card, at: usize) u8 {
     const qs = questionsOf(app, card) orelse return 0;
+    const i = @min(at, qs.len - 1);
     return picks.of(if (app.home) |view| picks.get(view.picks, i) else 0, qs[i]);
 }
 
-const pick_keys = [max_ask_options][]const u8{ "1", "2", "3", "4", "5", "6", "7", "8", "9" };
-const recommended_keys = [max_ask_options][]const u8{ "1*", "2*", "3*", "4*", "5*", "6*", "7*", "8*", "9*" };
+const click_row: [240]u8 = @splat(' ');
 
 /// The Your move item of `card`'s open interview and its take-every-recommended action, as babylon gives them.
 pub fn askAll(app: *const App, card: *const tickets.Card) ?struct { need: *const tickets.Need, action: tickets.Action } {
@@ -947,6 +1003,14 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             if (a[0] >= qs.len or a[1] > qs[a[0]].options.len) return;
             view.picks = picks.set(view.picks, a[0], a[1]);
             view.q_pick = a[0];
+        },
+        .focus => |i| {
+            const qs = questionsOf(app, modalCard(app) orelse return) orelse return;
+            if (i < qs.len) view.q_pick = i;
+        },
+        .next_question => {
+            const qs = questionsOf(app, modalCard(app) orelse return) orelse return;
+            if (view.q_pick + 1 < qs.len) view.q_pick += 1 else try pressModal(app, .send_answers);
         },
         .send_answers => {
             const card = modalCard(app) orelse return;
@@ -1090,6 +1154,8 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
     if (!is(key, &.{ "R", "E", "V" })) view.reopening_ask = null;
+    // an open interview takes R to take every recommended, ahead of reopening an answered ask
+    if (!view.gate and is(key, &.{"R"})) if (modalCard(app)) |card| if (questionsOf(app, card) != null) return pressModal(app, .take_all);
     // the gate's view names no reopen key, so none acts there
     if (!view.gate) for (reopen_keys, 0..) |_, i| if (is(key, &.{reopen_keys[i .. i + 1]}) and !needHasKey(app, reopen_keys[i .. i + 1])) return pressModal(app, .{ .reopen_ask = @intCast(i) });
     const was_withdrawing = view.withdrawing;
@@ -1141,16 +1207,17 @@ pub fn modalKey(app: *App, key: []const u8) !void {
         if (isOpen(key)) return;
     };
     if (!view.gate) if (modalCard(app)) |card| if (questionsOf(app, card)) |qs| {
-        if (is(key, &.{ "\t", "\x1b[B", "\x1bOB" })) {
+        if (is(key, &.{ "\t", "l", "\x1b[B", "\x1bOB" })) {
             view.q_pick = if (view.q_pick + 1 < qs.len) view.q_pick + 1 else 0;
             return;
         }
-        if (is(key, &.{ "\x1b[A", "\x1bOA" })) {
+        if (is(key, &.{ "\x1b[Z", "h", "\x1b[A", "\x1bOA" })) {
             view.q_pick = if (view.q_pick > 0 and view.q_pick < qs.len) view.q_pick - 1 else @intCast(qs.len - 1);
             return;
         }
         if (key.len == 1 and key[0] >= '1' and key[0] <= '9') return pressModal(app, .{ .answer = .{ view.q_pick, key[0] - '0' } });
-        if (isOpen(key)) return pressModal(app, .send_answers);
+        if (isOpen(key)) return pressModal(app, .next_question);
+        if (is(key, &.{"w"}) and askWords(app, card) != null) return pressModal(app, .words);
     };
     if (isDown(key) and view.detail_scroll + 1 < app.detailRows()) view.detail_scroll += 1;
     if (isUp(key)) view.detail_scroll -|= 1;
