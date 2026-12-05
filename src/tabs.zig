@@ -970,19 +970,8 @@ fn idName(buf: []u8, id: u32, name: []const u8, tail: []const u8) []const u8 {
     return buf[0 .. end + tail_n];
 }
 
-const golden = "../babylon/test/fixtures/board.golden.json";
-
 fn goldenBoard() !tickets.Board {
-    var buf: [std.fs.max_path_bytes]u8 = undefined;
-    const checkout = @import("golden_board").checkout;
-    const path = if (checkout.len > 0)
-        try std.fmt.bufPrint(&buf, "{s}/test/fixtures/board.golden.json", .{checkout})
-    else
-        golden;
-    const text = std.Io.Dir.cwd().readFileAlloc(std.testing.io, path, std.testing.allocator, .limited(1 << 22)) catch |err| {
-        std.debug.print("skipped: no golden board at {s} ({t})\n", .{ path, err });
-        return error.SkipZigTest;
-    };
+    const text = try tickets.goldenText(std.testing.allocator);
     defer std.testing.allocator.free(text);
     return tickets.Board.parse(std.testing.allocator, text);
 }

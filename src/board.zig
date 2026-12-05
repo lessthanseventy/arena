@@ -2460,7 +2460,7 @@ const golden_file = "babylon/test/fixtures/board.golden.json";
 /// worktree it is gating), else from the human's checkout of babylon, whose main is what runs, and
 /// else from the checkout beside this one. Beside babylon's gate copy of arena sits its gate copy
 /// of babylon, which is at whatever that gate last ran and not at main.
-fn goldenText(gpa: std.mem.Allocator) ![]u8 {
+pub fn goldenText(gpa: std.mem.Allocator) ![]u8 {
     const dir = std.Io.Dir.cwd();
     if (@import("golden_board").checkout.len > 0) {
         var buf: [std.fs.max_path_bytes]u8 = undefined;
@@ -2524,10 +2524,7 @@ const Fields = struct {
 
 test "babylon's golden board parses, with every field arena reads in it but those named" {
     const gpa = std.testing.allocator;
-    const text = goldenText(gpa) catch |err| {
-        std.debug.print("skipped: no golden board at ~/projects/{s} or ../{s} ({t})\n", .{ golden_file, golden_file, err });
-        return error.SkipZigTest;
-    };
+    const text = try goldenText(gpa);
     defer gpa.free(text);
     var b = try Board.parse(gpa, text);
     defer b.deinit();
