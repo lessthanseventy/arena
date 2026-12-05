@@ -1450,7 +1450,9 @@ fn runsOf(b: *const tickets.Board, scope: Scope, phase: []const u8) usize {
         var key: u64 = @as(u64, card.id) << 1;
         if (tickets.stackOf(given, card)) |gi| {
             if (std.mem.eql(u8, phase, "reviewing") or togetherOf(given, card) != null) key = @as(u64, given.goals[gi].epic) << 1 | 1;
-        } else if (card.gate_run) |run| for (run.train) |t| {
+        }
+        // a step of a stack that lands each rides its gate train like a lone ticket
+        if (key & 1 == 0) if (card.gate_run) |run| for (run.train) |t| {
             key = @min(key, @as(u64, t) << 1);
         };
         if (std.mem.indexOfScalar(u64, keys[0..n], key) != null) continue;
@@ -1523,6 +1525,18 @@ test "the head starts with the CPU: one gate per train and one review per stack 
     defer b.deinit();
     var buf: [200]u8 = undefined;
     try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "CPU: 11/12 · 1 gate, 2 reviews, 4 builds waiting on CPU"));
+}
+
+test "a gate train of steps of a stack that lands each is one gate, not one per step" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"verifying","epic_id":20,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[2]}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"verifying","epic_id":20,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[1]}}
+        \\],"machine":{"load":5,"target":12},"plan":{"now":[],"next":[],"ideas":[],"goals":[{"epic":20,"title":"S","stack":"team","land":"each","total":2,"landed":0,"steps":[{"ticket":1,"state":"x"},{"ticket":2,"state":"x"}]}]}}
+    );
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expectEqualStrings("CPU: 5/12 \u{b7} 1 gate \u{b7} running 1 gate", headWords(&b, .{}, 0, &buf));
 }
 
 test "the head has no CPU line while the board carries no load and target" {
