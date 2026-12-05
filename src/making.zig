@@ -1058,7 +1058,6 @@ fn formatSpan(s: u32, w: *std.Io.Writer) std.Io.Writer.Error!void {
 
 const gate_bar_cells = 8;
 
-/// A running gate in words, `with_bar` a bar of its usual time before the time: `check 4m of ~6m, 12 done, with #2601`.
 /// What an install waits on, the first gate of `gates` named and its minutes against its cap when
 /// it has started: "waits on menard's main gate · 11 min of 20", then "+N more" for the rest.
 fn waitGateWords(w: *std.Io.Writer, gates: []const tickets.WaitGate, epoch: i64) void {
@@ -1079,6 +1078,7 @@ fn waitGateWords(w: *std.Io.Writer, gates: []const tickets.WaitGate, epoch: i64)
     if (gates.len > 1) w.print(" +{d} more", .{gates.len - 1}) catch return;
 }
 
+/// A running gate in words, `with_bar` a bar of its usual time before the time: `check 4m of ~6m, 12 done, with #2601`.
 pub fn gateWords(w: *std.Io.Writer, run: tickets.GateRun, with_bar: bool) void {
     w.print("{s} ", .{run.stage}) catch return;
     if (with_bar) if (run.usual_s) |usual| {
