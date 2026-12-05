@@ -3004,6 +3004,7 @@ pub const App = struct {
         view.withdrawing = false;
         view.reopening = false;
         view.reopening_ask = null;
+        view.answering = null;
         view.gate_pick = null;
         app.detail.clearRetainingCapacity();
         app.logLine("open {s} of #{d}", .{ cmd, id });

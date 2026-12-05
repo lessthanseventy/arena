@@ -1,4 +1,4 @@
-# An interview on a ticket's card is answered question by question: a digit picks for the question the pick is on, Tab moves it, ⏎ sends every pick and a question left alone goes as recommended; y sends every recommended.
+# An interview on a ticket's card is answered question by question: a digit picks for the question the pick is on, Tab moves it, ⏎ sends every pick and a question left alone goes as recommended; y sends every recommended. An answer babylon does not take is said on the card, the picks kept for ⏎ to send again.
 plain
 outer resize-window -t o -x 121 -y 40
 interview() {
@@ -26,6 +26,11 @@ key 2
 check "a pick that is not the recommended is shown as changed" await shows 'Which store. · changed'
 key Tab Tab
 key 1
+touch $tmp/down
+key Enter
+check "an answer babylon does not take is said on the card" see '✗ not sent: babylon: no server'
+check "and the card keeps its picks" see 'Which store. · changed'
+rm $tmp/down
 key Enter
 check "⏎ sends every pick, the question left alone as recommended" await last 'call answer_ask {"id":9,"choices":[2,2,1]}'
 click ${(z)$(spot '#935  asks')}

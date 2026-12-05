@@ -411,6 +411,11 @@ pub fn modalHead(app: *const App, card: *const tickets.Card, inner: usize, words
     };
     var reopen_id: [24]u8 = undefined;
     if (app.refusalOf(std.fmt.bufPrint(&reopen_id, "reopen:{d}", .{card.id}) catch "")) |said| head.add(.warn, "✗ not reopened: {s}", .{said});
+    if (card.ask != null) if (app.board) |*b| if (b.askNeed(card.id)) |need| {
+        if (app.flying(need.id, null) != null) {
+            head.add(.plain, "sending…", .{});
+        } else if (app.refusalOf(need.id)) |said| head.add(.warn, "✗ not sent: {s}", .{said});
+    };
     var flight_id: [24]u8 = undefined;
     if (card.holder() == null) if (app.refusalOf(std.fmt.bufPrint(&flight_id, "card:{d}", .{card.id}) catch "")) |said| head.add(.warn, "✗ {s}", .{said});
     if (!sheeted(app, card)) return;
@@ -900,13 +905,21 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             // through its Needs-you item where babylon lists one, so the row says it was sent
             // and a refusal is said, as an answer from the list is
             const key = [1]u8{'0' + choice};
-            const need = app.board.?.askNeed(asked.id) orelse return app.answerAsk(ask.id, choice);
+            const need = app.board.?.askNeed(asked.id) orelse {
+                view.detail = null;
+                return app.answerAsk(ask.id, choice);
+            };
             for (need.actions) |answer| {
                 const argv = answer.argv orelse continue;
                 if (!std.mem.eql(u8, answer.key, &key) or answer.needs != null) continue;
-                if (app.takeOff(need.id, need.ticket, answer.label)) _ = try app.runNeed(need.id, argv);
+                if (app.takeOff(need.id, need.ticket, answer.label)) {
+                    view.answering = ask.id;
+                    view.answering_ticket = asked.id;
+                    _ = try app.runNeed(need.id, argv);
+                }
                 return;
             }
+            view.detail = null;
             try app.answerAsk(ask.id, choice);
         },
         .answer => |a| {
@@ -924,14 +937,21 @@ pub fn pressModal(app: *App, action: ModalAction) !void {
             w.print("{{\"id\":{d},\"choices\":[", .{(card.ask orelse return).id}) catch return;
             for (qs, 0..) |_, i| w.print("{s}{d}", .{ if (i > 0) "," else "", pickedOf(app, card, i) }) catch return;
             w.writeAll("]}") catch return;
-            view.detail = null;
             const argv = [_][]const u8{ "babylon", "call", "answer_ask", w.buffered() };
-            if (app.takeOff(a.need.id, a.need.ticket, "send")) _ = try app.runNeed(a.need.id, &argv);
+            if (app.takeOff(a.need.id, a.need.ticket, "send")) {
+                view.answering = card.ask.?.id;
+                view.answering_ticket = card.id;
+                _ = try app.runNeed(a.need.id, &argv);
+            }
         },
         .take_all => {
-            const a = askAll(app, modalCard(app) orelse return) orelse return;
-            view.detail = null;
-            if (app.takeOff(a.need.id, a.need.ticket, a.action.label)) _ = try app.runNeed(a.need.id, a.action.argv.?);
+            const card = modalCard(app) orelse return;
+            const a = askAll(app, card) orelse return;
+            if (app.takeOff(a.need.id, a.need.ticket, a.action.label)) {
+                view.answering = card.ask.?.id;
+                view.answering_ticket = card.id;
+                _ = try app.runNeed(a.need.id, a.action.argv.?);
+            }
         },
         .words => {
             const w = askWords(app, modalCard(app) orelse return) orelse return;

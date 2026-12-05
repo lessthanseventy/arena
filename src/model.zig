@@ -359,6 +359,10 @@ pub const HomeView = struct {
     reopening: bool = false,
     /// `R` on a card, or on a decided row, has asked whether to reopen this ask (by its id).
     reopening_ask: ?u32 = null,
+    /// The open card's ask answered from it, and its ticket: the card stays open until babylon
+    /// takes it, to say a refusal over the picks.
+    answering: ?u32 = null,
+    answering_ticket: u32 = 0,
     /// The settings card shown over the board, and the row picked.
     settings_pick: ?usize = null,
     /// The `+ goal` modal is over the plan; what it holds is `App.goal`.

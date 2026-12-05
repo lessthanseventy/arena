@@ -6816,11 +6816,59 @@ test "a card's open interview lists its questions and y answers it as the Your m
     try std.testing.expectEqual(@as(usize, 1), all);
 
     try modal_ctl.modalKey(&app, "y");
-    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [512]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'answer_ask'") != null);
     try std.testing.expect(app.flying("ask:9", 4) != null);
+
+    // the card stays, saying it is sending, until babylon takes the answer
+    try std.testing.expectEqual(@as(?u32, 4), app.home.?.detail);
+    modal_ctl.modalHead(&app, app.cardById(4).?, 70, true, &head);
+    var sending = false;
+    for (head.lines[0..head.n]) |line| sending = sending or std.mem.indexOf(u8, line, "sending…") != null;
+    try std.testing.expect(sending);
+
+    try plan_ctl.setBoard(&app,
+        \\{"tickets":[],"backlog":[{"id":4,"repo":"tlon","title":"d","status":"backlog"}],"needs_you":[]}
+    );
+    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
+}
+
+test "an interview's answer babylon does not take is said on the card, the picks kept, and ⏎ sends them again" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
+    defer app.deinit();
+    app.term_w = 80;
+    app.view_w = 80;
+    app.view_h = 24;
+    app.roles = @import("parts.zig").roles();
+    app.board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[
+        \\{"id":4,"repo":"tlon","title":"d","status":"backlog","ask":{"id":9,"question":"Two things","options":[]}}
+        \\],"needs_you":[{"id":"ask:9","kind":"ask","ticket":4,"repo":"tlon","text":"#4 tlon  asks: Two things\n1. Which?: A (recommended) · B. Risks: none",
+        \\"question_list":[{"question":"Which?","options":["A","B"],"recommend":1}],
+        \\"actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{}"]}]}]}
+    );
+    app.home = .{ .detail = 4 };
+    try modal_ctl.modalKey(&app, "2");
+    try modal_ctl.modalKey(&app, "\r");
+    app.now += App.flight_ms;
+    app.landFlights();
+
+    try std.testing.expectEqual(@as(?u32, 4), app.home.?.detail);
+    var head: App.CardHead = undefined;
+    modal_ctl.modalHead(&app, app.cardById(4).?, 70, true, &head);
+    var said = false;
+    for (head.lines[0..head.n]) |line| said = said or std.mem.indexOf(u8, line, "✗ not sent: no answer from babylon") != null;
+    try std.testing.expect(said);
+
+    try modal_ctl.modalKey(&app, "\r");
+    var got: [2048]u8 = undefined;
+    const len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expectEqual(@as(usize, 2), std.mem.count(u8, got[0..len], "[2]"));
 }
 
 test "an interview on a card is answered question by question: picks by digit, focus by Tab, the rest as recommended" {
@@ -6863,7 +6911,6 @@ test "an interview on a card is answered question by question: picks by digit, f
     try modal_ctl.pressModal(&app, .{ .answer = .{ 0, 2 } });
 
     try modal_ctl.modalKey(&app, "\r");
-    try std.testing.expectEqual(@as(?u32, null), app.home.?.detail);
     var got: [1024]u8 = undefined;
     const len = try sent.readPositionalAll(std.testing.io, &got, 0);
     try std.testing.expect(std.mem.indexOf(u8, got[0..len], "choices") != null);

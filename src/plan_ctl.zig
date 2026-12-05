@@ -272,6 +272,14 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         app.home.?.pick = @min(app.home.?.pick, shown.itemCount() - 1);
     }
     if (was_on_need and held.need() != null and app.board != null and !cardOnNeed(app)) try afterSettle(app);
+    if (app.home) |*view| if (view.answering) |sent| {
+        const on_it = view.detail != null and view.detail.? == view.answering_ticket;
+        const open = if (app.ticketCard(view.answering_ticket)) |card| card.ask else null;
+        if (!on_it or open == null or open.?.id != sent) {
+            if (on_it) view.detail = null;
+            view.answering = null;
+        }
+    };
     // a refusal goes with its item
     var i: usize = 0;
     while (i < app.refusals.items.len) {
