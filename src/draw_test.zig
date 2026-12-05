@@ -4454,3 +4454,15 @@ test "Making's list draws a row's time in its stage then its time since it began
     try std.testing.expect(shot.grid.find(done, 0, 120, "landed \u{b7} 50m") != null);
     try std.testing.expect(review < done);
 }
+
+test "a goal's row in Making's for-what panel reads landed of total in words, and says building only above 0" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const alpha = anyRow(&shot.grid, "Alpha goal").?;
+    try std.testing.expect(shot.grid.find(alpha, 0, 62, "1 building 0/2 landed") != null);
+    const beta = anyRow(&shot.grid, "Beta goal").?;
+    try std.testing.expect(shot.grid.find(beta, 0, 62, "0/1 landed") != null);
+    try std.testing.expect(shot.grid.find(beta, 0, 62, "building") == null);
+}
