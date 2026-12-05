@@ -298,6 +298,20 @@ const BoardFile = struct {
         app.dirty = true;
     }
 
+    /// The review pane's `babylon show` answers, once the shell has written them beside the board.
+    fn checkReview(app: *App) void {
+        if (app.review.asked_n == 0) return;
+        var buf: [std.fs.max_path_bytes]u8 = undefined;
+        const path = app.reviewPath(&buf) orelse return;
+        const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(8 << 20)) catch return;
+        defer app.gpa.free(text);
+        std.Io.Dir.cwd().deleteFile(app.io, path) catch {};
+        const loaded = @import("review.zig").parse(app.gpa, text, app.review.want_stack) orelse return;
+        app.review.deinit();
+        app.review.loaded = loaded;
+        app.dirty = true;
+    }
+
     fn readDetail(app: *App, path: []const u8) void {
         const text = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.gpa, .limited(1 << 20)) catch return;
         defer app.gpa.free(text);
@@ -1090,6 +1104,8 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             if (winsize()) |ws| try app.resized(ws.col, ws.row, ws.xpixel / ws.col, ws.ypixel / ws.row);
         }
         try plan_ctl.askSide(&app);
+        try plan_ctl.askReview(&app);
+        BoardFile.checkReview(&app);
         picture.check(&app);
         BoardFile.checkSide(&app);
         if (now - theme_checked >= theme_check_ms) {

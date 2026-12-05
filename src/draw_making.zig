@@ -18,6 +18,8 @@ const flight = @import("rollup.zig");
 const tickets_mod = @import("board.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const win_move = @import("win_move.zig");
+const review_mod = @import("review.zig");
+const text_mod = @import("text.zig");
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
@@ -32,6 +34,12 @@ const box_h_most = 12;
 const list_least = 6;
 /// From this width the list has the card of the ticket picked beside it.
 const card_from = 100;
+/// From this width the review pane is a third column, 62 cells across; under it the pane is the
+/// lower half of the card's column.
+pub const review_from = 200;
+const review_w = 62;
+/// The card's column keeps this many rows to stack the review pane under the card.
+const stack_least = 14;
 
 /// What a panel needs to show whole: the cells across and down, its frame in.
 pub const Need = struct { w: u16, h: u16 };
@@ -44,9 +52,11 @@ pub const Layout = struct {
     folded: bool,
     list: Rect,
     card: ?Rect,
+    review: ?Rect = null,
 
-    /// The cells across, the list's and the card's.
+    /// The cells across, the list's, the card's and the review pane's.
     pub fn wide(lay: Layout) u16 {
+        if (lay.review) |pane| return pane.x + pane.w - lay.list.x;
         return if (lay.card) |card| card.x + card.w - lay.list.x else lay.list.w;
     }
 };
@@ -87,6 +97,17 @@ pub fn layout(inner: Rect, need: []const Need) ?Layout {
     if (inner.w >= card_from) {
         out.list.w = inner.w * 3 / 5;
         out.card = .{ .x = inner.x + out.list.w, .y = out.list.y, .w = inner.w - out.list.w, .h = out.list.h };
+        if (inner.w >= review_from) {
+            out.list.w = (inner.w - review_w) * 3 / 5;
+            const card_w = inner.w - review_w - out.list.w;
+            out.card = .{ .x = inner.x + out.list.w, .y = out.list.y, .w = card_w, .h = out.list.h };
+            out.review = .{ .x = inner.x + out.list.w + card_w, .y = out.list.y, .w = review_w, .h = out.list.h };
+        } else if (out.list.h >= stack_least) {
+            const top = out.list.h / 2;
+            const card = out.card.?;
+            out.card = .{ .x = card.x, .y = card.y, .w = card.w, .h = top };
+            out.review = .{ .x = card.x, .y = card.y + top, .w = card.w, .h = card.h - top };
+        }
     }
     var y = inner.y + 2;
     var at: usize = 0;
@@ -224,6 +245,11 @@ pub fn wheel(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
         const rows: usize = rect.h -| 2;
         const slot = @backingInt(panel);
         wheelTo(app, slot, shownTop(app, slot, topOf(picked orelse 0, ls.n, rows), ls.n, rows), ls.n, rows, down);
+        return true;
+    };
+    if (lay.review) |pane| if (within(pane, m)) {
+        if (down) app.review.scroll += wheel_rows else app.review.scroll -|= wheel_rows;
+        app.dirty = true;
         return true;
     };
     if (lay.card) |card| if (within(card, m)) {
@@ -524,6 +550,48 @@ fn groupSub(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wid
 }
 
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const sheets.Sheet) !void {
+    try paintBody(app, w, r, lay, sheet);
+    if (lay.review) |pane| if (app.review.whole) try reviewWhole(app, w, r, lay, pane);
+}
+
+/// The picked comment whole, in a box over the body, `space` or `esc` closing it.
+fn reviewWhole(app: *App, w: *Writer, r: theme.Roles, lay: Layout, pane: Rect) !void {
+    const loaded = app.review.shownFor() orelse return;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const built = review_mod.build(arena.allocator(), loaded, 60, app.epoch) catch return;
+    const c = review_mod.picked(&built, loaded, app.review.pick) orelse return;
+    const box_w: u16 = @min(lay.wide() -| 4, 90);
+    const box_h: u16 = @min(pane.h + 2, 24);
+    const rect: Rect = .{ .x = lay.list.x + (lay.wide() - box_w) / 2, .y = pane.y, .w = box_w, .h = @max(box_h, 6) };
+    try frameBox(w, r, rect, r.accent);
+    var head: [160]u8 = undefined;
+    const place = if (c.file) |file| std.fmt.bufPrint(&head, " {s}:{d} \u{b7} {s} \u{b7} {s} ", .{ file, c.line orelse 0, c.kind, c.state }) catch "" else " general ";
+    try draw.sayCut(w, rect.x + 2, rect.y, place, rect.w -| 4, r.accent, r.panel, true);
+    const width: usize = rect.w -| 4;
+    const rows: usize = rect.h -| 3;
+    var lines: std.ArrayList([]const u8) = .empty;
+    const a = arena.allocator();
+    for ([_][]const u8{ c.words, review_mod.answerText(a, c) catch "" }) |part| {
+        var rest = std.mem.trim(u8, part, " \n");
+        while (rest.len > 0) {
+            const flat = if (std.mem.indexOfScalar(u8, rest, '\n')) |nl| rest[0..nl] else rest;
+            const head_line = text_mod.breakLine(flat, width);
+            lines.append(a, head_line.line) catch return;
+            rest = if (head_line.rest.len > 0) head_line.rest else std.mem.trimStart(u8, rest[@min(flat.len + 1, rest.len)..], " \n");
+        }
+        lines.append(a, "") catch return;
+    }
+    const top = @min(app.review.whole_scroll, lines.items.len -| rows);
+    app.review.whole_scroll = top;
+    for (0..rows) |k| {
+        if (top + k >= lines.items.len) break;
+        try draw.sayCut(w, rect.x + 2, rect.y + 1 + k, lines.items[top + k], width, r.text, r.panel, false);
+    }
+    try draw.sayCut(w, rect.x + 2, rect.y + rect.h - 1, " space close \u{b7} j k read ", width, r.dim, r.panel, false);
+}
+
+fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const sheets.Sheet) !void {
     const view = app.home.?;
     const b = &app.board.?;
     const scope = scopeOf(app);
@@ -557,6 +625,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     // the list under: the tickets of the line picked, by goal, and beside it the card of the one picked
     const pane = lay.list;
     if (lay.card) |card| try frameBox(w, r, card, if (deep) r.text else r.dim);
+    if (lay.review) |rev| try frameBox(w, r, rev, if (view.review_focus) r.text else r.dim);
     const line_at = at orelse return paintEmpty(w, r, pane);
     making.lines(b, scope, line_at.panel, &ls);
     const line = ls.items[@min(line_at.line, ls.n -| 1)];
@@ -644,6 +713,25 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     }
     if (lay.card) |card| {
         const picked: ?sheets.Row = if (deep) (if (sheet.picked(view.plan_pick)) |row| row.* else null) else null;
+        const first_need: ?sheets.Row = if (found.items[0].need) |at_need| .{ .kind = .need, .ticket = b.needsYou()[at_need].ticket, .item = at_need } else null;
+        const shown: sheets.Row = if (picked) |row| row else first_need orelse tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
+        if (lay.review) |rev| {
+            var ids: [review_mod.max_ids]u32 = undefined;
+            var n: usize = 0;
+            var stack = false;
+            if (picked) |row| if (row.kind == .group and given.goals[row.item].stack != null) {
+                stack = true;
+                for (given.goals[row.item].steps) |step| if (n < ids.len) {
+                    ids[n] = step.ticket;
+                    n += 1;
+                };
+            };
+            if (n == 0) if (shown.ticket) |id| {
+                ids[0] = id;
+                n = 1;
+            };
+            try reviewPane(app, w, r, rev, ids[0..n], stack);
+        }
         if (picked) |row| if (row.kind == .group) {
             if (flight.on and given.goals[row.item].stack != null) {
                 app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
@@ -651,8 +739,6 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             }
             return rollup(app, w, r, card, row.item);
         };
-        const first_need: ?sheets.Row = if (found.items[0].need) |at_need| .{ .kind = .need, .ticket = b.needsYou()[at_need].ticket, .item = at_need } else null;
-        const shown: sheets.Row = if (picked) |row| row else first_need orelse tabs.listRow(given, line_at.panel, found.items[0].ticket, null);
         if (shown.ticket != null or shown.kind == .need) {
             app.grab.pane(.{ .x = card.x + 1, .y = card.y + 1, .w = card.w -| 2, .h = card.h -| 2 });
             if (flight.on) if (shown.ticket) |id| if (app.cardById(id)) |flying| if (flying.phase != null) {
@@ -660,6 +746,61 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             };
             try draw_tabs.cardPane(app, w, r, &shown, card.x, card.y + 1, card.w -| 1, card.h -| 2);
         }
+    }
+}
+
+fn reviewInk(r: theme.Roles, ink: review_mod.Ink) Ink {
+    return switch (ink) {
+        .text, .bright, .pick => r.text,
+        .dim => r.dim,
+        .warn, .bad => r.failed,
+        .ok => r.landed,
+    };
+}
+
+/// The review pane's lines: what `babylon show` said of the tickets it is for, from the line
+/// scrolled to, the picked comment lit while the pane has the keys.
+fn reviewPane(app: *App, w: *Writer, r: theme.Roles, pane: Rect, ids: []const u32, stack: bool) !void {
+    const focus = app.home.?.review_focus;
+    _ = app.review.wants(ids, stack);
+    const rows: usize = pane.h -| 2;
+    const width: usize = pane.w -| 4;
+    app.review.page = @max(rows -| 2, 1);
+    var title: [64]u8 = undefined;
+    const said = if (ids.len == 0) " review " else if (stack) std.fmt.bufPrint(&title, " review \u{b7} \u{25a3} #{d} ", .{ids[ids.len - 1]}) catch "" else std.fmt.bufPrint(&title, " review \u{b7} #{d} ", .{ids[0]}) catch "";
+    try draw.sayCut(w, pane.x + 2, pane.y, said, width, if (focus) r.accent else r.text, r.panel, true);
+    app.grab.pane(.{ .x = pane.x + 1, .y = pane.y + 1, .w = pane.w -| 2, .h = @intCast(rows) });
+    const loaded = app.review.shownFor() orelse return;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const built = review_mod.build(arena.allocator(), loaded, width, app.epoch) catch return;
+    const lines = built.lines.items;
+    var count: [40]u8 = undefined;
+    const counts = std.fmt.bufPrint(&count, " {d} open \u{b7} {d} closed ", .{ built.open, built.closed }) catch "";
+    if (built.open + built.closed > 0) try bench.say(w, pane.x + pane.w -| (cellCount(counts) + 2), pane.y, counts, r.dim, r.panel, false);
+    const rev = &app.review;
+    if (built.picks.items.len > 0) rev.pick = @min(rev.pick, built.picks.items.len - 1);
+    if (rev.follow and built.picks.items.len > 0) {
+        rev.follow = false;
+        const first = built.picks.items[rev.pick].line;
+        var last = first;
+        while (last + 1 < lines.len and lines[last + 1].of == lines[first].of) last += 1;
+        if (first < rev.scroll) rev.scroll = first else if (last >= rev.scroll + rows) rev.scroll = last + 1 -| rows;
+    }
+    rev.scroll = @min(rev.scroll, lines.len -| rows);
+    for (0..rows) |k| {
+        const at = rev.scroll + k;
+        if (at >= lines.len) break;
+        const line = lines[at];
+        const lit = focus and line.of != null and line.of.? == rev.pick;
+        const face = if (lit) r.pick else r.panel;
+        if (lit) try bench.fill(w, pane.x + 1, pane.y + 1 + k, pane.w -| 2, face);
+        try draw.sayCut(w, pane.x + 2, pane.y + 1 + k, line.text, width, reviewInk(r, line.ink), face, line.ink == .bright);
+    }
+    if (rev.scroll + rows < lines.len) {
+        var more: [24]u8 = undefined;
+        const text = std.fmt.bufPrint(&more, " \u{2193} {d} more ", .{lines.len - (rev.scroll + rows)}) catch "";
+        try bench.say(w, pane.x + pane.w -| (cellCount(text) + 2), pane.y + pane.h - 1, text, r.dim, r.panel, false);
     }
 }
 
@@ -940,8 +1081,40 @@ pub fn listRowAt(app: *App, sheet: *const sheets.Sheet, lay: Layout, x: u16, y: 
 
 /// A click inside Making's body: a name of the repo row, a line of a panel, a ticket of the
 /// list under. Whether it was one.
+/// A click in the review pane lights it and picks the comment under it; a click on the comment
+/// picked opens it whole.
+fn reviewClick(app: *App, pane: Rect, m: keys.Mouse) !void {
+    const view = &app.home.?;
+    const rev = &app.review;
+    app.dirty = true;
+    if (rev.whole) {
+        rev.whole = false;
+        return;
+    }
+    view.review_focus = true;
+    if (m.y <= pane.y or m.y + 1 >= pane.y + pane.h) return;
+    const loaded = rev.shownFor() orelse return;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const built = review_mod.build(arena.allocator(), loaded, pane.w -| 4, app.epoch) catch return;
+    const at = rev.scroll + (m.y - pane.y - 1);
+    if (at >= built.lines.items.len) return;
+    const of = built.lines.items[at].of orelse return;
+    if (of == rev.pick) {
+        rev.whole = true;
+        rev.whole_scroll = 0;
+    }
+    rev.pick = of;
+    rev.follow = true;
+}
+
 pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) !bool {
     const view = &app.home.?;
+    if (lay.review) |pane| if (within(pane, m)) {
+        try reviewClick(app, pane, m);
+        return true;
+    };
+    view.review_focus = false;
     if (m.y == lay.repo_row) {
         var spans: [64]Span = undefined;
         const n = repoSpans(app, lay, &spans, tailsFit(app, lay));

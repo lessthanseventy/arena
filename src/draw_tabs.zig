@@ -938,6 +938,16 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
         }
     }.one;
     add(out, &n, "⌃space", "menu", leader_key);
+    if (view.review_focus and plan_ctl.tabShown(app) == .making) {
+        add(out, &n, "j k", "comment", "j");
+        add(out, &n, "space", "whole", " ");
+        add(out, &n, "c", "close", "c");
+        add(out, &n, "R", "reply", "R");
+        add(out, &n, "C Q F", "comment", "C");
+        add(out, &n, "pgdn", "more", plan_ctl.page_down);
+        add(out, &n, "h", "list", "h");
+        return out[0..n];
+    }
     if (draw_lanes.on(app)) {
         add(out, &n, "j k", "pick", "j");
         add(out, &n, "h l", "column", "l");

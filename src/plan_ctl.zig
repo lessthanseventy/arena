@@ -16,6 +16,7 @@ const grab_mod = @import("grab.zig");
 const making = @import("making.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const draw_swarm = @import("draw_swarm.zig");
+const review_mod = @import("review.zig");
 const draw_lanes = @import("draw_lanes.zig");
 const lane_ctl = @import("lane_ctl.zig");
 const side = @import("side.zig");
@@ -873,6 +874,18 @@ pub fn askSide(app: *App) !void {
     try app.send(.ignore, silent("babylon detail {d} >'{s}.part' 2>&1; mv '{s}.part' '{s}'"), .{ id, path, path, path });
 }
 
+/// Asks babylon for the review pane's tickets (`babylon show`), once each time the pane comes to
+/// other ones: its answer is written beside the board and taken in from there.
+pub fn askReview(app: *App) !void {
+    if (app.home == null or tabShown(app) != .making or !app.review.due(app.epoch)) return;
+    var path_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const path = app.reviewPath(&path_buf) orelse return;
+    var cmd: [768]u8 = undefined;
+    const text = app.review.command(&cmd, path) orelse return;
+    app.review.asking(app.epoch);
+    try app.send(.ignore, silent("{s}"), .{text});
+}
+
 /// Where the line of what is being made is on the screen; no rows of it on a short plan.
 pub fn workSlot(app: *const App) sheets.Rect {
     const area = planArea(app);
@@ -992,6 +1005,14 @@ fn planKeyIn(app: *App, key: []const u8) !void {
     app.clearSentRefused();
     const view = &app.home.?;
     const is = anyKey;
+    if (view.review_focus) {
+        if (!reviewShown(app)) view.review_focus = false else if (try reviewKey(app, key)) return;
+    } else if (view.deep and is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and reviewShown(app)) {
+        view.review_focus = true;
+        app.review.follow = true;
+        app.dirty = true;
+        return;
+    }
     if (draw_swarm.on(app) and try draw_swarm.key(app, key)) return;
     if (draw_lanes.on(app) and try lanesKey(app, key)) return;
     if (try refKey(app, key)) return;
@@ -1359,6 +1380,7 @@ fn driveRow(app: *App, picked: ?*const sheets.Row) !void {
 fn commentPicked(app: *App, key: []const u8) void {
     const card = pickedCard(app) orelse return;
     if (card.isEpic()) return;
+    app.review.at_len = 0;
     openComment(app, card.id, if (anyKey(key, &.{"Q"})) "--must-answer" else if (anyKey(key, &.{"F"})) "--must-change" else "");
 }
 
@@ -1544,6 +1566,108 @@ pub fn drive(app: *App, epic: u32) !void {
     try app.tellBabylon("babylon drive {d}", .{epic});
 }
 
+/// Whether Making draws its review pane now.
+pub fn reviewShown(app: *App) bool {
+    if (app.home == null or tabShown(app) != .making) return false;
+    var sheet: sheets.Sheet = undefined;
+    if (!planSheet(app, &sheet)) return false;
+    const lay = draw_tabs.makingLayout(app, &sheet) orelse return false;
+    return lay.review != null;
+}
+
+const ReviewPick = struct { ticket: u32, comment: ?review_mod.Comment };
+
+/// The ticket the review pane's keys act on and the comment picked in it, when it has any.
+fn reviewPicked(app: *App) ?ReviewPick {
+    const loaded = app.review.shownFor() orelse return null;
+    if (loaded.shown.len == 0) return null;
+    var arena: std.heap.ArenaAllocator = .init(app.gpa);
+    defer arena.deinit();
+    const built = review_mod.build(arena.allocator(), loaded, 60, app.epoch) catch return null;
+    return .{
+        .ticket = review_mod.pickedTicket(&built, loaded, app.review.pick) orelse loaded.shown[loaded.shown.len - 1].id,
+        .comment = review_mod.picked(&built, loaded, app.review.pick),
+    };
+}
+
+/// A key with the review pane lit: `j` `k` pick a comment, PgUp and PgDn scroll, space opens it
+/// whole, `c` closes it, `R` replies, `C` `Q` `F` add a comment at its file and line, `h` goes
+/// back to the list. False for a key that is not the pane's.
+fn reviewKey(app: *App, key: []const u8) !bool {
+    const view = &app.home.?;
+    const rev = &app.review;
+    const is = anyKey;
+    app.dirty = true;
+    if (rev.whole) {
+        if (isBack(key) or is(key, &.{ " ", "\r" })) rev.whole = false else if (isDown(key)) rev.whole_scroll += 1 else if (isUp(key)) rev.whole_scroll -|= 1;
+        return true;
+    }
+    if (is(key, &.{ "h", "\x1b[D", "\x1bOD", "\x1b" })) {
+        view.review_focus = false;
+        return true;
+    }
+    if (is(key, &.{page_down})) {
+        rev.scroll += rev.page;
+        return true;
+    }
+    if (is(key, &.{page_up})) {
+        rev.scroll -|= rev.page;
+        return true;
+    }
+    if (isDown(key)) {
+        rev.pick += 1;
+        rev.follow = true;
+        return true;
+    }
+    if (isUp(key)) {
+        rev.pick -|= 1;
+        rev.follow = true;
+        return true;
+    }
+    const at = reviewPicked(app) orelse return false;
+    if (is(key, &.{" "})) {
+        if (at.comment == null) return true;
+        rev.whole = true;
+        rev.whole_scroll = 0;
+        return true;
+    }
+    if (is(key, &.{"c"})) {
+        const c = at.comment orelse return true;
+        if (!c.open()) return true;
+        var id: [16]u8 = undefined;
+        const said = std.fmt.bufPrint(&id, "{d}", .{c.id}) catch return true;
+        _ = try app.runMarked("sent", &.{ "babylon", "comment-close", said }, false, null);
+        rev.asked_at = app.epoch - 8;
+        return true;
+    }
+    if (is(key, &.{"R"})) {
+        const c = at.comment orelse return true;
+        var target: [32]u8 = undefined;
+        _ = app.openWords(std.fmt.bufPrint(&target, reply_prefix ++ "{d}", .{c.id}) catch return true);
+        return true;
+    }
+    if (is(key, &.{ "C", "Q", "F" })) {
+        rev.at_len = 0;
+        if (at.comment) |c| if (c.file) |file| if (file.len <= rev.at_buf.len) {
+            @memcpy(rev.at_buf[0..file.len], file);
+            rev.at_len = file.len;
+            rev.at_line = c.line orelse 0;
+        };
+        openComment(app, at.ticket, if (is(key, &.{"Q"})) "--must-answer" else if (is(key, &.{"F"})) "--must-change" else "");
+        return true;
+    }
+    return false;
+}
+
+const reply_prefix = "reply:";
+
+/// Enter on a reply's words line: `babylon comment-reply ID WORDS`, which opens the comment again.
+pub fn sendReply(app: *App, prompt: menu.Prompt) !void {
+    if (prompt.len == 0) return;
+    _ = try app.runMarked("sent", &.{ "babylon", "comment-reply", prompt.item()[reply_prefix.len..], prompt.text() }, false, null);
+    app.review.asked_at = app.epoch - 8;
+}
+
 const comment_prefix = "comment:";
 
 /// A words line for the human's comment on ticket `id`, which `flag` (`--must-answer`,
@@ -1560,11 +1684,25 @@ pub fn sendComment(app: *App, prompt: menu.Prompt) !void {
     const rest = prompt.item()[comment_prefix.len..];
     const colon = std.mem.indexOfScalar(u8, rest, ':') orelse return;
     const flag = rest[colon + 1 ..];
-    var argv: [5][]const u8 = undefined;
+    var argv: [9][]const u8 = undefined;
     var n: usize = 0;
     for ([_][]const u8{ "babylon", "comment", rest[0..colon] }) |word| {
         argv[n] = word;
         n += 1;
+    }
+    var line_buf: [12]u8 = undefined;
+    const rev = &app.review;
+    if (rev.at_len > 0) {
+        argv[n] = "--file";
+        argv[n + 1] = rev.at_buf[0..rev.at_len];
+        n += 2;
+        if (rev.at_line > 0) {
+            argv[n] = "--line";
+            argv[n + 1] = std.fmt.bufPrint(&line_buf, "{d}", .{rev.at_line}) catch "1";
+            n += 2;
+        }
+        rev.at_len = 0;
+        rev.asked_at = app.epoch - 8;
     }
     if (flag.len > 0) {
         argv[n] = flag;

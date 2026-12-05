@@ -320,6 +320,8 @@ pub const App = struct {
     /// The ticket whose words the plan's right side shows under its fields, 0 for none, and those
     /// words once babylon has written them: empty while they are on their way.
     side_of: u32 = 0,
+    /// The tickets Making's review pane reads with `babylon show`, what they said, and the pane's pick and scroll.
+    review: @import("review.zig").State = .{},
     /// The rows the plan's right pane is scrolled down, the thing it was scrolled for, a
     /// page of it, and whether the last frame left rows of it below the pane.
     side_scroll: usize = 0,
@@ -514,6 +516,7 @@ pub const App = struct {
         app.detail.deinit(app.gpa);
         app.menard.deinit(app.gpa);
         app.side.deinit(app.gpa);
+        app.review.deinit();
         app.to_tmux.deinit(app.gpa);
         app.grab.deinit(app.gpa);
         app.detail_asked.deinit(app.gpa);
@@ -1812,6 +1815,13 @@ pub const App = struct {
             };
             return .{ .title = if (std.mem.endsWith(u8, item, "--must-answer")) "✎ Comment, it must be answered" else if (std.mem.endsWith(u8, item, "--must-change")) "✎ Comment, it must change" else "✎ Comment", .quote = w.buffered(), .send = "send" };
         }
+        if (std.mem.startsWith(u8, item, "reply:")) {
+            const id = std.fmt.parseInt(u32, item["reply:".len..], 10) catch return .{ .title = "✎ Reply", .quote = "", .send = "send" };
+            if (app.review.loaded) |loaded| for (loaded.shown) |shown| for (shown.comments) |c| if (c.id == id) {
+                w.print("{s}", .{c.words}) catch {};
+            };
+            return .{ .title = "✎ Reply, the comment is open again", .quote = w.buffered(), .send = "reply" };
+        }
         if (prompt.what == .tried) {
             const colon = std.mem.indexOfScalar(u8, item, ':') orelse return failed;
             const id = std.fmt.parseInt(u32, item[0..colon], 10) catch return failed;
@@ -1877,6 +1887,7 @@ pub const App = struct {
         const b = if (app.board) |*b| b else return;
         if (prompt.len == 0) return;
         if (std.mem.startsWith(u8, prompt.item(), "comment:")) return plan_ctl.sendComment(app, prompt);
+        if (std.mem.startsWith(u8, prompt.item(), "reply:")) return plan_ctl.sendReply(app, prompt);
         if (std.mem.indexOfScalar(u8, prompt.item(), '#')) |hash| {
             const n = std.fmt.parseInt(u32, prompt.item()[hash + 1 ..], 10) catch return;
             for (b.needsYou()) |need| {
@@ -3241,6 +3252,12 @@ pub const App = struct {
     pub fn sidePath(app: *const App, id: u32, buf: []u8) ?[]const u8 {
         const dir = app.board_dir orelse return null;
         return std.fmt.bufPrint(buf, "{s}/detail-{d}-s{d}.txt", .{ dir, std.posix.system.getpid(), id }) catch null;
+    }
+
+    /// Where the shell writes the review pane's `babylon show` answers.
+    pub fn reviewPath(app: *const App, buf: []u8) ?[]const u8 {
+        const dir = app.board_dir orelse return null;
+        return std.fmt.bufPrint(buf, "{s}/show-{d}.json", .{ dir, std.posix.system.getpid() }) catch null;
     }
 
     pub fn detailPath(app: *const App, id: u32, buf: []u8) ?[]const u8 {

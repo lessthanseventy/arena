@@ -404,6 +404,8 @@ pub const HomeView = struct {
     /// Making's repo row: 0 for all of the scope, else the place from 1 of the repo its panels
     /// are narrowed to.
     making_repo: usize = 0,
+    /// The keys are on Making's review pane, not its list.
+    review_focus: bool = false,
     /// The goal Making's counts and list are narrowed to, by its epic (0 for everything): the goal
     /// last picked in the goals panel, which stays that goal when the repo row or the board changes
     /// the panel's lines.
