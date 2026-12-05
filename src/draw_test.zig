@@ -5184,6 +5184,8 @@ test "a goal or stack head shows the time since its earliest start, fixed in wid
     const total = s.grid.find(head, 0, 120, "3h00").?;
     const count = s.grid.find(head, 0, 120, "1/4").?;
     try std.testing.expect(total < count);
+    // its box ends one cell before the bar, right of the name's room, so a long name never covers it
+    try std.testing.expectEqual(total, s.grid.find(head, 0, 120, "3h00 \u{25cf}").?);
 
     var plain = try tickets.Board.parse(std.testing.allocator, stack_goals);
     defer plain.deinit();

@@ -485,7 +485,7 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     try bench.say(w, count_x -| (bar_w + 1), y, bar, hue, bg, false);
     const name_x = x + 3 + @as(usize, if (head.nested) 2 else 0);
     const left = count_x -| (bar_w + 2 + total_w + 1);
-    try sayTotal(app, w, r, left + 1, y, g, bg);
+    try sayTotal(app, w, r, left + 1 + total_w, y, g, bg);
     var room = left -| name_x;
     if (g.children.len > 0) {
         const taken = try draw.goalChips(w, r, b, g, left, width / 2, @intCast(y));
@@ -506,10 +506,10 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     try draw.sayCut(w, name_x + 2, y, g.name(), room -| 2, hue, bg, true);
 }
 
-const total_w = 4;
+const total_w = 5;
 
 /// The time since a goal's earliest `started_at`, right-aligned to end at `end` in `total_w` cells
-/// (the width of `between`'s longest answer), so the name and bar never move as it changes. A
+/// (the width of `between`'s longest answer, `23h59`), so the name and bar never move as it changes. A
 /// goal with all its tickets landed, or none started, leaves the cells empty.
 fn sayTotal(app: *const App, w: *Writer, r: theme.Roles, end: usize, y: usize, g: tickets.Goal, bg: theme.RGB) !void {
     if (g.total > 0 and g.landed == g.total) return;
