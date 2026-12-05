@@ -710,7 +710,29 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
     found.total = 0;
     found.used = 0;
     collect(b, scope, 0, panel, line, found);
+    if (panel == .where and line >= where_up_next + 1 and line <= where_verifying) return unitsOf(b, line, found);
     return found.total;
+}
+
+/// What a stage line counts: the gate runs and batches of the gate lines, the stacks and lone
+/// tickets of building and reviewing, a stack once however many of its steps are in.
+fn unitsOf(b: *const tickets.Board, line: usize, found: *const Found) usize {
+    const given = b.plan() orelse return found.total;
+    var units: usize = found.total -| found.n;
+    for (found.items[0..found.n], 0..) |e, i| {
+        var first = true;
+        for (found.items[0..i]) |o| {
+            const same = if (line == where_reviewed or line == where_verifying)
+                (if (e.group != 0) o.group == e.group else false)
+            else if (cardOf(b, e.ticket)) |card| (if (tickets.stackOf(given, card)) |gi| (if (cardOf(b, o.ticket)) |oc| tickets.stackOf(given, oc) == gi else false) else false) else false;
+            if (same) {
+                first = false;
+                break;
+            }
+        }
+        units += @intFromBool(first);
+    }
+    return units;
 }
 
 /// The tickets line `line` of `panel` counts, `epoch` the second their ages are counted from, by
@@ -1748,6 +1770,10 @@ test "tickets of one batch or one gate run share a box head; every gate run and 
     );
     defer b.deinit();
     var queued: Found = .{};
+    var ls: Lines = .{};
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_verifying].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_reviewed].count);
     collect(&b, .{}, 0, .where, where_reviewed, &queued);
     try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 2 tickets", queued.items[0].head);
     try std.testing.expectEqual(queued.items[0].group, queued.items[1].group);
