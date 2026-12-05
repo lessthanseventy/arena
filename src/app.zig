@@ -1759,7 +1759,8 @@ pub const App = struct {
         const width = detailWidth(room);
         const col_w = if (session) room else width.box;
         const top: u16 = if (takes) 0 else plan_ctl.planArea(app).y;
-        const bottom = if (takes) app.view_h -| 1 else app.view_h -| 2;
+        // a box over Plan stops short of the foot row, where the foot's keys and its questions are
+        const bottom = if (takes) app.view_h -| 1 else if (session) app.view_h -| 2 else app.view_h -| 3;
         if (bottom < top + 3 or width.inner == 0) return null;
         const x = if (session) 0 else if (app.boardW() < room) app.boardW() else (room -| col_w) / 2;
         return .{ .x = x, .y = top, .w = col_w, .h = bottom - top + 1 };

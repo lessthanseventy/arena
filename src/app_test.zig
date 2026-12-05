@@ -5522,7 +5522,7 @@ test "on a full to-try card the squeezed checks leave its Claude's long line its
     defer app.pending.deinit(std.testing.allocator);
     app.term_w = 140;
     app.view_w = 140;
-    app.view_h = 30;
+    app.view_h = 31;
     app.roles = @import("parts.zig").roles();
     app.board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":4,"repo":"tlon","title":"d","status":"try","claimed_by":"%12","try":{"changed":"The lights come on."},

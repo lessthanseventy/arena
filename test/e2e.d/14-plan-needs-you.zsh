@@ -33,9 +33,9 @@ check "while its install runs the card says it installs first" await shows 'inst
 check "and offers no it works" gone 'y ✓ it works'
 cp $tmp/board.installed $tmp/run/babylon/board.json
 check "once installed the card offers it works again" await shows 'y ✓ it works'
-check "and the frame stays beside it, as the rail alone" shows 'Want    ─ Making ─ Made ─ Lately +─*╮ +┌'
+check "and the card is drawn over Making, which keeps its width and its repo chip" shows '\[ \] repo'
 check "while the Needs you line stays, the open one marked" shows '▸▲ #934'
-see 'needs you +2'
+see 'needs you · 2'
 check "and no close untried anywhere" gone 'close untried'
 : >$tmp/babylon
 key y

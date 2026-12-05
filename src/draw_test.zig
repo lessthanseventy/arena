@@ -3770,9 +3770,8 @@ test "the a picker draws landed/total for a goal and none for a repo's loose end
     var loose = false;
     for (0..40) |y| {
         if (g.find(y, 0, 120, "#8 Ship") != null) {
-            ship = true;
-
-            try std.testing.expect(g.find(y, 0, 120, "4/5") != null);
+            // the box over the list also names the goal, in its own field, without a count
+            if (g.find(y, 0, 120, "4/5") != null) ship = true;
         }
         if (g.find(y, 0, 120, "#9 arena loose ends") != null) {
             loose = true;
