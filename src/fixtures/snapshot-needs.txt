@@ -4,21 +4,21 @@
  │ running 1 review · 2 Claudes · waiting 4 · arena 3/3 · babylon 0/3 · gate #1139 verifying now       auto started 2 of 6 · 6 in flight │
  │  all ·  arena ▆▃█▇▅█  32 ·  babylon ▁▃▂▄▃▂   9                                                                               [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
- ││  everything                                                               22 ││  needs you                                        2 ││
- ││  fixes  clean                                                            0/0 ││  up next                                          1 ││
- ││  The orchestrator's drawer…  ◐ building #2873 · ◔ preparing #2875…   1/3 0/2 ││  building                                         2 ││
- ││  Doing and Planning: Plan…   ◒ in review #2840                      5/10 0/5 ││  reviewing                                        1 ││
- ││  stacks first-class                                                  0/3 2/3 ││  reviewed                                         3 ││
- ││  whole ride                                                          1/4 0/3 ││  verifying                                        0 ││
- ││  arena loose ends                                                            ││  installing                                       0 ││
- ││  babylon loose ends                                                          ││  installed                                        2 ││
+ ││  everything                                                      2/22 landed ││  needs you                                        2 ││
+ ││  The orchestrator's drawer has a foot of 3–6 suggestions it…      1/3 landed ││  up next                                          1 ││
+ ││  Doing and Planning: Plan splits into a Doing screen (what's…    5/10 landed ││  building                                         2 ││
+ ││  stacks first-class                                    1 building 0/3 landed ││  reviewing                                        1 ││
+ ││  whole ride                                            1 building 1/4 landed ││  reviewed                                         3 ││
+ ││  arena loose ends                                                            ││  verifying                                        0 ││
+ ││  babylon loose ends                                                          ││  installing                                       0 ││
  │╰──────────────────────────────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯│
  │╭─ needs you · 2 ───────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
- ││▌ ✗ #1138 arena  sent back, free: the gate failed                  Ficciones   ││#1138 arena  sent back, free: the gate failed       ││
- ││  ▲ ◇ babylon: babylon.service runs the build from…     ⏎ restart  Ficciones   ││                                                    ││
+ ││▌ ✗ #1138 arena  sent back, free: the gate failed                              ││#1138 arena  sent back, free: the gate failed       ││
+ ││  ▲ ◇ babylon: babylon.service runs the build from before its…     ⏎ restart   ││                                                    ││
  ││                                                                               ││Nothing to answer here: it was sent back. ⏎ opens   ││
  ││                                                                               ││its card, which says what went wrong and what can   ││
  ││                                                                               ││be done.                                            ││
+ ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││
  ││                                                                               ││                                                    ││

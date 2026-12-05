@@ -4431,3 +4431,26 @@ test "the rollup draws a reviewing ticket's workers in order, its live line and 
     try std.testing.expect(has(&seen, 8, "○ install"));
     try std.testing.expect(has(&seen, 11, "space the ticket") and !has(&seen, 11, "⏎"));
 }
+
+const started_board =
+    \\{"tickets":[
+    \\{"id":71,"repo":"arena","title":"in review","short":"in review","status":"review","phase":"reviewing","stage_at":"2026-11-23T07:03:00Z","started_at":"2026-11-23T05:00:00Z"},
+    \\{"id":72,"repo":"arena","title":"not started","short":"not started","status":"todo","phase":"building","stage_at":"2026-11-23T07:00:00Z"}],
+    \\"plan":{"now":[{"ticket":71,"repo":"arena","title":"in review","state":"reviewing"},{"ticket":72,"repo":"arena","title":"not started","state":"building"}],
+    \\"next":[],"goals":[],"ideas":[],
+    \\"landed_today":{"count":1,"newest":[],"all":[{"ticket":73,"short":"already landed","repo":"arena","epic":null,"started_at":"2026-11-23T06:00:00Z","at":"2026-11-23T06:50:00Z","live":true}]}}}
+;
+
+test "Making's list draws a row's time in its stage then its time since it began, and a landed row dim with its whole time" {
+    var board = try tickets.Board.parse(std.testing.allocator, started_board);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const review = anyRow(&shot.grid, "in review").?;
+    try std.testing.expect(shot.grid.find(review, 0, 120, "7m \u{b7} 2h10") != null);
+    const fresh = anyRow(&shot.grid, "not started").?;
+    try std.testing.expect(shot.grid.find(fresh, 0, 120, "\u{b7} ") == null);
+    const done = anyRow(&shot.grid, "already landed").?;
+    try std.testing.expect(shot.grid.find(done, 0, 120, "landed \u{b7} 50m") != null);
+    try std.testing.expect(review < done);
+}

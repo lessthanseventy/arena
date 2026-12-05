@@ -162,6 +162,8 @@ pub const Row = struct {
     own: bool = false,
     /// How far down a chain of waits it is: its state is drawn indented under the one it waits on.
     depth: u8 = 0,
+    /// A ticket that landed today, kept in Making's goal lists: drawn dim, with its total time.
+    landed: bool = false,
 };
 
 /// The place (from 1) in next of ticket `id`; none when it is not in next.
@@ -299,7 +301,11 @@ pub fn place(n: u32, buf: []u8) []const u8 {
 
 /// How long ago `since` was, as `6m`, `1h05` or `9d`; nothing when babylon does not say.
 pub fn ago(buf: []u8, since: ?[]const u8, epoch: i64) []const u8 {
-    const then = tickets.epochOf(since) orelse return "";
+    return between(buf, tickets.epochOf(since) orelse return "", epoch);
+}
+
+/// The time from second `then` to second `epoch` in the same words as `ago`.
+pub fn between(buf: []u8, then: i64, epoch: i64) []const u8 {
     const mins = @divFloor(@max(epoch - then, 0), 60);
     if (mins < 1) return "now";
     if (mins < 60) return std.fmt.bufPrint(buf, "{d}m", .{mins}) catch "";

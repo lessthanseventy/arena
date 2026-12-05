@@ -230,6 +230,7 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
                 .row => |i| {
                     var row = listRow(given, lineOf(d).panel, found.items[i].ticket, p);
                     row.depth = found.items[i].depth;
+                    row.landed = found.items[i].landed;
                     s.add(row);
                 },
             };
@@ -654,10 +655,13 @@ pub const Line = struct {
     idle: bool = false,
     /// The state is a running gate's words with its bar: drawn cyan and not cut short.
     gate: bool = false,
+    /// How long since its builder began (a landed ticket: until it landed), drawn dim after the
+    /// time in its stage; empty when babylon does not say when it began.
+    lasted: []const u8 = "",
 };
 
 /// Room for the words a row's line prints.
-pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, note: [40]u8 = undefined, tree: [120]u8 = undefined };
+pub const Words = struct { state: [96]u8 = undefined, time: [16]u8 = undefined, lasted: [16]u8 = undefined, note: [40]u8 = undefined, tree: [120]u8 = undefined };
 
 /// A verifying row's gate in words with its bar, when `live` and the card has a gate running.
 fn gateSaid(card: ?*const tickets.Card, buf: []u8, live: bool) ?[]const u8 {
@@ -677,9 +681,13 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
         line.state = std.fmt.bufPrint(&words.tree, "{s}\u{2514} {s}", .{ pad[0 .. @min(row.depth - 1, 8) * 2], line.state }) catch line.state;
     }
     if (!row.own) return line;
-    if (row.ticket) |id| if (cardOf(b, id)) |card| if (card.phase) |phase| {
-        line.idle = !std.mem.eql(u8, phase, "installed") and !making.active(b, id);
+    if (row.ticket) |id| if (cardOf(b, id)) |card| {
+        if (card.phase) |phase| line.idle = !std.mem.eql(u8, phase, "installed") and !making.active(b, id);
+        if (tickets.epochOf(card.started_at)) |began| {
+            if (!row.landed) line.lasted = sheets.between(&words.lasted, began, epoch);
+        }
     };
+    if (row.landed) line.idle = true;
     line.tag = "";
     line.tag_goal = null;
     const given = b.plan() orelse return line;
@@ -696,6 +704,10 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
 
 fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Words) Line {
     const given = b.plan() orelse return .{ .name = row.text };
+    if (row.landed) for (given.landed_today.all) |one| if (one.ticket == (row.ticket orelse 0)) {
+        const lasted = if (tickets.epochOf(one.started_at)) |began| if (tickets.epochOf(one.at)) |end| sheets.between(&words.lasted, began, end) else "" else "";
+        return .{ .mark = .landed, .repo = one.repo, .name = one.short, .state = "landed", .lasted = lasted };
+    };
     switch (row.kind) {
         .goal => {
             const goal = given.goals[row.item];

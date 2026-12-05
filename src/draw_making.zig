@@ -658,19 +658,26 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
         const bg = try bench.pickRow(w, r, inner_x, y, inner_w, if (picked != i) .none else if (deep) .resting else .focused);
         var right_w: usize = 0;
         var count_buf: [24]u8 = undefined;
-        const count = if (line.moving) |m| std.fmt.bufPrint(&count_buf, "{d}/{d}", .{ m, line.count }) catch "" else std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";
+        const count = std.fmt.bufPrint(&count_buf, "{d}", .{line.count}) catch "";
         const hue = lineHue(app, r, panel, i, line);
-        const count_ink = if (line.moving) |m| (if (m == 0) r.dim else hue) else if (line.count == 0) r.dim else hue;
-        if (!(panel == .goals and line.loose)) {
+        const count_ink = if (line.count == 0) r.dim else hue;
+        if (panel == .goals and line.total > 0) {
+            // one fraction of tickets, what it counts said in words; what is building now only above 0
+            var done_buf: [32]u8 = undefined;
+            const done = (if (inner_w >= 90)
+                std.fmt.bufPrint(&done_buf, "{d}/{d} tickets landed", .{ line.landed, line.total })
+            else
+                std.fmt.bufPrint(&done_buf, "{d}/{d} landed", .{ line.landed, line.total })) catch "";
+            try bench.say(w, inner_x + inner_w -| (cellCount(done) + 1), y, done, if (line.landed == line.total) r.landed else hue, bg, false);
+            right_w = cellCount(done) + 1;
+            if (line.moving) |m| if (m > 0) {
+                const now = std.fmt.bufPrint(&count_buf, "{d} building", .{m}) catch "";
+                try bench.say(w, inner_x + inner_w -| (right_w + cellCount(now) + 1), y, now, r.building, bg, false);
+                right_w += cellCount(now) + 1;
+            };
+        } else if (!(panel == .goals and line.loose)) {
             try bench.say(w, inner_x + inner_w -| (cellCount(count) + 1), y, count, count_ink, bg, false);
             right_w = cellCount(count) + 1;
-        }
-        if (panel == .goals and line.total > 0) {
-            var done_buf: [16]u8 = undefined;
-            const done = std.fmt.bufPrint(&done_buf, "{d}/{d}", .{ line.landed, line.total }) catch "";
-            const done_x = inner_x + inner_w -| (right_w + cellCount(done) + 1);
-            try bench.say(w, done_x, y, done, if (line.landed == line.total) r.landed else r.dim, bg, false);
-            right_w += cellCount(done) + 1;
         }
         if (panel == .goals and line.parent) if (line.epic) |epic| {
             const b = &app.board.?;
@@ -686,7 +693,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
             try bench.say(w, inner_x + inner_w -| (right_w + 8), y, "paused", r.you, bg, false);
             label_room -|= 7;
         }
-        const ink = if (line.count == 0 and line.moving == null) r.dim else hue;
+        const ink = if (line.count == 0) r.dim else hue;
         const indent = @as(usize, line.depth) * 2;
         label_room -|= indent;
         var lane_said = false;
@@ -713,7 +720,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
 /// for what holds a ticket back on a limit or on the human, blue-grey for what waits on a ticket,
 /// red for what is sent back; dim when nothing is on it.
 fn lineHue(app: *const App, r: theme.Roles, panel: making.Panel, i: usize, line: making.Line) Ink {
-    if (line.count == 0 and line.moving == null) return r.dim;
+    if (line.count == 0) return r.dim;
     const b = &app.board.?;
     return switch (panel) {
         .goals => if (line.epic) |epic| (if (goalOfEpic(b.plan() orelse return r.text, epic)) |gi| draw.goalHue(b, r, b.plan().?.goals[gi]) else r.text) else if (i == 0) r.text else r.dim,

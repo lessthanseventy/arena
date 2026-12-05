@@ -768,9 +768,15 @@ pub fn rowLineWith(app: *const App, w: *Writer, r: theme.Roles, row: sheets.Row,
     const tag = draw.clipMark(&tag_buf, line.tag, 18);
     const tag_w = if (tag.len > 0) 3 + cellCount(tag) else 0;
     const note_w = if (line.note.len > 0) 3 + cellCount(line.note) else 0;
-    const right_x = x + width -| (cellCount(right) + tag_w + note_w + 1);
+    const lasted_w = if (line.lasted.len > 0) 3 + cellCount(line.lasted) else 0;
+    const right_x = x + width -| (cellCount(right) + lasted_w + tag_w + note_w + 1);
     try bench.say(w, right_x, y, right, if (line.idle and line.mark != .not_right and line.mark != .held) r.dim else stateInk(r, line), bg, false);
     var tail_x = right_x + cellCount(right);
+    if (lasted_w > 0) {
+        try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
+        try bench.say(w, tail_x + 3, y, line.lasted, r.dim, bg, false);
+        tail_x += lasted_w;
+    }
     if (tag.len > 0) {
         try bench.say(w, tail_x, y, " \u{b7} ", r.dim, bg, false);
         const goal_hue = if (line.tag_goal) |at| draw.goalHue(&app.board.?, r, app.board.?.plan().?.goals[at]) else r.dim;
@@ -917,7 +923,8 @@ fn rowWidth(app: *const App, row: sheets.Row) usize {
     const id_w = if (row.ticket) |id| if (showsId(row)) cellCount(std.fmt.bufPrint(&id_buf, "#{d}", .{id}) catch "") + 1 else 0 else 0;
     var right_buf: [64]u8 = undefined;
     const right_w = cellCount(rightOf(line, &right_buf));
-    return 3 + id_w + cellCount(line.name) + 2 + (if (line.bar) @as(usize, 6) else 0) + right_w + 1;
+    const lasted_w = if (line.lasted.len > 0) 3 + cellCount(line.lasted) else 0;
+    return 3 + id_w + cellCount(line.name) + 2 + (if (line.bar) @as(usize, 6) else 0) + right_w + lasted_w + 1;
 }
 
 /// The keys of the bottom border, for the row picked.
