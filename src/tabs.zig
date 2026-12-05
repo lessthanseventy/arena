@@ -231,6 +231,7 @@ pub fn items(s: *sheets.Sheet, b: *const tickets.Board, d: Deep, see: See, pick:
                     var row = listRow(given, lineOf(d).panel, found.items[i].ticket, p);
                     row.depth = found.items[i].depth;
                     row.landed = found.items[i].landed;
+                    row.elsewhere = found.items[i].elsewhere;
                     s.add(row);
                 },
             };
@@ -687,7 +688,7 @@ pub fn describe(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wo
             if (!row.landed) line.lasted = sheets.between(&words.lasted, began, epoch);
         }
     };
-    if (row.landed) line.idle = true;
+    if (row.landed or row.elsewhere) line.idle = true;
     line.tag = "";
     line.tag_goal = null;
     const given = b.plan() orelse return line;

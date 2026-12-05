@@ -248,7 +248,7 @@ pub fn wheel(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
 /// doing, the line of a parent goal over its child goals' heads (never picked), or a ticket's
 /// place in the found ones and among what the keys can be on.
 const Disp = union(enum) {
-    head: struct { goal: u16, pick: ?usize, folded: bool, nested: bool },
+    head: struct { goal: u16, pick: ?usize, folded: bool, nested: bool, open: bool },
     parent: u16,
     sub: u16,
     row: struct { i: usize, pick: usize },
@@ -256,9 +256,9 @@ const Disp = union(enum) {
     box: usize,
 };
 
-/// A found ticket opens at most four lines: a gap, its goal's parent line, its goal's head, and
-/// the line under the head or the ticket's own row.
-const disp_max = sheets.max_rows * 4;
+/// A found ticket opens at most five lines: a gap, its goal's parent line, its goal's head, the
+/// line under the head and the ticket's own row.
+const disp_max = sheets.max_rows * 5;
 
 fn foldOf(app: *const App, scope: making.Scope, at: anytype) making.Fold {
     return .{ .folds = &app.folds, .key = making.foldKey(scope.repos, scope.goal, at.panel, at.line) };
@@ -323,13 +323,11 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
                 drawn[drawn_n] = given.goals[e.goal].epic;
                 drawn_n += 1;
             }
-            out[n] = .{ .head = .{ .goal = e.goal, .pick = pick, .folded = folded, .nested = parent_at != null } };
+            out[n] = .{ .head = .{ .goal = e.goal, .pick = pick, .folded = folded, .nested = parent_at != null, .open = found.open } };
             n += 1;
             pick += 1;
-            if (folded) {
-                out[n] = .{ .sub = e.goal };
-                n += 1;
-            }
+            out[n] = .{ .sub = e.goal };
+            n += 1;
             last = e.goal;
         }
         if (!found.flat and making.isFolded(found, given, fold, e.goal)) continue;
@@ -416,7 +414,7 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     const bg = try bench.pickRow(w, r, x, y, width, if (!lit) .none else if (app.columnFocused()) .resting else .focused);
     const g = given.goals[goal];
     const hue = draw.goalHue(b, r, g);
-    try bench.say(w, x + 1, y, if (head.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
+    if (!head.open) try bench.say(w, x + 1, y, if (head.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
     if (making.isLoose(b, g)) {
         try bench.say(w, x + 3, y, "\u{25c7}", r.dim, bg, true);
         return draw.sayCut(w, x + 5, y, g.name(), width -| 6, r.text, bg, true);
@@ -425,23 +423,37 @@ fn groupHead(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wi
     const count = std.fmt.bufPrint(&buf, "{d}/{d}", .{ g.landed, g.total }) catch "";
     const count_x = x + width -| (cellCount(count) + 1);
     try bench.say(w, count_x, y, count, if (g.total > 0 and g.landed == g.total) r.landed else r.text, bg, false);
-    const filled: usize = if (g.total == 0) 0 else @intCast(@as(u64, g.landed) * 5 / g.total);
-    var bar_buf: [32]u8 = undefined;
-    var bw: Writer = .fixed(&bar_buf);
-    for (0..5) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
-    try bench.say(w, count_x -| 6, y, bw.buffered(), hue, bg, false);
+    const is_stack = g.stack != null;
+    var bar_buf: [96]u8 = undefined;
+    var bar: []const u8 = undefined;
+    if (is_stack) {
+        bar = making.stackPips(b, g, &bar_buf);
+    } else {
+        const filled: usize = if (g.total == 0) 0 else @intCast(@as(u64, g.landed) * 5 / g.total);
+        var bw: Writer = .fixed(&bar_buf);
+        for (0..5) |i| bw.writeAll(if (i < filled) "━" else "─") catch {};
+        bar = bw.buffered();
+    }
+    const bar_w = cellCount(bar);
+    try bench.say(w, count_x -| (bar_w + 1), y, bar, hue, bg, false);
     const name_x = x + 3 + @as(usize, if (head.nested) 2 else 0);
-    var room = (count_x -| 7) -| name_x;
+    var room = (count_x -| (bar_w + 2)) -| name_x;
     if (g.children.len > 0) {
-        const taken = try draw.goalChips(w, r, b, g, count_x -| 7, width / 2, @intCast(y));
+        const taken = try draw.goalChips(w, r, b, g, count_x -| (bar_w + 2), width / 2, @intCast(y));
         room -|= taken;
     }
     if (head.nested) if (g.repo) |repo| {
         const chip = @min(cellCount(repo), 12);
-        try draw.sayCut(w, count_x -| (7 + chip), y, repo, chip, r.dim, bg, false);
+        try draw.sayCut(w, count_x -| (bar_w + 2 + chip), y, repo, chip, r.dim, bg, false);
         room -|= chip + 1;
     };
-    try bench.say(w, name_x, y, "\u{25c6}", hue, bg, true);
+    try bench.say(w, name_x, y, if (is_stack) "\u{25a3}" else "\u{25c6}", hue, bg, true);
+    if (is_stack) {
+        var id_buf: [16]u8 = undefined;
+        const id = std.fmt.bufPrint(&id_buf, "#{d} ", .{g.epic}) catch "";
+        try draw.sayCut(w, name_x + 2, y, id, room -| 2, r.dim, bg, false);
+        return draw.sayCut(w, name_x + 2 + cellCount(id), y, g.name(), room -| (2 + cellCount(id)), hue, bg, true);
+    }
     try draw.sayCut(w, name_x + 2, y, g.name(), room -| 2, hue, bg, true);
 }
 
@@ -560,6 +572,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                 var row = tabs.listRow(given, line_at.panel, found.items[i].ticket, null);
                 row.depth = found.items[i].depth;
                 row.landed = found.items[i].landed;
+                row.elsewhere = found.items[i].elsewhere;
                 try draw_tabs.rowLineWith(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w);
                 if (grouped) try bench.say(w, pane.x + 2, y, "\u{2502}", r.dim, r.panel, false);
             },

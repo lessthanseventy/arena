@@ -4466,3 +4466,119 @@ test "a goal's row in Making's for-what panel reads landed of total in words, an
     try std.testing.expect(shot.grid.find(beta, 0, 62, "0/1 landed") != null);
     try std.testing.expect(shot.grid.find(beta, 0, 62, "building") == null);
 }
+
+const stack_goals =
+    \\{"tickets":[
+    \\{"id":31,"repo":"arena","title":"step one","short":"step one","status":"done","phase":"installed","epic_id":20},
+    \\{"id":32,"repo":"arena","title":"step two","short":"step two","status":"doing","phase":"building","epic_id":20},
+    \\{"id":33,"repo":"arena","title":"step three","short":"step three","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":34,"repo":"arena","title":"step four","short":"step four","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":2,"batch":1}}],
+    \\"plan":{"now":[{"ticket":32,"repo":"arena","title":"step two","state":"building"},{"ticket":33,"repo":"arena","title":"step three","state":"landing"},{"ticket":34,"repo":"arena","title":"step four","state":"landing"}],
+    \\"next":[],"goals":[{"epic":20,"title":"The stack","short":"the stack","stack":"one_session","land":"together","total":4,"landed":1,
+    \\"steps":[{"ticket":31,"state":"landed"},{"ticket":32,"state":"building"},{"ticket":33,"state":"landing"},{"ticket":34,"state":"landing"}]}],
+    \\"ideas":[],"made":[]}}
+;
+
+/// `planGridHome` with the head of goal `epic` left open in the list of `panel` line `line`.
+fn planGridOpened(board: *tickets.Board, home: model.HomeView, epic: u32, panel: making_mod.Panel, line: usize) !Shot {
+    var app = homeApp(board);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.epoch = tickets.epochOf("2026-11-23T07:10:00Z").?;
+    app.roles = bench.roles();
+    app.home = home;
+    app.side_folded = true;
+    app.folds.set(making_mod.foldKey(&.{}, null, panel, line), epic, true);
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    return .{ .app = app, .grid = try bench.Grid.init(out.buffered()) };
+}
+
+test "a stack is one row in everything: ▣, its number and name, a pip a step, landed of steps; its steps fold out under the metadata row, which stays put" {
+    var board = try tickets.Board.parse(std.testing.allocator, stack_goals);
+    defer board.deinit();
+    var shut = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shut.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shut.grid, "\u{25a3} #20 the stack").?;
+    try std.testing.expect(shut.grid.find(head, 0, 120, "\u{25cf}\u{25d0}\u{25d2}\u{25d2}") != null);
+    try std.testing.expect(shut.grid.find(head, 0, 120, "1/4") != null);
+    try std.testing.expect(shut.grid.find(head, 0, 120, "\u{25b8}") != null);
+    const meta = head + 1;
+    try std.testing.expect(shut.grid.find(meta, 0, 120, "1 building") != null);
+    for ([_][]const u8{ "step one", "step two", "step three", "step four" }) |name| {
+        // the list's rows; the card pane beside may name a step, so look in the list's left half
+        try std.testing.expect(shut.grid.find(head + 2, 0, 60, name) == null);
+    }
+    var open = try planGridOpened(&board, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.goals, 0) }, 20, .goals, 0);
+    defer open.app.grab.deinit(std.testing.allocator);
+    const head_open = anyRow(&open.grid, "\u{25a3} #20 the stack").?;
+    try std.testing.expectEqual(head, head_open);
+    try std.testing.expect(open.grid.find(head_open, 0, 120, "\u{25be}") != null);
+    try std.testing.expect(open.grid.find(meta, 0, 120, "1 building") != null);
+    var at = meta + 1;
+    for ([_][]const u8{ "step two", "step three", "step four" }) |name| {
+        try std.testing.expect(open.grid.find(at, 0, 80, name) != null);
+        at += 1;
+    }
+}
+
+test "a stack in the building list is two rows and its steps in flight under them, always open, ⏎ changing no row" {
+    var board = try tickets.Board.parse(std.testing.allocator, stack_goals);
+    defer board.deinit();
+    const home: model.HomeView = .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, making_mod.where_up_next + 1) };
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next + 1);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shot.grid, "\u{25a3} #20 the stack").?;
+    try std.testing.expect(shot.grid.find(head, 0, 120, "\u{25b8}") == null and shot.grid.find(head, 0, 120, "\u{25be}") == null);
+    try std.testing.expect(shot.grid.find(head + 1, 0, 120, "1 building \u{b7} 2 landing") != null);
+    try std.testing.expect(shot.grid.find(head + 2, 0, 80, "step two") != null);
+    try std.testing.expect(shot.grid.find(head + 3, 0, 80, "step three") != null);
+    try std.testing.expect(shot.grid.find(head + 4, 0, 80, "step four") != null);
+    var shut = try planGridHome(&board, 120, home);
+    defer shut.app.grab.deinit(std.testing.allocator);
+    shut.app.folds.set(making_mod.foldKey(&.{}, null, .where, making_mod.where_up_next + 1), 20, false);
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&shut.app, &out, shut.app.home.?);
+    const again = try bench.Grid.init(out.buffered());
+    try std.testing.expectEqual(head, anyRow(&again, "\u{25a3} #20 the stack").?);
+    try std.testing.expect(again.find(head + 4, 0, 80, "step four") != null);
+}
+
+test "a goal's metadata row stays on the row under its head, folded or open" {
+    var board = try tickets.Board.parse(std.testing.allocator, two_goals);
+    defer board.deinit();
+    var shut = try planGridInto(&board, 120, .making, .goals, 0);
+    defer shut.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shut.grid, "\u{25c6} Alpha goal").?;
+    try std.testing.expect(shut.grid.find(head + 1, 0, 68, "1 building") != null);
+    var open = try planGridOpened(&board, .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.goals, 0) }, 1, .goals, 0);
+    defer open.app.grab.deinit(std.testing.allocator);
+    try std.testing.expectEqual(head, anyRow(&open.grid, "\u{25c6} Alpha goal").?);
+    try std.testing.expect(open.grid.find(head + 1, 0, 68, "1 building") != null);
+    try std.testing.expect(open.grid.find(head + 2, 0, 68, "alpha one") != null);
+}
+
+const verifying_stack =
+    \\{"tickets":[
+    \\{"id":41,"repo":"arena","title":"s one","short":"s one","status":"review","phase":"verifying","epic_id":40,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[42,43]}},
+    \\{"id":42,"repo":"arena","title":"s two","short":"s two","status":"review","phase":"verifying","epic_id":40,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[41,43]}},
+    \\{"id":43,"repo":"arena","title":"s three","short":"s three","status":"review","phase":"verifying","epic_id":40,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[41,42]}}],
+    \\"plan":{"now":[],"next":[],"goals":[{"epic":40,"title":"The lanes","short":"the lanes","stack":"one_session","land":"together","total":3,"landed":0,
+    \\"steps":[{"ticket":41,"state":"landing"},{"ticket":42,"state":"landing"},{"ticket":43,"state":"landing"}]}],
+    \\"ideas":[],"made":[]}}
+;
+
+test "the verifying list heads a together stack with one gate run, its steps under it" {
+    var board = try tickets.Board.parse(std.testing.allocator, verifying_stack);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, 5);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const head = anyRow(&shot.grid, "gate run \u{b7} stack #40 \u{b7} 3 steps").?;
+    var heads: usize = 0;
+    for (2..38) |y| heads += @intFromBool(shot.grid.find(y, 0, 68, "gate run") != null);
+    try std.testing.expectEqual(@as(usize, 1), heads);
+    for ([_][]const u8{ "s one", "s two", "s three" }, 1..) |name, i| try std.testing.expect(shot.grid.find(head + i, 0, 68, name) != null);
+}

@@ -6,9 +6,9 @@
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
  ││▌ everything                                                      2/24 landed ││  needs you                                        2 ││
  ││  fixes  clean                                                              0 ││  up next                                          1 ││
- ││  The orchestrator's…        ◐ building #2873 · ◔ preparing…       1/3 landed ││  building                                         2 ││
+ ││  The orchestrator's…        ◐ building #2873 · ◔ preparing…       1/3 landed ││  building                                         1 ││
  ││  Doing and Planning: Plan…  ◒ in review #2840                    5/10 landed ││  reviewing                                        1 ││
- ││  stacks first-class                                    1 building 0/3 landed ││  reviewed                                         3 ││
+ ││  stacks first-class                                    1 building 0/3 landed ││  reviewed                                         0 ││
  ││  whole ride                                            1 building 1/4 landed ││  verifying                                        0 ││
  ││  arena loose ends                                                            ││  installing                                       0 ││
  ││  babylon loose ends                                                          ││                                                     ││
@@ -20,10 +20,10 @@
  ││ ▸ ◆ Doing and Planning: Plan splits into a Doing screen (what's…   ━━─── 5/10 ││stage    done · med · filed now                     ││
  ││     5 waiting on #1117                                                        ││                                                    ││
  ││                                                                               ││                                                    ││
- ││ ▸ ◆ stacks first-class                                              ───── 0/3 ││                                                    ││
+ ││ ▸ ▣ #1441 stacks first-class                                          ◐◒○ 0/3 ││                                                    ││
  ││     1 building · 1 landing · 1 waiting on #1443                               ││                                                    ││
  ││                                                                               ││                                                    ││
- ││ ▸ ◆ whole ride                                                      ━──── 1/4 ││                                                    ││
+ ││ ▸ ▣ #1600 whole ride                                                 ●◐◒◒ 1/4 ││                                                    ││
  ││     1 waiting on #1603                                                        ││                                                    ││
  ││                                                                               ││                                                    ││
  ││ ▸ ◇ arena loose ends                                                          ││                                                    ││

@@ -461,6 +461,11 @@ menu v r
 check "and without projects the dropdown has no project in it" gone 'Shop +.*in flight'
 key Escape
 
+sed 's/{"epic":600,"title":"Ship the lanes",/{"epic":600,"title":"Ship the lanes","stack":"one_session","land":"together",/' $tmp/board.tabs >$tmp/run/babylon/board.json
+check "a stack is one row in Making's list: ▣ with its number, a pip a step and landed of steps, its steps not rows of their own" await shows '▣ #600 Ship the lanes +.*[●◐◒○]+ +1/3'
+gone 'Wire the lanes'
+cp $tmp/board.tabs $tmp/run/babylon/board.json
+
 outer resize-window -t o -x 105 -y 40
 check "at half the screen the tabs are still one frame, in the column" await shows "$plan_up"
 outer resize-window -t o -x 121 -y 21
