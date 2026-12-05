@@ -559,6 +559,7 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                 const grouped = found.items[i].group != 0;
                 var row = tabs.listRow(given, line_at.panel, found.items[i].ticket, null);
                 row.depth = found.items[i].depth;
+                row.landed = found.items[i].landed;
                 try draw_tabs.rowLineWith(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w);
                 if (grouped) try bench.say(w, pane.x + 2, y, "\u{2502}", r.dim, r.panel, false);
             },

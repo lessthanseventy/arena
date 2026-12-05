@@ -4436,7 +4436,7 @@ const started_board =
     \\{"tickets":[
     \\{"id":71,"repo":"arena","title":"in review","short":"in review","status":"review","phase":"reviewing","stage_at":"2026-11-23T07:03:00Z","started_at":"2026-11-23T05:00:00Z"},
     \\{"id":72,"repo":"arena","title":"not started","short":"not started","status":"todo","phase":"building","stage_at":"2026-11-23T07:00:00Z"}],
-    \\"plan":{"now":[{"ticket":71,"repo":"arena","title":"in review","state":"reviewing"},{"ticket":72,"repo":"arena","title":"not started","state":"building"}],
+    \\"plan":{"now":[{"ticket":71,"repo":"arena","title":"in review","state":"reviewing","since":"2026-11-23T07:03:00Z"},{"ticket":72,"repo":"arena","title":"not started","state":"building"}],
     \\"next":[],"goals":[],"ideas":[],
     \\"landed_today":{"count":1,"newest":[],"all":[{"ticket":73,"short":"already landed","repo":"arena","epic":null,"started_at":"2026-11-23T06:00:00Z","at":"2026-11-23T06:50:00Z","live":true}]}}}
 ;
