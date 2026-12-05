@@ -404,12 +404,17 @@ fn goalOfEpic(given: anytype, epic: ?u32) ?usize {
     return null;
 }
 
-/// What goal `g` is doing in a few words: "2 building · 3 waiting on #2840 · next #2844".
+/// Most blockers a goal's line names; past it the line says only how many wait.
+const max_blockers = 3;
+
+/// What goal `g` is doing in a few words: "2 building · 3 waiting on #2840 · 1 on #2851 · next #2844".
 pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Goal, buf: []u8) []const u8 {
     const stage_words = [_][]const u8{ "building", "reviewing", "reviewed", "verifying", "installing" };
     var staged: [stage_words.len]usize = @splat(0);
     var waiting: usize = 0;
-    var on: ?u32 = null;
+    var blockers: [max_blockers]u32 = undefined;
+    var blocked: [max_blockers]usize = @splat(0);
+    var kinds: usize = 0;
     var next: ?u32 = null;
     for (g.steps) |step| {
         if (std.mem.eql(u8, step.state, "landed") or std.mem.eql(u8, step.state, "closed")) continue;
@@ -423,7 +428,13 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
             };
         } else if (@import("board.zig").Wait.first(step.waits_on)) |wait| {
             waiting += 1;
-            if (on == null) on = wait.ticket orelse wait.until;
+            const id = wait.ticket orelse wait.until.?;
+            const at = std.mem.indexOfScalar(u32, blockers[0..kinds], id) orelse if (kinds < max_blockers) at: {
+                blockers[kinds] = id;
+                kinds += 1;
+                break :at kinds - 1;
+            } else null;
+            if (at) |i| blocked[i] += 1;
         } else if (next == null) for (given.next) |item| {
             if (item.ticket == step.ticket and item.held == null) next = step.ticket;
         };
@@ -440,7 +451,11 @@ pub fn doing(given: *const @import("board.zig").Plan, g: @import("board.zig").Go
     };
     if (waiting > 0) {
         sep(&w);
-        if (on) |id| w.print("{d} waiting on #{d}", .{ waiting, id }) catch {} else w.print("{d} waiting", .{waiting}) catch {};
+        var named: usize = 0;
+        for (blocked[0..kinds]) |n| named += n;
+        if (kinds == 0 or named < waiting) w.print("{d} waiting", .{waiting}) catch {} else for (blockers[0..kinds], blocked[0..kinds], 0..) |id, n, i| {
+            if (i == 0) w.print("{d} waiting on #{d}", .{ n, id }) catch {} else w.print(" \u{b7} {d} on #{d}", .{ n, id }) catch {};
+        }
     }
     if (next) |id| {
         sep(&w);

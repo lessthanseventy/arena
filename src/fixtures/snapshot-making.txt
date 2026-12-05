@@ -18,7 +18,7 @@
  ││     1 waiting on #1142                                                      ││it writes after each turn, carried in board.json    ││                                                            ││
  ││                                                                             ││                                                    ││                                                            ││
  ││ ▸ ◆ Doing and Planning: Plan splits into a Doing screen…         ━━─── 5/10 ││stage    done · med · filed now                     ││                                                            ││
- ││     5 waiting on #1117                                                      ││                                                    ││                                                            ││
+ ││     5 waiting                                                               ││                                                    ││                                                            ││
  ││                                                                             ││                                                    ││                                                            ││
  ││ ▸ ▣ #1441 stacks first-class                                        ◐◒○ 0/3 ││                                                    ││                                                            ││
  ││     1 building · 1 reviewed · 1 waiting on #1443                            ││                                                    ││                                                            ││

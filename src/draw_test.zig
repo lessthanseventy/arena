@@ -3571,6 +3571,30 @@ test "with two goals in Making's list each head is folded to one with what the g
     try std.testing.expect(anyRow(&one.grid, "alpha two") != null);
 }
 
+test "a folded goal's line names each blocker with the steps that wait on it" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":31,"repo":"arena","title":"a","short":"a","status":"todo","epic_id":1},
+        \\{"id":32,"repo":"arena","title":"b","short":"b","status":"todo","epic_id":1},
+        \\{"id":33,"repo":"arena","title":"c","short":"c","status":"todo","epic_id":1},
+        \\{"id":34,"repo":"arena","title":"d","short":"d","status":"todo","epic_id":1},
+        \\{"id":41,"repo":"arena","title":"e","short":"e","status":"todo","epic_id":2}],
+        \\"plan":{"now":[],"next":[],
+        \\"goals":[{"epic":1,"title":"Alpha goal","total":4,"landed":0,"steps":[
+        \\{"ticket":31,"state":"waiting","waits_on":[{"ticket":7}]},
+        \\{"ticket":32,"state":"waiting","waits_on":[{"ticket":7}]},
+        \\{"ticket":33,"state":"waiting","waits_on":[{"ticket":8}]},
+        \\{"ticket":34,"state":"waiting","waits_on":[{"ticket":7}]}]},
+        \\{"epic":2,"title":"Beta goal","total":1,"landed":0,"steps":[{"ticket":41,"state":"waiting","waits_on":[{"ticket":9}]}]}],
+        \\"ideas":[],"made":[]}}
+    );
+    defer board.deinit();
+    var both = try planGridInto(&board, 120, .making, .goals, 0);
+    defer both.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&both.grid, "3 waiting on #7 · 1 on #8") != null);
+    try std.testing.expect(anyRow(&both.grid, "1 waiting on #9") != null);
+}
+
 test "Want's tab says how many planning asks wait" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"backlog":[{"id":8,"repo":"arena","title":"idea epic","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
