@@ -4228,3 +4228,38 @@ test "Want on lanes: the detail band shows the picked item's body head, checks, 
     try std.testing.expect(anyRow(&g, "and a second line") == null);
     try std.testing.expect(anyRow(&g, "↓ 1 older, on the card") != null);
 }
+
+test "Want on lanes: a seam whose files run past 145 bytes keeps its line, and a band taller than its rows scrolls with PgDn" {
+    const xs: [170]u8 = @splat('x');
+    const long = "lib/" ++ xs ++ ".ex";
+    const board_json =
+        \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
+        \\"plan":{"now":[],"goals":[],"next":[],"lanes":[
+        \\{"goal":20,"short":"alpha","title":"alpha","landed":0,"total":1,"fix":[],"items":[
+        \\ {"ticket":2873,"kind":"ticket","repo":"arena","short":"one","role":"build","seams":[
+        \\ {"ticket":2910,"goal":30,"files":["
+    ++ long ++
+        \\"]},
+        \\ {"ticket":3001,"goal":30,"files":["a.ex"]},{"ticket":3002,"goal":30,"files":["a.ex"]},{"ticket":3003,"goal":30,"files":["a.ex"]},
+        \\ {"ticket":3004,"goal":30,"files":["a.ex"]},{"ticket":3005,"goal":30,"files":["a.ex"]},{"ticket":3006,"goal":30,"files":["a.ex"]},
+        \\ {"ticket":3007,"goal":30,"files":["a.ex"]},{"ticket":3008,"goal":30,"files":["a.ex"]},{"ticket":3009,"goal":30,"files":["a.ex"]}]}]}],
+        \\"unplaced":{}}}
+    ;
+    var board = try tickets.Board.parse(std.testing.allocator, board_json);
+    defer board.deinit();
+    var shot = try planGridHome(&board, 120, .{ .alone = false, .focus = .plan, .tab = .want, .lane_at = 0, .lane_place = 1 });
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "seams     #2910 lib/xxxxxxxx") != null);
+    try std.testing.expect(anyRow(&shot.grid, "seams     #3009") == null);
+    try std.testing.expect(anyRow(&shot.grid, "↓ PgDn") != null);
+
+    try plan_ctl.planKey(&shot.app, "\x1b[6~");
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&shot.app, &out, shot.app.home.?);
+    const scrolled = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&scrolled, "seams     #3009") != null);
+    try std.testing.expect(anyRow(&scrolled, "↑ PgUp") != null);
+    try std.testing.expect(anyRow(&scrolled, "repo      arena") == null);
+    try std.testing.expect(anyRow(&shot.grid, "repo      arena") != null);
+}

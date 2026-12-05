@@ -873,7 +873,7 @@ fn clip(s: []const u8, n: usize) []const u8 {
 }
 
 const Lines = struct {
-    store: [24][160]u8 = undefined,
+    store: [24][256]u8 = undefined,
     n: usize = 0,
 
     fn put(l: *Lines, comptime fmt: []const u8, args: anytype) void {
@@ -912,7 +912,7 @@ fn cardLines(out: *Lines, card: *const tickets.Card, epoch: i64) void {
     for (0..shown) |i| {
         const c = card.comments[card.comments.len - 1 - i];
         var age: [16]u8 = undefined;
-        out.put("  {s} {s} {s}  {s}", .{ c.author, c.kind, sheets.ago(&age, c.run, epoch), clip(c.words, 100) });
+        out.put("  {s} {s} {s}  {s}", .{ clip(c.author, 40), clip(c.kind, 20), sheets.ago(&age, c.run, epoch), clip(c.words, 100) });
     }
     if (card.comments.len > shown) out.put("  ↓ {d} older, on the card", .{card.comments.len - shown});
 }
@@ -949,7 +949,7 @@ fn paintBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane,
             if (wait.ticket == item.ticket) left.put("blocks    #{d} ◆ {s}", .{ other.ticket, other_lane.name() });
         };
         for (item.seams) |seam| {
-            var files: [150]u8 = undefined;
+            var files: [200]u8 = undefined;
             var len: usize = 0;
             for (seam.files) |file| {
                 const part = std.fmt.bufPrint(files[len..], "{s}{s}", .{ if (len > 0) ", " else "", file }) catch break;
@@ -964,7 +964,7 @@ fn paintBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane,
         if (card) |c| cardLines(&right, c, app.epoch);
     } else {
         t = std.fmt.bufPrint(&title_buf, "◆ {s} {d}/{d}", .{ lane.name(), lane.landed, lane.total }) catch "";
-        left.put("{s}", .{lane.title});
+        left.put("{s}", .{clip(lane.title, 200)});
         if (lane.stop_after) |s| left.put("stop      after #{d}", .{s}) else left.put("stop      none", .{});
         var counts: [4]usize = @splat(0);
         for ([2][]LaneItem{ lane.fix, lane.items }) |part| for (part) |it| {
@@ -979,16 +979,23 @@ fn paintBand(app: *App, w: *Writer, r: theme.Roles, g: Geo, lanes: []const Lane,
     const rows = g.band_h -| 2;
     const two = g.w >= 110;
     const half = if (two) (width -| 4) / 2 else width -| 4;
+    const total = if (two) @max(left.n, right.n) else left.n + right.n;
+    const view = &app.home.?;
+    view.band_top = @min(view.band_top, total -| rows);
+    const top = view.band_top;
     for (0..left.n) |i| {
-        if (i >= rows) break;
-        try draw.sayCut(w, x + 2, g.band_y + 1 + i, left.at(i), half -| 1, r.text, r.panel, false);
+        if (i < top or i - top >= rows) continue;
+        try draw.sayCut(w, x + 2, g.band_y + 1 + i - top, left.at(i), half -| 1, r.text, r.panel, false);
     }
     for (0..right.n) |i| {
         const row = if (two) i else left.n + i;
-        if (row >= rows) break;
+        if (row < top or row - top >= rows) continue;
         const at_x = if (two) x + 2 + half else x + 2;
-        try draw.sayCut(w, at_x, g.band_y + 1 + row, right.at(i), half -| 1, r.text, r.panel, false);
+        try draw.sayCut(w, at_x, g.band_y + 1 + row - top, right.at(i), half -| 1, r.text, r.panel, false);
     }
+    // what is cut off, said on the border
+    if (top > 0) try bench.say(w, x + width -| 12, g.band_y, " ↑ PgUp ", r.dim, r.panel, false);
+    if (top + rows < total) try bench.say(w, x + width -| 12, g.band_y + g.band_h - 1, " ↓ PgDn ", r.dim, r.panel, false);
 }
 
 /// How far a next column's body is scrolled: two lines a row, the pick's row the last shown when

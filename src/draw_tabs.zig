@@ -936,7 +936,8 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
         add(out, &n, "j k", "pick", "j");
         add(out, &n, "h l", "column", "l");
         add(out, &n, "space", "card", " ");
-        add(out, &n, "⏎", "card", "\r");
+        add(out, &n, "⏎", "go", "\r");
+        add(out, &n, "PgDn", "detail", plan_ctl.page_down);
         const at = view.lanePick();
         const lanes = app.board.?.planLanes();
         if (draw_lanes.nextAtPick(app, at) != null) {

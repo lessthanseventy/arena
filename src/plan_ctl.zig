@@ -918,7 +918,7 @@ pub fn planKey(app: *App, key: []const u8) !void {
 const blind_keys = [_][]const u8{ ">", "<", "p", "w", "t", "b", "G", "H", "W", "d", "C", "Q", "F", "e", "a", "+", "y", "n", "z", "g", "[", "]" };
 
 /// The keys of the lanes board: `j` `k` down and up a column, `h` `l` to the column beside, `⏎`
-/// or space open the picked card or row, and on a row of a next list `J` `K` `x` act as they do on
+/// goes to a lane's item, space opens the picked card or row, PgUp PgDn scroll the detail, and on a row of a next list `J` `K` `x` act as they do on
 /// next; on a backlog row `x` closes and on a kept idea it withdraws. Everything else is the
 /// plan's own.
 pub fn lanesKey(app: *App, key: []const u8) !bool {
@@ -932,6 +932,10 @@ pub fn lanesKey(app: *App, key: []const u8) !bool {
         view.setLanePick(sheets.laneStep(spans, pick, isDown(key)));
     } else if (is(key, &.{ "h", "l", "\x1b[C", "\x1bOC" })) {
         view.setLanePick(sheets.laneSide(spans, pick, is(key, &.{ "l", "\x1b[C", "\x1bOC" })));
+    } else if (is(key, &.{ page_down, page_up })) {
+        view.band_top = if (is(key, &.{page_down})) view.band_top + 4 else view.band_top -| 4;
+    } else if (is(key, &.{"\r"}) and try lanesGo(app, pick)) {
+        // the picked item's Claude, or its start
     } else if (is(key, &.{ "\r", " " })) {
         if (draw_lanes.opens(app, pick)) |id| _ = try app.openDetail(id);
     } else if (is(key, &.{ "J", "K", "x" }) and (draw_lanes.nextAtPick(app, pick) != null or draw_lanes.placeAtPick(app, pick) != null)) {
@@ -966,6 +970,17 @@ fn sideRowKey(app: *App, pick: sheets.LanePick, key: []const u8) !void {
         },
         .unplaced, .todo, .parked, .loose_next => {},
     }
+}
+
+/// `⏎` on a lane's item goes to the Claude holding it, or starts it when it is free, as `⏎` does
+/// on every other list; false on a head, an item the board has no card for, or a side column.
+fn lanesGo(app: *App, pick: sheets.LanePick) !bool {
+    const lanes = app.board.?.planLanes();
+    if (pick.lane >= lanes.len) return false;
+    const item = sheets.laneItemAt(lanes[pick.lane], pick.index) orelse return false;
+    const card = app.cardById(item.ticket) orelse return false;
+    try modal_ctl.goCard(app, card);
+    return true;
 }
 
 fn planKeyIn(app: *App, key: []const u8) !void {

@@ -391,6 +391,8 @@ pub const HomeView = struct {
     /// The pick on the lanes board, which Want draws when babylon sends lanes.
     lane_at: usize = 0,
     lane_place: usize = 0,
+    /// How many rows the detail band under the lanes is scrolled; it starts over with each pick.
+    band_top: usize = 0,
     making_pick: usize = 0,
     made_pick: usize = 0,
     lately_pick: usize = 0,
@@ -453,6 +455,7 @@ pub const HomeView = struct {
     pub fn setLanePick(view: *HomeView, pick: sheets.LanePick) void {
         view.lane_at = pick.lane;
         view.lane_place = pick.index;
+        view.band_top = 0;
     }
 
     /// The thing gone right into, while the rail is its rows.

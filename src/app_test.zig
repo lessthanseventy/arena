@@ -7307,7 +7307,7 @@ test "a jump from Lately to a landed step of a folded goal never reports success
 }
 
 const lane_board =
-    \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],"plan":{"now":[],"goals":[],"lanes":[
+    \\{"tickets":[{"id":2890,"repo":"arena","title":"the switch","status":"todo"}],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],"plan":{"now":[],"goals":[],"lanes":[
     \\{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"items":[],"fix":[]},
     \\{"goal":20,"short":"swimlanes","title":"swimlanes","place":1,"stop_after":2890,"landed":0,"total":4,
     \\ "fix":[{"ticket":2903,"repo":"arena","short":"a fix","role":"fix"}],
@@ -7517,4 +7517,23 @@ test "a card held and let go over another lane's cell goes through dragTo and la
     try std.testing.expect(app.drag == .none);
     var got: [2048]u8 = undefined;
     try expectSent(sent, &got, "babylon goal put 2873 --in 10 --at");
+}
+
+test "on the lanes board ⏎ goes to the picked item as it does on every list, and space opens its card" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesApp(&app, sent, 1, 4);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    var got: [2048]u8 = undefined;
+    try plan_ctl.planKey(&app, " ");
+    var len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'start' '2890'") == null);
+    try plan_ctl.planKey(&app, "\r");
+    len = try sent.readPositionalAll(std.testing.io, &got, 0);
+    try std.testing.expect(std.mem.indexOf(u8, got[0..len], "'babylon' 'start' '2890'") != null);
 }
