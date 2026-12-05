@@ -1363,7 +1363,18 @@ pub const Board = struct {
                 today.newest[kept_ids] = id;
                 kept_ids += 1;
             }
-            for (today.all) |*one| one.short = try cleanLine(arena, one.short);
+            // the same rule as `newest`: a ticket closed without a landing is not among today's landed
+            var kept_all: usize = 0;
+            for (today.all) |one| {
+                const card = for (parsed.value.tickets) |*card| {
+                    if (card.id == one.ticket) break card;
+                } else null;
+                if (card) |c| if (c.landing == null and !std.mem.eql(u8, c.stage orelse "", "landed")) continue;
+                today.all[kept_all] = one;
+                today.all[kept_all].short = try cleanLine(arena, one.short);
+                kept_all += 1;
+            }
+            today.all = today.all[0..kept_all];
             today.count -|= @intCast(today.newest.len - kept_ids);
             today.newest = today.newest[0..kept_ids];
         }
@@ -2081,12 +2092,14 @@ test "a project's goal and settings are read, and its auto word is held, auto or
 test "a ticket closed without a landing is not among today's landed, nor in its count" {
     var b = try Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":1,"title":"Landed","status":"done","stage":"landed"},{"id":2,"title":"Folded","status":"done","stage_note":"folded into #1"},{"id":3,"title":"Shipped","status":"done","landing":{"sha":"abc","fixes":[],"follow_ups":[],"install":null}}],
-        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":3,"newest":[3,2,1]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":3,"newest":[3,2,1],"all":[{"ticket":3},{"ticket":2},{"ticket":1}]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
     );
     defer b.deinit();
     const today = b.plan().?.landed_today;
     try std.testing.expectEqual(@as(u32, 2), today.count);
     try std.testing.expectEqualSlices(u32, &.{ 3, 1 }, today.newest);
+    try std.testing.expectEqual(@as(usize, 2), today.all.len);
+    try std.testing.expect(today.all[0].ticket == 3 and today.all[1].ticket == 1);
 }
 
 test "a landing is parsed from the board, its words cleaned, an unfiled follow-up without an id" {
