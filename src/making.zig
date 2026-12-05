@@ -1448,6 +1448,21 @@ test "verifying runs of two repos each keep their own header, whatever their tra
     try std.testing.expect(babylon != menard);
 }
 
+test "a verifying run's header counts only the tickets of its train the list shows" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":3,"repo":"babylon","title":"Alpha","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[7]}},
+        \\{"id":7,"repo":"babylon","title":"Beta","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[3]}}
+        \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{ .find = "Alpha" }, 0, .where, where_verifying, &found);
+    try std.testing.expectEqual(@as(usize, 1), found.n);
+    try std.testing.expectEqual(@as(u32, 3), found.items[0].ticket);
+    try std.testing.expectEqualStrings("gate run \u{b7} 1 ticket \u{b7} 5m", found.items[0].head);
+}
+
 test "each repo's gate line is its own batches, a stack one group, and a held row says what holds it" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
