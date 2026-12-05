@@ -570,12 +570,16 @@ pub fn goalPane(app: *const App, w: *Writer, r: theme.Roles, f: Frame, row: shee
     const inner = rw -| 2;
     const head = goalTitle(goal.title, inner, app.sized_text);
     const big = head.big;
-    const top = goalTop(goal.title, inner, app.sized_text);
+    const top = goalTop(goal.title, inner, app.sized_text) + @intFromBool(goal.body.len > 0);
     if (f.body() < top + 2) return;
     var y: u16 = f.y + 1;
     for (head.lines[0..head.n], 0..) |line, i| {
         if (big) try bench.sayBig(w, rx + 1, y, line, r.text, r.panel, .of(i > 0, i + 1 < head.n)) else try draw.sayCut(w, rx + 1, y, line, inner, r.text, r.panel, true);
         y += if (big) 2 else 1;
+    }
+    if (goal.body.len > 0) {
+        try draw.sayCut(w, rx + 1, y, goal.body, inner, r.dim, r.panel, false);
+        y += 1;
     }
     var words: tabs.Words = .{};
     const said = tabs.describe(b, row, app.epoch, &words);
@@ -1087,8 +1091,8 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, m: keys.Mouse) !void {
     tabs.items(&rows, &app.board.?, plan_ctl.deepOf(picked.*), plan_ctl.planSee(app), true);
     var at: usize = line;
     if (picked.kind == .goal) {
-        const title = (app.board.?.plan() orelse return).goals[picked.item].title;
-        const top = goalTop(title, f.rightW() -| 2, app.sized_text);
+        const goal = (app.board.?.plan() orelse return).goals[picked.item];
+        const top = goalTop(goal.title, f.rightW() -| 2, app.sized_text) + @intFromBool(goal.body.len > 0);
         if (line < top or f.body() < top + 2) return;
         var buf: [sheets.max_rows]tabs.PartLine = undefined;
         const lines = tabs.grouped(&app.board.?, rows.rows[0..rows.n], app.epoch, &buf, f.body() - top);

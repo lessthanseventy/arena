@@ -662,6 +662,8 @@ pub const Goal = struct {
     land: ?[]const u8 = null,
     /// Open steps, none of them in next or moving.
     paused: bool = false,
+    /// The first paragraph of the epic's body, on one line: why the goal is there.
+    body: []const u8 = "",
 
     /// What a row shows: its short name, else its title.
     pub fn name(goal: Goal) []const u8 {
@@ -1311,6 +1313,8 @@ pub const Board = struct {
             for (given.goals) |*goal| {
                 goal.title = try cleanLine(arena, goal.title);
                 if (goal.short) |short| goal.short = try cleanLine(arena, short);
+                const paragraph = std.mem.trim(u8, goal.body, " \r\n");
+                goal.body = try cleanLine(arena, paragraph[0 .. std.mem.indexOf(u8, paragraph, "\n\n") orelse paragraph.len]);
                 for (goal.steps) |*step| if (step.short) |short| {
                     step.short = try cleanLine(arena, short);
                 };

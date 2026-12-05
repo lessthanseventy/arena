@@ -3307,6 +3307,18 @@ test "a goal head picked in Making's list shows the goal's rollup, its steps by 
     try std.testing.expect(ready);
 }
 
+test "a goal's rollup says why under its title: the first paragraph of the epic's body, on one line" {
+    const json = try std.mem.replaceOwned(u8, std.testing.allocator, two_goals, "\"title\":\"Alpha goal\",", "\"title\":\"Alpha goal\",\"body\":\"So the human sees\\nwhy it exists.\\n\\nSecond paragraph stays out.\",");
+    defer std.testing.allocator.free(json);
+    var board = try tickets.Board.parse(std.testing.allocator, json);
+    defer board.deinit();
+    var shot = try planGridInto(&board, 140, .making, .goals, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "So the human sees why it exists.") != null);
+    try std.testing.expect(anyRow(&shot.grid, "Second paragraph") == null);
+    try std.testing.expect(anyRow(&shot.grid, "0 of 2 made") != null);
+}
+
 test "a row's trailing facts are never sized text, and a Making panel's head is small text where the terminal sizes text and plain where it does not" {
     var board = try tickets.Board.parse(std.testing.allocator, two_goals);
     defer board.deinit();
