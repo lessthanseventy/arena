@@ -11,12 +11,12 @@ board_json <<'BOARD'
 {"id":701,"repo":"arena","title":"First building","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"building","epic_id":600},
 {"id":704,"repo":"arena","title":"Wire the lanes","kind":"ticket","status":"todo","priority":"med","blocked_by":[701],"epic_id":600},
 {"id":705,"repo":"arena","title":"Name the lanes","kind":"ticket","status":"done","priority":"med","blocked_by":[],"epic_id":600},
-{"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"verifying","stage":"verifying"},
-{"id":703,"repo":"arena","title":"Reading now","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"reviewing","stage":"reviewing"},
-{"id":706,"repo":"arena","title":"Queued one","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"gate_queue","phase_detail":{"place":2},"stage":"queued"},
-{"id":707,"repo":"arena","title":"Parked one","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"held_ticket","phase_detail":{"ticket":701},"waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"}},
-{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
-{"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+{"id":702,"repo":"arena","title":"Second landing","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"verifying","stage":"verifying","epic_id":650},
+{"id":703,"repo":"arena","title":"Reading now","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"reviewing","stage":"reviewing","epic_id":650},
+{"id":706,"repo":"arena","title":"Queued one","kind":"ticket","status":"review","priority":"med","blocked_by":[],"phase":"gate_queue","phase_detail":{"place":2},"stage":"queued","epic_id":650},
+{"id":707,"repo":"arena","title":"Parked one","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"phase":"held_ticket","phase_detail":{"ticket":701},"waiting_on":{"ticket":701,"since":"2026-11-24T10:00:00Z"},"epic_id":650},
+{"id":7,"repo":"tlon","title":"Lights","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"epic_id":651},
+{"id":9,"repo":"arena","title":"Doors","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"epic_id":650},
 {"id":801,"repo":"q","title":"Alp","kind":"ticket","status":"todo","priority":"high","blocked_by":[]},
 {"id":802,"repo":"z","title":"Bet","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
 "backlog":[{"id":12,"repo":"arena","title":"Someday","kind":"ticket","status":"backlog","priority":"med","blocked_by":[]}],
@@ -90,12 +90,15 @@ key h
 key l
 check "l moves to the next panel, where it is: the list narrows to what is being built" gone '#704 +Wire the lanes'
 key h
-key j
+key k k k
+check "everything lists every repo's loose ends before a repo is picked" see '▸ ◇ tlon loose ends'
 key ']'
-check "] picks a repo in the repo row: the list narrows to its tickets" gone '#7 +Lights'
-see '#9 +Doors'
+check "] picks a repo in the repo row: the list narrows to its goals" gone '◇ tlon loose ends'
+see '▸ ◇ arena loose ends'
 key Enter
 check "⏎ with a repo picked goes into the list on the same tab, the strip still four tabs" see '╭─ Want    ─ Making ─ Made ─ Lately'
+key j
+key Enter
 check "and the list is that repo's rows, each with the repo as a column" see '#9 +Doors +arena'
 key h
 key '['

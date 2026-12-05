@@ -239,8 +239,8 @@ pub fn pickables(found: *const Found, given: *const tickets.Plan, fold: Fold, ou
 pub const Scope = struct {
     repos: []const []const u8 = &.{},
     find: []const u8 = "",
-    /// The goal the counts and the list are narrowed to: its place in `plan.goals`, or `no_goal` for
-    /// tickets in none; the goals panel ignores it so another goal can be picked.
+    /// The goal the counts and the list are narrowed to: its place in `plan.goals`; the goals panel
+    /// ignores it so another goal can be picked.
     goal: ?u16 = null,
     /// Which parent goals of the goals panel the human opened or folded, under `tree_key`.
     folds: *const Folds = &no_folds,
@@ -755,7 +755,7 @@ fn needEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scope
     for (b.needsYou(), 0..) |need, i| {
         if (!scope.has(if (need.repo.len > 0) need.repo else null)) continue;
         if (isPlanning(b, need)) continue;
-        const in_goal = if (need.ticket) |t| inGoal(scope, given, t) else (scope.goal == null or scope.goal.? == no_goal);
+        const in_goal = if (need.ticket) |t| inGoal(scope, given, t) else scope.goal == null;
         if (!in_goal) continue;
         const before_n = out.n;
         out.add(need.ticket orelse 0, if (need.repo.len > 0) need.repo else null, need.said(), "{s}", .{need.said()});
