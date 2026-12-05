@@ -165,12 +165,18 @@ pub fn goCard(app: *App, card: *const tickets.Card) !void {
     try app.openClaude(pane);
 }
 
-/// The session holding `card` asked to hand it off, in the words babylon's own handoff
-/// proposal types: it commits what is uncommitted, then calls handoff.
+/// The session holding `card` is asked to hand it off through babylon's inbox (`babylon say`),
+/// marked as the human's word: it commits what is uncommitted, then calls handoff.
 pub fn askHandoff(app: *App, card: *const tickets.Card) !void {
     const pane = card.holder() orelse return;
-    try app.send(.ignore, "send-keys -t %{d} -l 'Your human asks you to hand #{d} off: commit what is uncommitted as a WIP commit, then call handoff.'", .{ pane, card.id });
-    try app.send(.ignore, "send-keys -t %{d} Enter", .{pane});
+    var pane_buf: [16]u8 = undefined;
+    var text_buf: [128]u8 = undefined;
+    _ = try app.runMarked("sent", &.{
+        "babylon",
+        "say",
+        try std.fmt.bufPrint(&pane_buf, "%{d}", .{pane}),
+        try std.fmt.bufPrint(&text_buf, "Your human asks you to hand #{d} off: commit what is uncommitted as a WIP commit, then call handoff.", .{card.id}),
+    }, false, null);
 }
 
 const blank: [200]u8 = @splat(' ');

@@ -95,6 +95,23 @@ test "hand off is a doing card's action while a Claude holds it, and no other ca
     try std.testing.expect(std.mem.indexOfScalar(App.CardAction, modal_ctl.cardActions(&c, &have), .handoff) == null);
 }
 
+test "hand off asks the holding Claude through babylon say and types nothing into its pane" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app = try sendbackApp(sent, false);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.board.?.deinit();
+    const c: tickets.Card = .{ .id = 920, .title = "a", .status = .doing, .claimed_by = "%3" };
+    try modal_ctl.askHandoff(&app, &c);
+    var got: [1024]u8 = undefined;
+    const text = try sentText(sent, &got);
+    try std.testing.expect(std.mem.indexOf(u8, text, "'babylon' 'say' '%3' 'Your human asks you to hand ##920 off: commit what is uncommitted as a WIP commit, then call handoff.'") != null);
+    std.debug.print("GOT[{s}]\n", .{text});
+    try std.testing.expect(std.mem.indexOf(u8, text, "send-keys") == null);
+}
+
 test "land and send back are the actions of a card whose stage is held, and no other card's" {
     var have: [12]App.CardAction = undefined;
     var c: tickets.Card = .{ .id = 1, .title = "a", .status = .review, .stage = "held" };

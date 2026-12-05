@@ -31,8 +31,8 @@ key ' '
 check "a row handed off from a pane says so in its modal" await shows 'handed off from %407'
 check "whose foot has H for asking its Claude to hand off" see 'H hand off'
 key H
-sent() { [[ $(inner capture-pane -J -p -t gamma:g6) == *'hand #920 off: commit what is uncommitted as a WIP commit, then call handoff.'* ]] }
-check "H in it types the ask into the Claude holding it, as babylon's own does" await sent
+sent() { grep -qxF -- "say $g6 Your human asks you to hand #920 off: commit what is uncommitted as a WIP commit, then call handoff." $tmp/babylon && [[ $(inner capture-pane -J -p -t gamma:g6) != *'hand #920 off'* ]] }
+check "H in it asks the Claude holding it through babylon say, and types nothing into its pane" await sent
 key Escape
 board_json <<BOARD
 {"tickets":[{"id":930,"repo":"arena","title":"Held for a migration","kind":"ticket","status":"review","priority":"med","blocked_by":[],"stage":"held","stage_note":"held for you: a migration"}],
