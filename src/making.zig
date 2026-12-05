@@ -322,7 +322,7 @@ pub fn flagOf(card: *const tickets.Card, buf: []u8) ?Flag {
     }
     if (eql(u8, phase, "held_human") and needsYou(card)) {
         const why = if (card.phase_detail) |d| d.why orelse "" else "";
-        if (eql(u8, why, "ask") and (card.isEpic() or card.isPlan() or card.status == .backlog)) return .{ .red = false, .text = "asks you in Want" };
+        if (eql(u8, why, "ask") and (card.isEpic() or card.isPlan())) return .{ .red = false, .text = "asks you in Want" };
         return .{ .red = false, .text = std.fmt.bufPrint(buf, "needs you{s}{s}", .{ if (why.len > 0) ": " else "", why }) catch "needs you" };
     }
     return null;
@@ -688,7 +688,7 @@ pub fn isPlanning(b: *const tickets.Board, need: tickets.Need) bool {
     if (!(eql(u8, need.kind, "ask") or eql(u8, need.kind, "look") or eql(u8, need.kind, "interview"))) return false;
     const id = need.ticket orelse return false;
     for ([_][]const tickets.Card{ b.cards(), b.backlog() }) |list| for (list) |*card| {
-        if (card.id == id) return card.isEpic() or card.isPlan() or card.status == .backlog;
+        if (card.id == id) return card.isEpic() or card.isPlan();
     };
     return false;
 }
@@ -1306,7 +1306,7 @@ test "the needs-you line keeps the board's order, whatever its tickets are doing
     try std.testing.expectEqual(@as(?usize, 1), found.items[1].need);
 }
 
-test "the needs-you line leaves out planning: asks on an epic, a backlog or a plan ticket" {
+test "the needs-you line leaves out planning, asks on an epic or a plan ticket, and keeps an ask on a plain backlog ticket" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":3,"repo":"arena","title":"build","kind":"ticket","status":"doing","priority":"med","blocked_by":[],"claimed_by":"%1","branch":"t3"},
         \\{"id":5,"repo":"arena","title":"goal","kind":"epic","status":"doing","priority":"med","blocked_by":[]},
@@ -1318,19 +1318,21 @@ test "the needs-you line leaves out planning: asks on an epic, a backlog or a pl
         \\{"id":"b","kind":"ask","ticket":8,"repo":"arena","text":"interview on a backlog epic","question_list":[{"question":"Which?","options":["x","y"],"recommend":1}]},
         \\{"id":"c","kind":"ask","ticket":5,"repo":"arena","text":"ask on an epic"},
         \\{"id":"d","kind":"look","ticket":6,"repo":"arena","text":"look on a plan ticket"},
-        \\{"id":"e","kind":"ask","ticket":7,"repo":"arena","text":"ask on a backlog ticket"},
+        \\{"id":"e","kind":"ask","ticket":7,"repo":"","text":"#7   asks: ask on a backlog ticket"},
         \\{"id":"f","kind":"hold","ticket":5,"repo":"arena","text":"a held landing stays"}
         \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
     );
     defer b.deinit();
     var ls: Lines = undefined;
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 2), ls.items[where_needs].count);
+    try std.testing.expectEqual(@as(usize, 3), ls.items[where_needs].count);
     var found: Found = .{};
     collect(&b, .{}, 0, .where, where_needs, &found);
-    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
     try std.testing.expectEqual(@as(?usize, 0), found.items[0].need);
-    try std.testing.expectEqual(@as(?usize, 5), found.items[1].need);
+    try std.testing.expectEqual(@as(?usize, 4), found.items[1].need);
+    try std.testing.expectEqual(@as(?usize, 5), found.items[2].need);
+    try std.testing.expectEqual(@as(usize, 3), planningAsks(&b));
 }
 
 test "Want's count is the planning asks only: an ask on a builder's ticket and a hold are not in it" {
