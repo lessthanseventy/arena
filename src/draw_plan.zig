@@ -51,7 +51,7 @@ const making = @import("making.zig");
 const PlanHeadBufs = struct { auto: [96]u8, auto_pad: [112]u8, today: [64]u8, gauge: [32]u8, release: [48]u8, needs: [16]u8, decided: [24]u8, orch: [96]u8, restart: [64]u8, unpushed: [48]u8, auto_chips: statusline.Chips, machine_chips: statusline.Chips, today_chips: statusline.Chips };
 
 /// The head's pieces, in order: the restart chip, the unpushed chip (only while a release is
-/// built), auto, the machine, Your move, what is in flight, today, what was decided for the
+/// built), auto, the machine, Your move, today, what was decided for the
 /// human, the orchestrator and the menu.
 const head_chip_restart = 0;
 const head_chip_unpushed = 1;
@@ -159,7 +159,7 @@ fn planHead(app: *const App, bufs: *PlanHeadBufs) PlanHead {
         "";
     for (tries) |try_| {
         const tools = try_.tools;
-        // a board of an unreachable babylon is never drawn without saying so: piece 8 stays
+        // a board of an unreachable babylon is never drawn without saying so: piece 7 stays
         head.keep = if (app.babylon_down) try_.keep | 0b0_1000_0000 else try_.keep;
         const plain: []const u8 = if (app.auto()) |state| (if (state.drain.on and state.drain.drained)
             std.fmt.bufPrint(&bufs.auto, "◐ drained: {s}", .{@import("text.zig").clip(state.drain.why orelse "", 24)})

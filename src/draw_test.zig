@@ -4677,7 +4677,7 @@ const stack_goals =
     \\{"id":32,"repo":"arena","title":"step two","short":"step two","status":"doing","phase":"building","epic_id":20},
     \\{"id":33,"repo":"arena","title":"step three","short":"step three","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
     \\{"id":34,"repo":"arena","title":"step four","short":"step four","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":2,"batch":1}}],
-    \\"plan":{"now":[{"ticket":32,"repo":"arena","title":"step two","state":"building"},{"ticket":33,"repo":"arena","title":"step three","state":"landing"},{"ticket":34,"repo":"arena","title":"step four","state":"landing"}],
+    \\"plan":{"now":[{"ticket":32,"repo":"arena","title":"step two","state":"building"},{"ticket":33,"repo":"arena","title":"step three","state":"landing","stage":"queued"},{"ticket":34,"repo":"arena","title":"step four","state":"landing","stage":"queued"}],
     \\"next":[],"goals":[{"epic":20,"title":"The stack","short":"the stack","stack":"one_session","land":"together","total":4,"landed":1,
     \\"steps":[{"ticket":31,"state":"landed"},{"ticket":32,"state":"building"},{"ticket":33,"state":"landing"},{"ticket":34,"state":"landing"}]}],
     \\"ideas":[],"made":[]}}
@@ -4740,7 +4740,7 @@ test "a stack in the building list is two rows and its steps in flight under the
     defer shot.app.grab.deinit(std.testing.allocator);
     const head = anyRow(&shot.grid, "\u{25a3} #20 the stack").?;
     try std.testing.expect(shot.grid.find(head, 0, 120, "\u{25b8}") == null and shot.grid.find(head, 0, 120, "\u{25be}") == null);
-    try std.testing.expect(shot.grid.find(head + 1, 0, 120, "1 building \u{b7} 2 installing") != null);
+    try std.testing.expect(shot.grid.find(head + 1, 0, 120, "1 building \u{b7} 2 reviewed") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 80, "step two") != null);
     try std.testing.expect(shot.grid.find(head + 3, 0, 80, "step three") != null);
     try std.testing.expect(shot.grid.find(head + 4, 0, 80, "step four") != null);

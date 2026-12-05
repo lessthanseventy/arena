@@ -293,18 +293,20 @@ pub const Scope = struct {
     }
 };
 
-/// The steps of a ticket's way to main in the order the human chose.
 /// The stage word a ticket in `plan.now` stands at: building until it is handed to review, then the
-/// words of the where-it-is list. Past the gate, held and installing all read installing.
+/// words of the where-it-is list. Held at the gate queue reads reviewed, as where it is puts it;
+/// babylon's `installing` rows (plan_view.ex `now`) and what is past the gate read installing.
 pub fn nowWord(item: tickets.NowItem) []const u8 {
+    if (std.mem.eql(u8, item.state, "installing")) return "installing";
     if (!std.mem.eql(u8, item.state, "landing")) return "building";
     const stage = item.stage orelse "";
     if (std.mem.eql(u8, stage, "reviewing") or std.mem.eql(u8, stage, "failed")) return "reviewing";
-    if (std.mem.eql(u8, stage, "queued")) return "reviewed";
+    if (std.mem.eql(u8, stage, "queued") or std.mem.eql(u8, stage, "held")) return "reviewed";
     if (std.mem.eql(u8, stage, "verifying")) return "verifying";
     return "installing";
 }
 
+/// The steps of a ticket's way to main in the order the human chose.
 const where_labels = [_][]const u8{ "needs you", "up next", "building", "reviewing", "reviewed", "verifying", "installing" };
 
 /// The line of what waits on the human: babylon's `needs_you` items, not tickets of the process.
@@ -2349,4 +2351,7 @@ test "a ticket in plan.now is said by the where-it-is stage words, never `landin
     try std.testing.expectEqualStrings("reviewed", word(.{ .ticket = 1, .state = "landing", .stage = "queued" }));
     try std.testing.expectEqualStrings("verifying", word(.{ .ticket = 1, .state = "landing", .stage = "verifying" }));
     try std.testing.expectEqualStrings("installing", word(.{ .ticket = 1, .state = "landing", .stage = "landing" }));
+    // babylon's held_stage and its installing rows, as plan_view.ex sends them
+    try std.testing.expectEqualStrings("reviewed", word(.{ .ticket = 1, .state = "landing", .stage = "held" }));
+    try std.testing.expectEqualStrings("installing", word(.{ .ticket = 1, .state = "installing", .stage = "installing" }));
 }
