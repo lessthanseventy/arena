@@ -960,7 +960,9 @@ pub const Project = struct {
 /// The newest major version of the board's shape this arena reads; a board above it is kept from.
 /// Version 2 only swaps `settings.load` for `settings.memory`, which arena reads as any setting.
 /// Version 3 only drops `settings.gates` and `gate_limit`; arena reads neither as a struct field.
-pub const version = 3;
+/// Version 4 only empties a card's `comments` and trims a run stage to four fields; arena reads
+/// neither the list nor the dropped fields.
+pub const version = 4;
 
 const File = struct {
     v: u32 = 1,
@@ -2233,7 +2235,7 @@ test "a null where babylon meant a text, or a status arena does not know, does n
     try std.testing.expectEqual(@as(usize, 1), drawn);
 }
 
-test "a board says its version: none reads as 1, 2 reads with memory for load, 3 reads without gates, and one above this arena's is refused" {
+test "a board says its version: none reads as 1, 2 reads with memory for load, 3 reads without gates, 4 reads alike, and one above this arena's is refused" {
     var old = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
     defer old.deinit();
     try std.testing.expectEqual(@as(u32, 1), old.parsed.value.v);
@@ -2249,7 +2251,11 @@ test "a board says its version: none reads as 1, 2 reads with memory for load, 3
     defer v3.deinit();
     try std.testing.expectEqual(@as(u32, 3), v3.parsed.value.v);
     try std.testing.expect(v3.globalSettings().?.map.contains("memory"));
-    try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":4,\"tickets\":[]}"));
+    var v4 = try Board.parse(std.testing.allocator, "{\"v\":4,\"tickets\":[{\"id\":1,\"title\":\"t\",\"status\":\"todo\",\"comments\":[],\"runs\":[{\"stages\":[{\"name\":\"gate\",\"started_at\":\"2026-12-05T09:00:00Z\",\"ended_at\":null,\"result\":null}]}]}],\"settings\":{\"memory\":{\"value\":8,\"source\":\"default\"}}}");
+    defer v4.deinit();
+    try std.testing.expectEqual(@as(u32, 4), v4.parsed.value.v);
+    try std.testing.expect(v4.globalSettings().?.map.contains("memory"));
+    try std.testing.expectError(error.BoardNewer, Board.parse(std.testing.allocator, "{\"v\":5,\"tickets\":[]}"));
 }
 
 /// babylon's golden board, which its own suite builds and holds to, in babylon's checkout.
