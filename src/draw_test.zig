@@ -3862,7 +3862,7 @@ test "Making's for what says where a lane is, after its goal's name" {
     try std.testing.expect(g.find(fixes, 0, 120, "clean") != null);
 }
 
-test "a board with a project on next and no lanes draws Want as its next column, and its keys move nothing" {
+test "a board with a project on next and no lanes keeps Want as it was, with its ideas, and its keys do not move a lane pick" {
     const next_only =
         \\{"tickets":[],"projects":[{"name":"aleph","repos":["menard"],"flow":"next"}],
         \\"plan":{"now":[],"goals":[],"next":[{"ticket":1241,"repo":"menard","title":"the page reader","set_by":"orchestrator"}],"lanes":[]}}
@@ -3871,15 +3871,11 @@ test "a board with a project on next and no lanes draws Want as its next column,
     defer board.deinit();
     var shot = try planGridOn(&board, 120, .want);
     defer shot.app.grab.deinit(std.testing.allocator);
-    try std.testing.expect(draw_lanes.on(&shot.app));
-
-    const row = try lanesRow(&shot.grid, "aleph · next");
-    try std.testing.expect(shot.grid.find(try lanesRow(&shot.grid, "#1241"), 0, 120, "1 #1241 the page reader") != null);
-    try std.testing.expect(row < try lanesRow(&shot.grid, "#1241"));
-    try plan_ctl.planKey(&shot.app, "j");
-    try std.testing.expectEqual(sheets.LanePick{ .lane = 0, .index = 1 }, shot.app.home.?.lanePick());
-    try plan_ctl.planKey(&shot.app, "l");
-    try std.testing.expectEqual(sheets.LanePick{ .lane = 1, .index = 0 }, shot.app.home.?.lanePick());
+    try std.testing.expect(!draw_lanes.on(&shot.app));
+    try std.testing.expect(anyRow(&shot.grid, "ideas") != null);
+    try std.testing.expect(anyRow(&shot.grid, "to place") == null);
+    for ([_][]const u8{ "j", "k", "h", "l" }) |key| try plan_ctl.planKey(&shot.app, key);
+    try std.testing.expectEqual(sheets.LanePick{}, shot.app.home.?.lanePick());
 }
 
 test "on the lanes board h and l move the pick between lanes and j k down and up a lane, where no lanes keep h and l as they are" {

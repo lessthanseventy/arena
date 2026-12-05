@@ -54,14 +54,13 @@ pub const Geo = struct {
     }
 };
 
-/// Whether the plan shows the lanes board: Want's tab, not gone into a thing, with lanes sent or
-/// a project on next that has a list.
+/// Whether the plan shows the lanes board: Want's tab, not gone into a thing, with lanes sent. A
+/// project moves to lanes by the human's switch, so a board with none keeps Want as it was.
 pub fn on(app: *const App) bool {
     const view = app.home orelse return false;
     const b = if (app.board) |*b| b else return false;
     if (view.tab != .want or view.deep) return false;
-    var nexts: [8]usize = undefined;
-    return b.planLanes().len > 0 or nextProjects(b, &nexts) > 0;
+    return b.planLanes().len > 0;
 }
 
 fn laneW(width: usize) usize {
