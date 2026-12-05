@@ -170,7 +170,7 @@ pub fn makingLayout(app: *const App, sheet: *const sheets.Sheet) ?draw_making.La
     const f = frame(app, sheet);
     if (f.h < 4 or f.w < 24) return null;
     var need: [making.max_panels]draw_making.Need = undefined;
-    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app, &need));
+    return draw_making.layout(.{ .x = f.x + 1, .y = f.y + 1, .w = f.w - 3, .h = f.h - 2 }, draw_making.needs(app, &need), plan_ctl.tabShown(app) == .making);
 }
 
 /// Where the card or head picked up at `from` lands when the pointer lets go at `m`.

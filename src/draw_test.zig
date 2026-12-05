@@ -27,6 +27,7 @@ const draw_plan = @import("draw_plan.zig");
 const draw_lanes = @import("draw_lanes.zig");
 const mouse = @import("mouse.zig");
 const plan_ctl = @import("plan_ctl.zig");
+const review_mod = @import("review.zig");
 const modal_ctl = @import("modal_ctl.zig");
 const App = app_mod.App;
 const Session = model.Session;
@@ -3490,12 +3491,14 @@ test "a goal head picked in Making's list shows the goal's rollup, its steps by 
     var shot = try planGridInto(&board, 140, .making, .goals, 0);
     defer shot.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&shot.grid, "0 of 2 made") != null);
-    // the summary line of the folded list says "next #12"; only the rollup heads a group "ready"
-    var ready = false;
-    for (2..38) |y| if (shot.grid.find(y, 0, 120, "ready") != null) {
-        ready = true;
+    // the card shares its column with the review pane, so it holds the groups that fit and says
+    // how many lines it left out; the list's own rows say "building" with two spaces
+    var grouped = false;
+    for (2..38) |y| if (shot.grid.find(y, 70, 120, "building 1") != null) {
+        grouped = true;
     };
-    try std.testing.expect(ready);
+    try std.testing.expect(grouped);
+    try std.testing.expect(anyRow(&shot.grid, "… 2 more") != null);
 }
 
 test "a goal's rollup says why under its title: the first paragraph of the epic's body, on one line" {
@@ -4708,4 +4711,58 @@ test "Making's up next opens with what starts next, numbers each row by its plac
     try std.testing.expect(shot.grid.find(between, list.x, list.x + 6, "2") != null);
     try std.testing.expect(shot.grid.find(sub, list.x, list.x + 6, "3") != null);
     try std.testing.expect(shot.grid.find(own, list.x, list.x + list.w, "pinned \u{b7} same files") != null);
+const show_3002 = @embedFile("fixtures/show-3002.json");
+const review_board =
+    \\{"tickets":[{"id":3002,"repo":"arena","title":"a stack is one row","kind":"ticket","status":"doing"}],
+    \\"plan":{"now":[{"ticket":3002,"repo":"arena","title":"a stack is one row","state":"reviewing","since":"2026-11-23T07:05:00Z"}],
+    \\"next":[],"goals":[],"ideas":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+;
+
+fn reviewShot(board: *tickets.Board, loaded: bool, scroll: usize) !struct { app: App, grid: bench.Grid, pane: sheets.Rect } {
+    var app = homeApp(board);
+    app.view_w = 120;
+    app.view_h = 38;
+    app.epoch = tickets.epochOf("2026-12-05T18:00:00Z").?;
+    app.roles = bench.roles();
+    app.home = .{ .alone = false, .focus = .plan, .tab = .making };
+    app.side_folded = true;
+    if (loaded) app.review.loaded = review_mod.parse(std.testing.allocator, show_3002, false).?;
+    app.review.scroll = scroll;
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+    const rev = draw_tabs.makingLayout(&app, &sheet).?.review.?;
+    return .{ .app = app, .grid = try bench.Grid.init(out.buffered()), .pane = .{ .x = rev.x, .y = rev.y, .w = rev.w, .h = rev.h } };
+}
+
+test "Making's review pane lists a ticket's open must-change first, its closed comments dim with the ruling, and a note with no file under general" {
+    var board = try tickets.Board.parse(std.testing.allocator, review_board);
+    defer board.deinit();
+    var top = try reviewShot(&board, true, 0);
+    defer top.app.grab.deinit(std.testing.allocator);
+    defer top.app.review.deinit();
+    try std.testing.expect(rowWith(&top.grid, top.pane, "review  fixed") != null);
+    try std.testing.expect(rowWith(&top.grid, top.pane, "run 1  request changes") != null);
+    const open = rowWith(&top.grid, top.pane, "13-plan-board.zsh:465").?;
+    try std.testing.expect(rowWith(&top.grid, top.pane, "must chan") == open);
+    // the pane is a few rows tall here: scrolled down it shows the closed comment, then general
+    var down = try reviewShot(&board, true, 8);
+    defer down.app.grab.deinit(std.testing.allocator);
+    defer down.app.review.deinit();
+    const closed = rowWith(&down.grid, down.pane, "making.zig:369").?;
+    const general = rowWith(&down.grid, down.pane, "general").?;
+    try std.testing.expect(closed < general);
+    try std.testing.expect(rowWith(&down.grid, down.pane, "ruling: the answer holds") != null);
+}
+
+test "Making's review pane says a ticket has not been reviewed while babylon has said nothing of its runs" {
+    var board = try tickets.Board.parse(std.testing.allocator, review_board);
+    defer board.deinit();
+    var shot = try reviewShot(&board, false, 0);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    defer shot.app.review.deinit();
+    try std.testing.expect(rowWith(&shot.grid, shot.pane, "review") != null);
+    try std.testing.expect(rowWith(&shot.grid, shot.pane, "13-plan-board") == null);
 }

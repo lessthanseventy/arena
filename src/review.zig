@@ -248,7 +248,8 @@ fn wrapped(a: std.mem.Allocator, b: *Built, text: []const u8, width: usize, rows
         var line = head.line;
         if (n + 1 == rows and (head.rest.len > 0 or flat.len < rest.len)) {
             const buf = try a.alloc(u8, line.len + 4);
-            line = text_mod.cut(buf, std.fmt.bufPrint(buf, "{s} …", .{line}) catch line, width -| 8);
+            const out = try a.alloc(u8, line.len + 4);
+            line = text_mod.cut(out, std.fmt.bufPrint(buf, "{s} …", .{line}) catch line, width -| 8);
             if (!std.mem.endsWith(u8, line, "…")) line = try std.fmt.allocPrint(a, "{s}…", .{text_mod.clip(line, width -| 9)});
         }
         try b.lines.append(a, .{ .text = try std.fmt.allocPrint(a, "        {s}", .{line}), .ink = ink, .of = of });
@@ -267,20 +268,15 @@ pub fn answerText(a: std.mem.Allocator, c: Comment) ![]const u8 {
     return out.items;
 }
 
-fn answerLine(a: std.mem.Allocator, c: Comment, width: usize) !?[]const u8 {
-    var parts: [2][]const u8 = undefined;
-    var n: usize = 0;
-    if (present(c.answer)) |kind| {
+fn answerLine(a: std.mem.Allocator, c: Comment, width: usize, ruling: bool) !?[]const u8 {
+    var joined: []const u8 = undefined;
+    if (ruling) {
+        joined = try std.fmt.allocPrint(a, "ruling: {s}", .{present(c.ruling) orelse return null});
+    } else {
+        const kind = present(c.answer) orelse return null;
         const words = present(c.answer_words) orelse "";
-        parts[n] = if (std.mem.eql(u8, kind, "change")) try std.fmt.allocPrint(a, "change {s}", .{words}) else if (std.mem.eql(u8, kind, "reply")) try std.fmt.allocPrint(a, "reply: {s}", .{words}) else "acknowledged";
-        n += 1;
+        joined = if (std.mem.eql(u8, kind, "change")) try std.fmt.allocPrint(a, "change {s}", .{words}) else if (std.mem.eql(u8, kind, "reply")) try std.fmt.allocPrint(a, "reply: {s}", .{words}) else "acknowledged";
     }
-    if (present(c.ruling)) |ruling| {
-        parts[n] = try std.fmt.allocPrint(a, "ruling: {s}", .{ruling});
-        n += 1;
-    }
-    if (n == 0) return null;
-    const joined = if (n == 1) parts[0] else try std.fmt.allocPrint(a, "{s} \u{b7} {s}", .{ parts[0], parts[1] });
     const flat = try a.dupe(u8, joined);
     for (flat) |*ch| if (ch.* == '\n') {
         ch.* = ' ';
@@ -353,7 +349,9 @@ fn section(a: std.mem.Allocator, b: *Built, s: Shown, si: usize, width: usize, e
             .of = at,
         });
         try wrapped(a, b, c.words, width, 3, if (open) .text else .dim, at);
-        if (try answerLine(a, c, width)) |line| try b.lines.append(a, .{ .text = line, .ink = .dim, .of = at });
+        for ([_]bool{ false, true }) |ruling| {
+            if (try answerLine(a, c, width, ruling)) |line| try b.lines.append(a, .{ .text = line, .ink = .dim, .of = at });
+        }
     }
 
     if (last_review) |stage| {

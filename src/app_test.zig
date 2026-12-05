@@ -3491,6 +3491,10 @@ test "on Making j and k move between lines, h and l between panels, ⏎ goes int
     try eq(@as(?u32, 4), sheet.picked(view.plan_pick + 1).?.ticket);
     try plan_ctl.planKey(&app, "l");
     try std.testing.expect(view.deep);
+    try std.testing.expect(view.review_focus);
+    try plan_ctl.planKey(&app, "h");
+    try std.testing.expect(!view.review_focus);
+    try std.testing.expect(view.deep);
     try plan_ctl.planKey(&app, "j");
     try plan_ctl.planKey(&app, "j");
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));

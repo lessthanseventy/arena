@@ -84,7 +84,7 @@ test "a snapshot of the fixture board matches its golden file at each screen" {
         .{ Screen.needs, @embedFile("fixtures/snapshot-needs.txt") },
     };
     inline for (golden) |case| {
-        const got = try render(gpa, std.testing.io, board, parts.palette, case[0], 140, 40, 1_795_000_000);
+        const got = try render(gpa, std.testing.io, board, parts.palette, case[0], if (case[0] == .making) 200 else 140, 40, 1_795_000_000);
         defer gpa.free(got);
         try std.testing.expectEqualStrings(case[1], got);
     }

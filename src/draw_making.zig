@@ -34,9 +34,9 @@ const box_h_most = 12;
 const list_least = 6;
 /// From this width the list has the card of the ticket picked beside it.
 const card_from = 100;
-/// From this width the review pane is a third column, 62 cells across; under it the pane is the
+/// From this inner width (a 200-cell terminal less its frame) the review pane is a third column, 62 cells across; under it the pane is the
 /// lower half of the card's column.
-pub const review_from = 200;
+pub const review_from = 197;
 const review_w = 62;
 /// The card's column keeps this many rows to stack the review pane under the card.
 const stack_least = 14;
@@ -65,7 +65,7 @@ pub const Layout = struct {
 /// as its lines need, wrapped into rows, and the list in all the rows left, the panels folded to
 /// the head line before it has fewer than `list_least`. None when `inner` is too small for the
 /// list; the plan is drawn as its rail instead.
-pub fn layout(inner: Rect, need: []const Need) ?Layout {
+pub fn layout(inner: Rect, need: []const Need, with_review: bool) ?Layout {
     const n = making.max_panels;
     if (inner.h < 2 + list_least or inner.w < 30) return null;
     var out: Layout = .{ .head = inner.y, .repo_row = inner.y + 1, .boxes = undefined, .folded = false, .list = undefined, .card = null };
@@ -97,7 +97,7 @@ pub fn layout(inner: Rect, need: []const Need) ?Layout {
     if (inner.w >= card_from) {
         out.list.w = inner.w * 3 / 5;
         out.card = .{ .x = inner.x + out.list.w, .y = out.list.y, .w = inner.w - out.list.w, .h = out.list.h };
-        if (inner.w >= review_from) {
+        if (!with_review) {} else if (inner.w >= review_from) {
             out.list.w = (inner.w - review_w) * 3 / 5;
             const card_w = inner.w - review_w - out.list.w;
             out.card = .{ .x = inner.x + out.list.w, .y = out.list.y, .w = card_w, .h = out.list.h };
@@ -1198,11 +1198,22 @@ pub fn click(app: *App, sheet: *const sheets.Sheet, lay: Layout, m: keys.Mouse) 
     return false;
 }
 
+test "the review pane is a third column from 200 cells and the lower half of the card's column below" {
+    const need: [making.panels.len]Need = @splat(.{ .w = 30, .h = 4 });
+    const wide = layout(.{ .x = 0, .y = 0, .w = 197, .h = 40 }, &need, true).?;
+    try std.testing.expect(wide.review.?.x >= wide.card.?.x + wide.card.?.w);
+    try std.testing.expectEqual(wide.card.?.y, wide.review.?.y);
+    const narrow = layout(.{ .x = 0, .y = 0, .w = 110, .h = 40 }, &need, true).?;
+    try std.testing.expectEqual(narrow.card.?.x, narrow.review.?.x);
+    try std.testing.expect(narrow.review.?.y >= narrow.card.?.y + narrow.card.?.h);
+    try std.testing.expect(layout(.{ .x = 0, .y = 0, .w = 110, .h = 40 }, &need, false).?.review == null);
+}
+
 test "the panels fold to the head line when the list would get under its least rows" {
     const need: [making.panels.len]Need = @splat(.{ .w = 30, .h = 8 });
-    const tall = layout(.{ .x = 0, .y = 0, .w = 120, .h = 40 }, &need).?;
+    const tall = layout(.{ .x = 0, .y = 0, .w = 120, .h = 40 }, &need, true).?;
     try std.testing.expect(!tall.folded);
-    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 15 }, &need).?;
+    const short = layout(.{ .x = 0, .y = 0, .w = 120, .h = 15 }, &need, true).?;
     try std.testing.expect(short.folded);
 }
 
