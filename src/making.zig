@@ -840,11 +840,15 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
                 for (given.now) |item| if (!inGoals(given, item.ticket) and scope.has(item.repo)) nowEntry(b, out, item, epoch);
                 for (given.next) |item| if (!inGoals(given, item.ticket) and !inNow(given, item.ticket) and scope.has(item.repo)) stepEntry(b, given, out, item.ticket, "", epoch);
             }
-            for (given.landed_today.all) |one| {
-                if (!landedIn(given, scope, one, if (line == 0) null else goalAt(b, scope, line)) or listed(out, 0, one.ticket)) continue;
-                const at = out.n;
-                out.add(one.ticket, one.repo, one.short, "landed", .{});
-                if (out.n > at) out.items[at].landed = true;
+            // a line past the goals (a pick left on a goal that closed) names none: it lists no landed rows
+            const only = if (line == 0) null else goalAt(b, scope, line);
+            if (line == 0 or only != null) {
+                for (given.landed_today.all) |one| {
+                    if (!landedIn(given, scope, one, only) or listed(out, 0, one.ticket)) continue;
+                    const at = out.n;
+                    out.add(one.ticket, one.repo, one.short, "landed", .{});
+                    if (out.n > at) out.items[at].landed = true;
+                }
             }
         },
         .units, .waiting => {},
@@ -1929,12 +1933,17 @@ test "a goal's list shows only what landed today in its own steps" {
     var found: Found = .{};
     collect(&b, .{}, 0, .goals, 1, &found);
     try std.testing.expectEqual(@as(usize, 2), found.n);
-    try std.testing.expect(found.items[0].landed or found.items[1].landed);
+    for (found.slice()) |e| try std.testing.expectEqual(e.ticket == 9, e.landed);
+    found = .{};
     collect(&b, .{}, 0, .goals, 2, &found);
-    try std.testing.expectEqual(@as(usize, 3), found.n);
+    try std.testing.expectEqual(@as(usize, 1), found.n);
+    try std.testing.expect(found.items[0].ticket == 5 and !found.items[0].landed);
+    found = .{};
+    collect(&b, .{}, 0, .goals, 3, &found);
+    try std.testing.expectEqual(@as(usize, 0), found.n);
 }
 
-test "a goal's building count leaves out what is held, and a goal with none building says none" {
+test "a goal's building count leaves out what is held for the human or on a ticket" {
     var b = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":1,"repo":"arena","title":"A","status":"doing","phase":"building"},
