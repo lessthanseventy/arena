@@ -295,6 +295,7 @@ fn displayWith(found: *const making.Found, given: *const @import("board.zig").Pl
                 n += 1;
             }
         }
+        // a ticket in no goal gets no head, so it would read as the last goal's row; babylon (#3063) sends none
         if (!found.flat and e.goal == making.no_goal) last = e.goal else if (!found.flat and (last == null or last.? != e.goal)) {
             if (gaps and last != null) {
                 out[n] = .gap;
