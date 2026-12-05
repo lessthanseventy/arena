@@ -546,12 +546,25 @@ fn parentLine(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, w
     try draw.sayCut(w, x + 5, y, g.name(), ((count_x -| 1) -| taken) -| (x + 5), draw.goalHue(b, r, g), r.panel, true);
 }
 
-/// The line under a folded head: what its goal is doing.
-fn groupSub(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, goal: u16) !void {
-    const given = app.board.?.plan() orelse return;
+/// What up next's list shows of goal `goal`, and what it leaves out: "3 up next · 6 more waiting".
+fn listWords(b: *const tickets.Board, found: *const making.Found, goal: u16, buf: []u8) []const u8 {
+    var listed: usize = 0;
+    for (found.slice()) |e| listed += @intFromBool(e.goal == goal);
+    const apart = making.waitingApart(b, found, b.plan().?.goals[goal], goal);
+    var w: Writer = .fixed(buf);
+    w.print("{d} up next", .{listed}) catch {};
+    if (apart > 0) w.print(" \u{b7} {d} more waiting", .{apart}) catch {};
+    return w.buffered();
+}
+
+/// The line under a head: what its goal is doing, or in up next what the list shows of it.
+fn groupSub(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, width: usize, goal: u16, found: *const making.Found) !void {
+    const b = &app.board.?;
+    const given = b.plan() orelse return;
     try bench.fill(w, x, y, width, r.panel);
     var said: [96]u8 = undefined;
-    try draw.sayCut(w, x + 5, y, doing(given, given.goals[goal], &said), width -| 6, r.dim, r.panel, false);
+    const words = if (found.up_next) listWords(b, found, goal, &said) else doing(given, given.goals[goal], &said);
+    try draw.sayCut(w, x + 5, y, words, width -| 6, r.dim, r.panel, false);
 }
 
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const sheets.Sheet) !void {
@@ -671,7 +684,7 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
         switch (disp[di]) {
             .head => |h| try groupHead(app, w, r, pane.x + 1, y, pane.w -| 2, h, deep and h.pick == pick_at),
             .parent => |goal| try parentLine(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
-            .sub => |goal| try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal),
+            .sub => |goal| try groupSub(app, w, r, pane.x + 1, y, pane.w -| 2, goal, &found),
             .gap => {},
             .starts => {
                 var starts_buf: [200]u8 = undefined;
@@ -944,6 +957,11 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
             try bench.say(w, inner_x + 2 + indent, y, if (line.folded) "\u{25b8}" else "\u{25be}", r.dim, bg, false);
             try draw.sayCut(w, inner_x + 4 + indent, y, line.label, label_room -| 2, ink, bg, false);
         } else try draw.sayCut(w, inner_x + 2 + indent, y, line.label, label_room, ink, bg, false);
+        if (line.behind > 0) {
+            var behind_buf: [32]u8 = undefined;
+            const said = std.fmt.bufPrint(&behind_buf, " \u{b7} {d} waiting", .{line.behind}) catch "";
+            try draw.sayCut(w, inner_x + 2 + indent + cellCount(line.label), y, said, inner_w -| (right_w + 3 + cellCount(line.label)), r.dim, bg, false);
+        }
         if (line.in_want > 0) {
             var want_buf: [32]u8 = undefined;
             const said = std.fmt.bufPrint(&want_buf, " \u{b7} {d} in Want", .{line.in_want}) catch "";

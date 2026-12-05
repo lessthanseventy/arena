@@ -74,6 +74,8 @@ pub const Line = struct {
     folded: bool = false,
     /// Of Making's needs-you line: the planning asks Want holds, said after the label.
     in_want: usize = 0,
+    /// Of up next's line: the tickets held by another, which the `waiting` line counts, said after the label.
+    behind: usize = 0,
     /// Of a line of `plans with you`: its place in babylon's `needs_you`.
     need: ?usize = null,
 };
@@ -170,6 +172,8 @@ pub const Found = struct {
     goals: bool = false,
     /// Up next's list: it opens with the line of what starts next, and its rows carry their place in next.
     starts: bool = false,
+    /// Up next's list: its goal rows say how many steps wait apart from the rows listed.
+    up_next: bool = false,
 
     pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
@@ -442,6 +446,17 @@ pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
     return if (row < where_labels.len) where_labels[row] else "landed";
 }
 
+/// How many open steps of `goal` wait on a ticket and are none of the rows `found` lists for it.
+pub fn waitingApart(b: *const tickets.Board, found: *const Found, goal: tickets.Goal, at: u16) usize {
+    var n: usize = 0;
+    steps: for (goal.steps) |step| {
+        if (!stepOpen(step) or !std.mem.eql(u8, stepWord(b, step), "waiting")) continue;
+        for (found.slice()) |e| if (e.goal == at and e.ticket == step.ticket) continue :steps;
+        n += 1;
+    }
+    return n;
+}
+
 /// One glyph per step of a stack, in its order: `●` landed, `◐` building, `◒` in review, the gate or
 /// landing, `○` waiting; as many as fit `buf`.
 pub fn stackPips(b: *const tickets.Board, goal: tickets.Goal, buf: []u8) []const u8 {
@@ -687,6 +702,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
             for (where_labels, 0..) |label, i| out.add(.{ .label = label, .count = countOf(b, scope, panel, i, &found) });
             var needs: [max_plans]usize = undefined;
             out.items[where_needs].in_want = planningNeeds(b, scope, &needs);
+            out.items[where_up_next].behind = out.items[where_waiting].count;
         },
         .plans => {
             var needs: [max_plans]usize = undefined;
@@ -780,6 +796,7 @@ pub fn collect(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
     out.flat = (panel == .where and (line == where_reviewed or line == where_verifying)) or panel == .ideas or panel == .parked or panel == .waits or (panel == .will_start and line == 0);
     if (!out.flat) {
         if (panel == .where and line == where_up_next) {
+            out.up_next = true;
             out.starts = given.next.len > 0;
             return byNext(given, out.items[from..out.n]);
         }
