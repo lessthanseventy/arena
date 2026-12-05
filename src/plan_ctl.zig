@@ -1211,12 +1211,12 @@ pub fn planDo(app: *App, key: []const u8) !void {
 /// any key, so a view that binds the item's old key cannot change what the item does.
 pub const menu_press = "menu:";
 
-/// What each plan menu item does, by name. Each is what its key does on the pick, called
-/// directly so no key handling of the view stands between.
 /// The menu's plan items that need no pick: the only ones that run on the lanes board, where the
 /// plan's pick is not drawn.
 pub const unpicked_menu = [_][]const u8{ "help", "marks", "undo", "needs", "list", "find", "scope", "fold_side", "repos", "claudes", "decided", "landing", "orchestrator", "settings", "feed" };
 
+/// What each plan menu item does, by name. Each is what its key does on the pick, called
+/// directly so no key handling of the view stands between.
 fn planMenu(app: *App, name: []const u8) !void {
     const view = &app.home.?;
     const is = anyKey;
