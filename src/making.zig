@@ -446,11 +446,17 @@ pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
     return if (row < where_labels.len) where_labels[row] else "landed";
 }
 
-/// How many open steps of `goal` wait on a ticket and are none of the rows `found` lists for it.
-pub fn waitingApart(b: *const tickets.Board, found: *const Found, goal: tickets.Goal, at: u16) usize {
+/// How many of goal `at`'s own open steps (its child goals' steps are theirs) a ticket holds, by
+/// the `waiting` line's own rule, and are none of the rows `found` lists for it.
+pub fn waitingApart(b: *const tickets.Board, found: *const Found, at: u16) usize {
+    const given = b.plan() orelse return 0;
+    const goal = given.goals[at];
     var n: usize = 0;
     steps: for (goal.steps) |step| {
-        if (!stepOpen(step) or !std.mem.eql(u8, stepWord(b, step), "waiting")) continue;
+        if (!stepOpen(step)) continue;
+        const card = cardOf(b, step.ticket) orelse continue;
+        if (!isBlocked(card)) continue;
+        for (given.goals) |child| if (child.goal != null and child.goal.? == goal.epic) for (child.steps) |s| if (s.ticket == step.ticket) continue :steps;
         for (found.slice()) |e| if (e.goal == at and e.ticket == step.ticket) continue :steps;
         n += 1;
     }

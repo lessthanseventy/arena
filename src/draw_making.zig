@@ -550,7 +550,7 @@ fn parentLine(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, w
 fn listWords(b: *const tickets.Board, found: *const making.Found, goal: u16, buf: []u8) []const u8 {
     var listed: usize = 0;
     for (found.slice()) |e| listed += @intFromBool(e.goal == goal);
-    const apart = making.waitingApart(b, found, b.plan().?.goals[goal], goal);
+    const apart = making.waitingApart(b, found, goal);
     var w: Writer = .fixed(buf);
     w.print("{d} up next", .{listed}) catch {};
     if (apart > 0) w.print(" \u{b7} {d} more waiting", .{apart}) catch {};

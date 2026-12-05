@@ -5047,3 +5047,68 @@ test "a doing ticket whose Claude has a menard run going says it running, then c
     app.epoch = 1100;
     try std.testing.expect(std.mem.indexOf(u8, benchState(&app, card, app.roles.?, &buf).?.label, "tests green, 2") != null);
 }
+
+fn upNextGoalBoard(comptime goals: []const u8, comptime cards: []const u8, comptime next: []const u8) []const u8 {
+    return "{\"tickets\":[" ++ cards ++ "],\"plan\":{\"now\":[],\"next\":[" ++ next ++ "],\"goals\":[" ++ goals ++ "],\"ideas\":[],\"made\":[]}}";
+}
+
+test "Making's up next says what a goal's row leaves out: 3 up next · 6 more waiting, listing the 3, and its line says 6 waiting" {
+    var board = try tickets.Board.parse(std.testing.allocator, upNextGoalBoard(
+        \\{"epic":50,"title":"Ship","total":9,"landed":0,"steps":[
+        \\{"ticket":1,"state":"todo","waits_on":[]},{"ticket":2,"state":"todo","waits_on":[]},{"ticket":3,"state":"todo","waits_on":[]},
+        \\{"ticket":4,"state":"waiting","waits_on":[{"ticket":1}]},{"ticket":5,"state":"waiting","waits_on":[{"ticket":1}]},
+        \\{"ticket":6,"state":"waiting","waits_on":[{"ticket":1}]},{"ticket":7,"state":"waiting","waits_on":[{"ticket":2}]},
+        \\{"ticket":8,"state":"waiting","waits_on":[{"ticket":2}]},{"ticket":9,"state":"waiting","waits_on":[{"ticket":3}]}]}
+    ,
+        \\{"id":1,"repo":"arena","title":"Free A","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Free B","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":3,"repo":"arena","title":"Free C","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":4,"repo":"arena","title":"Held A","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":5,"repo":"arena","title":"Held B","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":6,"repo":"arena","title":"Held C","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":7,"repo":"arena","title":"Held D","status":"todo","phase":"up_next","blocked_by":[2]},
+        \\{"id":8,"repo":"arena","title":"Held E","status":"todo","phase":"up_next","blocked_by":[2]},
+        \\{"id":9,"repo":"arena","title":"Held F","status":"todo","phase":"up_next","blocked_by":[3]}
+    ,
+        \\{"ticket":1,"repo":"arena","title":"Free A","why":"","waits_on":[]},
+        \\{"ticket":2,"repo":"arena","title":"Free B","why":"","waits_on":[]},
+        \\{"ticket":3,"repo":"arena","title":"Free C","why":"","waits_on":[]}
+    ));
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const sub = anyRow(&shot.grid, "3 up next \u{b7} 6 more waiting").?;
+    var free: usize = 0;
+    var held: usize = 0;
+    for (2..38) |y| {
+        if (y == sub or shot.grid.find(y, 0, 120, "starts next") != null) continue;
+        free += @intFromBool(shot.grid.find(y, 0, 120, "Free ") != null);
+        held += @intFromBool(shot.grid.find(y, 0, 120, "Held ") != null);
+    }
+    try std.testing.expectEqual(@as(usize, 3), free);
+    try std.testing.expectEqual(@as(usize, 0), held);
+    try std.testing.expect(anyRow(&shot.grid, "up next \u{b7} 6 waiting") != null);
+}
+
+test "Making's up next counts a child goal's waiting step in the child's row only, not again in its parent's" {
+    var board = try tickets.Board.parse(std.testing.allocator, upNextGoalBoard(
+        \\{"epic":50,"title":"Parent","total":3,"landed":0,"steps":[
+        \\{"ticket":1,"state":"todo","waits_on":[]},{"ticket":2,"state":"todo","waits_on":[]},{"ticket":3,"state":"waiting","waits_on":[{"ticket":2}]}]},
+        \\{"epic":51,"goal":50,"title":"Child","total":2,"landed":0,"steps":[
+        \\{"ticket":2,"state":"todo","waits_on":[]},{"ticket":3,"state":"waiting","waits_on":[{"ticket":2}]}]}
+    ,
+        \\{"id":1,"repo":"arena","title":"Own","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Split free","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":3,"repo":"arena","title":"Split held","status":"todo","phase":"up_next","blocked_by":[2]}
+    ,
+        \\{"ticket":1,"repo":"arena","title":"Own","why":"","waits_on":[]},
+        \\{"ticket":2,"repo":"arena","title":"Split free","why":"","waits_on":[]}
+    ));
+    defer board.deinit();
+    var shot = try planGridInto(&board, 120, .making, .where, making_mod.where_up_next);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    var more: usize = 0;
+    for (2..38) |y| more += @intFromBool(shot.grid.find(y, 0, 120, "more waiting") != null);
+    try std.testing.expectEqual(@as(usize, 1), more);
+    try std.testing.expect(anyRow(&shot.grid, "1 up next \u{b7} 1 more waiting") != null);
+}
