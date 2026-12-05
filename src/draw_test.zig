@@ -4599,6 +4599,8 @@ test "a stack's card draws its head, a row per step with its stage, the ride's w
     var buf: [16384]u8 = undefined;
     var out: Writer = .fixed(&buf);
     const rollup = @import("rollup.zig");
+    // the click targets are global: a later test's press must not find this card's step rows
+    defer rollup.step_at.n = 0;
     try rollup.paintStack(&app, &out, app.roles.?, board.plan().?.goals[0], 0, 0, 56, 20);
     const g = try bench.Grid.init(out.buffered());
     var rows: [20][64]u8 = undefined;
