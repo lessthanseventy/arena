@@ -5130,3 +5130,46 @@ test "Making's up next counts a child goal's waiting step in its parent's row wh
     defer shot.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&shot.grid, "1 up next \u{b7} 1 more waiting") != null);
 }
+
+test "Making's for what, with more goals than rows, says how many are below its edge; with room it says none" {
+    const gpa = std.testing.allocator;
+    var json: std.ArrayList(u8) = .empty;
+    defer json.deinit(gpa);
+    try json.appendSlice(gpa, "{\"tickets\":[],\"plan\":{\"now\":[],\"next\":[],\"goals\":[");
+    for (0..30) |i| try json.print(gpa, "{s}{{\"epic\":{d},\"title\":\"goal {d}\",\"short\":\"goal {d}\",\"landed\":0,\"total\":1,\"steps\":[]}}", .{ if (i > 0) "," else "", 100 + i, i, i });
+    try json.appendSlice(gpa, "]}}");
+    var board = try tickets.Board.parse(gpa, json.items);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(gpa);
+    var sheet: sheets.Sheet = undefined;
+    try std.testing.expect(plan_ctl.planSheet(&shot.app, &sheet));
+    const lay = draw_tabs.makingLayout(&shot.app, &sheet).?;
+    const goals_at = std.mem.indexOfScalar(making_mod.Panel, &making_mod.panels, .goals).?;
+    const b = lay.boxes[goals_at];
+    const box: sheets.Rect = .{ .x = b.x, .y = b.y, .w = b.w, .h = b.h };
+    var ls: making_mod.Lines = undefined;
+    making_mod.lines(&board, .{}, .goals, &ls);
+    const rows: usize = b.h - 2;
+    try std.testing.expect(ls.n > rows);
+    var want: [24]u8 = undefined;
+    const said = try std.fmt.bufPrint(&want, "\u{2193} {d} more", .{ls.n - rows});
+    try std.testing.expect(shot.grid.find(b.y + b.h - 1, box.x, box.x + box.w, said) != null);
+
+    var few = try tickets.Board.parse(gpa, lanes_board);
+    defer few.deinit();
+    var calm = try planGridOn(&few, 120, .making);
+    defer calm.app.grab.deinit(gpa);
+    try std.testing.expect(calm.grid.find(b.y + b.h - 1, box.x, box.x + box.w, "more") == null);
+}
+
+test "Making's head says how many are in flight and never auto started, which the top bar says" {
+    const plan = "\"plan\":{\"now\":[{\"ticket\":1,\"repo\":\"arena\",\"state\":\"building\"},{\"ticket\":2,\"repo\":\"arena\",\"state\":\"building\"}],\"next\":[],\"goals\":[]}}";
+    var board = try tickets.Board.parse(std.testing.allocator, "{\"tickets\":[],\"auto\":{\"on\":true,\"working\":2,\"cap\":4}," ++ plan);
+    defer board.deinit();
+    try std.testing.expect(board.autoState().?.on);
+    var shot = try planGridOn(&board, 120, .making);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(anyRow(&shot.grid, "2 in flight") != null);
+    try std.testing.expect(anyRow(&shot.grid, "auto started") == null);
+}

@@ -968,6 +968,11 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
             try draw.sayCut(w, inner_x + 2 + indent + cellCount(line.label), y, said, inner_w -| (right_w + 3 + cellCount(line.label)), r.you, bg, false);
         }
     }
+    if (top + rows < ls.n) {
+        var more: [24]u8 = undefined;
+        const said = std.fmt.bufPrint(&more, " \u{2193} {d} more ", .{ls.n - (top + rows)}) catch "";
+        try bench.say(w, rect.x + rect.w -| (cellCount(said) + 2), rect.y + rect.h - 1, said, r.dim, r.panel, false);
+    }
 }
 
 /// The colour a line of a panel says itself in: a goal's own, the stage a place stands for, amber

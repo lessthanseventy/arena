@@ -1548,10 +1548,9 @@ test "the head has no CPU line while the board carries no load and target" {
     try std.testing.expectEqualStrings("", headWords(&b, .{}, 0, &buf));
 }
 
-/// `auto started 2 of 3 · 6 in flight`.
+/// `6 in flight`; the top bar says what auto started.
 pub fn autoWords(b: *const tickets.Board, buf: []u8) []const u8 {
     const given = b.plan() orelse return "";
-    if (b.autoState()) |auto| if (auto.on) return std.fmt.bufPrint(buf, "auto started {d} of {d} · {d} in flight", .{ auto.working, auto.cap, given.now.len }) catch "";
     return std.fmt.bufPrint(buf, "{d} in flight", .{given.now.len}) catch "";
 }
 
