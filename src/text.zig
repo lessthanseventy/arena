@@ -246,6 +246,44 @@ pub fn noted(buf: []u8, note: []const u8, landing: ?Landing, decisions: []const 
     return w.buffered();
 }
 
+/// How many of a ticket's events its card lists.
+pub const history_rows = 8;
+
+/// The heading `History` and a bullet for each of ticket `id`'s `events` (board events, newest
+/// first), at most `history_rows`, cut before the verb with the minute; then the count of the
+/// older ones and the command that lists them. Empty when the ticket has none.
+pub fn history(buf: []u8, events: anytype, id: u32) []const u8 {
+    var w: std.Io.Writer = .fixed(buf);
+    var n: usize = 0;
+    for (events) |event| {
+        if (event.ticket != id or std.mem.eql(u8, event.kind, "told")) continue;
+        n += 1;
+        if (n > history_rows) continue;
+        if (n == 1) w.print("\n{c}History", .{heading_mark}) catch return w.buffered();
+        const said = if (event.kind.len > 0) (if (std.mem.indexOf(u8, event.text, event.kind)) |verb| event.text[verb..] else event.text) else event.text;
+        w.print("\n  - {s}", .{said}) catch return w.buffered();
+        if (event.at.len >= 16) {
+            w.writeAll(" \u{b7} ") catch return w.buffered();
+            for (event.at[0..16]) |c| w.writeByte(if (c == 'T') ' ' else c) catch return w.buffered();
+        }
+    }
+    if (n > history_rows) w.print("\n  \u{2193} {d} older \u{b7} babylon history {d}", .{ n - history_rows, id }) catch return w.buffered();
+    return w.buffered();
+}
+
+test "a card's history lists its ticket's events newest first, eight at most, cut before the verb" {
+    const Ev = struct { at: []const u8 = "", ticket: ?u32 = null, kind: []const u8 = "", text: []const u8 = "" };
+    var buf: [2048]u8 = undefined;
+    try std.testing.expectEqualStrings("", history(&buf, [_]Ev{.{ .ticket = 8, .text = "other" }}, 7));
+    var evs: [11]Ev = undefined;
+    for (&evs, 0..) |*e, i| e.* = .{ .at = "2026-12-05T07:51:28Z", .ticket = if (i == 2) 8 else 7, .kind = "passed", .text = "#7 its name passed the gate" };
+    evs[0].kind = "told";
+    const said = history(&buf, evs, 7);
+    try std.testing.expect(std.mem.startsWith(u8, said, "\n\x01History\n  - passed the gate \u{b7} 2026-12-05 07:51"));
+    try std.testing.expectEqual(@as(usize, 8), std.mem.count(u8, said, "\n  - "));
+    try std.testing.expect(std.mem.endsWith(u8, said, "\n  \u{2193} 1 older \u{b7} babylon history 7"));
+}
+
 /// A landing as lines to draw, in `buf`: a blank row, the heading `Landed`, `on main`, the short
 /// hash and the install state, then the review's fixes and the follow-ups as bullets. Read from
 /// `landing` when babylon sent it; else the note, which babylon wrote as one string and which is

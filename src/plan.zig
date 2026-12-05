@@ -10,7 +10,7 @@ pub const max_rows = 320;
 /// a ticket in flight, in next, a goal's other step, a ticket to do, one kept in the backlog. Then
 /// Needs you's items, headings, gaps and dim notes.
 /// `group` is a goal's head in Making's list: it folds the goal's tickets and shows its rollup.
-pub const Kind = enum { head, blank, note, need, goal, alone, idea, made, event, now, next, step, todo, backlog, line, entry, machine, group };
+pub const Kind = enum { head, blank, note, need, goal, alone, idea, made, now, next, step, todo, backlog, line, entry, machine, group };
 pub const Style = enum { normal, dim, heading, attention };
 
 /// The plan's windows: Needs you's, a fixed slot at the top, and the tabs' frame under it.

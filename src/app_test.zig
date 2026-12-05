@@ -3401,7 +3401,7 @@ fn tabsApp() !App {
     return app;
 }
 
-test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its pick, and the frame's top border holds all three" {
+test "tab and shift-tab go round Want, Making and Made, each keeping its pick, and the frame's top border holds all three" {
     var app = try tabsApp();
     defer app.board.?.deinit();
     const eq = std.testing.expectEqual;
@@ -3423,16 +3423,12 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
     try eq(making_mod.Panel.verdicts, tabs.lineRow(sheet.picked(0).?.*).panel);
 
     try plan_ctl.planKey(&app, "\t");
-    try eq(tabs.Tab.lately, view.tab);
-    try plan_ctl.planKey(&app, "\t");
     try eq(tabs.Tab.want, view.tab);
     try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
     try eq(sheets.Kind.line, sheet.picked(0).?.kind);
     try eq(making_mod.Panel.ideas, tabs.lineRow(sheet.picked(0).?.*).panel);
     try plan_ctl.planKey(&app, "j");
 
-    try plan_ctl.planKey(&app, "\x1b[Z");
-    try eq(tabs.Tab.lately, view.tab);
     try plan_ctl.planKey(&app, "\x1b[Z");
     try eq(tabs.Tab.made, view.tab);
     try plan_ctl.planKey(&app, "\x1b[Z");
@@ -3448,8 +3444,7 @@ test "tab and shift-tab go round Want, Making, Made and Lately, each keeping its
     const making = draw_tabs.tabAt(f, .making);
     const made = draw_tabs.tabAt(f, .made);
     try std.testing.expect(want.x > f.x and making.x >= want.x + want.w and made.x >= making.x + making.w);
-    const lately = draw_tabs.tabAt(f, .lately);
-    try std.testing.expect(lately.x >= made.x + made.w and lately.x + lately.w < f.x + f.rail);
+    try std.testing.expect(made.x + made.w < f.x + f.rail);
 }
 
 test "the goal picked in Making stays that goal when the repo row is stepped, the pick staying on its line" {
@@ -6794,7 +6789,7 @@ test "settling the last need puts the plan back on the needs-you line it went in
     view.focus = .plan;
     view.tab = .making;
     view.want_pick = 2;
-    view.lately_pick = 3;
+    view.made_pick = 3;
     plan_ctl.pickNeedsOnOpen(&app);
     const on_line = view.plan_pick;
     try app.homeKey("\r");
@@ -6808,7 +6803,7 @@ test "settling the last need puts the plan back on the needs-you line it went in
     try std.testing.expectEqual(on_line, view.plan_pick);
     try std.testing.expectEqual(tabs.Tab.making, view.tab);
     try std.testing.expectEqual(@as(usize, 2), view.want_pick);
-    try std.testing.expectEqual(@as(usize, 3), view.lately_pick);
+    try std.testing.expectEqual(@as(usize, 3), view.made_pick);
 }
 
 test "settling the need whose card is open with a drive need next closes the card and does not jump to Making's first goal" {
@@ -7322,7 +7317,7 @@ test "a click on a head's fold mark toggles it and picks it, one on its name onl
     try eq(@as(usize, 4), sheet.span(.rail).len);
 }
 
-test "a jump to a ticket of a folded goal from Lately, which has no folds of its own, lands on the ticket in Making's list" {
+test "a jump to a ticket of a folded goal from Made, which has no folds of its own, lands on the ticket in Making's list" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 200;
     app.view_w = 200;
@@ -7338,7 +7333,7 @@ test "a jump to a ticket of a folded goal from Lately, which has no folds of its
     const eq = std.testing.expectEqual;
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
-    plan_ctl.showTab(&app, .lately);
+    plan_ctl.showTab(&app, .made);
     try std.testing.expect(plan_ctl.pickPlanTicket(&app, 5));
     try eq(tabs.Tab.making, view.tab);
     try std.testing.expect(view.deep);
@@ -7347,7 +7342,7 @@ test "a jump to a ticket of a folded goal from Lately, which has no folds of its
     try eq(sheets.Kind.now, sheet.picked(view.plan_pick).?.kind);
 }
 
-test "a jump from Lately to a landed step of a folded goal never reports success with the pick off the ticket" {
+test "a jump from Made to a landed step of a folded goal never reports success with the pick off the ticket" {
     var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
     app.term_w = 200;
     app.view_w = 200;
@@ -7362,7 +7357,7 @@ test "a jump from Lately to a landed step of a folded goal never reports success
     app.home = .{ .focus = .plan };
     const view = &app.home.?;
     var sheet: sheets.Sheet = undefined;
-    plan_ctl.showTab(&app, .lately);
+    plan_ctl.showTab(&app, .made);
     if (plan_ctl.pickPlanTicket(&app, 6)) {
         try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
         try std.testing.expectEqual(@as(?u32, 6), sheet.picked(view.plan_pick).?.ticket);

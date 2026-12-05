@@ -17,7 +17,7 @@ board_json <<'BOARD'
 "plan":{"now":[],"next":[{"ticket":7,"repo":"tlon","title":"Lights","why":"the light switch","set_by":"orchestrator","waits_on":[]}],
 "goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
-check "on all, the tabs end in Machine" await shows 'Lately ─ Machine ─'
+check "on all, the tabs end in Machine" await shows 'Made ─ Machine ─'
 
 key BTab BTab
 check "shift-Tab from Want goes round to Machine: its heat and slots on the head line" see 'heat 97° · slots 2 of 4 \(cut for heat\)'
@@ -81,9 +81,9 @@ see 'Ficciones'
 key j
 key Enter
 check "on this computer's project the tab stays" await shows '◆ Ficciones ▾'
-shows 'Lately ─ Machine ─' || fail "the Machine tab is on the computer's project"
+shows 'Made ─ Machine ─' || fail "the Machine tab is on the computer's project"
 menu v r
 key j j
 key Enter
 check "on another project there are four tabs again" await shows '◆ Shop ▾'
-gone 'Lately ─ Machine'
+gone 'Made ─ Machine'

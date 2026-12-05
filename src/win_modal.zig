@@ -191,21 +191,24 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     const stage_note = if (card != null and !hidden) text_mod.noted(&note_buf, card.?.stage_note, card.?.landing, card.?.decisions) else "";
     var hash_buf: [96]u8 = undefined;
     const commit = if (card != null and !hidden) commitLine(&hash_buf, card.?) else "";
-    const parts = [4]struct { text: []const u8, style: vt.Style }{
+    var history_buf: [4096]u8 = undefined;
+    const history = if (card != null and !hidden and app.board != null) text_mod.history(&history_buf, app.board.?.events(), card.?.id) else "";
+    const parts = [5]struct { text: []const u8, style: vt.Style }{
         .{ .text = stage_note, .style = dim },
         .{ .text = if (stage_note.len > 0 and !hidden) "\n" else "", .style = dim },
         .{ .text = commit, .style = dim },
         .{ .text = if (hidden) "" else text, .style = .{} },
+        .{ .text = history, .style = dim },
     };
     for (parts, 0..) |part, at| {
         if (part.text.len == 0) continue;
         var lines = app_mod.DetailLines.init(part.text, inner);
         while (lines.next()) |shown| : (row += 1) {
             if (row < scroll or y >= text_end) continue;
-            const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
+            const mark = (at == 0 or at == 3 or at == 4) and shown.len > 0 and shown[0] == text_mod.heading_mark;
             const linked = at == 3 and shown.len > 0 and shown[0] == text_mod.links_mark;
             const line = if (mark or linked) shown[1..] else shown;
-            const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
+            const bullet = (at == 0 or at == 4) and std.mem.startsWith(u8, line, "  - ");
             try boxLine(w, &pen, edge, if (mark) heading(app) else if (bullet) .{} else part.style, x, y, line, inner);
             try app.grab.row(app.gpa, x + 2, y - 1, line, lines.dropped);
             y += 1;
@@ -441,11 +444,14 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     const stage_note = if (card != null and !hidden) text_mod.noted(&note_buf, card.?.stage_note, card.?.landing, card.?.decisions) else "";
     var hash_buf: [96]u8 = undefined;
     const commit = if (card != null and !hidden and !folded) commitLine(&hash_buf, card.?) else "";
-    const parts = [4]struct { text: []const u8, fg: color.RGB }{
+    var history_buf: [4096]u8 = undefined;
+    const history = if (card != null and !hidden and app.board != null) text_mod.history(&history_buf, app.board.?.events(), card.?.id) else "";
+    const parts = [5]struct { text: []const u8, fg: color.RGB }{
         .{ .text = stage_note, .fg = r.dim },
         .{ .text = if (stage_note.len > 0 and text.len > 0 and text[0] != '\n') "\n" else "", .fg = r.dim },
         .{ .text = commit, .fg = r.dim },
         .{ .text = text, .fg = if (folded) r.dim else r.text },
+        .{ .text = history, .fg = r.dim },
     };
     for (parts, 0..) |part, at| {
         if (part.text.len == 0) continue;
@@ -456,10 +462,10 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
             const marked = at == 3 and shown.len > 0 and shown[0] == text_mod.links_mark;
             if (lines.dropped == null) in_links = marked;
             if (row < scroll or y >= text_end) continue;
-            const mark = (at == 0 or at == 3) and shown.len > 0 and shown[0] == text_mod.heading_mark;
+            const mark = (at == 0 or at == 3 or at == 4) and shown.len > 0 and shown[0] == text_mod.heading_mark;
             const linked = marked or in_links;
             const line = if (mark or marked) shown[1..] else shown;
-            const bullet = at == 0 and std.mem.startsWith(u8, line, "  - ");
+            const bullet = (at == 0 or at == 4) and std.mem.startsWith(u8, line, "  - ");
             if (mark) try sectionName(w, r, x0, y, cut(line, inner), r.panel, app.sized_text) else if (linked) try sayLinks(app, w, r, x0, y, cut(line, inner), part.fg) else try bench.say(w, x0, y, cut(line, inner), if (bullet) r.text else part.fg, r.panel, false);
             try app.grab.row(app.gpa, x0, y, cut(line, inner), lines.dropped);
             y += 1;

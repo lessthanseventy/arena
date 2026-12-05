@@ -1,5 +1,5 @@
 //! The plan's tabs: Want, what has been asked for; Making, what is being built; Made, what
-//! landed; Lately, what happened; and on this computer's project Machine, its units and what of
+//! landed; and on this computer's project Machine, its units and what of
 //! it waits on the human. Each lists its things down the left rail, and the thing picked holds
 //! rows of its own for the right; going right on a thing makes its rows the rail.
 const std = @import("std");
@@ -14,7 +14,6 @@ pub const Tab = enum {
     want,
     making,
     made,
-    lately,
     machine,
 
     pub fn label(tab: Tab) []const u8 {
@@ -22,21 +21,20 @@ pub const Tab = enum {
             .want => "Want",
             .making => "Making",
             .made => "Made",
-            .lately => "Lately",
             .machine => "Machine",
         };
     }
 
     /// The tab after `tab`, or before it, round the tabs shown: Machine only `with_machine`.
     pub fn step(tab: Tab, forward: bool, with_machine: bool) Tab {
-        const n: usize = if (with_machine) 5 else 4;
+        const n: usize = if (with_machine) 4 else 3;
         const at: usize = @min(@backingInt(tab), n - 1);
         return @fromBackingInt(@intCast(if (forward) (at + 1) % n else (at + n - 1) % n));
     }
 
     /// The last tab shown.
     pub fn last(with_machine: bool) Tab {
-        return if (with_machine) .machine else .lately;
+        return if (with_machine) .machine else .made;
     }
 };
 
@@ -86,7 +84,6 @@ pub fn rail(s: *sheets.Sheet, b: *const tickets.Board, tab: Tab, deep: ?Deep, se
         .making => panelThings(s, b, &making.panels, see),
         .want => panelThings(s, b, &making.want_panels, see),
         .made => panelThings(s, b, &making.made_panels, see),
-        .lately => latelyThings(s, b, see),
         .machine => machineThings(s, b),
     }
 }
@@ -105,93 +102,10 @@ pub fn ofMachine(panel: making.Panel) bool {
     return panel == .units or panel == .waiting;
 }
 
-/// Where a row of Lately comes from: the orchestrator's pulse, or the board's events.
-const from_pulse = 0;
-const from_events = 1;
-
-/// Lately's rows, newest first: the orchestrator's moves, which carry their why, and among them
-/// by time what the machine did itself. The board's events repeat the moves as `told`, which are
-/// left to the pulse; a message told to a session by its socket says nothing a person can read.
-fn latelyThings(s: *sheets.Sheet, b: *const tickets.Board, see: See) void {
-    const told = b.pulse();
-    const done = b.events();
-    const given = b.plan() orelse return;
-    const from = s.n;
-    var ti: usize = 0;
-    var di: usize = 0;
-    next: while (true) {
-        while (di < done.len and std.mem.eql(u8, done[di].kind, "told")) di += 1;
-        const take_done = di < done.len and (ti >= told.len or std.mem.order(u8, done[di].at, told[ti].at) == .gt);
-        if (!take_done and ti >= told.len) break;
-        var row: sheets.Row = .{ .kind = .event, .pick = 0 };
-        if (take_done) {
-            const event = done[di];
-            row.item = di;
-            row.part = from_events;
-            row.ticket = event.ticket;
-            // babylon's sentence is "#N its name passed the gate": a row is cut before the
-            // verb, so the name is the short one, and the number where there is none
-            row.text = event.text;
-            if (event.ticket) |id| if (event.kind.len > 0) if (std.mem.indexOf(u8, event.text, event.kind)) |verb| {
-                row.text = s.print("#{d} {s}", .{ id, event.text[verb..] });
-            };
-            row.text = byName(s, given, b, row.text, event.ticket);
-            di += 1;
-        } else {
-            const event = told[ti];
-            row.item = ti;
-            row.part = from_pulse;
-            row.ticket = event.ticket;
-            row.text = byName(s, given, b, if (event.why.len > 0) event.why else event.what, event.ticket);
-            ti += 1;
-            if (event.why.len == 0 and std.mem.startsWith(u8, row.text, "told uds:")) continue;
-        }
-        // one move is often several writes with one why, and a thing that recurs is said at
-        // its newest
-        for (s.rows[from..s.n]) |had| if (std.mem.eql(u8, had.text, row.text)) continue :next;
-        if (!see.finds(row.ticket orelse 0, row.text, null)) continue;
-        s.add(row);
-    }
-    if (s.n == from) s.add(.{ .kind = .note, .text = if (see.find.len > 0) "no match" else "nothing has happened yet" });
-}
-
 /// Whether babylon starts nothing new until what is in flight has landed.
 fn draining(b: *const tickets.Board) bool {
     const auto = b.autoState() orelse return false;
     return auto.on and auto.drain.on;
-}
-
-const name_cells = 24;
-
-/// `text` with the number of ticket `id` said by its short name, cut to leave the rest of the
-/// sentence its room; as it is where the ticket has none.
-fn byName(s: *sheets.Sheet, given: *const tickets.Plan, b: *const tickets.Board, text: []const u8, id: ?u32) []const u8 {
-    var num_buf: [16]u8 = undefined;
-    const num = std.fmt.bufPrint(&num_buf, "#{d}", .{id orelse return text}) catch return text;
-    var from: usize = 0;
-    const at = while (std.mem.indexOfPos(u8, text, from, num)) |found| : (from = found + 1) {
-        const end = found + num.len;
-        if (end == text.len or !std.ascii.isDigit(text[end])) break found;
-    } else return text;
-    const after = text[at + num.len ..];
-    var name = nameOf(given, b, id.?);
-    if (name.len == 0) if (given.madeOf(id.?)) |thing| {
-        name = thing.short;
-    };
-    if (name.len == 0) return text;
-    const cut = text_mod.clip(name, name_cells);
-    const said = s.print("{s}{s}{s}{s}", .{ text[0..at], cut, if (cut.len < name.len) "…" else "", after });
-    return if (said.len > 0) said else text;
-}
-
-/// When the thing of Lately's `row` happened, and its kind where the machine did it.
-pub fn eventOf(b: *const tickets.Board, row: sheets.Row) struct { at: []const u8, kind: []const u8 } {
-    if (row.part == from_events) {
-        const all = b.events();
-        return if (row.item < all.len) .{ .at = all[row.item].at, .kind = all[row.item].kind } else .{ .at = "", .kind = "" };
-    }
-    const all = b.pulse();
-    return .{ .at = if (row.item < all.len) all[row.item].at else "", .kind = "" };
 }
 
 /// The rows of thing `d`, `pick` when they are the rail's and can be picked; none for a thing
@@ -831,16 +745,6 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
             const state = if (card.blocked_by.len > 0) std.fmt.bufPrint(&words.state, "waits on #{d}", .{card.blocked_by[0]}) catch "" else if (sheets.nextPlace(given, card.id)) |at| std.fmt.bufPrint(&words.state, "next {d}", .{at}) catch "" else "";
             return .{ .mark = if (row.kind == .backlog) .idea else if (card.blocked_by.len > 0) .waiting else .next, .repo = card.repo, .name = card.name(), .state = state, .time = sheets.ago(&words.time, card.inserted_at, epoch) };
         },
-        .event => {
-            const event = eventOf(b, row);
-            const eql = std.mem.eql;
-            return .{
-                .mark = if (eql(u8, event.kind, "failed")) .not_right else if (eql(u8, event.kind, "landed")) .landed else .none,
-                .repo = if (row.ticket) |id| repoOf(given, b, id) else null,
-                .name = row.text,
-                .time = sheets.ago(&words.time, event.at, epoch),
-            };
-        },
         .made => {
             const thing = given.madeOf(row.ticket orelse 0) orelse return .{ .name = "" };
             const verdict = verdictOf(thing.verdict);
@@ -951,7 +855,6 @@ pub fn paneHead(b: *const tickets.Board, row: sheets.Row, buf: []u8) []const u8 
         .goal => return std.fmt.bufPrint(buf, "goal #{d}", .{given.goals[row.item].epic}) catch "",
         .idea => return std.fmt.bufPrint(buf, "idea #{d}", .{given.ideas[row.item].epic}) catch "",
         .made => "made",
-        .event => return "what happened",
         else => if (if (row.ticket) |id| cardOf(b, id) else null) |card| (if (card.isEpic()) "goal" else "ticket") else "ticket",
     };
     return std.fmt.bufPrint(buf, "{s} #{d}", .{ kind, row.ticket orelse return "" }) catch "";
@@ -1103,10 +1006,10 @@ test "golden board: the scope keeps Made's lists to its repos, and the find line
 
 test "the tabs step round, Machine among them only where it shows, and only things with rows open" {
     try std.testing.expectEqual(Tab.made, Tab.making.step(true, false));
-    try std.testing.expectEqual(Tab.lately, Tab.made.step(true, false));
-    try std.testing.expectEqual(Tab.want, Tab.lately.step(true, false));
-    try std.testing.expectEqual(Tab.lately, Tab.want.step(false, false));
-    try std.testing.expectEqual(Tab.machine, Tab.lately.step(true, true));
+    try std.testing.expectEqual(Tab.want, Tab.made.step(true, false));
+    try std.testing.expectEqual(Tab.made, Tab.want.step(false, false));
+    try std.testing.expectEqual(Tab.machine, Tab.made.step(true, true));
+    try std.testing.expectEqual(Tab.made, Tab.machine.step(false, true));
     try std.testing.expectEqual(Tab.want, Tab.machine.step(true, true));
     try std.testing.expectEqual(Tab.machine, Tab.want.step(false, true));
     try std.testing.expect(opens(.goal) and opens(.alone) and !opens(.made) and !opens(.idea));

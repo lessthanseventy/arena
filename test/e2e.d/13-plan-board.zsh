@@ -1,4 +1,4 @@
-# The plan's four tabs: Want, Making, Made and Lately, their things and rows, the scope, the auto switch and a new ticket.
+# The plan's three tabs: Want, Making and Made, their things and rows, the scope, the auto switch and a new ticket.
 next_board
 plan_home
 look
@@ -44,7 +44,7 @@ outer resize-window -t o -x 200 -y 40
 check "the plan opens on Making: the tabs in the border of one frame, under it panels of counts" await shows '╭─ Want    ─ Making ─ Made '
 check "the first panel says for what, each open goal and each repo's loose ends" see 'for what'
 check "the second says where the tickets are" see 'where it is'
-check "the strip is four tabs, Want Making Made Lately, and nothing after Lately" see '╭─ Want    ─ Making ─ Made ─ Lately ─+╮'
+check "the strip is three tabs, Want Making Made, and nothing after Made" see '╭─ Want    ─ Making ─ Made ─+╮'
 check "the list under the panels is of what is being made, a goal's head over its folded rows when there is more than one goal" see '▸ ◆ Ship the lanes'
 check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
 check "a repo's loose ends is a head of its own, after the goals, with no landed of total and no bar" see '▸ ◇ arena loose ends +│'
@@ -93,7 +93,7 @@ check "its rows in the list" see '#9 +Doors'
 key k
 check "k picks the one above" see 'Ship the lanes'
 key Enter
-check "⏎ on a line goes into the list on the same tab, the strip still four tabs" see '╭─ Want    ─ Making ─ Made ─ Lately'
+check "⏎ on a line goes into the list on the same tab, the strip still three tabs" see '╭─ Want    ─ Making ─ Made'
 check "and the list's own keys are said" see '← back   ⏎ fold   space card'
 check "the picked goal head's rollup is beside the list" see '1 of 3 made'
 key h
@@ -106,7 +106,7 @@ key ']'
 check "] picks a repo in the repo row: the list narrows to its goals" gone '◇ tlon loose ends'
 see '▸ ◇ arena loose ends'
 key Enter
-check "⏎ with a repo picked goes into the list on the same tab, the strip still four tabs" see '╭─ Want    ─ Making ─ Made ─ Lately'
+check "⏎ with a repo picked goes into the list on the same tab, the strip still three tabs" see '╭─ Want    ─ Making ─ Made'
 key j
 key Enter
 check "and the list is that repo's rows, each with the repo as a column" see '#9 +Doors +arena'
@@ -140,14 +140,7 @@ key j
 check "a landed thing with no check is marked landed and is no count of not tried" see 'verdict +✔ landed, nothing to try'
 key Escape
 key Tab
-check "Tab on Made shows Lately: what the machine did, newest first" see '▌ +Second landing passed the gate'
-check "among the orchestrator's moves, each by its why" see 'doors after lights'
-key Enter
-check "⏎ on a row opens its ticket's card" await shows 'q close'
-key Escape
-gone 'q close'
-key Tab
-check "Tab on Lately goes round to Want, its ideas first" see '╭─ ideas ─'
+check "Tab on Made goes round to Want, its ideas first" see '╭─ ideas ─'
 check "an idea, kept" see '◇ A dark mode'
 check "what will start, in the order auto starts it" see '─ will start ─'
 check "and the backlog" see '─ backlog ─'
@@ -170,8 +163,6 @@ key Tab
 check "Tab on Want goes round to Making" see 'for what › '
 key BTab
 check "shift-Tab goes back to Want" see '╭─ ideas ─'
-key BTab
-check "and again to Lately" see 'doors after lights'
 key BTab
 check "and to Made" see '╭─ verdicts ─'
 key BTab

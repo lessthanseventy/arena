@@ -205,12 +205,6 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
                 .draft => "⏎ opens the draft's steps",
             }});
         },
-        .event => {
-            lines.wrap(row.text, @max(ww -| 2, 8), 0);
-            const event = @import("tabs.zig").eventOf(b, row);
-            lines.add(.{});
-            lines.field(0, "when", "{s} ago", .{sheets.ago(&age, event.at, app.epoch)});
-        },
         .made => {
             const thing = given.madeOf(row.ticket orelse 0) orelse return;
             const card = app.cardById(thing.ticket);
@@ -230,6 +224,7 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
                 else => "● not tried yet",
             }});
             if (card) |c| if (installFailed(c)) lines.field(0, "install", "✗ failed", .{});
+            if (card) |c| win_detail.checksField(lines, c, 0);
             if (card) |c| win_detail.commentsField(lines, c, 0);
             for (thing.evidence, 0..) |item, i| {
                 if (i == 0) lines.add(.{});

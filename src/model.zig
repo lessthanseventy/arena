@@ -389,7 +389,6 @@ pub const HomeView = struct {
     band_top: usize = 0,
     making_pick: usize = 0,
     made_pick: usize = 0,
-    lately_pick: usize = 0,
     machine_pick: usize = 0,
     /// The thing gone right into, whose rows are the rail: its kind, ticket and place, and the
     /// pick among the tab's things to come back to.
@@ -491,7 +490,6 @@ pub const HomeView = struct {
             .want => &view.want_pick,
             .making => &view.making_pick,
             .made => &view.made_pick,
-            .lately => &view.lately_pick,
             .machine => &view.machine_pick,
         };
     }

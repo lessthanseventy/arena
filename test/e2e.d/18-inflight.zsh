@@ -14,7 +14,7 @@ check "what is in flight shows its ticket, on Making's standing alone" see "Held
 check "and no session, window and pane line under it" eval '! settled | grep -q "alpha:$held_index · $held_pane"'
 inner select-window -t alpha:one
 key Enter
-check "Enter on the standing alone goes into it, its ticket the rail" see 'Lately ─ ›'
+check "Enter on the standing alone goes into it, its ticket the rail" see 'Made ─ ›'
 key Enter
 check "and Enter on the ticket opens that pane in the middle column" await shows 'esc back   i type   d changes   PgUp PgDn scroll'
 

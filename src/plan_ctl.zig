@@ -195,7 +195,7 @@ fn afterSettle(app: *App) !void {
     };
     const saved = app.came_from orelse return;
     app.came_from = null;
-    inline for (.{ "tab", "want_pick", "making_pick", "made_pick", "lately_pick", "machine_pick", "deep", "deep_kind", "deep_ticket", "deep_item", "deep_back", "plan_repo", "making_repo", "making_goal" }) |field| {
+    inline for (.{ "tab", "want_pick", "making_pick", "made_pick", "machine_pick", "deep", "deep_kind", "deep_ticket", "deep_item", "deep_back", "plan_repo", "making_repo", "making_goal" }) |field| {
         @field(view, field) = @field(saved, field);
     }
     view.plan_pick = saved.plan_pick;
@@ -425,9 +425,8 @@ pub fn pickPlanTicket(app: *App, id: u32) bool {
     var tab = view.tab;
     for (std.enums.values(tabs.Tab)) |_| {
         defer tab = tab.step(true, true);
-        // Lately says what happened to a ticket, and Machine what of it waits; the ticket itself
-        // is in another tab
-        if (tab == .lately or tab == .machine) continue;
+        // Machine says what of a ticket waits; the ticket itself is in another tab
+        if (tab == .machine) continue;
         var sheet: sheets.Sheet = undefined;
         if (!railOf(app, tab, null, &sheet)) return false;
         if (pickOf(&sheet, id)) |pick| {
@@ -828,7 +827,7 @@ fn isPipeline(item: tickets.NowItem) bool {
 /// Whether `row` is one ticket, whose peek a hover shows.
 pub fn opensInPlace(row: *const sheets.Row) bool {
     return row.ticket != null and switch (row.kind) {
-        .need, .now, .next, .step, .todo, .backlog, .made, .event, .entry => true,
+        .need, .now, .next, .step, .todo, .backlog, .made, .entry => true,
         else => false,
     };
 }
@@ -857,7 +856,7 @@ pub fn sideTicket(app: *const App) ?u32 {
     const row = sheet.picked(view.plan_pick) orelse return null;
     if (row.win != .rail) return null;
     return switch (row.kind) {
-        .now, .next, .step, .todo, .backlog, .made, .event => row.ticket,
+        .now, .next, .step, .todo, .backlog, .made => row.ticket,
         else => null,
     };
 }

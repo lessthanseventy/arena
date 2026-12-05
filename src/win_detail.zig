@@ -39,8 +39,12 @@ pub fn fill(app: *const App, lines: *sheets.Lines, row: Window, ww: usize, inden
     if (row.steps.len > 0) lines.field(indent, "", "{s}", .{row.steps});
     if (row.claude.len > 0) lines.field(indent, "Claude", "{s}", .{row.claude});
     lines.fieldWhole(indent, "now", row.doing, @max(ww -| @as(usize, indent) -| 2, 8));
-    const c = card orelse return;
-    for (c.checks, 0..) |check, i| {
+    checksField(lines, card orelse return, indent);
+}
+
+/// A line for each of `card`'s checks: ○ not tried, ✓ passed, ✗ not right.
+pub fn checksField(lines: *sheets.Lines, card: *const tickets.Card, indent: u8) void {
+    for (card.checks, 0..) |check, i| {
         const sign: []const u8 = if (!check.tried()) "○" else if (std.mem.eql(u8, check.result.?, "ok")) "✓" else "✗";
         lines.field(indent, if (i == 0) "checks" else "", "{s} {s}{s}", .{ sign, check.text, if (check.byLead()) " · " ++ tickets.Check.by_lead_said else "" });
     }

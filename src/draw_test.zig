@@ -2649,24 +2649,77 @@ test "a ticket's words from babylon are under its fields on the right, the gate'
     try std.testing.expect(gate > anyRow(&grid, "What it was for").?);
 }
 
-test "Lately lists what the orchestrator did, a why said once" {
-    var buf: [4096]u8 = undefined;
-    var json: Writer = .fixed(&buf);
-    try json.writeAll("{\"tickets\":[],\"needs_you\":[],\"pulse\":[" ++
-        "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"what\":\"#7 to done\",\"why\":\"seven landed\"}," ++
-        "{\"at\":\"2026-11-23T07:07:00Z\",\"ticket\":7,\"what\":\"#7 changed\",\"why\":\"seven landed\"}," ++
-        "{\"at\":\"2026-11-23T07:00:00Z\",\"ticket\":null,\"what\":\"told a session\",\"why\":\"\"}," ++
-        "{\"at\":\"2026-11-23T06:59:00Z\",\"ticket\":7,\"what\":\"#7 claimed\",\"why\":\"seven landed\"}]," ++
-        "\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
-    var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
+test "a card's modal lists its ticket's history under a heading, newest first, eight at most, cut before the verb, then how many are older" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":9,"repo":"arena","title":"The clipboard outlives its app","short":"clipboard","kind":"ticket","status":"doing"}],
+        \\"needs_you":[],"events":[{"at":"2026-11-23T07:12:00Z","ticket":9,"kind":"told","text":"#9 to done"},
+        \\{"at":"2026-11-23T07:11:00Z","ticket":40,"kind":"landed","text":"#40 another landed"},
+        \\{"at":"2026-11-23T07:10:00Z","ticket":9,"kind":"landed","text":"#9 clipboard landed"},
+        \\{"at":"2026-11-23T07:09:00Z","ticket":9,"kind":"passed","text":"#9 clipboard passed the gate"},
+        \\{"at":"2026-11-23T07:08:00Z","ticket":9,"kind":"passed","text":"#9 clipboard passed review"},
+        \\{"at":"2026-11-23T07:07:00Z","ticket":9,"kind":"failed","text":"#9 clipboard failed at gate"},
+        \\{"at":"2026-11-23T07:06:00Z","ticket":9,"kind":"passed","text":"#9 clipboard passed review"},
+        \\{"at":"2026-11-23T07:05:00Z","ticket":9,"kind":"failed","text":"#9 clipboard failed at review"},
+        \\{"at":"2026-11-23T07:04:00Z","ticket":9,"kind":"passed","text":"#9 clipboard passed review"},
+        \\{"at":"2026-11-23T07:03:00Z","ticket":9,"kind":"failed","text":"#9 clipboard failed at gate"},
+        \\{"at":"2026-11-23T07:02:00Z","ticket":9,"kind":"claimed","text":"#9 clipboard claimed"}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
     defer board.deinit();
-    var shot = try planGridOn(&board, 120, .lately);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "╭─ Want    ─").?;
-    try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
-    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "told a session") != null);
-    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "seven landed") == null);
-    try std.testing.expect(shot.grid.find(head + 3, 0, 60, "seven landed") == null);
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.view_w = 60;
+    app.view_h = 60;
+    app.roles = bench.roles();
+    app.home = .{ .focus = .plan, .detail = 9 };
+    var buf: [1 << 18]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var line: [1024]u8 = undefined;
+    const rect = modal_ctl.modalRect(&app).?;
+    var rows: [60][]const u8 = undefined;
+    var copy: [60][160]u8 = undefined;
+    for (0..60) |i| {
+        const row = try screenRow(out.buffered(), app.term_w, rect.y + i, &line);
+        const n = @min(row.len, 160);
+        @memcpy(copy[i][0..n], row[0..n]);
+        rows[i] = copy[i][0..n];
+    }
+    const find = struct {
+        fn at(all: [][]const u8, text: []const u8) ?usize {
+            for (all, 0..) |row, i| if (std.mem.indexOf(u8, row, text) != null) return i;
+            return null;
+        }
+    }.at;
+    const head = find(&rows, "HISTORY").?;
+    const landed = find(&rows, "- landed").?;
+    const gate = find(&rows, "- passed the gate").?;
+    try std.testing.expect(head < landed and landed < gate);
+    try std.testing.expect(std.mem.indexOf(u8, rows[landed], "2026-11-23 07:10") != null);
+    try std.testing.expect(find(&rows, "another landed") == null and find(&rows, "to done") == null);
+    var bullets: usize = 0;
+    for (rows) |row| bullets += @intFromBool(std.mem.indexOf(u8, row, "  - ") != null and std.mem.indexOf(u8, row, "2026-11-23") != null);
+    try std.testing.expectEqual(@as(usize, 8), bullets);
+    try std.testing.expect(find(&rows, "\u{2193} 1 older \u{b7} babylon history 9") != null);
+    try std.testing.expect(find(&rows, "claimed") == null);
+}
+
+test "a made ticket's card lists its checks, a passed one ✓, one not right ✗ and one not tried ○" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":5,"repo":"arena","title":"shipped","status":"done","checks":[
+        \\{"n":1,"text":"it opens","result":"ok"},{"n":2,"text":"it closes","result":"no"},{"n":3,"text":"it keeps","result":null}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var lines: sheets.Lines = .{};
+    @import("win_detail.zig").checksField(&lines, &board.cards()[0], 0);
+    var said: [3]bool = .{ false, false, false };
+    for (lines.items[0..lines.n]) |line| {
+        said[0] = said[0] or std.mem.indexOf(u8, line.text, "✓ it opens") != null;
+        said[1] = said[1] or std.mem.indexOf(u8, line.text, "✗ it closes") != null;
+        said[2] = said[2] or std.mem.indexOf(u8, line.text, "○ it keeps") != null;
+    }
+    try std.testing.expectEqualSlices(bool, &.{ true, true, true }, &said);
 }
 
 test "the head reads ▲ N, N in flight, ✓ N today, and says unpushed commits only while a release is built" {
@@ -2717,51 +2770,6 @@ test "a drain is said in the head and on what is being made, and a ticket's pane
     var said = false;
     for (lines.items[0..lines.n]) |line| said = said or std.mem.eql(u8, line.text, "unblocks 4 waiting behind it");
     try std.testing.expect(said);
-}
-
-test "Lately says a ticket by its short name where it has one, cut to leave the verb its room, and by its number where it has none" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[{"id":9,"repo":"arena","title":"The clipboard outlives its app","short":"clipboard","kind":"ticket","status":"doing"},
-        \\{"id":12,"repo":"arena","title":"A","short":"a short name that runs well past its room","kind":"ticket","status":"doing"}],
-        \\"needs_you":[],"pulse":[{"at":"2026-11-23T07:09:00Z","ticket":9,"what":"#9 to done","why":"#9 landed as abc1234"},
-        \\{"at":"2026-11-23T07:02:00Z","ticket":9,"what":"#9 changed","why":"#90 waits on #9"}],
-        \\"events":[{"at":"2026-11-23T07:05:00Z","ticket":9,"kind":"passed","text":"#9 clipboard passed the gate"},
-        \\{"at":"2026-11-23T07:04:00Z","ticket":12,"kind":"failed","text":"#12 a short name failed at gate"},
-        \\{"at":"2026-11-23T07:03:00Z","ticket":40,"kind":"landed","text":"#40 gone from the board landed"}],
-        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
-    );
-    defer board.deinit();
-    var shot = try planGridOn(&board, 120, .lately);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "╭─ Want    ─").?;
-    try std.testing.expect(shot.grid.find(head + 1, 0, 60, "clipboard landed as abc1234") != null);
-    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "clipboard passed the gate") != null);
-    try std.testing.expect(shot.grid.find(head + 3, 0, 60, "a short name that runs w… failed at gate") != null);
-    try std.testing.expect(shot.grid.find(head + 4, 0, 60, "#40 landed") != null);
-    try std.testing.expect(shot.grid.find(head + 5, 0, 60, "#90 waits on clipboard") != null);
-}
-
-test "lately has what the machine did among the orchestrator's moves, by time, and not a message to a socket" {
-    var buf: [4096]u8 = undefined;
-    var json: Writer = .fixed(&buf);
-    try json.writeAll("{\"tickets\":[],\"needs_you\":[],\"pulse\":[" ++
-        "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"what\":\"#7 to done\",\"why\":\"seven landed\"}," ++
-        "{\"at\":\"2026-11-23T07:06:00Z\",\"ticket\":null,\"what\":\"told uds:/run/user/1000/cc-socks/1.sock\",\"why\":\"\"}," ++
-        "{\"at\":\"2026-11-23T07:00:00Z\",\"ticket\":null,\"what\":\"told a session\",\"why\":\"\"}]," ++
-        "\"events\":[" ++
-        "{\"at\":\"2026-11-23T07:08:00Z\",\"ticket\":7,\"kind\":\"told\",\"text\":\"#7 to done\"}," ++
-        "{\"at\":\"2026-11-23T07:05:00Z\",\"ticket\":9,\"kind\":\"failed\",\"text\":\"#9 a long name of a ticket failed at gate\"}]," ++
-        "\"plan\":{\"now\":[],\"next\":[],\"goals\":[],\"landed_today\":{\"count\":0,\"newest\":[]},\"not_planned\":{\"count\":0,\"follow_ups\":0,\"by_repo\":{}}}}");
-    var board = try tickets.Board.parse(std.testing.allocator, json.buffered());
-    defer board.deinit();
-    var shot = try planGridOn(&board, 120, .lately);
-    defer shot.app.grab.deinit(std.testing.allocator);
-    const head = anyRow(&shot.grid, "╭─ Want    ─").?;
-    try std.testing.expect(shot.grid.find(head + 1, 0, 60, "seven landed") != null);
-    try std.testing.expect(shot.grid.find(head + 2, 0, 60, "#9 failed at gate") != null);
-    try std.testing.expect(shot.grid.find(head + 3, 0, 60, "told a session") != null);
-    try std.testing.expect(anyRow(&shot.grid, "uds:") == null);
-    try std.testing.expect(anyRow(&shot.grid, "#7 to done") == null);
 }
 
 test "the pane menu's list goes back to the tab's things, and Needs you with nothing needing the human stays put" {

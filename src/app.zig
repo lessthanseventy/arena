@@ -3115,6 +3115,11 @@ pub const App = struct {
             if (body[0] != '\n') n += 1;
             if (card.status == .done and !body_folded and text_mod.fullHash(card.stage_note, card.landing) != null) n += 1;
         };
+        if (modal_ctl.modalCard(app)) |card| if (app.board) |*b| {
+            var history_buf: [4096]u8 = undefined;
+            var history = DetailLines.init(text_mod.history(&history_buf, b.events(), card.id), inner);
+            while (history.next()) |_| n += 1;
+        };
         return n;
     }
 
