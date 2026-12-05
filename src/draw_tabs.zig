@@ -954,12 +954,13 @@ pub fn keysOf(app: *const App, picked: ?*const sheets.Row, view: model.HomeView,
         add(out, &n, "space", "card", " ");
         add(out, &n, "⏎", "go", "\r");
         add(out, &n, "PgDn", "detail", plan_ctl.page_down);
-        if (plan_ctl.pickedCard(app)) |card| if (app.runningOf(card) != null) add(out, &n, "x", "cancel run", "x");
+        const running = if (plan_ctl.pickedCard(app)) |card| app.runningOf(card) != null else false;
+        if (running) add(out, &n, "x", "cancel run", "x");
         const at = view.lanePick();
         const lanes = app.board.?.planLanes();
         if (draw_lanes.nextAtPick(app, at) != null) {
             add(out, &n, "J K", "move", "J");
-            add(out, &n, "x", "drop", "x");
+            if (!running) add(out, &n, "x", "drop", "x");
         } else if (draw_lanes.placeAtPick(app, at)) |row| {
             if (row.kind == .backlog or row.kind == .idea) add(out, &n, "x", if (row.kind == .backlog) "close" else "withdraw", "x");
         } else if (at.lane < lanes.len) {

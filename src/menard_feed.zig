@@ -50,24 +50,26 @@ pub fn parseLine(pane: u32, line: []const u8) ?Entry {
 }
 
 /// `run` after a `kind:"run"` line: a start opens a run, a later line of the same number ends
-/// it; a line that is no run line, or has no number, leaves `run` as it was.
-pub fn foldRun(run: *?Run, line: []const u8) void {
-    const Line = struct { kind: []const u8 = "", id: u32 = 0, target: []const u8 = "", started_at: i64 = 0, ended_at: i64 = 0, result: []const u8 = "" };
+/// it; a line that is no run line, or has no number, leaves `run` as it was. Returns the time
+/// a run line was written, null for any other line.
+pub fn foldRun(run: *?Run, line: []const u8) ?i64 {
+    const Line = struct { kind: []const u8 = "", at: i64 = 0, id: u32 = 0, target: []const u8 = "", started_at: i64 = 0, ended_at: i64 = 0, result: []const u8 = "" };
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
-    const got = std.json.parseFromSliceLeaky(Line, arena.allocator(), line, .{ .ignore_unknown_fields = true }) catch return;
-    if (!std.mem.eql(u8, got.kind, "run") or got.id == 0) return;
+    const got = std.json.parseFromSliceLeaky(Line, arena.allocator(), line, .{ .ignore_unknown_fields = true }) catch return null;
+    if (!std.mem.eql(u8, got.kind, "run") or got.id == 0) return null;
     if (run.*) |*open| if (open.id == got.id) {
         if (got.ended_at != 0) open.ended = got.ended_at;
         if (got.ended_at != 0) open.state = if (std.mem.eql(u8, got.result, "green")) .green else if (std.mem.eql(u8, got.result, "cancelled")) .cancelled else .red;
-        return;
+        return got.at;
     };
-    if (got.started_at == 0) return;
+    if (got.started_at == 0) return null;
     var fresh: Run = .{ .id = got.id, .started = got.started_at, .state = .running, .target_len = 0, .target = undefined };
     const n = @min(got.target.len, fresh.target.len);
     @memcpy(fresh.target[0..n], got.target[0..n]);
     fresh.target_len = @intCast(n);
     run.* = fresh;
+    return got.at;
 }
 
 /// The pane a session record names, as its number.
@@ -120,14 +122,21 @@ fn scan(gpa: std.mem.Allocator, io: std.Io, dir_path: []const u8, out: *std.Arra
         var said: ?Entry = null;
         var run: ?Run = null;
         var lines = std.mem.tokenizeScalar(u8, text, '\n');
+        var after: i64 = 0;
         while (lines.next()) |line| {
-            if (parseLine(pane, line)) |got| said = got;
-            foldRun(&run, line);
+            if (parseLine(pane, line)) |got| {
+                said = got;
+                after = 0;
+            }
+            if (foldRun(&run, line)) |at| if (after == 0) {
+                after = at;
+            };
         }
         var e = said orelse (if (run != null) Entry{ .pane = pane, .at = 0, .kind = .quiet, .len = 0, .text = undefined } else continue);
         e.run = run;
         const stat = dir.statFile(io, entry.name, .{}) catch continue;
-        e.at = @intCast(@divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
+        // a run line written after the say moves the mtime: the say is no younger than that line
+        e.at = if (said != null and after != 0) after else @intCast(@divFloor(stat.mtime.nanoseconds, std.time.ns_per_s));
         out.append(gpa, e) catch return;
     }
 }
@@ -156,18 +165,36 @@ test "a session's record names its pane" {
 
 test "a run's start and end lines fold into one run; the other lines leave it" {
     var run: ?Run = null;
-    foldRun(&run, "{\"kind\":\"edit\",\"say\":\"edited a.ex +1\"}");
+    _ = foldRun(&run, "{\"kind\":\"edit\",\"say\":\"edited a.ex +1\"}");
     try std.testing.expect(run == null);
-    foldRun(&run, "{\"v\":1,\"at\":5,\"kind\":\"run\",\"id\":7,\"target\":\"e2e\",\"started_at\":100}");
+    try std.testing.expectEqual(@as(?i64, null), foldRun(&run, "{\"kind\":\"test\",\"say\":\"x\"}"));
+    _ = foldRun(&run, "{\"v\":1,\"at\":5,\"kind\":\"run\",\"id\":7,\"target\":\"e2e\",\"started_at\":100}");
     try std.testing.expectEqual(Run.State.running, run.?.state);
     try std.testing.expectEqualStrings("e2e", run.?.what());
-    foldRun(&run, "{\"kind\":\"test\",\"ok\":true,\"say\":\"tests green, 2\"}");
+    _ = foldRun(&run, "{\"kind\":\"test\",\"ok\":true,\"say\":\"tests green, 2\"}");
     try std.testing.expectEqual(Run.State.running, run.?.state);
-    foldRun(&run, "{\"v\":1,\"kind\":\"run\",\"id\":7,\"ended_at\":160,\"result\":\"cancelled\"}");
+    _ = foldRun(&run, "{\"v\":1,\"kind\":\"run\",\"id\":7,\"ended_at\":160,\"result\":\"cancelled\"}");
     try std.testing.expectEqual(Run.State.cancelled, run.?.state);
-    foldRun(&run, "{\"kind\":\"run\",\"id\":8,\"target\":\"check\",\"started_at\":170}");
+    _ = foldRun(&run, "{\"kind\":\"run\",\"id\":8,\"target\":\"check\",\"started_at\":170}");
     try std.testing.expectEqual(@as(u32, 8), run.?.id);
     try std.testing.expectEqual(Run.State.running, run.?.state);
+}
+
+test "a say line followed by a run line is aged by the run line, not by the file" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const io = std.testing.io;
+    try tmp.dir.writeFile(io, .{ .sub_path = "s1.json", .data = "{\"pane\":\"%5\"}" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "s1.menard", .data = "{\"at\":1,\"ok\":true,\"kind\":\"test\",\"say\":\"tests green, 2\"}\n{\"v\":1,\"at\":1500,\"kind\":\"run\",\"id\":3,\"target\":\"e2e\",\"started_at\":1500}\n" });
+    var path_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const len = try tmp.dir.realPath(io, &path_buf);
+    var out: std.ArrayList(Entry) = .empty;
+    defer out.deinit(std.testing.allocator);
+    try std.testing.expect(refresh(std.testing.allocator, io, path_buf[0..len], &out));
+    const e = of(out.items, 5).?;
+    try std.testing.expectEqualStrings("tests green, 2", e.say());
+    try std.testing.expectEqual(@as(i64, 1500), e.at);
+    try std.testing.expectEqual(Run.State.running, e.run.?.state);
 }
 
 test "refresh pairs each .menard with the pane of its record" {

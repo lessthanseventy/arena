@@ -7611,6 +7611,7 @@ test "x on a ticket whose Claude has a menard run going asks, and y cancels that
     defer app.pending.deinit(std.testing.allocator);
     defer app.board.?.deinit();
     defer app.menard.deinit(std.testing.allocator);
+    defer app.clearSentRefused();
     app.board.?.deinit();
     app.board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
@@ -7620,6 +7621,11 @@ test "x on a ticket whose Claude has a menard run going asks, and y cancels that
     );
     app.epoch = 1000;
     var got: [4096]u8 = undefined;
+    try tmp.dir.createDirPath(std.testing.io, "proj/arena/.worktrees/t760-in-a-goal");
+    var root_buf: [std.fs.max_path_bytes]u8 = undefined;
+    const root_len = try tmp.dir.realPath(std.testing.io, &root_buf);
+    var proj_buf: [std.fs.max_path_bytes + 8]u8 = undefined;
+    app.projects_dir = try std.fmt.bufPrint(&proj_buf, "{s}/proj", .{root_buf[0..root_len]});
     try pickTicket(&app, .step, 760);
 
     try plan_ctl.planDo(&app, "x");
@@ -7637,6 +7643,10 @@ test "x on a ticket whose Claude has a menard run going asks, and y cancels that
 
     try plan_ctl.planDo(&app, "x");
     try app.homeKey("y");
-    try expectSent(sent, &got, "menard run cancel 41");
+    var want_buf: [std.fs.max_path_bytes + 64]u8 = undefined;
+    try expectSent(sent, &got, try std.fmt.bufPrint(&want_buf, "menard run --in {s}/arena/.worktrees/t760-in-a-goal cancel 41", .{app.projects_dir.?}));
+    app.cancelling = 41;
+    try app.sentRefused("no run");
+    try std.testing.expectEqual(@as(u32, 0), app.cancelling);
     try std.testing.expectEqual(@as(u32, 41), app.cancelling);
 }

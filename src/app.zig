@@ -2326,6 +2326,7 @@ pub const App = struct {
         }
         if (clean.items.len == 0) try clean.appendSlice(app.gpa, "babylon refused it and said nothing");
         app.clearSentRefused();
+        app.cancelling = 0;
         app.sent_refused = try clean.toOwnedSlice(app.gpa);
         app.sent_len = 0;
         app.dirty = true;
@@ -2345,7 +2346,7 @@ pub const App = struct {
 
     pub const LaneUndo = struct { ticket: u32, move: bool, cmd: [80]u8 = undefined, len: usize, until: i64 };
 
-    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull, machine, drop, cancel_run }, id: u32 };
+    pub const Asking = struct { what: enum { close, withdraw, reopen, priority, cut, push, pull, machine, drop, cancel_run }, id: u32, ticket: u32 = 0 };
 
     pub const Undo = struct {
         said_buf: [48]u8 = undefined,
@@ -4023,6 +4024,25 @@ pub const App = struct {
     pub fn runningOf(app: *const App, card: *const tickets.Card) ?menard_feed.Run {
         const run = (menard_feed.of(app.menard.items, card.holder() orelse return null) orelse return null).run orelse return null;
         return if (run.state == .running) run else null;
+    }
+
+    /// Where ticket `ticket` of `repo` is checked out: its worktree, else the repo's own directory.
+    pub fn checkoutOf(app: *const App, repo: []const u8, ticket: u32, buf: []u8) ?[]const u8 {
+        const projects = app.projects_dir orelse return null;
+        if (!plainName(repo)) return null;
+        var trees_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const trees = std.fmt.bufPrint(&trees_buf, "{s}/{s}/.worktrees", .{ projects, repo }) catch return null;
+        found: {
+            var dir = std.Io.Dir.cwd().openDir(app.io, trees, .{ .iterate = true }) catch break :found;
+            defer dir.close(app.io);
+            var prefix_buf: [16]u8 = undefined;
+            const prefix = std.fmt.bufPrint(&prefix_buf, "t{d}-", .{ticket}) catch break :found;
+            var it = dir.iterate();
+            while (it.next(app.io) catch null) |entry| {
+                if (std.mem.startsWith(u8, entry.name, prefix)) return std.fmt.bufPrint(buf, "{s}/{s}", .{ trees, entry.name }) catch null;
+            }
+        }
+        return std.fmt.bufPrint(buf, "{s}/{s}", .{ projects, repo }) catch null;
     }
 
     /// The run numbered `id` while it is the one its session has going.

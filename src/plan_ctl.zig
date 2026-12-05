@@ -1100,8 +1100,12 @@ pub fn answer(app: *App, key: []const u8) !void {
             };
         },
         .machine => if (is(key, &.{"y"})) try actions.start(app, id),
+        // menard ends the runs of the checkout it is called in, so the call names the ticket's
         .cancel_run => if (is(key, &.{"y"}) and app.runById(id) != null) {
-            try app.tellBabylon("menard run cancel {d}", .{id});
+            const card = app.cardById(asked.ticket) orelse return;
+            var where: [std.fs.max_path_bytes]u8 = undefined;
+            const dir = app.checkoutOf(card.repo orelse return, card.id, &where) orelse return;
+            try app.tellBabylon("menard run --in {s} cancel {d}", .{ dir, id });
             app.cancelling = id;
         },
         .drop => if (is(key, &.{"x"})) try dropNext(app, id),

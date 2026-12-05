@@ -83,7 +83,7 @@ pub fn cardActions(card: *const tickets.Card, out: *[12]CardAction) []CardAction
 /// `cardActions`, and cancel run while the Claude holding `card` has a menard run going.
 pub fn actionsOf(app: *const App, card: *const tickets.Card, out: *[12]CardAction) []CardAction {
     const have = cardActions(card, out);
-    if (app.runningOf(card) == null or have.len == out.len) return have;
+    if (app.runningOf(card) == null or card.proposal != null or have.len == out.len) return have;
     out[have.len] = .cancel_run;
     return out[0 .. have.len + 1];
 }
@@ -127,7 +127,10 @@ pub fn act(app: *App, action: CardAction) !void {
         .gate => try app.openGate(card.id),
         .pull => plan_ctl.ask(app, .pull, card.id),
         .bump => try app.tellBabylon("babylon bump {d}", .{card.id}),
-        .cancel_run => plan_ctl.ask(app, .cancel_run, (app.runningOf(card) orelse return).id),
+        .cancel_run => {
+            plan_ctl.ask(app, .cancel_run, (app.runningOf(card) orelse return).id);
+            app.asking.?.ticket = card.id;
+        },
         // landed, sent back or reopened, the card has nothing more to ask: it closes on the next thing
         .land => {
             try settleProposal(app, "land", card.id, card.id);
@@ -1164,8 +1167,8 @@ pub fn modalKey(app: *App, key: []const u8) !void {
     if (is(key, &.{"g"})) return app.openGate(view.detail orelse return);
     if (is(key, &.{"d"})) return app.openAskDoc(view.detail orelse return);
     if (is(key, &.{"x"})) if (modalCard(app)) |open| {
-        if (app.runningOf(open) != null) return pressModal(app, .{ .card = .cancel_run });
         if (open.proposal != null) return pressModal(app, .{ .card = .no });
+        if (app.runningOf(open) != null) return pressModal(app, .{ .card = .cancel_run });
         if (open.status == .backlog) return pressModal(app, .{ .card = .close });
     };
     const card = modalCard(app) orelse return;
