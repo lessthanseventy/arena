@@ -592,7 +592,7 @@ fn groupSub(app: *const App, w: *Writer, r: theme.Roles, x: usize, y: usize, wid
     const b = &app.board.?;
     const given = b.plan() orelse return;
     try bench.fill(w, x, y, width, r.panel);
-    var said: [96]u8 = undefined;
+    var said: [160]u8 = undefined;
     const words = if (found.up_next) listWords(b, found, goal, &said) else doing(given, given.goals[goal], &said);
     try draw.sayCut(w, x + 5, y, words, width -| 6, r.dim, r.panel, false);
 }
