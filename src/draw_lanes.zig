@@ -7,6 +7,7 @@ const color = @import("color.zig");
 const bench = @import("parts.zig");
 const app_mod = @import("app.zig");
 const tickets = @import("board.zig");
+const tabs = @import("tabs.zig");
 const sheets = @import("plan.zig");
 const draw = @import("draw.zig");
 const lane_ctl = @import("lane_ctl.zig");
@@ -587,7 +588,6 @@ fn rule(w: *Writer, x: usize, y: usize, width: usize, glyph: []const u8, label: 
 }
 
 fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []const Lane, pick: sheets.LanePick, focused: bool) !void {
-    _ = app;
     const lane = lanes[col.at];
     const picked_lane = pick.lane == col.at;
     const edge = if (picked_lane and focused) r.text else r.dim;
@@ -637,7 +637,7 @@ fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []c
     var index: usize = 1;
     for (lane.fix) |item| {
         const at = place(lanes, col.at, index);
-        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, linkedToPick(lanes, pick, item), focused);
+        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, linkedToPick(lanes, pick, item), focused, tabs.ticketAsks(&app.board.?, item.ticket));
         index += 1;
     }
     if (!flat(lane)) {
@@ -646,7 +646,7 @@ fn paintLane(app: *App, w: *Writer, r: theme.Roles, g: Geo, col: Col, lanes: []c
     }
     for (lane.items) |item| {
         const at = place(lanes, col.at, index);
-        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, linkedToPick(lanes, pick, item), focused);
+        try paintCard(w, r, lanes, col.at, item, cx, cw, body_y, body_h, at.off, top, picked_lane and pick.index == index, linkedToPick(lanes, pick, item), focused, tabs.ticketAsks(&app.board.?, item.ticket));
         if (lane.stop_after == item.ticket) if (row_at(at.off + at.h, top, body_y, body_h)) |yy| try rule(w, cx + 1, yy, cw - 2, "╌", "stop", r.dim, r.panel);
         index += 1;
     }
@@ -718,7 +718,7 @@ fn clean(lane: Lane) bool {
     return lane.fixes and lane.items.len + lane.fix.len == 0;
 }
 
-fn paintCard(w: *Writer, r: theme.Roles, lanes: []const Lane, lane_i: usize, item: LaneItem, x: usize, width: usize, body_y: usize, body_h: usize, off: usize, top: usize, picked: bool, linked_to_pick: bool, focused: bool) !void {
+fn paintCard(w: *Writer, r: theme.Roles, lanes: []const Lane, lane_i: usize, item: LaneItem, x: usize, width: usize, body_y: usize, body_h: usize, off: usize, top: usize, picked: bool, linked_to_pick: bool, focused: bool, asks: bool) !void {
     const h = cardHeight(lanes, lane_i, item);
     var line: usize = 0;
     while (line < h) : (line += 1) {
@@ -734,14 +734,16 @@ fn paintCard(w: *Writer, r: theme.Roles, lanes: []const Lane, lane_i: usize, ite
             var right: []const u8 = "";
             if (std.mem.eql(u8, item.kind, "stack")) right = std.fmt.bufPrint(&right_buf, "▣ {s}", .{item.step orelse ""}) catch "";
             const flag: []const u8 = if (item.try_first) "⚑ " else "";
-            const right_w = text_mod.cells(right) + text_mod.cells(flag);
+            const asks_said: []const u8 = if (asks) "\u{25c6} asks " else "";
+            const right_w = text_mod.cells(right) + text_mod.cells(flag) + text_mod.cells(asks_said);
             const hue = draw.repoHue(r, item.repo).hue;
             var id: [16]u8 = undefined;
             const id_said = std.fmt.bufPrint(&id, "#{d}", .{item.ticket}) catch "";
             try bench.say(w, x + 3, yy, id_said, hue, bg, false);
             const name_x = x + 4 + text_mod.cells(id_said);
             try draw.sayCut(w, name_x, yy, item.name(), width -| (name_x - x) -| right_w -| 2, r.text, bg, false);
-            if (flag.len > 0) try bench.say(w, x + width -| right_w -| 1, yy, flag, r.you, bg, true);
+            if (asks) try bench.say(w, x + width -| right_w -| 1, yy, asks_said, r.you, bg, true);
+            if (flag.len > 0) try bench.say(w, x + width -| right_w -| 1 + text_mod.cells(asks_said), yy, flag, r.you, bg, true);
             if (right.len > 0) try bench.say(w, x + width -| text_mod.cells(right) -| 1, yy, right, r.dim, bg, false);
         } else if (line == 1) {
             const hue = draw.repoHue(r, item.repo).hue;

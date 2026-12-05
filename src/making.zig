@@ -1016,10 +1016,23 @@ fn planWords(b: *const tickets.Board, need: tickets.Need, w: *std.Io.Writer) voi
             name = card.name();
         };
     }
-    w.print("#{d} {s} \u{b7} ", .{ id, name }) catch {};
-    if (std.mem.eql(u8, need.kind, "interview")) {
-        w.print("interview \u{b7} {d} question{s}", .{ need.question_list.len, if (need.question_list.len == 1) "" else "s" }) catch {};
-    } else w.writeAll(need.kind) catch {};
+    var asked: [40]u8 = undefined;
+    const said = if (std.mem.eql(u8, need.kind, "interview"))
+        std.fmt.bufPrint(&asked, " \u{b7} interview \u{b7} {d} question{s}", .{ need.question_list.len, if (need.question_list.len == 1) "" else "s" }) catch ""
+    else
+        std.fmt.bufPrint(&asked, " \u{b7} {s}", .{need.kind}) catch "";
+    // what is asked is always whole: the name gives way, cut at a whole character
+    var head: [512]u8 = undefined;
+    const room = 120 - said.len;
+    const full = std.fmt.bufPrint(&head, "#{d} {s}", .{ id, name }) catch head[0..0];
+    var cut = @min(full.len, room);
+    if (cut < full.len) {
+        const ellipsis = "\u{2026}";
+        cut = room -| ellipsis.len;
+        while (cut > 0 and (full[cut] & 0xc0) == 0x80) cut -= 1;
+        while (cut > 0 and full[cut - 1] == ' ') cut -= 1;
+        w.print("{s}{s}{s}", .{ full[0..cut], ellipsis, said }) catch {};
+    } else w.print("{s}{s}", .{ full, said }) catch {};
 }
 
 /// The one item of line `line` of `plans with you`.
@@ -2047,6 +2060,20 @@ test "an interview on a backlog epic is in Want's window and not in the top bar'
     try std.testing.expectEqualStrings("#8 idea epic \u{b7} interview \u{b7} 1 question", ls.items[0].label);
     lines(&b, .{}, .where, &ls);
     try std.testing.expectEqual(@as(usize, 1), ls.items[where_needs].in_want);
+}
+
+test "a long ticket name gives way in a line of the plans window, cut at a whole character, and what is asked stays whole" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"backlog":[{"id":8,"repo":"arena","title":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa——————————","kind":"epic","status":"backlog","priority":"med","blocked_by":[]}],
+        \\"needs_you":[{"id":"a","kind":"interview","ticket":8,"repo":"arena","text":"interview","question_list":[{"question":"Which?","options":["x"],"recommend":1}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .plans, &ls);
+    const label = ls.items[0].label;
+    try std.testing.expect(std.mem.endsWith(u8, label, "\u{2026} \u{b7} interview \u{b7} 1 question"));
+    try std.testing.expect(std.unicode.utf8ValidateSlice(label));
 }
 
 test "Want's count is the planning asks only: an ask on a builder's ticket and a hold are not in it" {

@@ -596,11 +596,16 @@ fn hasAsk(b: *const tickets.Board, row: sheets.Row) bool {
     if (row.kind == .idea) {
         ids = .{ given.ideas[row.item].epic, given.ideas[row.item].plan_ticket };
     }
+    for (ids) |id| if (id) |n| if (ticketAsks(b, n)) return true;
+    return false;
+}
+
+/// Whether ticket `id` has an open ask, look or interview.
+pub fn ticketAsks(b: *const tickets.Board, id: u32) bool {
     for (b.needsYou()) |need| {
-        const on = need.ticket orelse continue;
+        if (need.ticket != id) continue;
         const kind = need.kind;
-        if (!(std.mem.eql(u8, kind, "ask") or std.mem.eql(u8, kind, "look") or std.mem.eql(u8, kind, "interview"))) continue;
-        for (ids) |id| if (id == on) return true;
+        if (std.mem.eql(u8, kind, "ask") or std.mem.eql(u8, kind, "look") or std.mem.eql(u8, kind, "interview")) return true;
     }
     return false;
 }

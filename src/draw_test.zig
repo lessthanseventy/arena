@@ -4006,6 +4006,19 @@ test "Want on lanes lists the planning asks in a strip over the lanes, and a cli
     try std.testing.expect(ask_row < try lanesRow(&shot.grid, "\u{25c6} swimlanes"));
 }
 
+test "a lane card whose ticket has an open ask carries ◆ asks, and one without does not" {
+    const json = try std.mem.replaceOwned(u8, std.testing.allocator, lanes_board, "{\"tickets\":[],", "{\"tickets\":[],\"needs_you\":[{\"id\":\"a\",\"kind\":\"ask\",\"ticket\":2873,\"repo\":\"babylon\",\"text\":\"Which?\",\"actions\":[]}],");
+    defer std.testing.allocator.free(json);
+    var board = try tickets.Board.parse(std.testing.allocator, json);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const asked = try lanesRow(&shot.grid, "#2873");
+    try std.testing.expect(shot.grid.find(asked, 0, 120, "\u{25c6} asks") != null);
+    const plain = try lanesRow(&shot.grid, "#2875");
+    try std.testing.expect(shot.grid.find(plain, 0, 120, "\u{25c6} asks") == null);
+}
+
 test "Want on lanes draws a lane's head in its frame with its count, and the fixes lane as one clean column" {
     var board = try tickets.Board.parse(std.testing.allocator, lanes_board);
     defer board.deinit();
