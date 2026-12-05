@@ -318,6 +318,8 @@ pub const where_needs = 0;
 
 pub const where_up_next = 1;
 
+pub const where_reviewing = 3;
+
 pub const where_reviewed = 4;
 
 const where_verifying = 5;
@@ -770,20 +772,22 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
     found.total = 0;
     found.used = 0;
     collect(b, scope, 0, panel, line, found);
-    if (panel == .where and line >= where_up_next + 1 and line <= where_verifying) return unitsOf(b, line, found);
+    if (panel == .where and line >= where_up_next + 1 and line <= where_verifying) return unitsOf(b, line, found, false);
     return found.total;
 }
 
 /// What a stage line counts: the gate runs and batches of the gate lines, the stacks and lone
 /// tickets of building and reviewing, a stack once however many of its steps are in.
-fn unitsOf(b: *const tickets.Board, line: usize, found: *const Found) usize {
+fn unitsOf(b: *const tickets.Board, line: usize, found: *const Found, only_active: bool) usize {
     const given = b.plan() orelse return found.total;
-    var units: usize = found.total -| found.n;
+    var units: usize = if (only_active) 0 else found.total -| found.n;
     for (found.items[0..found.n], 0..) |e, i| {
+        if (only_active and !e.active) continue;
         // a stack's step listed under its stack from a later stage is in no batch or run of this line
         if ((line == where_reviewed or line == where_verifying) and e.elsewhere and e.group == 0) continue;
         var first = true;
         for (found.items[0..i]) |o| {
+            if (only_active and !o.active) continue;
             const same = if (line == where_reviewed or line == where_verifying)
                 (if (e.group != 0) o.group == e.group else false)
             else if (cardOf(b, e.ticket)) |card| (if (tickets.stackOf(given, card)) |gi| (if (cardOf(b, o.ticket)) |oc| tickets.stackOf(given, oc) == gi else false) else false) else false;
@@ -1358,7 +1362,7 @@ fn waitTicket(item: tickets.Next) ?u32 {
 pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) []const u8 {
     const given = b.plan() orelse return "";
     var w: std.Io.Writer = .fixed(buf);
-    cpuWords(&w, b, given);
+    cpuWords(&w, b, scope);
     runningWords(&w, b, scope);
     for (repoNames(b, scope)) |repo| {
         var working: usize = 0;
@@ -1372,23 +1376,31 @@ pub fn headWords(b: *const tickets.Board, scope: Scope, epoch: i64, buf: []u8) [
     return w.buffered();
 }
 
-/// `running 1 gate · 1 review · 5 Claudes · idle 14`: what works on a ticket now, by kind, and
+/// `building 4 (2 busy) · running 1 gate · 1 review · idle 14`: what works on a ticket now, by kind, and
 /// how many of Making's rows (up next to installing, installed left out) nothing works on and no
 /// ticket holds: the rows the list draws dim. Held tickets are the `waiting` line's.
 fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     const kinds = [_]struct { phase: []const u8, one: []const u8, many: []const u8 }{
         .{ .phase = "verifying", .one = "gate", .many = "gates" },
         .{ .phase = "reviewing", .one = "review", .many = "reviews" },
-        .{ .phase = "building", .one = "Claude", .many = "Claudes" },
+
         .{ .phase = "landing", .one = "landing", .many = "landing" },
         .{ .phase = "installing", .one = "install", .many = "installs" },
     };
     var counts: [kinds.len]usize = @splat(0);
     var waiting: usize = 0;
+    var building_n: usize = 0;
+    var busy: usize = 0;
     for (b.cards()) |*card| {
         const phase = card.phase orelse continue;
         if (card.isEpic() or !scope.has(card.repo) or rowOf(card) == null or std.mem.eql(u8, phase, "installed")) continue;
-        if (!active(b, card.id)) {
+        const is_active = active(b, card.id);
+        if (std.mem.eql(u8, phase, "building")) {
+            building_n += 1;
+            busy += @intFromBool(is_active);
+            continue;
+        }
+        if (!is_active) {
             waiting += @intFromBool(!isBlocked(card));
             continue;
         }
@@ -1396,27 +1408,47 @@ fn runningWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
             counts[i] += 1;
         };
     }
+    counts[0] = runsOf(b, scope, where_verifying);
+    counts[1] = runsOf(b, scope, where_reviewing);
     var first = true;
+    if (building_n > 0) w.print("building {d} ({d} busy)", .{ building_n, busy }) catch return;
     for (kinds, counts) |k, n| {
         if (n == 0) continue;
-        w.print("{s}{d} {s}", .{ if (first) (if (w.buffered().len > 0) " \u{b7} running " else "running ") else " \u{b7} ", n, if (n == 1) k.one else k.many }) catch return;
+        const lead = if (!first) " \u{b7} " else if (w.buffered().len == 0) "running " else " \u{b7} running ";
+        w.print("{s}{d} {s}", .{ lead, n, if (n == 1) k.one else k.many }) catch return;
         first = false;
     }
     if (waiting > 0) w.print("{s}idle {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", waiting }) catch return;
 }
 
-/// The CPU as the head starts: `CPU: 11/12 · 3 gates, 4 builds waiting on CPU`, from job-slot's
+/// The CPU as the head starts: `CPU: 11/12 · 1 gate, 2 reviews, 4 builds waiting on CPU`, a gate or review per run, from job-slot's
 /// load and target on the board; nothing while the board does not carry them.
-fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board, given: *const tickets.Plan) void {
+fn cpuWords(w: *std.Io.Writer, b: *const tickets.Board, scope: Scope) void {
     const m = b.machine() orelse return;
     const load = m.load orelse return;
     const target = m.target orelse return;
-    var gates: usize = 0;
-    for (given.now) |item| gates += @intFromBool(isGate(item.stage orelse ""));
+    const gates = runsOf(b, scope, where_verifying);
+    const reviews = runsOf(b, scope, where_reviewing);
     const waiting = m.waiting orelse 0;
     w.print("CPU: {d}/{d}", .{ load, target }) catch return;
-    if (gates > 0) w.print(" · {d} gate{s}", .{ gates, if (gates == 1) "" else "s" }) catch return;
-    if (waiting > 0) w.print("{s}{d} build{s} waiting on CPU", .{ if (gates > 0) ", " else " · ", waiting, if (waiting == 1) "" else "s" }) catch return;
+    var sep: []const u8 = " · ";
+    if (gates > 0) {
+        w.print("{s}{d} gate{s}", .{ sep, gates, if (gates == 1) "" else "s" }) catch return;
+        sep = ", ";
+    }
+    if (reviews > 0) {
+        w.print("{s}{d} review{s}", .{ sep, reviews, if (reviews == 1) "" else "s" }) catch return;
+        sep = ", ";
+    }
+    if (waiting > 0) w.print("{s}{d} build{s} waiting on CPU", .{ sep, waiting, if (waiting == 1) "" else "s" }) catch return;
+}
+
+/// How many gate runs or review runs work now on stage line `line`: a train or a stack under one
+/// run is one, not its tickets.
+fn runsOf(b: *const tickets.Board, scope: Scope, line: usize) usize {
+    var found: Found = .{};
+    collect(b, scope, 0, .where, line, &found);
+    return unitsOf(b, line, &found, true);
 }
 
 pub fn isGate(stage: []const u8) bool {
@@ -1460,13 +1492,26 @@ test "the head names each ticket holding a gate slot, its stage and how long" {
     try std.testing.expectEqualStrings("gate #7 verifying 12m", headWords(&b, .{}, at, &buf));
 }
 
-test "the head starts with the CPU: load of target, the gates running and the builds waiting on it" {
+test "the head starts with the CPU: one gate per train and one review per stack or lone ticket, not one per ticket" {
     var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"machine":{"load":11,"target":12,"waiting":4},"plan":{"now":[{"ticket":7,"repo":"arena","state":"landing","stage":"verifying"},{"ticket":8,"repo":"arena","state":"landing","stage":"reviewing"},{"ticket":9,"repo":"arena","state":"landing","stage":"landing"}],"next":[],"goals":[],"ideas":[]}}
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[2,3,4]}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[1,3,4]}},
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[1,2,4]}},
+        \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[1,2,3]}},
+        \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":6,"repo":"arena","title":"F","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":7,"repo":"arena","title":"G","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":8,"repo":"arena","title":"H","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":9,"repo":"arena","title":"I","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":10,"repo":"arena","title":"J","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":11,"repo":"arena","title":"K","status":"review","phase":"reviewing","epic_id":20},
+        \\{"id":12,"repo":"arena","title":"L","status":"review","phase":"reviewing"}
+        \\],"machine":{"load":11,"target":12,"waiting":4},"plan":{"now":[],"next":[],"ideas":[],"goals":[{"epic":20,"title":"S","stack":"team","land":"together","total":7,"landed":0,"steps":[{"ticket":5,"state":"x"},{"ticket":6,"state":"x"},{"ticket":7,"state":"x"},{"ticket":8,"state":"x"},{"ticket":9,"state":"x"},{"ticket":10,"state":"x"},{"ticket":11,"state":"x"}]}]}}
     );
     defer b.deinit();
     var buf: [200]u8 = undefined;
-    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "CPU: 11/12 · 3 gates, 4 builds waiting on CPU"));
+    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "CPU: 11/12 · 1 gate, 2 reviews, 4 builds waiting on CPU"));
 }
 
 test "the head has no CPU line while the board carries no load and target" {
@@ -2052,7 +2097,7 @@ const active_board =
     \\{"id":2,"repo":"arena","title":"B","status":"doing","phase":"held_ticket","phase_detail":{"ticket":1}},
     \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"verifying","runs":[{"run":null,"stages":[{"name":"review","started_at":"2026-12-03T10:00:00Z","ended_at":"2026-12-03T10:03:00Z","result":"approve"},{"name":"gate","started_at":"2026-12-03T10:05:00Z","ended_at":null,"result":"running"}]}]},
     \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","phase_detail":{"place":2}},
-    \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"reviewing"},
+    \\{"id":5,"repo":"arena","title":"E","status":"review","phase":"reviewing","epic_id":20},
     \\{"id":6,"repo":"arena","title":"F","status":"try","phase":"installing"}
     \\],"plan":{"now":[],"next":[],"goals":[],"ideas":[]}}
 ;
@@ -2121,14 +2166,27 @@ test "a lone ticket another holds is on the waiting line, not up next, and its l
     collect(&b, .{}, 0, .where, where_waiting, &found);
     try std.testing.expectEqual(@as(usize, 2), found.n);
     var buf: [200]u8 = undefined;
-    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "running 1 Claude \u{b7} idle 1"));
+    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "building 1 (1 busy) \u{b7} idle 1"));
 }
 
 test "the head counts what runs by kind and what idles; a ticket another holds is the waiting line's" {
     var b = try tickets.Board.parse(std.testing.allocator, active_board);
     defer b.deinit();
     var buf: [200]u8 = undefined;
-    try std.testing.expectEqualStrings("running 1 gate · 1 review · 1 Claude · 1 install · idle 2", headWords(&b, .{}, 0, &buf));
+    try std.testing.expectEqualStrings("building 1 (1 busy) · running 1 gate · 1 review · 1 install · idle 2", headWords(&b, .{}, 0, &buf));
+}
+
+test "the head's building count says how many Claudes of them are busy; a stalled one is building, not busy, and a held one is neither" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"doing","phase":"building"},
+        \\{"id":2,"repo":"arena","title":"B","status":"doing","phase":"building"},
+        \\{"id":3,"repo":"arena","title":"C","status":"doing","phase":"held_ticket","phase_detail":{"ticket":1}}
+        \\],"plan":{"now":[{"ticket":1,"repo":"arena","state":"building"},{"ticket":2,"repo":"arena","state":"building","stalled":"idle 9m"}],"next":[],"goals":[],"ideas":[]}}
+    );
+    defer b.deinit();
+    var buf: [200]u8 = undefined;
+    try std.testing.expect(std.mem.startsWith(u8, headWords(&b, .{}, 0, &buf), "building 2 (1 busy)"));
 }
 
 test "the needs-you line counts and lists the human's items under the repo and goal picked" {

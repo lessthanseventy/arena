@@ -50,7 +50,7 @@ check "a goal's head carries its landed of total" see 'Ship the lanes .*1/3'
 check "a repo's loose ends is a head of its own, after the goals, with no landed of total and no bar" see '▸ ◇ arena loose ends +│'
 check "its line in the first panel carries no count and no landed of total" see 'arena loose ends +││'
 gone 'no goal'
-check "the head counts what is working now by kind, apart from what is idle" see 'running 1 gate · 1 review · 1 Claude · idle 2'
+check "the head counts what is working now by kind, apart from what is idle" see 'building 1 \(1 busy\) · running 1 gate · 1 review · idle 2'
 check "the bottom border has the menu's key and the pick's own" see '╰ ⌃space menu +⏎ into the list'
 key j j
 check "j j picks the loose ends line, its tickets open under it: a ticket queued for the gate says its slot, a parked one what it waits on, an active one its work" see '#706 +Queued one.*gate slot, 2nd'
