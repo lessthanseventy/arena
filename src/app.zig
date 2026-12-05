@@ -3083,7 +3083,7 @@ pub const App = struct {
         while (lines.next()) |_| n += 1;
         if (modal_ctl.modalCard(app)) |card| if (card.stage_note.len > 0) {
             var note_buf: [4096]u8 = undefined;
-            var note = DetailLines.init(text_mod.landed(&note_buf, card.stage_note, card.landing), inner);
+            var note = DetailLines.init(text_mod.noted(&note_buf, card.stage_note, card.landing, card.decisions), inner);
             while (note.next()) |_| n += 1;
             if (body[0] != '\n') n += 1;
             if (card.status == .done and !body_folded and text_mod.fullHash(card.stage_note, card.landing) != null) n += 1;

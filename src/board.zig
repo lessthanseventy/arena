@@ -217,6 +217,8 @@ pub const Card = struct {
     ask: ?Ask = null,
     /// The newest asks answered on it, newest first.
     answered_asks: []Answered = &.{},
+    /// The newest decisions on it, newest first, at most 5.
+    decisions: []text_mod.Decision = &.{},
     /// Why babylon left its Claude running once it landed, empty when there is nothing to say:
     /// one line, safe to draw.
     session_note: []const u8 = "",
@@ -1167,6 +1169,12 @@ pub const Board = struct {
             for (card.answered_asks) |*a| {
                 a.heading = try cleanLine(arena, a.heading);
                 a.answer = try cleanLine(arena, a.answer);
+            }
+            for (card.decisions) |*d| {
+                d.by = try cleanLine(arena, d.by);
+                d.kind = try cleanLine(arena, d.kind);
+                d.said = try cleanLine(arena, d.said);
+                d.at = try cleanLine(arena, d.at);
             }
             if (card.landing) |*l| {
                 l.sha = try cleanLine(arena, l.sha);
@@ -2338,7 +2346,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.decisions board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
@@ -2349,6 +2357,18 @@ test "babylon's golden board parses, with every field arena reads in it but thos
             return error.TestExpectedEqual;
         }
     }
+}
+
+test "a card's decisions are read and their words cleaned, and a card without them has none" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":1,"title":"t","status":"todo","decisions":[{"by":"an\u001b[31mdrew","kind":"lead_answer","said":"yes\nplease","at":"2026-12-05T07:51:28Z"}]},{"id":2,"title":"u","status":"todo"}]}
+    );
+    defer b.deinit();
+    try std.testing.expectEqual(@as(usize, 1), b.cards()[0].decisions.len);
+    try std.testing.expectEqualStrings("andrew", b.cards()[0].decisions[0].by);
+    try std.testing.expectEqualStrings("yes please", b.cards()[0].decisions[0].said);
+    try std.testing.expectEqualStrings("lead_answer", b.cards()[0].decisions[0].kind);
+    try std.testing.expectEqual(@as(usize, 0), b.cards()[1].decisions.len);
 }
 
 test "landings an hour are the last six of babylon's seven, per repo or summed, and none while the board lacks them" {

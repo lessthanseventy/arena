@@ -188,7 +188,7 @@ pub fn detailBox(app: *App, w: *Writer, id: u32, scroll: usize) !void {
     const text = if (app.detail.items.len > 0) app.detail.items else "…";
     var row: usize = 0;
     var note_buf: [4096]u8 = undefined;
-    const stage_note = if (card != null and !hidden) text_mod.landed(&note_buf, card.?.stage_note, card.?.landing) else "";
+    const stage_note = if (card != null and !hidden) text_mod.noted(&note_buf, card.?.stage_note, card.?.landing, card.?.decisions) else "";
     var hash_buf: [96]u8 = undefined;
     const commit = if (card != null and !hidden) commitLine(&hash_buf, card.?) else "";
     const parts = [4]struct { text: []const u8, style: vt.Style }{
@@ -438,7 +438,7 @@ fn benchDetail(app: *App, w: *Writer, r: theme.Roles, id: u32, rect: App.ModalRe
     const text = if (hidden) "" else if (folded) "\n" ++ "details \u{25b8}" else if (app.detail.items.len > 0) app.detail.items else "…";
     var row: usize = 0;
     var note_buf: [4096]u8 = undefined;
-    const stage_note = if (card != null and !hidden) text_mod.landed(&note_buf, card.?.stage_note, card.?.landing) else "";
+    const stage_note = if (card != null and !hidden) text_mod.noted(&note_buf, card.?.stage_note, card.?.landing, card.?.decisions) else "";
     var hash_buf: [96]u8 = undefined;
     const commit = if (card != null and !hidden and !folded) commitLine(&hash_buf, card.?) else "";
     const parts = [4]struct { text: []const u8, fg: color.RGB }{

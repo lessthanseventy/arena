@@ -1870,6 +1870,47 @@ test "a card opened on a backlog epic with a three-paragraph body draws the firs
     try std.testing.expect(seen);
 }
 
+test "a card's modal lists its decisions under a heading, newest first, each a bullet with who said what" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":3270,"repo":"arena","title":"Decisions show","status":"doing",
+        \\"decisions":[{"by":"andrew","kind":"lead_answer","said":"approved","at":"2026-12-05T07:51:28Z"},{"by":"babylon","kind":"session_ended","said":"pane closed","at":"2026-12-04T10:00:00Z"}]}],
+        \\"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    app.view_w = 60;
+    app.view_h = 40;
+    app.roles = bench.roles();
+    app.home = .{ .focus = .plan, .detail = 3270 };
+    var buf: [1 << 18]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    var line: [1024]u8 = undefined;
+    const rect = modal_ctl.modalRect(&app).?;
+    var rows: [40][]const u8 = undefined;
+    var copy: [40][160]u8 = undefined;
+    for (0..40) |i| {
+        const row = try screenRow(out.buffered(), app.term_w, rect.y + i, &line);
+        const n = @min(row.len, 160);
+        @memcpy(copy[i][0..n], row[0..n]);
+        rows[i] = copy[i][0..n];
+    }
+    const find = struct {
+        fn at(all: [][]const u8, text: []const u8) ?usize {
+            for (all, 0..) |row, i| if (std.mem.indexOf(u8, row, text) != null) return i;
+            return null;
+        }
+    }.at;
+    const head = find(&rows, "DECISIONS").?;
+    const first = find(&rows, "lead answer").?;
+    const second = find(&rows, "session ended").?;
+    try std.testing.expect(head < first and first < second);
+    try std.testing.expect(std.mem.indexOf(u8, rows[first], "- lead answer \u{b7} andrew") != null);
+    try std.testing.expect(find(&rows, "approved") != null and find(&rows, "2026-12-05") != null);
+    try std.testing.expect(std.mem.indexOf(u8, rows[second], "- session ended \u{b7} babylon") != null);
+}
+
 test "a done card's modal has a blank row between its sections, its fixes and follow-ups each a bullet row, and the hash seven long" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[{"id":1148,"repo":"arena","title":"Cards read well","status":"done","stage":"landed",

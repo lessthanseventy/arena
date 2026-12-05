@@ -217,6 +217,35 @@ pub const Landing = struct {
     pub const FollowUp = struct { id: ?u32 = null, title: []const u8 };
 };
 
+/// One of the newest decisions on a ticket, as board.json's `decisions` carries them.
+pub const Decision = struct {
+    by: []const u8 = "",
+    kind: []const u8 = "",
+    said: []const u8 = "",
+    at: []const u8 = "",
+};
+
+/// `note` as `landed` draws it, then under it the heading `Decisions` and a bullet for each of
+/// `decisions` (who, what kind, the words, the minute), newest first as babylon sends them.
+pub fn noted(buf: []u8, note: []const u8, landing: ?Landing, decisions: []const Decision) []const u8 {
+    const base = landed(buf, note, landing);
+    if (decisions.len == 0) return base;
+    var w: std.Io.Writer = .fixed(buf);
+    if (base.ptr == buf.ptr) w.end = base.len else w.writeAll(base) catch return w.buffered();
+    w.print("\n{c}Decisions", .{heading_mark}) catch return w.buffered();
+    for (decisions) |d| {
+        w.writeAll("\n  - ") catch return w.buffered();
+        for (d.kind) |c| w.writeByte(if (c == '_') ' ' else c) catch return w.buffered();
+        if (d.by.len > 0) w.print(" \u{b7} {s}", .{d.by}) catch return w.buffered();
+        if (d.said.len > 0) w.print(" \u{b7} {s}", .{d.said}) catch return w.buffered();
+        if (d.at.len >= 16) {
+            w.writeAll(" \u{b7} ") catch return w.buffered();
+            for (d.at[0..16]) |c| w.writeByte(if (c == 'T') ' ' else c) catch return w.buffered();
+        }
+    }
+    return w.buffered();
+}
+
 /// A landing as lines to draw, in `buf`: a blank row, the heading `Landed`, `on main`, the short
 /// hash and the install state, then the review's fixes and the follow-ups as bullets. Read from
 /// `landing` when babylon sent it; else the note, which babylon wrote as one string and which is
@@ -263,6 +292,23 @@ pub fn landed(buf: []u8, note: []const u8, landing: ?Landing) []const u8 {
 fn landedHead(w: *std.Io.Writer, hash: []const u8, state: []const u8) !void {
     try w.print("\n{c}Landed\non main \u{b7} {s}", .{ heading_mark, hash[0..@min(hash.len, 7)] });
     if (state.len > 0) try w.print(" \u{b7} {s}", .{state});
+}
+
+test "decisions follow the landing under a heading, a bullet each with its kind in words" {
+    var buf: [512]u8 = undefined;
+    const ds = [_]Decision{
+        .{ .by = "andrew", .kind = "lead_answer", .said = "go ahead", .at = "2026-12-05T07:51:28Z" },
+        .{ .kind = "session_ended" },
+    };
+    try std.testing.expectEqualStrings(
+        "\n\x01Decisions\n  - lead answer \u{b7} andrew \u{b7} go ahead \u{b7} 2026-12-05 07:51\n  - session ended",
+        noted(&buf, "", null, &ds),
+    );
+    try std.testing.expectEqualStrings("sent back", noted(&buf, "sent back", null, &.{}));
+    try std.testing.expectEqualStrings(
+        "sent back\n\x01Decisions\n  - session ended",
+        noted(&buf, "sent back", null, ds[1..]),
+    );
 }
 
 test "a landing note is split into its hash, fixes and follow-ups, each its own row" {
