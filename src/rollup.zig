@@ -362,10 +362,10 @@ pub fn stackRows(b: *const tickets.Board, goal: tickets.Goal, epoch: i64, rs: *R
     var pips: [64]u8 = undefined;
     rs.pips = rs.keep(making.stackPips(b, goal, &pips));
     rs.head = rs.print("#{d} {s}", .{ goal.epic, goal.name() });
-    var landed: usize = 0;
     var building: usize = 0;
     var review: usize = 0;
     var waiting: usize = 0;
+    var ready: usize = 0;
     var waits_at: ?usize = null;
     for (goal.steps, 0..) |step, at| {
         const word = making.stepWord(b, step);
@@ -373,7 +373,8 @@ pub fn stackRows(b: *const tickets.Board, goal: tickets.Goal, epoch: i64, rs: *R
         const item = nowItem(b, step.ticket);
         const done = eql(u8, word, "landed") or eql(u8, word, "closed");
         const live = eql(u8, word, "building") or eql(u8, word, "reviewing") or eql(u8, word, "verifying") or eql(u8, word, "installing");
-        if (done) landed += 1 else if (eql(u8, word, "building")) building += 1 else if (live or eql(u8, word, "reviewed")) review += 1 else waiting += 1;
+        // a step up next with nothing open before it is up next, as the list files it, not waiting
+        if (done) {} else if (eql(u8, word, "building")) building += 1 else if (live or eql(u8, word, "reviewed")) review += 1 else if (eql(u8, word, "waiting")) waiting += 1 else ready += 1;
         if (!done and waits_at == null) waits_at = at;
         const name = if (step.short) |s| s else if (card) |c| c.name() else "";
         var row: Row = .{
@@ -391,11 +392,13 @@ pub fn stackRows(b: *const tickets.Board, goal: tickets.Goal, epoch: i64, rs: *R
         rs.add(row);
     }
     rs.steps = rs.n;
-    rs.count = rs.print("{d}/{d} landed", .{ landed, goal.steps.len });
+    // the goal row's one count: babylon's landed of its total, closed steps in neither
+    rs.count = rs.print("{d}/{d} landed", .{ goal.landed, goal.total });
     var tally: Writer = .fixed(rs.buf[rs.used..]);
-    tally.print("{d} landed", .{landed}) catch {};
+    tally.print("{d} landed", .{goal.landed}) catch {};
     if (building > 0) tally.print(" \u{b7} {d} building", .{building}) catch {};
     if (review > 0) tally.print(" \u{b7} {d} in review", .{review}) catch {};
+    if (ready > 0) tally.print(" \u{b7} {d} up next", .{ready}) catch {};
     if (waiting > 0) tally.print(" \u{b7} {d} waiting", .{waiting}) catch {};
     rs.tally = tally.buffered();
     rs.used += rs.tally.len;
@@ -666,12 +669,14 @@ test "a queued ticket the human holds keeps its run under way, and a review that
     try std.testing.expectEqual(Mark.ok, rs.items[2].mark);
 }
 
-fn stackOf(comptime ticket: []const u8, comptime now: []const u8, comptime steps: []const u8) !tickets.Board {
-    return tickets.Board.parse(std.testing.allocator, board_head ++ ticket ++ "],\"plan\":{\"now\":[" ++ now ++ "],\"next\":[],\"ideas\":[],\"goals\":[{\"epic\":9,\"title\":\"Stack\",\"short\":\"the stack\",\"stack\":\"one_session\",\"land\":\"together\",\"total\":2,\"landed\":0,\"steps\":[" ++ steps ++ "]}]}}");
+/// A board with one stack, its `landed` of `total` counted as babylon counts them (closed steps in neither).
+fn stackOf(comptime landed: u32, comptime total: u32, comptime ticket: []const u8, comptime now: []const u8, comptime steps: []const u8) !tickets.Board {
+    const counts = std.fmt.comptimePrint("\"total\":{d},\"landed\":{d}", .{ total, landed });
+    return tickets.Board.parse(std.testing.allocator, board_head ++ ticket ++ "],\"plan\":{\"now\":[" ++ now ++ "],\"next\":[],\"ideas\":[],\"goals\":[{\"epic\":9,\"title\":\"Stack\",\"short\":\"the stack\",\"stack\":\"one_session\",\"land\":\"together\"," ++ counts ++ ",\"steps\":[" ++ steps ++ "]}]}}");
 }
 
 test "a stack in build has its building step running with its tool, the next step waiting on it, and the ride not reached" {
-    var b = try stackOf(
+    var b = try stackOf(0, 2,
         \\{"id":21,"repo":"arena","title":"A","short":"first","status":"doing","phase":"building","claimed_at":"2026-12-05T10:00:00Z","epic_id":9},
         \\{"id":22,"repo":"arena","title":"B","short":"second","status":"todo","phase":"up_next","blocked_by":[21],"epic_id":9}
     ,
@@ -697,7 +702,7 @@ test "a stack in build has its building step running with its tool, the next ste
 }
 
 test "a stack riding the gate has its landed step done and the ride's gate running, read from the top step" {
-    var b = try stackOf(
+    var b = try stackOf(1, 2,
         \\{"id":31,"repo":"arena","title":"A","short":"first","status":"done","phase":"installed","epic_id":9},
         \\{"id":32,"repo":"arena","title":"B","short":"second","status":"review","phase":"gate_queue","phase_detail":{"place":1,"batch":1},"submitted_at":"2026-12-05T10:00:00Z","claimed_at":"2026-12-05T09:00:00Z","epic_id":9,
         \\ "runs":[{"run":1,"stages":[
@@ -726,7 +731,7 @@ test "a stack riding the gate has its landed step done and the ride's gate runni
 }
 
 test "a stack whose step 2 was sent back shows the run sent back as a dim ride line and the step building again" {
-    var b = try stackOf(
+    var b = try stackOf(1, 2,
         \\{"id":41,"repo":"arena","title":"A","short":"first","status":"done","phase":"installed","epic_id":9},
         \\{"id":42,"repo":"arena","title":"B","short":"second","status":"doing","phase":"building","claimed_at":"2026-12-05T09:00:00Z","epic_id":9,
         \\ "runs":[{"run":1,"stages":[{"name":"review","started_at":"2026-12-05T10:00:00Z","ended_at":"2026-12-05T10:02:00Z","result":"request_changes"}]}]}
@@ -746,15 +751,31 @@ test "a stack whose step 2 was sent back shows the run sent back as a dim ride l
 }
 
 test "a step with two open blockers says how many, not the first" {
-    var b = try stackOf(
+    var b = try stackOf(0, 3,
         \\{"id":51,"repo":"arena","title":"A","short":"a","status":"doing","phase":"building","epic_id":9},
         \\{"id":52,"repo":"arena","title":"B","short":"b","status":"doing","phase":"building","epic_id":9},
         \\{"id":53,"repo":"arena","title":"C","short":"c","status":"todo","phase":"up_next","blocked_by":[51,52],"epic_id":9}
-    , "", 
+    , "",
         \\{"state":"building","ticket":51},{"state":"building","ticket":52},{"state":"waiting","ticket":53,"waits_on":[{"ticket":51},{"ticket":52}]}
     );
     defer b.deinit();
     var rs: Rows = .{};
     stackRows(&b, b.plan().?.goals[0], 0, &rs);
     try std.testing.expectEqualStrings("waits on 2", rs.items[2].stage);
+}
+
+test "a stack's count is the goal row's landed of its total, a closed step in neither, and a step up next is not filed as waiting" {
+    var b = try stackOf(1, 3,
+        \\{"id":61,"repo":"arena","title":"A","short":"a","status":"done","phase":"installed","epic_id":9},
+        \\{"id":62,"repo":"arena","title":"B","short":"b","status":"done","epic_id":9},
+        \\{"id":63,"repo":"arena","title":"C","short":"c","status":"todo","phase":"up_next","epic_id":9},
+        \\{"id":64,"repo":"arena","title":"D","short":"d","status":"todo","phase":"up_next","blocked_by":[63],"epic_id":9}
+    , "",
+        \\{"state":"landed","ticket":61},{"state":"closed","ticket":62},{"state":"up_next","ticket":63},{"state":"waiting","ticket":64,"waits_on":[{"ticket":63}]}
+    );
+    defer b.deinit();
+    var rs: Rows = .{};
+    stackRows(&b, b.plan().?.goals[0], 0, &rs);
+    try std.testing.expectEqualStrings("1/3 landed", rs.count);
+    try std.testing.expectEqualStrings("1 landed \u{b7} 1 up next \u{b7} 1 waiting", rs.tally);
 }

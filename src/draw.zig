@@ -730,6 +730,8 @@ pub fn screen(app: *App, w: *Writer, what: What) !?Cursor {
     app.grab.begin();
     // the builder row a click goes to is the one this frame draws, or none
     @import("rollup.zig").builder_at = null;
+    // and the step rows a click picks, so a card no longer drawn takes no click
+    @import("rollup.zig").step_at.n = 0;
     bench.spun = false;
     if (what == .all) {
         // Not 2J: erasing the whole display takes the terminal's kitty pictures with it.
