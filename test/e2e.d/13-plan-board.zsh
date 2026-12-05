@@ -105,7 +105,7 @@ key '['
 
 outer resize-window -t o -x 200 -y 20
 check "on a short screen the panels fold to the head line and the list keeps its rows" gone '╭─ where it is'
-see '#9 +Doors'
+see '▸ ◇ tlon loose ends'
 outer resize-window -t o -x 121 -y 22
 
 key Tab
