@@ -4105,7 +4105,8 @@ const loose_board =
     \\{"id":1251,"repo":"menard","title":"a waiting todo","kind":"ticket","status":"todo","priority":"med","blocked_by":[1250]},
     \\{"id":1252,"repo":"menard","title":"a parked one","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"parked":{"why":"later"}},
     \\{"id":1253,"repo":"menard","title":"parked in next","kind":"ticket","status":"todo","priority":"med","blocked_by":[],"parked":{"why":"later"}},
-    \\{"id":1260,"repo":"stray","title":"next in no project","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
+    \\{"id":1260,"repo":"stray","title":"next in no project","kind":"ticket","status":"todo","priority":"med","blocked_by":[]},
+    \\{"id":2873,"repo":"arena","title":"lanes model","kind":"ticket","status":"todo","priority":"med","blocked_by":[]}],
     \\"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],
     \\"plan":{"now":[],"goals":[],"next":[
     \\{"ticket":1241,"repo":"menard","title":"the page reader","why":"","set_by":"orchestrator","waits_on":[]},
@@ -4179,6 +4180,26 @@ test "on the lanes board the right arrow moves the pick a column like l" {
     try std.testing.expectEqual(@as(usize, 1), app.home.?.lanePick().lane);
 }
 
+test "on the lanes board the leader menu's ticket items act on the lane-picked card" {
+    var board = try tickets.Board.parse(std.testing.allocator, loose_board);
+    defer board.deinit();
+    var shot = try planGridOn(&board, 120, .want);
+    defer shot.app.grab.deinit(std.testing.allocator);
+    const app = &shot.app;
+    app.home.?.setLanePick(.{ .lane = 0, .index = 1 });
+    try std.testing.expectEqual(@as(?u32, 2873), draw_lanes.opens(app, app.home.?.lanePick()));
+
+    var buf: [96]u8 = undefined;
+    try std.testing.expectEqualStrings("#2873 lanes model", leader.title(app, .root, &buf));
+    var out: [leader.max]menu.Item = undefined;
+    for (leader.items(app, .ticket, &out)) |item| {
+        if (std.mem.eql(u8, item.label, "Close") or std.mem.eql(u8, item.label, "Comment")) try std.testing.expect(!item.off);
+        if (std.mem.eql(u8, item.label, "Move down")) try std.testing.expect(item.off);
+    }
+    try plan_ctl.planDo(app, plan_ctl.menu_press ++ "close");
+    try std.testing.expectEqual(@as(u32, 2873), app.asking.?.id);
+}
+
 test "on the lanes board the leader menu runs nothing on the plan's hidden pick, and says why its items are off" {
     var board = try tickets.Board.parse(std.testing.allocator, loose_board);
     defer board.deinit();
@@ -4191,19 +4212,20 @@ test "on the lanes board the leader menu runs nothing on the plan's hidden pick,
         if (std.mem.eql(u8, sheet.picked(i).?.text, "todo, not next")) break i;
     } else return error.NoTodoLine;
 
-    var buf: [96]u8 = undefined;
-    try std.testing.expectEqualStrings("the plan", leader.title(app, .root, &buf));
     var out: [leader.max]menu.Item = undefined;
-    var closes: usize = 0;
+    var downs: usize = 0;
     for (leader.items(app, .ticket, &out)) |item| {
-        if (!std.mem.eql(u8, item.label, "Close")) continue;
-        closes += 1;
+        if (!std.mem.eql(u8, item.label, "Move down")) continue;
+        downs += 1;
         try std.testing.expect(item.off);
-        try std.testing.expectEqualStrings("the lanes board picks a card, not a plan row", item.why);
     }
-    try std.testing.expectEqual(@as(usize, 1), closes);
+    try std.testing.expectEqual(@as(usize, 1), downs);
+    for (leader.items(app, .session, &out)) |item| {
+        if (!std.mem.eql(u8, item.label, "Go to its pane")) continue;
+        try std.testing.expect(item.off);
+    }
 
-    for ([_][]const u8{ plan_ctl.menu_press ++ "enter", plan_ctl.menu_press ++ "card", plan_ctl.menu_press ++ "close" }) |press| {
+    for ([_][]const u8{ plan_ctl.menu_press ++ "enter", plan_ctl.menu_press ++ "card", plan_ctl.menu_press ++ "down", plan_ctl.menu_press ++ "into_goal" }) |press| {
         try plan_ctl.planDo(app, press);
         try std.testing.expect(draw_lanes.on(app));
         try std.testing.expect(app.asking == null and app.sentSaid() == null);

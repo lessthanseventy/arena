@@ -807,6 +807,11 @@ fn scopeFind(b: *const tickets.Board, name: []const u8) usize {
 /// The card the keys and buttons act on: the ticket of the plan's picked row.
 pub fn pickedCard(app: *const App) ?*const tickets.Card {
     const view = app.home orelse return null;
+    if (draw_lanes.on(app)) {
+        var span_buf: [draw_lanes.max_cols]usize = undefined;
+        const spans = draw_lanes.spans(&app.board.?, &span_buf);
+        return app.cardById(draw_lanes.opens(app, sheets.laneKept(spans, view.lanePick())) orelse return null);
+    }
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return null;
     const row = sheet.picked(view.plan_pick) orelse return null;
@@ -1231,6 +1236,27 @@ pub const menu_press = "menu:";
 /// plan's pick is not drawn.
 pub const unpicked_menu = [_][]const u8{ "help", "marks", "undo", "needs", "list", "find", "scope", "fold_side", "repos", "claudes", "decided", "landing", "orchestrator", "settings", "feed" };
 
+/// The menu's plan items that act on a ticket, not a plan row: on the lanes board they act on the
+/// card the lane pick is on.
+pub const card_menu = [_][]const u8{ "priority", "edit", "to_todo", "to_next", "top_of_next", "close", "reopen", "pull", "bump", "comment", "comment_answer", "comment_change", "give", "handoff" };
+
+/// A card item of the menu on the lanes board, on the lane-picked card.
+fn cardMenu(app: *App, name: []const u8) !void {
+    const card = pickedCard(app) orelse return;
+    if (anyKey(name, &.{"top_of_next"})) return if (card.status == .todo) toNext(app, card.id, true) else {};
+    if (anyKey(name, &.{ "pull", "bump" })) return if (card.status == .review) modal_ctl.act(app, if (anyKey(name, &.{"pull"})) .pull else .bump) else {};
+    if (anyKey(name, &.{"comment"})) return commentPicked(app, "C");
+    if (anyKey(name, &.{"comment_answer"})) return commentPicked(app, "Q");
+    if (anyKey(name, &.{"comment_change"})) return commentPicked(app, "F");
+    if (anyKey(name, &.{"edit"})) return modal_ctl.act(app, .edit);
+    for (card_actions_by_name) |pair| if (std.mem.eql(u8, name, pair[0])) return modal_ctl.act(app, pair[1]);
+}
+
+const card_actions_by_name = [_]struct { []const u8, CardAction }{
+    .{ "priority", .priority }, .{ "close", .close },     .{ "reopen", .reopen },   .{ "to_todo", .to_todo },
+    .{ "give", .give },         .{ "to_next", .to_next }, .{ "handoff", .handoff },
+};
+
 /// What each plan menu item does, by name. Each is what its key does on the pick, called
 /// directly so no key handling of the view stands between.
 fn planMenu(app: *App, name: []const u8) !void {
@@ -1247,6 +1273,7 @@ fn planMenu(app: *App, name: []const u8) !void {
         if (is(name, &.{"help"})) view.help = true else view.legend = true;
         return;
     }
+    if (draw_lanes.on(app) and is(name, &card_menu)) return cardMenu(app, name);
     if (draw_lanes.on(app) and !is(name, &unpicked_menu)) return;
     var sheet: sheets.Sheet = undefined;
     if (!planSheet(app, &sheet)) return;
@@ -1299,11 +1326,7 @@ fn planMenu(app: *App, name: []const u8) !void {
         if (card.status == .review) return modal_ctl.act(app, if (is(name, &.{"pull"})) .pull else .bump);
         return;
     }
-    const actions_by_name = [_]struct { []const u8, CardAction }{
-        .{ "priority", .priority }, .{ "close", .close },     .{ "reopen", .reopen },   .{ "to_todo", .to_todo },
-        .{ "give", .give },         .{ "to_next", .to_next }, .{ "handoff", .handoff },
-    };
-    for (actions_by_name) |pair| if (std.mem.eql(u8, name, pair[0])) return modal_ctl.act(app, pair[1]);
+    for (card_actions_by_name) |pair| if (std.mem.eql(u8, name, pair[0])) return modal_ctl.act(app, pair[1]);
     if (is(name, &.{ "enter", "card" })) return enterPicked(app, picked, if (is(name, &.{"enter"})) "\r" else " ");
     if (is(name, &.{"fold_side"})) return app.foldSide();
     if (is(name, &.{"gate"})) return gatePicked(app, picked);
