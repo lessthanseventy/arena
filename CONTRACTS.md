@@ -19,6 +19,12 @@ change the list, and the other repo, with it.
 | a session's `.checkpoint` marker | babylon's hooks (`compact.sh`, `handoff-nudge.sh`) | arena's hook removes it | `.checkpoint` | `hooks/claude-state.sh` |
 | palette file `~/.config/ficciones/theme/palette.sh` | ficciones | arena | `ficciones/theme/palette.sh` | `src/main.zig` |
 | palette names `PALETTE_<NAME>` | ficciones | arena | `PALETTE_` | `src/theme.zig` |
+| command `babylon goal order G --at K` | arena | babylon | `order` | `src/board.zig` |
+| command `babylon goal put N --in G [--at K] [--fix]` | arena | babylon | `--fix` | `src/board.zig` |
+| command `babylon goal move N --at K` | arena | babylon | `move` | `src/board.zig` |
+| command `babylon goal try-first N on or off` | arena | babylon | `try-first` | `src/board.zig` |
+| command `babylon goal stop G --after N or --off` | arena | babylon | `--after` | `src/board.zig` |
+| command `babylon project flow NAME next or lanes` | arena | babylon | `flow` | `src/board.zig` |
 
 The sessions directory is `$XDG_RUNTIME_DIR/sessions`, and `/tmp/sessions` when `XDG_RUNTIME_DIR` is unset, for every reader and writer.
 

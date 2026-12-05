@@ -826,10 +826,78 @@ pub const MadeProject = struct {
     alone: []MadeStep = &.{},
 };
 
+pub const Unplaced = struct {
+    ticket: u32,
+    kind: []const u8 = "ticket",
+    short: ?[]const u8 = null,
+    title: []const u8 = "",
+};
+
 pub const NotPlanned = struct {
     count: u32 = 0,
     follow_ups: u32 = 0,
     by_repo: std.json.ArrayHashMap(u32) = .{},
+};
+
+/// One thing in a lane: a ticket or a stack, with the role babylon gives it (`build`, `prepare`,
+/// `fix`, `waiting`, `held`, `reviewed`, `landed`) and why, the tickets of other lanes it waits on,
+/// and the items of other lanes it shares files with that no link orders.
+pub const LaneItem = struct {
+    ticket: u32,
+    /// `ticket` or `stack`.
+    kind: []const u8 = "ticket",
+    repo: []const u8 = "",
+    short: ?[]const u8 = null,
+    title: []const u8 = "",
+    status: []const u8 = "",
+    stage: ?[]const u8 = null,
+    /// Which step of the stack runs, `2 of 5`; null for a lone ticket.
+    step: ?[]const u8 = null,
+    role: []const u8 = "",
+    why: []const u8 = "",
+    try_first: bool = false,
+    set_by: ?[]const u8 = null,
+    waits_on: []LaneWait = &.{},
+    seams: []LaneSeam = &.{},
+    files_unknown: bool = false,
+
+    pub const LaneWait = struct { ticket: u32, goal: u32 };
+    pub const LaneSeam = struct { ticket: u32, goal: u32, files: []const []const u8 = &.{} };
+
+    /// What a row shows: its short name, else its title.
+    pub fn name(item: LaneItem) []const u8 {
+        return item.short orelse item.title;
+    }
+};
+
+/// A top goal as a lane: its items in the order they go, and the fix items apart. Arena changes a
+/// lane only through babylon: `babylon goal order G --at K`, `goal put N --in G --fix`,
+/// `goal move N --at K`, `goal try-first N on`, `goal stop G --after N`, and `babylon project flow`
+/// for the project's flow.
+pub const Lane = struct {
+    goal: u32,
+    short: ?[]const u8 = null,
+    title: []const u8 = "",
+    place: ?u32 = null,
+    /// Whether this is the lane of fixes, which babylon sends first.
+    fixes: bool = false,
+    stop_after: ?u32 = null,
+    landed: u32 = 0,
+    total: u32 = 0,
+    items: []LaneItem = &.{},
+    fix: []LaneItem = &.{},
+
+    /// What a row shows: its short name, else its title.
+    pub fn name(lane: Lane) []const u8 {
+        return lane.short orelse lane.title;
+    }
+
+    /// Whether `ticket` is one of its items, fix items included.
+    pub fn holds(lane: Lane, ticket: u32) bool {
+        for (lane.items) |item| if (item.ticket == ticket) return true;
+        for (lane.fix) |item| if (item.ticket == ticket) return true;
+        return false;
+    }
 };
 
 /// What babylon says the plan is: what is running, what comes next and why, how far each goal
@@ -842,6 +910,10 @@ pub const Plan = struct {
     now: []NowItem = &.{},
     next: []Next = &.{},
     goals: []Goal = &.{},
+    /// Each lane of the projects on lanes, the fixes lane first, then the top goals in lane order.
+    lanes: []Lane = &.{},
+    /// The todo tickets and stacks of the projects on lanes that no lane holds, by repo.
+    unplaced: std.json.ArrayHashMap([]Unplaced) = .{},
     ideas: []Idea = &.{},
     landed_today: LandedToday = .{},
     made: []Made = &.{},
@@ -926,6 +998,8 @@ pub const Project = struct {
     computer: bool = false,
     home: ?[]const u8 = null,
     repos: []const []const u8 = &.{},
+    /// How the project's work is ordered: `next` (the plan's next list) or `lanes`.
+    flow: []const u8 = "next",
     driving: ?u32 = null,
     goal: ?ProjectGoal = null,
     settings: ?Settings = null,
@@ -935,6 +1009,11 @@ pub const Project = struct {
     pub const RepoSettings = struct { cap: ?Setting = null, model: ?Setting = null };
 
     pub const Settings = struct { auto: ?Setting = null, hold: ?Setting = null, cap: ?Setting = null, model: ?Setting = null, lead: ?Setting = null };
+
+    /// Whether the project's work runs in lanes.
+    pub fn inLanes(project: Project) bool {
+        return std.mem.eql(u8, project.flow, "lanes");
+    }
 
     /// Whether the project is a Swarm or a Solo one, which has its own view in place of the plan's tabs.
     pub fn kept(project: Project) bool {
@@ -1219,6 +1298,15 @@ pub const Board = struct {
             break;
         };
         if (parsed.value.plan) |*given| {
+            for (given.lanes) |*lane| {
+                lane.title = try cleanLine(arena, lane.title);
+                if (lane.short) |short| lane.short = try cleanLine(arena, short);
+                for ([_][]LaneItem{ lane.items, lane.fix }) |items| for (items) |*item| {
+                    item.title = try cleanLine(arena, item.title);
+                    if (item.short) |short| item.short = try cleanLine(arena, short);
+                    item.why = try cleanLine(arena, item.why);
+                };
+            }
             const today = &given.landed_today;
             var kept_ids: usize = 0;
             for (today.newest) |id| {
@@ -1771,6 +1859,19 @@ pub const Board = struct {
         return b.lane_names;
     }
 
+    /// The lanes babylon sends, in its order (the fixes lane first, then the top goals by place);
+    /// none when the board has no plan or no project is on lanes.
+    pub fn planLanes(b: *const Board) []const Lane {
+        const given = b.plan() orelse return &.{};
+        return given.lanes;
+    }
+
+    /// The lane that holds `ticket` as an item or a fix, null when none does.
+    pub fn laneOf(b: *const Board, ticket: u32) ?*const Lane {
+        for (b.planLanes()) |*lane| if (lane.holds(ticket)) return lane;
+        return null;
+    }
+
     /// How many cards of `status` are work for a Claude, the epics left out, narrowed by `find`.
     pub fn work(b: *const Board, status: Status, find: []const u8) usize {
         var n: usize = 0;
@@ -2235,6 +2336,39 @@ test "a null where babylon meant a text, or a status arena does not know, does n
     try std.testing.expectEqual(@as(usize, 1), drawn);
 }
 
+test "a board's lanes are read in babylon's order, each item finds its lane, and a project says its flow" {
+    var b = try Board.parse(std.testing.allocator,
+        \\{"v":4,"tickets":[],"projects":[{"name":"P","repos":["arena"],"flow":"lanes"},{"name":"Q","repos":["menard"]}],
+        \\"plan":{"lanes":[
+        \\{"goal":10,"short":"fixes","title":"Fixes\u001b[31m","place":null,"fixes":true,"stop_after":null,"landed":0,"total":1,
+        \\ "items":[],"fix":[{"ticket":50,"kind":"ticket","repo":"arena","short":null,"title":"Fix it","status":"todo","stage":null,"step":null,"role":"fix","why":"fix first","try_first":true,"set_by":null,"waits_on":[],"seams":[],"files_unknown":false}]},
+        \\{"goal":20,"short":"lane","title":"A lane","place":1,"fixes":false,"stop_after":61,"landed":1,"total":3,
+        \\ "items":[{"ticket":60,"kind":"stack","repo":"arena","short":"s","title":"Stack","status":"doing","stage":"building","step":"2 of 5","role":"build","why":"first","try_first":false,"set_by":"human","waits_on":[{"ticket":70,"goal":30}],"seams":[{"ticket":71,"goal":30,"files":["a.zig"]}],"files_unknown":true}],"fix":[]}],
+        \\"unplaced":{"arena":[{"ticket":80,"kind":"ticket","short":"loose","title":"Loose"}]}}}
+    );
+    defer b.deinit();
+    const lanes = b.planLanes();
+    try std.testing.expectEqual(@as(usize, 2), lanes.len);
+    try std.testing.expect(lanes[0].fixes);
+    try std.testing.expectEqualStrings("Fixes", lanes[0].title);
+    try std.testing.expectEqual(@as(?u32, 61), lanes[1].stop_after);
+    try std.testing.expectEqual(@as(u32, 20), b.laneOf(60).?.goal);
+    try std.testing.expectEqual(@as(u32, 10), b.laneOf(50).?.goal);
+    try std.testing.expectEqual(@as(?*const Lane, null), b.laneOf(999));
+    const item = lanes[1].items[0];
+    try std.testing.expectEqualStrings("2 of 5", item.step.?);
+    try std.testing.expectEqual(@as(u32, 30), item.waits_on[0].goal);
+    try std.testing.expectEqualStrings("a.zig", item.seams[0].files[0]);
+    try std.testing.expect(item.files_unknown);
+    try std.testing.expectEqual(@as(u32, 80), b.plan().?.unplaced.map.get("arena").?[0].ticket);
+    try std.testing.expect(b.parsed.value.projects[0].inLanes());
+    try std.testing.expect(!b.parsed.value.projects[1].inLanes());
+    var bare = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
+    defer bare.deinit();
+    try std.testing.expectEqual(@as(usize, 0), bare.planLanes().len);
+    try std.testing.expectEqual(@as(?*const Lane, null), bare.laneOf(60));
+}
+
 test "a board says its version: none reads as 1, 2 reads with memory for load, 3 reads without gates, 4 reads alike, and one above this arena's is refused" {
     var old = try Board.parse(std.testing.allocator, "{\"tickets\":[]}");
     defer old.deinit();
@@ -2352,7 +2486,7 @@ test "babylon's golden board parses, with every field arena reads in it but thos
     // or commented on; a next step's wait may name a lane, not a ticket; an idea not yet planned
     // carries no short, plan ticket, pane, asks or steps; machine load, target and waiting wait on
     // babylon #2760)
-    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.decisions board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
+    const may_lack = "board.tickets.line board.tickets.line_at board.backlog.line board.backlog.line_at board.tickets.submitted_at board.tickets.proposal board.tickets.try.steps board.tickets.try.right board.tickets.try.wrong board.backlog.submitted_at board.backlog.proposal board.backlog.try.steps board.backlog.try.right board.backlog.try.wrong board.backlog.land_place board.backlog.decisions board.backlog.handed_to board.backlog.parked board.backlog.parked.why board.backlog.handed_from board.backlog.open_comments board.plan.next.waits_on.ticket board.plan.ideas.short board.plan.ideas.plan_ticket board.plan.ideas.pane board.plan.ideas.asks board.plan.ideas.ask_list board.plan.ideas.steps board.needs_you.orch board.needs_you.questions board.needs_you.question_list board.needs_you.question_list.recommend board.needs_you.status board.plan.now.place board.plan.goals.doc board.plan.lanes board.plan.lanes.items board.plan.lanes.items.stage board.plan.lanes.items.step board.plan.lanes.items.set_by board.plan.lanes.items.waits_on board.plan.lanes.items.waits_on.ticket board.plan.lanes.items.waits_on.goal board.plan.lanes.items.seams board.plan.lanes.items.seams.ticket board.plan.lanes.items.seams.goal board.plan.lanes.items.seams.files board.plan.lanes.fix board.plan.lanes.short board.plan.lanes.place board.plan.lanes.stop_after board.plan.unplaced.ticket board.plan.unplaced.kind board.plan.unplaced.short board.plan.unplaced.title board.plan.goals.steps.waits_on.lane board.plan.goals.steps.waits_on.until board.machine.load board.machine.target board.machine.waiting board.tickets.phase_detail.ticket board.tickets.phase_detail.place board.tickets.phase_detail.batch board.tickets.phase_detail.gates board.tickets.gate_run board.tickets.gate_run.stage board.tickets.gate_run.elapsed_s board.tickets.gate_run.elapsed_s.stage board.tickets.gate_run.elapsed_s.run board.tickets.gate_run.progress board.tickets.gate_run.progress.done board.tickets.gate_run.progress.total board.tickets.gate_run.progress.unit board.tickets.gate_run.usual_s board.tickets.gate_run.train board.tickets.gate_batch board.backlog.phase board.backlog.phase_detail board.backlog.phase_detail.ticket board.backlog.phase_detail.why board.backlog.phase_detail.place board.backlog.phase_detail.batch board.backlog.phase_detail.gates board.backlog.stops board.backlog.answered_asks board.backlog.gate_run board.backlog.gate_run.stage board.backlog.gate_run.elapsed_s board.backlog.gate_run.elapsed_s.stage board.backlog.gate_run.elapsed_s.run board.backlog.gate_run.progress board.backlog.gate_run.progress.done board.backlog.gate_run.progress.total board.backlog.gate_run.progress.unit board.backlog.gate_run.usual_s board.backlog.gate_run.train board.backlog.gate_batch board.backlog.runs board.backlog.runs.stages board.backlog.runs.stages.name board.backlog.runs.stages.started_at board.backlog.runs.stages.ended_at board.backlog.runs.stages.result board.tickets.runs.stages.ended_at board.landed_hourly ";
     var lacked = std.mem.tokenizeScalar(u8, said.written(), ' ');
     while (lacked.next()) |path| {
         var allowed = std.mem.tokenizeScalar(u8, may_lack, ' ');
