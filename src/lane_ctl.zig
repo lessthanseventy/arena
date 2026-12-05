@@ -115,12 +115,12 @@ pub fn key(app: *App, k: []const u8) !bool {
             var cmd: [80]u8 = undefined;
             var back: [80]u8 = undefined;
             var said: [48]u8 = undefined;
-            const at = @min(spot.at, there.items.len + 1);
+            const at = @min(spot.at, (if (spot.fix) there.fix.len else there.items.len) + 1);
             const mark = if (spot.fix) " --fix" else "";
-            var tail: [24]u8 = undefined;
-            const put = if (spot.fix) mark else std.fmt.bufPrint(&tail, " --at {d}", .{at}) catch return true;
-            var tail_back: [24]u8 = undefined;
-            const put_back = if (spot.fix) mark else std.fmt.bufPrint(&tail_back, " --at {d}", .{spot.at}) catch return true;
+            var tail: [32]u8 = undefined;
+            const put = std.fmt.bufPrint(&tail, "{s} --at {d}", .{ mark, at }) catch return true;
+            var tail_back: [32]u8 = undefined;
+            const put_back = std.fmt.bufPrint(&tail_back, "{s} --at {d}", .{ mark, spot.at }) catch return true;
             const sent = try send(
                 app,
                 it.ticket,
@@ -129,7 +129,7 @@ pub fn key(app: *App, k: []const u8) !bool {
                 std.fmt.bufPrint(&said, "#{d} → {s}", .{ it.ticket, there.name() }) catch return true,
                 std.fmt.bufPrint(&back, "goal put {d} --in {d}{s}", .{ it.ticket, lane.goal, put_back }) catch return true,
             );
-            if (sent) view.setLanePick(.{ .lane = to, .index = pick.index });
+            if (sent) view.setLanePick(.{ .lane = to, .index = if (spot.fix) at else there.fix.len + at });
         } else {
             if (lane.fixes or lanes[to].fixes) return true;
             const want = lanes[to].place orelse return true;
@@ -218,14 +218,14 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
             const same = at.lane == pick.lane;
             const same_slot = same and at.fix == spot.fix;
             const slot_len = if (at.fix) there.fix.len else there.items.len;
-            const place = if (same_slot) @min(at.at, slot_len) else if (at.fix) 0 else @min(at.at, there.items.len + 1);
+            const place = @max(1, if (same_slot) @min(at.at, slot_len) else @min(at.at, slot_len + 1));
             if (same_slot and place == spot.at) return;
             var cmd: [80]u8 = undefined;
             var back: [80]u8 = undefined;
             var said: [48]u8 = undefined;
-            var tail: [24]u8 = undefined;
-            var tail_back: [24]u8 = undefined;
-            const back_tail = if (spot.fix) " --fix" else std.fmt.bufPrint(&tail_back, " --at {d}", .{spot.at}) catch return;
+            var tail: [32]u8 = undefined;
+            var tail_back: [32]u8 = undefined;
+            const back_tail = std.fmt.bufPrint(&tail_back, "{s} --at {d}", .{ if (spot.fix) " --fix" else "", spot.at }) catch return;
             const sent = if (same_slot)
                 try send(
                     app,
@@ -236,7 +236,7 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
                     std.fmt.bufPrint(&back, "goal move {d} --at {d}", .{ it.ticket, spot.at }) catch return,
                 )
             else blk: {
-                const put = if (at.fix) " --fix" else std.fmt.bufPrint(&tail, " --at {d}", .{place}) catch return;
+                const put = std.fmt.bufPrint(&tail, "{s} --at {d}", .{ if (at.fix) " --fix" else "", place }) catch return;
                 const words = if (same) (if (at.fix) "fix" else "plan") else there.name();
                 break :blk try send(
                     app,
@@ -249,7 +249,7 @@ pub fn drop(app: *App, from: sheets.LanePick, to: Drop) !void {
             };
             if (!sent) return;
             const fix_after = if (same and !at.fix and spot.fix) there.fix.len - 1 else there.fix.len;
-            const index = if (at.fix) (if (same_slot) place else there.fix.len + 1) else fix_after + place;
+            const index = if (at.fix) place else fix_after + place;
             view.setLanePick(.{ .lane = at.lane, .index = index });
         },
     }

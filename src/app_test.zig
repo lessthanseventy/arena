@@ -7321,11 +7321,15 @@ const lane_board =
 /// An app on Want's lanes board with the pick at lane `lane`, place `index`; `sent` takes what
 /// the keys send.
 fn lanesApp(app: *App, sent: std.Io.File, lane: usize, index: usize) !void {
+    try lanesAppOn(app, sent, lane_board, lane, index);
+}
+
+fn lanesAppOn(app: *App, sent: std.Io.File, board: []const u8, lane: usize, index: usize) !void {
     app.* = .{ .gpa = std.testing.allocator, .io = std.testing.io, .tmux_in = sent };
     app.term_w = 140;
     app.view_w = 140;
     app.view_h = 40;
-    app.board = try tickets.Board.parse(std.testing.allocator, lane_board);
+    app.board = try tickets.Board.parse(std.testing.allocator, board);
     app.home = .{ .focus = .plan, .tab = .want };
     app.home.?.setLanePick(.{ .lane = lane, .index = index });
 }
@@ -7353,7 +7357,7 @@ test "J and K on a lane's card move it down and up its plan items through goal m
 test "H and L on a card put it in the lane beside at the same place, and a fix item stays a fix" {
     try sentLane("L", 1, 2, "babylon goal put 2873 --in 10 --at 1");
     try sentLane("H", 2, 1, "babylon goal put 2840 --in 20 --at 1");
-    try sentLane("L", 1, 1, "babylon goal put 2903 --in 10 --fix");
+    try sentLane("L", 1, 1, "babylon goal put 2903 --in 10 --fix --at 1");
 }
 
 test "H and L on a lane's head move the lane through goal order, and the fixes lane stays first" {
@@ -7412,7 +7416,7 @@ fn droppedLane(from: sheets.LanePick, to: lane_ctl.Drop, want: []const u8) !void
 test "a card dropped on another place of its lane, on another lane or on a fix slot sends one command" {
     try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 1, .at = 3, .fix = false } }, "babylon goal move 2873 --at 3");
     try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 2, .at = 2, .fix = false } }, "babylon goal put 2873 --in 10 --at 2");
-    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 2, .at = 1, .fix = true } }, "babylon goal put 2873 --in 10 --fix");
+    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 2, .at = 1, .fix = true } }, "babylon goal put 2873 --in 10 --fix --at 1");
 }
 
 test "a head dropped over another lane sends goal order, and a card dropped where it was sends nothing" {
@@ -7431,8 +7435,56 @@ test "a head dropped over another lane sends goal order, and a card dropped wher
 }
 
 test "a card dropped on its own lane's other slot sends goal put, so it changes slot" {
-    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 1, .at = 1, .fix = true } }, "babylon goal put 2873 --in 20 --fix");
+    try droppedLane(.{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 1, .at = 1, .fix = true } }, "babylon goal put 2873 --in 20 --fix --at 1");
     try droppedLane(.{ .lane = 1, .index = 1 }, .{ .card = .{ .lane = 1, .at = 2, .fix = false } }, "babylon goal put 2903 --in 20 --at 2");
+}
+
+const two_fixes_board =
+    \\{"tickets":[],"projects":[{"name":"Ficciones","repos":["arena"],"flow":"lanes"}],"plan":{"now":[],"goals":[],"lanes":[
+    \\{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"items":[],"fix":[]},
+    \\{"goal":20,"short":"swimlanes","title":"swimlanes","place":1,"landed":0,"total":4,
+    \\ "fix":[{"ticket":2903,"repo":"arena","short":"a fix","role":"fix"}],
+    \\ "items":[{"ticket":2873,"repo":"arena","short":"model","role":"build"},
+    \\ {"ticket":2875,"repo":"arena","short":"planning","role":"prepare"}]},
+    \\{"goal":10,"short":"nested","title":"nested","place":2,"landed":0,"total":3,
+    \\ "fix":[{"ticket":2841,"repo":"arena","short":"one","role":"fix"},{"ticket":2842,"repo":"arena","short":"two","role":"fix"}],
+    \\ "items":[{"ticket":2840,"repo":"arena","short":"tree","role":"build"}]}]}}
+;
+
+test "a card dropped on a fix slot lands at the place it was held over, and u puts it back where it was" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesAppOn(&app, sent, two_fixes_board, 1, 2);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    var got: [4096]u8 = undefined;
+    try lane_ctl.drop(&app, .{ .lane = 1, .index = 2 }, .{ .card = .{ .lane = 2, .at = 1, .fix = true } });
+    try expectSent(sent, &got, "babylon goal put 2873 --in 10 --fix --at 1");
+    try std.testing.expectEqual(@as(usize, 1), app.home.?.lanePick().index);
+    try plan_ctl.planKey(&app, "u");
+    try expectSent(sent, &got, "babylon goal put 2873 --in 20 --at 1");
+}
+
+test "a fix card moved to a lane that has two fixes goes to its place there, and u puts it back at its own" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sent = try tmp.dir.createFile(std.testing.io, "tmux", .{ .read = true });
+    defer sent.close(std.testing.io);
+    var app: App = undefined;
+    try lanesAppOn(&app, sent, two_fixes_board, 1, 1);
+    defer app.pending.deinit(std.testing.allocator);
+    defer app.clearReportSaid();
+    defer app.board.?.deinit();
+    var got: [4096]u8 = undefined;
+    try lane_ctl.drop(&app, .{ .lane = 1, .index = 1 }, .{ .card = .{ .lane = 2, .at = 2, .fix = true } });
+    try expectSent(sent, &got, "babylon goal put 2903 --in 10 --fix --at 2");
+    try std.testing.expectEqual(@as(usize, 2), app.home.?.lanePick().index);
+    try plan_ctl.planKey(&app, "u");
+    try expectSent(sent, &got, "babylon goal put 2903 --in 20 --fix --at 1");
 }
 
 test "a card held and let go over another lane's cell goes through dragTo and lanesDrop to goal put" {
