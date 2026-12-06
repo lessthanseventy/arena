@@ -3880,10 +3880,14 @@ test "] and [ go to Making's needs you line too, from wherever the pick is, and 
         app.roles = @import("parts.zig").roles();
         app.board = try tickets.Board.parse(std.testing.allocator, try needsBoard(&buf, 3));
         defer app.board.?.deinit();
-        app.home = .{ .focus = .plan, .tab = .made };
+        app.home = .{ .focus = .plan, .tab = .making };
+        app.toMove();
+        try plan_ctl.planKey(&app, "\r");
+        var sheet: sheets.Sheet = undefined;
+        try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
+        try std.testing.expectEqual(sheets.Kind.need, sheet.picked(app.home.?.plan_pick).?.kind);
         try plan_ctl.planKey(&app, key);
         try std.testing.expectEqual(tabs.Tab.making, app.home.?.tab);
-        var sheet: sheets.Sheet = undefined;
         try std.testing.expect(plan_ctl.planSheet(&app, &sheet));
         const row = sheet.picked(app.home.?.plan_pick).?.*;
         try std.testing.expectEqual(sheets.Kind.line, row.kind);
