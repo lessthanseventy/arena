@@ -1312,6 +1312,8 @@ pub const Board = struct {
     /// the head says.
     restart: ?[]const u8 = null,
     repo_states: []const RepoState = &.{},
+    /// Babylon's number for the file's content, none when it sends none.
+    rev: ?i64 = null,
 
     /// A JSON null is taken out, so the field it was in takes its default: babylon sending null
     /// for a text it meant empty must not lose the whole board.
@@ -1339,6 +1341,10 @@ pub const Board = struct {
         var tree = try std.json.parseFromSlice(std.json.Value, gpa, text, .{});
         defer tree.deinit();
         dropNulls(&tree.value);
+        const rev: ?i64 = if (tree.value == .object) switch (tree.value.object.get("rev") orelse .null) {
+            .integer => |n| n,
+            else => null,
+        } else null;
         const clean = try std.json.Stringify.valueAlloc(gpa, tree.value, .{});
         defer gpa.free(clean);
         var parsed = try std.json.parseFromSlice(File, gpa, clean, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
@@ -1580,7 +1586,7 @@ pub const Board = struct {
                 if (card.id == id and card.proposal == null) card.proposal = proposal.*;
             };
         }
-        var b: Board = .{ .parsed = parsed, .restart = restart, .repo_states = states.items };
+        var b: Board = .{ .parsed = parsed, .restart = restart, .repo_states = states.items, .rev = rev };
         b.names = try b.findRepos(arena);
         b.lane_names = try b.findLanes(arena);
         return b;

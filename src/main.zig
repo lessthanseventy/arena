@@ -233,6 +233,21 @@ const BoardFile = struct {
         try plan_ctl.setBoard(app, text);
     }
 
+    /// Writes the `rev` of the board just drawn to `drawn` beside the board, once per rev, for
+    /// babylon to read; a board with no `rev` writes nothing.
+    fn noteDrawn(app: *App, last: *?i64) void {
+        const rev = (app.board orelse return).rev orelse return;
+        if (last.* == rev) return;
+        const dir_path = app.board_dir orelse return;
+        var dir = std.Io.Dir.cwd().openDir(app.io, dir_path, .{}) catch return;
+        defer dir.close(app.io);
+        var buf: [24]u8 = undefined;
+        const text = std.fmt.bufPrint(&buf, "{d}", .{rev}) catch return;
+        dir.writeFile(app.io, .{ .sub_path = "drawn.tmp", .data = text }) catch return;
+        dir.rename("drawn.tmp", dir, "drawn", app.io) catch return;
+        last.* = rev;
+    }
+
     /// The detail of the card the board shows, once babylon has written it beside the board.
     /// Each detail asked for is taken in, the open card's read: none is left beside the board,
     /// whichever way its box closed, one written after it closed too.
@@ -560,6 +575,33 @@ test "two asks for one ticket's detail write to part files of their own" {
     try std.testing.expect(std.mem.indexOf(u8, first, try std.fmt.bufPrint(&want, "'{s}.1.part'", .{target})) != null);
     try std.testing.expect(std.mem.indexOf(u8, second, try std.fmt.bufPrint(&want, "'{s}.2.part'", .{target})) != null);
     try std.testing.expect(std.mem.indexOf(u8, second, try std.fmt.bufPrint(&want, "'{s}.1.part'", .{target})) == null);
+}
+
+test "a board read and drawn leaves its rev in drawn, written once, and a board with no rev leaves none" {
+    const io = std.testing.io;
+    const dir = "arena-test-drawn-3449";
+    const cwd = std.Io.Dir.cwd();
+    try cwd.createDirPath(io, dir);
+    defer cwd.deleteTree(io, dir) catch {};
+    var app: App = .{ .gpa = std.testing.allocator, .io = io, .tmux_in = undefined, .board_dir = dir };
+    var last: ?i64 = null;
+
+    app.board = try @import("board.zig").Board.parse(std.testing.allocator, "{\"tickets\":[]}");
+    BoardFile.noteDrawn(&app, &last);
+    try std.testing.expectError(error.FileNotFound, cwd.access(io, dir ++ "/drawn", .{}));
+    app.board.?.deinit();
+
+    app.board = try @import("board.zig").Board.parse(std.testing.allocator, "{\"rev\":1700,\"tickets\":[]}");
+    defer app.board.?.deinit();
+    BoardFile.noteDrawn(&app, &last);
+    const text = try cwd.readFileAlloc(io, dir ++ "/drawn", std.testing.allocator, .limited(64));
+    defer std.testing.allocator.free(text);
+    try std.testing.expectEqualStrings("1700", text);
+    try std.testing.expectEqual(@as(?i64, 1700), last);
+
+    try cwd.deleteFile(io, dir ++ "/drawn");
+    BoardFile.noteDrawn(&app, &last);
+    try std.testing.expectError(error.FileNotFound, cwd.access(io, dir ++ "/drawn", .{}));
 }
 
 test "a refusal is looked for only when a refused file lies beside the board" {
@@ -1068,6 +1110,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
     var buf: [65536]u8 = undefined;
     var last_spin: i64 = 0;
     var last_frame: i64 = 0;
+    var drawn_rev: ?i64 = null;
     var theme_checked: i64 = -theme_check_ms;
     var listed_at: i64 = 0;
     const babylon_port: u16 = if (init.environ_map.get("BABYLON_PORT")) |p| std.fmt.parseInt(u16, p, 10) catch 4050 else 4050;
@@ -1190,6 +1233,7 @@ fn attached(init: std.process.Init, argv: []const []const u8, tty: std.Io.File, 
             try frame.writer.writeAll("\x1b[?2026l");
             try tty.writeStreamingAll(io, frame.written());
             if (whole) app.flightsDrawn();
+            if (what == .all) BoardFile.noteDrawn(&app, &drawn_rev);
         }
         if (app.listed and app.out.items.len > 0) app.dirty = true;
 
