@@ -1862,24 +1862,25 @@ pub const Board = struct {
         return null;
     }
 
-    /// What babylon says the plan is, when its file says one.
-    /// The state of the whole-stack review of the stack of epic `epic`: its PR's check named
-    /// `review` with no step (none yet: waiting; pending: reviewing; green: approved; red, or the PR
-    /// asking for changes: changes). A stack with no PR is waiting.
+    /// The state of the whole-stack review of the stack of epic `epic`: its open PR's check named
+    /// `review` with no step (none yet, or waived: waiting; pending: reviewing; green: approved;
+    /// red: changes). Not the PR's `changes_requested`: babylon sets that for any step's send-back,
+    /// its own review's or its gate's too. A merged PR is an earlier stack's. No PR: waiting.
     pub fn ride(b: *const Board, epic: u32) RideState {
         for (b.parsed.value.prs) |pr| {
-            if (pr.epic_id != epic) continue;
-            if (std.mem.eql(u8, pr.state, "changes_requested")) return .changes;
+            if (pr.epic_id != epic or std.mem.eql(u8, pr.state, "merged")) continue;
             for (pr.checks) |c| {
                 if (c.step != null or !std.mem.eql(u8, c.name, "review")) continue;
                 if (std.mem.eql(u8, c.status, "green")) return .approved;
                 if (std.mem.eql(u8, c.status, "red")) return .changes;
-                return .reviewing;
+                if (std.mem.eql(u8, c.status, "pending")) return .reviewing;
+                return .waiting;
             }
         }
         return .waiting;
     }
 
+    /// What babylon says the plan is, when its file says one.
     pub fn plan(b: *const Board) ?*const Plan {
         return if (b.parsed.value.plan) |*p| p else null;
     }
