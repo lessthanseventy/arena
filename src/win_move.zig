@@ -114,12 +114,12 @@ fn isSendBack(need: tickets.Need) bool {
     return std.mem.eql(u8, need.kind, "sendback") or std.mem.eql(u8, need.kind, "sent_back");
 }
 
-/// The item of Your move that `need` (the `at`th of babylon's) is, for the feed's actions.
+/// The item of Your move that `need` (the `at`th of babylon's) is, for `act`.
 pub fn itemOf(need: tickets.Need, at: usize, step: ?usize) feed.Item {
     return .{ .ticket = need.ticket, .need = at, .step = step };
 }
 
-/// A key on a Your move row: an action babylon gives the item, as on the feed, before the
+/// A key on a Your move row: an action babylon gives the item, through `act`, before the
 /// plan's own keys. Whether the key was one.
 pub fn answer(app: *App, row: *const sheets.Row, pressed: []const u8) !bool {
     const need = app.board.?.needsYou()[row.item];
@@ -171,6 +171,8 @@ pub fn press(app: *App, i: u8) !void {
     _ = try act(app, itemOf(need, at, null), need.actions[i].key);
 }
 
+/// `key` on Your move item `item` (or one of its checks): babylon's action on that key, or
+/// arena's own (open a doc or diff, run a check, go to a pane). Whether the key was one.
 pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
     const b = if (app.board) |*b| b else return false;
     const named: []const u8 = if (std.mem.eql(u8, key, "\r")) "⏎" else key;
