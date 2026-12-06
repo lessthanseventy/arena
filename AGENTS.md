@@ -32,7 +32,7 @@ main's behaviour, so the change cannot take it away unseen.
 
 ## What review keeps sending back
 
-Three findings send most arena tickets back. Check each one before `submit_ticket`.
+Four findings send most arena tickets back. Check each one before `submit_ticket`.
 
 **Design: the principles, as arena breaks them.** Before you submit a change to what arena draws, a
 key or a click, check it against these four rules:
@@ -56,3 +56,11 @@ Test the odd case in that shape: a parent with its own step, an ask on a plan ti
 fails when the change is taken out. Take it out once, run the test, see it red. Look for text only
 the new drawing shows, and look inside its pane with `rowWith`. `anyRow` and a search of the whole
 frame also match the same word drawn somewhere else, such as a folded summary or another big run.
+
+**draw_making.zig: a size is read from what draws it, never worked out by hand.** Making's widths,
+thresholds and trees went wrong where the builder supplied a number or a shape instead of taking it
+from the real path, and the test agreed because it was given the same made-up thing:
+- a column's width is the cells its drawing takes, not the letters of its text;
+- a width threshold is tested from a whole screen through `draw_tabs.makingLayout` at the width the
+  ticket names and one cell under it, not only by handing `layout()` an inner width you subtracted;
+- goals are tested three levels deep (a top goal, a child with its own step, the child's split).
