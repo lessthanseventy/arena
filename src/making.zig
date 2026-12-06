@@ -2098,7 +2098,7 @@ test "the reviewed list gives a together stack one gate place, its first step's,
         \\{"tickets":[
         \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":4,"batch":1}},
         \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":5,"batch":1}}
-        \\],"plan":{"now":[],"next":[],"ideas":[],
+        \\],"plan":{"now":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}],"next":[],"ideas":[],
         \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":2,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}]}]}}
     ;
     var b = try tickets.Board.parse(std.testing.allocator, json);
@@ -2106,13 +2106,13 @@ test "the reviewed list gives a together stack one gate place, its first step's,
     var found: Found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqual(@as(usize, 2), found.n);
-    try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 0 of 0 in", found.items[0].head);
+    try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 2 of 2 in", found.items[0].head);
     try std.testing.expect(std.mem.indexOf(u8, found.items[0].why, "4") != null);
     one_gate_place = true;
     defer one_gate_place = false;
     found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);
-    try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 0 of 0 in \u{b7} gate 4 \u{b7} whole-stack review, then gate", found.items[0].head);
+    try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 2 of 2 in \u{b7} gate 4 \u{b7} whole-stack review, then gate", found.items[0].head);
     for (found.items[0..found.n]) |e| try std.testing.expect(std.mem.indexOfAny(u8, e.why, "45") == null and std.mem.indexOf(u8, e.why, "batch") == null);
     // on building no box is drawn, so the stack's queued steps keep their own place there
     var mixed = try tickets.Board.parse(std.testing.allocator, stack_board);
