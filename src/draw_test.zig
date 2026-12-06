@@ -5172,6 +5172,7 @@ test "Making's head says how many are in flight and never auto started, which th
     defer shot.app.grab.deinit(std.testing.allocator);
     try std.testing.expect(anyRow(&shot.grid, "2 in flight") != null);
     try std.testing.expect(anyRow(&shot.grid, "auto started") == null);
+}
 
 test "a goal or stack head shows the time since its earliest start, fixed in width, and none for a goal not started" {
     const json = try std.mem.replaceOwned(u8, std.testing.allocator, stack_goals, "\"short\":\"the stack\",", "\"short\":\"the stack\",\"started_at\":\"2026-11-23T04:10:00Z\",");

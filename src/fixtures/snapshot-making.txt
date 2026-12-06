@@ -14,16 +14,16 @@
  ││  babylon loose ends                                                                                        ││  waiting                                                                        0 ││
  │╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯╰───────────────────────────────────────────────────────────────────────────────────╯│
  │╭─ everything · 24 ───────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮╭─ review · #1141 ───────────────────────────────────────────╮│
- ││ ▸ ◆ The orchestrator's drawer has a foot of 3–6 suggestions it…   ━──── 1/3 ││The orchestrator's suggest tool: 1–6 suggestions    ││                                                            ││
+ ││ ▸ ◆ The orchestrator's drawer has a foot of 3–6…                  ━──── 1/3 ││The orchestrator's suggest tool: 1–6 suggestions    ││                                                            ││
  ││     1 waiting on #1142                                                      ││it writes after each turn, carried in board.json    ││                                                            ││
  ││                                                                             ││                                                    ││                                                            ││
- ││ ▸ ◆ Doing and Planning: Plan splits into a Doing screen (what's… ━━─── 5/10 ││stage    done · med · filed now                     ││                                                            ││
+ ││ ▸ ◆ Doing and Planning: Plan splits into a Doing screen…         ━━─── 5/10 ││stage    done · med · filed now                     ││                                                            ││
  ││     5 waiting on #1117                                                      ││                                                    ││                                                            ││
  ││                                                                             ││                                                    ││                                                            ││
  ││ ▸ ▣ #1441 stacks first-class                                        ◐◒○ 0/3 ││                                                    ││                                                            ││
  ││     1 building · 1 reviewed · 1 waiting on #1443                            ││                                                    ││                                                            ││
  ││                                                                             ││                                                    ││                                                            ││
- ││ ▸ ▣ #1600 whole ride                                               ●◐◒◒ 1/4 ││                                                    ││                                                            ││
+ ││ ▸ ▣ #1600 whole ride                                           now ●◐◒◒ 1/4 ││                                                    ││                                                            ││
  ││     1 waiting on #1603                                                      ││                                                    ││                                                            ││
  ││                                                                             ││                                                    ││                                                            ││
  ││ ▸ ◇ arena loose ends                                                        ││                                                    ││                                                            ││
