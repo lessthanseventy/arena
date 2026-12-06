@@ -153,6 +153,10 @@ pub const Entry = struct {
 
 pub const no_goal = std.math.maxInt(u16);
 
+/// Whether the reviewed list gives a together stack one gate place on its box, its first step's,
+/// and none on its steps. Off until the stack's last step turns it on.
+pub var one_gate_place = false;
+
 const no_start = std.math.maxInt(i64);
 
 pub const Found = struct {
@@ -902,7 +906,14 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
             } else {
                 const count = tickets.stackCount(given, given.goals[gi]);
                 e.group = epic;
-                e.head = headFor(out, "{s}{s}stack #{d} \u{b7} {d} of {d} in", .{ repo, sep, epic, count.submitted, count.open });
+                var first_place: ?u32 = null;
+                for (out.items[from..out.n]) |o| if (cardOf(b, o.ticket)) |other| if (togetherOf(given, other) == gi) if (other.phase_detail) |d| if (d.place) |p| {
+                    first_place = @min(first_place orelse p, p);
+                };
+                if (one_gate_place and first_place != null)
+                    e.head = headFor(out, "{s}{s}stack #{d} \u{b7} {d} of {d} in \u{b7} gate {d} \u{b7} whole-stack review, then gate", .{ repo, sep, epic, count.submitted, count.open, first_place.? })
+                else
+                    e.head = headFor(out, "{s}{s}stack #{d} \u{b7} {d} of {d} in", .{ repo, sep, epic, count.submitted, count.open });
             }
             continue;
         }
@@ -1216,6 +1227,8 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
         w.print("waits on its stack \u{b7} {d} of {d} in", .{ count.submitted, count.open }) catch {};
     } else if (eql(u8, phase, "gate_queue") and card.blocked_by.len > 0) {
         w.writeAll(blockWords(b, card, &blocker)) catch {};
+    } else if (eql(u8, phase, "gate_queue") and one_gate_place and if (b.plan()) |given| togetherOf(given, card) != null else false) {
+        // the stack's box says the one place
     } else if (eql(u8, phase, "gate_queue")) {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
         if (detail.batch) |n| w.print("{s}batch {d}", .{ if (w.buffered().len > 0) " \u{b7} " else "", n }) catch {};
@@ -2075,6 +2088,29 @@ test "a stack with a step building and two reviewed is one entry on building and
     found = .{};
     collect(&b, .{}, 0, .where, where_up_next, &found);
     try std.testing.expect(!found.open);
+}
+
+test "the reviewed list gives a together stack one gate place, its first step's, on its box and none on its steps" {
+    const json =
+        \\{"tickets":[
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":4,"batch":1}},
+        \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":5,"batch":1}}
+        \\],"plan":{"now":[],"next":[],"ideas":[],
+        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":2,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}]}]}}
+    ;
+    var b = try tickets.Board.parse(std.testing.allocator, json);
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 0 of 0 in", found.items[0].head);
+    try std.testing.expect(std.mem.indexOf(u8, found.items[0].why, "4") != null);
+    one_gate_place = true;
+    defer one_gate_place = false;
+    found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 0 of 0 in \u{b7} gate 4 \u{b7} whole-stack review, then gate", found.items[0].head);
+    for (found.items[0..found.n]) |e| try std.testing.expect(std.mem.indexOfAny(u8, e.why, "45") == null and std.mem.indexOf(u8, e.why, "batch") == null);
 }
 
 test "a stack is listed once on its line whatever order its cards come in, a landed step's card last" {
