@@ -594,7 +594,7 @@ fn stageWords(given: *const @import("board.zig").Plan, found: *const making.Foun
     for (found.slice()) |e| listed += @intFromBool(e.goal == goal and !e.elsewhere);
     var w: Writer = .fixed(buf);
     w.print("{d} {s}", .{ listed, found.stage }) catch {};
-    var rest: [80]u8 = undefined;
+    var rest: [160]u8 = undefined;
     const more = doing(given, given.goals[goal], found.stage, &rest);
     if (more.len > 0) w.print(" \u{b7} {s}", .{more}) catch {};
     return w.buffered();
