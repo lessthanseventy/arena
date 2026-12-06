@@ -1,54 +1,21 @@
-//! The drawer's top pane: a tab strip over a fixed slot of rows, above the orchestrator's chat.
-//! The pulse is its first tab, what the orchestrator did; Your move, which stood there before,
-//! is the second. Another tab is one more entry of `Tab` and a branch of `body`.
+//! The drawer's top pane: a strip over a fixed slot of rows, above the orchestrator's chat. The
+//! slot is the pulse, what the orchestrator did.
 const std = @import("std");
 const keys = @import("keys.zig");
 const tickets = @import("board.zig");
-const feed = @import("feed.zig");
 const app_mod = @import("app.zig");
 const draw = @import("draw.zig");
-const win_feed = @import("win_feed.zig");
-const plan_ctl = @import("plan_ctl.zig");
 const App = app_mod.App;
 const anyKey = app_mod.anyKey;
 const Writer = std.Io.Writer;
 const cellCount = draw.cellCount;
 
-pub const Tab = enum {
-    pulse,
-    move,
-
-    fn label(t: Tab) []const u8 {
-        return @tagName(t);
-    }
-};
-
-/// Whether Your move is a tab: it is where the drawer holds it, not where Plan's workbench does.
-pub fn hasMove(app: *const App) bool {
-    return !(plan_ctl.planShown(app) and app.workbench());
-}
-
-/// The tabs of the strip now, in order.
-fn tabsOf(app: *const App, out: *[tab_count]Tab) []const Tab {
-    var n: usize = 0;
-    for (std.enums.values(Tab)) |t| if (t != .move or hasMove(app)) {
-        out[n] = t;
-        n += 1;
-    };
-    return out[0..n];
-}
-
-const tab_count = std.enums.values(Tab).len;
-
-/// The tab shown: the one picked, or the pulse when the picked one is not there.
-pub fn current(app: *const App) Tab {
-    return if (app.top_tab == .move and !hasMove(app)) .pulse else app.top_tab;
-}
+const strip_label = "pulse";
 
 const strip_rows = 1;
 const rule_rows = 1;
 
-/// The screen row, from the column's top edge, of the feed's first line.
+/// The screen row, from the column's top edge, of the slot's first line.
 pub const feed_y = 1 + strip_rows;
 
 /// The rows the chat never gives up to the top pane.
@@ -57,12 +24,10 @@ pub const keep_chat = 6;
 /// How far one step of the wheel scrolls the pulse.
 const wheel_rows = 3;
 
-/// The slot's rows: 6, 3 at half a screen, more only for Your move when it needs them, and never
-/// so many that the chat has less than `keep_chat`.
+/// The slot's rows: 6, 3 at half a screen, and never so many that the chat has less than
+/// `keep_chat`.
 pub fn slot(app: *const App) u16 {
-    var rows: usize = if (app.halfHome()) 3 else 6;
-    var f: feed.Feed = undefined;
-    if (hasMove(app) and app.feedBuilt(&f)) rows = @max(rows, f.height());
+    const rows: usize = if (app.halfHome()) 3 else 6;
     return @intCast(@min(rows, app.view_h -| 1 -| 1 -| strip_rows -| rule_rows -| keep_chat));
 }
 
@@ -71,12 +36,6 @@ pub fn slot(app: *const App) u16 {
 pub fn height(app: *const App) u16 {
     if (!app.topShown()) return 1;
     return 1 + strip_rows + slot(app) + rule_rows;
-}
-
-/// The line of the feed that screen row `y` is, when it is in the slot.
-pub fn feedLine(app: *const App, y: u16) ?usize {
-    if (y < feed_y or y >= feed_y + slot(app)) return null;
-    return y - feed_y;
 }
 
 const row_max = 64;
@@ -168,18 +127,15 @@ fn clock(buf: *[5]u8, app: *const App, at: i64) []const u8 {
 
 /// What the top pane draws its slot from.
 pub const Body = struct {
-    feed: ?*const feed.Feed = null,
     pulse: ?*const Pulse = null,
 };
 
-/// What the column's slot draws as text, recorded for the frame's grab: each pulse line, and the
-/// feed's lines that are one run of text, at the cells `paint` puts them in, so a `#N` in either
-/// is a target.
+/// What the column's slot draws as text, recorded for the frame's grab: each pulse line, at the
+/// cells `paint` puts it in, so a `#N` in it is a target.
 pub fn record(app: *App, left: u16) !void {
     if (!app.topShown() or app.view_w < 6) return;
-    var f: feed.Feed = undefined;
     var p: Pulse = undefined;
-    const body = bodyOf(app, &f, &p);
+    const body = bodyOf(app, &p);
     const rows = slot(app);
     app.grab.pane(.{ .x = left + 1, .y = feed_y, .w = app.view_w - 2, .h = rows });
     const inner: usize = app.view_w - 2;
@@ -187,18 +143,11 @@ pub fn record(app: *App, left: u16) !void {
         const y: u16 = @intCast(line + feed_y);
         var full: [512]u8 = undefined;
         var cut: [512]u8 = undefined;
-        if (body.pulse) |pulse| {
-            const at = app.pulse_top + line;
-            if (at >= pulse.n) break;
-            const text = draw.clipMark(&cut, pulseSaid(&full, app, pulse.rows[at]), inner -| 2);
-            try app.grab.row(app.gpa, left + 2, y, text, null);
-        } else if (body.feed) |feed_| {
-            if (line >= feed_.count()) break;
-            const start = win_feed.textStart(app, feed_, line) orelse continue;
-            if (start + 1 >= inner) continue;
-            const text = draw.clipMark(&cut, feed_.line(line).text, inner - start - 1);
-            try app.grab.row(app.gpa, left + 1 + @as(u16, @intCast(start)), y, text, null);
-        }
+        const pulse = body.pulse orelse break;
+        const at = app.pulse_top + line;
+        if (at >= pulse.n) break;
+        const text = draw.clipMark(&cut, pulseSaid(&full, app, pulse.rows[at]), inner -| 2);
+        try app.grab.row(app.gpa, left + 2, y, text, null);
     }
 }
 
@@ -212,12 +161,9 @@ fn pulseSaid(buf: []u8, app: *const App, r: Row) []const u8 {
 }
 
 /// The body of the tab shown, built once for the column.
-pub fn bodyOf(app: *const App, f: *feed.Feed, p: *Pulse) Body {
-    if (current(app) == .pulse) {
-        pulseOf(app, p);
-        return .{ .pulse = p };
-    }
-    return .{ .feed = if (app.feedOf(f)) f else null };
+pub fn bodyOf(app: *const App, p: *Pulse) Body {
+    pulseOf(app, p);
+    return .{ .pulse = p };
 }
 
 /// Row `row` of the top pane, `inner` cells wide: 0 is the strip, then the slot, then the rule.
@@ -230,25 +176,8 @@ pub fn paint(app: *const App, w: *Writer, pen: *draw.Pen, body: Body, row: usize
         return;
     }
     if (body.pulse) |p| return paintPulse(app, w, pen, p, row - 1, inner);
-    if (body.feed) |f| if (row - 1 < f.count()) return win_feed.feedRow(app, w, pen, f, row - 1, inner);
     try pen.set(w, draw.onPanel(app, .{}), null);
     for (0..inner) |_| try w.writeAll(" ");
-}
-
-/// A tab's cells in the strip: its name with a cell either side.
-fn tabCells(t: Tab) usize {
-    return t.label().len + 2;
-}
-
-/// The tab of the strip's cell `x`, counted from the column's first inside cell.
-fn tabAt(app: *const App, x: usize) ?Tab {
-    var buf: [tab_count]Tab = undefined;
-    var at: usize = 1;
-    for (tabsOf(app, &buf)) |t| {
-        if (x >= at and x < at + tabCells(t)) return t;
-        at += tabCells(t);
-    }
-    return null;
 }
 
 fn paintStrip(app: *const App, w: *Writer, pen: *draw.Pen, inner: u16) !void {
@@ -257,19 +186,10 @@ fn paintStrip(app: *const App, w: *Writer, pen: *draw.Pen, inner: u16) !void {
     bold.flags.bold = true;
     try pen.set(w, draw.onPanel(app, .{}), null);
     try w.writeAll(" ");
-    var cells: usize = 1;
-    var buf: [tab_count]Tab = undefined;
-    const tabs = tabsOf(app, &buf);
-    for (tabs) |t| {
-        const on = tabs.len > 1 and t == current(app);
-        try pen.set(w, draw.onPanel(app, if (on) bold else dim), null);
-        try w.writeAll(" ");
-        try w.writeAll(t.label());
-        try w.writeAll(" ");
-        cells += tabCells(t);
-    }
+    try pen.set(w, draw.onPanel(app, dim), null);
+    try w.writeAll(" " ++ strip_label ++ " ");
     try pen.set(w, draw.onPanel(app, .{}), null);
-    for (0..@as(usize, inner) -| cells) |_| try w.writeAll(" ");
+    for (0..@as(usize, inner) -| (1 + strip_label.len + 2)) |_| try w.writeAll(" ");
 }
 
 fn paintPulse(app: *const App, w: *Writer, pen: *draw.Pen, p: *const Pulse, line: usize, inner: u16) !void {
@@ -292,7 +212,7 @@ fn paintPulse(app: *const App, w: *Writer, pen: *draw.Pen, p: *const Pulse, line
         std.fmt.bufPrint(&full, "{s} {s}", .{ clock(&time, app, r.at), r.what }) catch full[0..0];
     var cut_buf: [512]u8 = undefined;
     const text = draw.clipMark(&cut_buf, said, @as(usize, inner) -| 1);
-    const lit = app.feedFocused() and at == app.pulse_pick;
+    const lit = app.columnKeys() and at == app.pulse_pick;
     const quiet = if (lit) draw.chip(app) else dim;
     const loud: @TypeOf(quiet) = if (lit) draw.chip(app) else .{};
     try pen.set(w, draw.onPanel(app, .{}), null);
@@ -311,23 +231,10 @@ fn paintPulse(app: *const App, w: *Writer, pen: *draw.Pen, p: *const Pulse, line
     for (0..@as(usize, inner) -| (1 + cellCount(text))) |_| try w.writeAll(" ");
 }
 
-/// The strip's next tab, or the last's successor wrapping.
-fn step(app: *App, by: isize) void {
-    var buf: [tab_count]Tab = undefined;
-    const tabs = tabsOf(app, &buf);
-    const now: isize = @intCast(std.mem.indexOfScalar(Tab, tabs, current(app)).?);
-    app.top_tab = tabs[@intCast(@mod(now + by, @as(isize, @intCast(tabs.len))))];
-    app.dirty = true;
-}
-
-/// A key on the top pane, while the drawer has the keys in normal mode: `tab` and `shift+tab`
-/// change tab; on the pulse, `j` `k` move the pick and `⏎` or `space` open its ticket's card.
-/// Whether the key was its own.
+/// A key on the top pane, while the drawer has the keys in normal mode: `j` `k` move the pulse's
+/// pick and `⏎` or `space` open its ticket's card. Whether the key was its own.
 pub fn press(app: *App, key: []const u8) !bool {
     if (!app.topShown()) return false;
-    if (anyKey(key, &.{"\t"})) return stepped(app, 1);
-    if (anyKey(key, &.{"\x1b[Z"})) return stepped(app, -1);
-    if (current(app) != .pulse) return false;
     var p: Pulse = undefined;
     pulseOf(app, &p);
     if (p.n == 0) return false;
@@ -341,11 +248,6 @@ pub fn press(app: *App, key: []const u8) !bool {
     } else return false;
     follow(app, p.n);
     app.dirty = true;
-    return true;
-}
-
-fn stepped(app: *App, by: isize) bool {
-    step(app, by);
     return true;
 }
 
@@ -363,9 +265,8 @@ fn open(app: *App, row: Row) !void {
     _ = try app.openDetail(id);
 }
 
-/// The mouse on the top pane: a click on a tab changes it, one on a pulse row picks it and opens
-/// its ticket's card, the wheel over the pulse scrolls it. Whether the mouse was its own; Your
-/// move's rows are the feed's.
+/// The mouse on the top pane: a click on a pulse row picks it and opens its ticket's card, the
+/// wheel over the pulse scrolls it. Whether the mouse was its own.
 pub fn mouse(app: *App, m: keys.Mouse) !bool {
     if (!app.sided() or !app.topShown() or m.y < 1) return false;
     const left = app.term_w - app.view_w;
@@ -374,7 +275,7 @@ pub fn mouse(app: *App, m: keys.Mouse) !bool {
     if (y > strip_rows + slot(app)) return false;
     var p: Pulse = undefined;
     if (m.wheel()) {
-        if (current(app) != .pulse or m.sideways()) return false;
+        if (m.sideways()) return false;
         pulseOf(app, &p);
         const room: usize = slot(app);
         if (m.code & 1 == 0) app.pulse_top -|= wheel_rows else app.pulse_top += wheel_rows;
@@ -384,14 +285,7 @@ pub fn mouse(app: *App, m: keys.Mouse) !bool {
     }
     if (!m.leftPress()) return false;
     const view = &app.home.?;
-    if (y == strip_rows) {
-        if (tabAt(app, m.x - (left + 1))) |t| {
-            app.top_tab = t;
-            app.dirty = true;
-        }
-        return true;
-    }
-    if (current(app) != .pulse) return false;
+    if (y == strip_rows) return true;
     pulseOf(app, &p);
     const at = app.pulse_top + (y - 1 - strip_rows);
     view.focus = .orchestrator;
@@ -426,13 +320,4 @@ test "events of one why in one minute are one row, oldest what first, newest row
     try std.testing.expectEqualStrings("#1224 landed", p.rows[0].why);
     try std.testing.expectEqual(@as(?u32, 1230), p.rows[0].ticket);
     try std.testing.expectEqualStrings("answered ask", p.rows[1].what);
-}
-
-test "the tabs are laid along the strip, each a click; Your move is one only where the drawer holds it" {
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    try std.testing.expectEqual(@as(?Tab, null), tabAt(&app, 0));
-    try std.testing.expectEqual(@as(?Tab, .pulse), tabAt(&app, 1));
-    try std.testing.expectEqual(@as(?Tab, .pulse), tabAt(&app, 7));
-    try std.testing.expectEqual(@as(?Tab, .move), tabAt(&app, 8));
-    try std.testing.expectEqual(@as(?Tab, null), tabAt(&app, 14));
 }

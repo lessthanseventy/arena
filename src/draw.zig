@@ -329,7 +329,7 @@ pub fn sideHint(app: *const App) []const u8 {
     return if (view.focus == .orchestrator and app.sided()) plan_hint else here_hint;
 }
 
-/// The feed's pick while the plan has the keys: dim ink, inverted.
+/// A pick lit while another place has the keys: dim ink, inverted.
 pub fn dimLit(app: *const App) vt.Style {
     var style = ink(app, "dim", 8);
     style.flags.inverse = true;
@@ -373,10 +373,9 @@ pub fn sideEmpty(app: *const App, w: *Writer) !void {
         .roles = app.roles,
     };
     var pen: Pen = .{};
-    var the_feed: feed.Feed = undefined;
     var the_pulse: win_top.Pulse = undefined;
     const top: usize = win_top.height(app);
-    const body: win_top.Body = if (top > 1) win_top.bodyOf(app, &the_feed, &the_pulse) else .{};
+    const body: win_top.Body = if (top > 1) win_top.bodyOf(app, &the_pulse) else .{};
     const drawn: usize = top;
     for (0..app.view_h) |y| {
         try w.print("\x1b[{d};{d}H", .{ y + 1, ox + 1 });
@@ -642,21 +641,12 @@ fn reportInk(app: *const App) vt.Style {
     return if (app.report_failed) ink(app, "emberdim", 1) else ink(app, "amber", 4);
 }
 
-/// babylon's answer to the report key, where the key was pressed: directly under the picked feed
-/// line while the feed has the keys; else the last row of the view.
+/// babylon's answer to the report key: the last row of the view.
 fn reportSaid(app: *App, w: *Writer, text: []const u8) !void {
     const ox = app.term_w - app.view_w;
     var pen: Pen = .{};
     var cb: [256]u8 = undefined;
     try pen.set(w, reportInk(app), null);
-    var f: feed.Feed = undefined;
-    if (app.feedOf(&f)) if (app.feedPick(&f)) |on| if (app.feedFocused() and on.line + win_top.feed_y + 2 < app.view_h) {
-        const room = app.view_w -| 4;
-        const shown = clipMark(&cb, text, room);
-        try w.print("\x1b[{d};{d}H{s}", .{ on.line + win_top.feed_y + 2, ox + 3, shown });
-        for (cellCount(shown)..room) |_| try w.writeAll(" ");
-        return;
-    };
     try w.print("\x1b[{d};{d}H{s}", .{ app.view_h, ox + 1, clipMark(&cb, text, app.view_w) });
 }
 
@@ -726,7 +716,6 @@ pub fn frame(app: *App, w: *Writer, what: What) !void {
 /// The cells of a frame: all that the screen shows, as bytes a terminal draws, and where the
 /// cursor goes. What is not a cell (modes, shape, passthrough) is `trailer`.
 pub fn screen(app: *App, w: *Writer, what: What) !?Cursor {
-    app.settleLit();
     app.grab.begin();
     // the builder row a click goes to is the one this frame draws, or none
     @import("rollup.zig").builder_at = null;

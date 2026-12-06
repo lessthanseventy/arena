@@ -209,7 +209,7 @@ fn decode(text: []const u8) Arrival {
 test "a view and a ticket come back as they went" {
     var text: Writer.Allocating = .init(std.testing.allocator);
     defer text.deinit();
-    const view: HomeView = .{ .focus = .orchestrator, .back = 7, .pick = 4, .tab = .made, .deep = true, .deep_ticket = 9, .alone = false };
+    const view: HomeView = .{ .focus = .orchestrator, .back = 7, .tab = .made, .deep = true, .deep_ticket = 9, .alone = false };
     try encode(&text.writer, .{ .kept = .{ .view = view, .folded = true }, .ticket = 822 });
     const back = decode(text.written());
     try std.testing.expectEqual(@as(?u32, 822), back.ticket);
@@ -230,8 +230,8 @@ test "the installed ticket file is removed once taken, so the next restart finds
 
 test "no view is no kept home, and a stranger's lines are skipped" {
     try std.testing.expectEqual(@as(?app_mod.App.Kept, null), decode("ticket=9\n").kept);
-    const back = decode("folded=0\nview.pick=x\nview.plan_pick=3\nview.nothing=1\nnonsense\n");
-    try std.testing.expectEqual(@as(usize, 0), back.kept.?.view.pick);
+    const back = decode("folded=0\nview.back=x\nview.plan_pick=3\nview.nothing=1\nnonsense\n");
+    try std.testing.expectEqual(@as(?u32, null), back.kept.?.view.back);
     try std.testing.expectEqual(@as(usize, 3), back.kept.?.view.plan_pick);
 }
 

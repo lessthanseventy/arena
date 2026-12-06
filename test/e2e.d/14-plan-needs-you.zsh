@@ -108,8 +108,10 @@ cp $tmp/run/babylon/board.json $tmp/board.nolook
 planless='"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}'
 addplan() { local j=$(cat); print -r -- "${j%\}},$planless}" | board_json }
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":null,"actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
+await shows 'needs you +1'
 menu p f
-see '▌ #307  asks: Which\?'
+key Enter
+see '#307  asks: Which\?'
 key o
 # the drawer's frame goes at once; its switch back to alpha is answered by tmux later
 gone '╭─ ○ orchestrator'
@@ -118,11 +120,12 @@ doc_window() { [[ $(inner list-windows -a -F '#{window_name}') == *doc* ]] }
 check "o on a row that names no doc opens nothing" await eval '! doc_window'
 menu p f
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"ask","ticket":307,"repo":"tlon","text":"#307 tlon  asks: Which?","doc":"docs/none-jkdufltb.md","actions":[{"key":"1","label":"One","argv":["babylon","answer","6","1"]}]}]}' | addplan
-check "a decision that names a doc keeps its place and wears a doc mark, with o to open it" see '#307  asks: Which\? ¶'
+check "a decision that names a doc says so on its card in needs you" see 'doc +docs/none-jkdufltb.md'
 print -r -- '{"tickets":[],"needs_you":[{"id":"ask:6","kind":"look","ticket":307,"repo":"tlon","text":"#307 tlon  look at: docs/none-jkdufltb.md","doc":"docs/none-jkdufltb.md","actions":[{"key":"y","label":"looks good","argv":["babylon","call","answer_ask","{\"id\":6}"]},{"key":"c","label":"change","argv":null,"needs":"words"}]}]}' | addplan
-check "a look at is an item with its doc named and o to open it" see 'o open   y looks good'
+check "a look at is an item with its doc named, y to say it looks good" see 'look at: docs/none-jkdufltb.md +y looks good'
 menu p f
-see '▌ #307  look at'
+key Enter
+see '#307  look at'
 key o
 check "o opens its doc in the middle column, with no window of its own" await eval '! doc_window'
 check "which says so when the file is not in the ticket's repo" see 'no such file:'
@@ -132,7 +135,8 @@ gone 'no such file'
 mkdir -p $tmp/projects/tlon/.worktrees/t307-design/docs
 print -r -- 'only-on-the-branch' >$tmp/projects/tlon/.worktrees/t307-design/docs/none-jkdufltb.md
 menu p f
-see '▌ #307  look at'
+key Enter
+see '#307  look at'
 key o
 check "a doc only in the ticket's worktree opens from there" see 'only-on-the-branch'
 key Escape
@@ -140,29 +144,25 @@ gone 'only-on-the-branch'
 # an item of any kind runs its action: a digest has no ticket and no repo, and ⏎ is its seen
 print -r -- '{"tickets":[],"needs_you":[{"id":"digest:1795536000","kind":"digest","ticket":null,"repo":"","text":"digest: 3 landed","doc":"/tmp/none-jkdufltb.md","actions":[{"key":"⏎","label":"seen","argv":["babylon","digest","ok"]}]}]}' | addplan
 menu p f
-see 'o open   ⏎ seen'
+see 'digest: 3 landed +⏎ seen'
+key Enter
 : >$tmp/babylon
 key Enter
 check "⏎ on a digest runs its seen through babylon, though it names a doc" await last 'digest ok'
-: >$tmp/babylon
-see 'o open   ⏎ seen'
-digest_row=$(screen | grep -n 'o open   ⏎ seen' | head -1 | cut -d: -f1)
-digest_line=$(screen | grep 'o open   ⏎ seen' | head -1)
-digest_prefix=${digest_line%%⏎ seen*}
-mouse 0 $((${#digest_prefix} + 2)) $digest_row M
-mouse 0 $((${#digest_prefix} + 2)) $digest_row m
-check "and a click on its seen in the drawer's feed does the same" await last 'digest ok'
 # a sent-back item's start and give carry no argv: arena builds them
 print -r -- '{"tickets":[{"id":12,"repo":"arena","title":"Free after a send-back","kind":"ticket","status":"todo","stage":"failed","priority":"med","blocked_by":[]}],"needs_you":[{"id":"sendback:12","kind":"sendback","ticket":12,"repo":"arena","text":"✗ #12 arena  sent back, free: red","actions":[{"key":"G","label":"give","argv":null,"needs":"pick"},{"key":"⏎","label":"start","argv":null,"needs":"surface"}]}]}' | addplan
 menu p f
-check "with no idle Claude a sent-back item offers start alone" see '▌ +⏎ start +│'
+see '#12 +(arena +)?sent back'
+key Enter
+check "with no idle Claude a sent-back item offers start alone" see '⏎ start'
+gone 'G give'
 key G
 check "and G says nobody can take it, and what starts one" see 'no idle Claude to give #12 to: ⏎ starts one'
 gone '╭─ give #12 to'
 key k
 gone 'no idle Claude'
 inner set -p -t alpha:one @arena_claude_since $(date +%s)
-check "with a Claude idle it offers give too" see 'G give   ⏎ start'
+check "with a Claude idle it offers give too" see 'G give'
 : >$tmp/babylon
 key Enter
 check "⏎ on a sent-back item runs babylon start on its ticket" await last 'start 12'
@@ -171,7 +171,7 @@ check "and G opens the give box for its ticket" see 'give #12 to'
 key Escape
 gone 'give #12 to'
 inner set -pu -t alpha:one @arena_claude_since
-# a ticket to try is a tile with a row for each check, and y on each check settles it: the tile leaves
+# a ticket to try is a row in needs you, and y settles its checks one by one: the row leaves
 trying() {
   local one=${1:-null} two=${2:-null}
   print -r -- '{"tickets":[],"needs_you":[{"id":"try:931","kind":"try","ticket":931,"repo":"arena","text":"#931 arena  Lights","since":"2026-11-24T10:00:00Z","machine":"gate ✓  landed abc1234","steps":['\
@@ -180,19 +180,20 @@ trying() {
 '"actions":[{"key":"x","label":"close untried","argv":["babylon","tried","931","skip"]}]}]}' | addplan
 }
 trying
-check "a ticket to try is a tile in Your move, its checks a row each" see '── to try 1'
-see '2 it has buttons'
 menu p f
+check "a ticket to try is a row in needs you, its checks on its card" see '#931  Lights'
+key Enter
 : >$tmp/babylon
 key y
 check "y on its first check settles it, through babylon" await last 'tried 931 1 ok'
 trying '"ok"'
-see '1 it is told +✓'
+key NPage
+see '✓ it is told'
 : >$tmp/babylon
 key y
 check "and then the next, the pick having moved on" await last 'tried 931 2 ok'
 print -r -- '{"tickets":[],"needs_you":[]}' | addplan
-check "a ticket tried on every check leaves Your move" gone '── to try'
+check "a ticket tried on every check leaves needs you" gone '#931  Lights'
 # one ticket with an open ask and a try: each row opens its own item
 both() {
   local ask=${1:+',"ask":{"id":11,"question":"When to reboot?","options":["alpha","beta"]}'}
@@ -214,9 +215,9 @@ key 1
 check "1 answers the ask, through babylon" await last 'answer 11 1'
 both
 gone 'asks: When to reboot'
-check "and the try row stays in Your move" await shows '── to try'
+check "and the try row stays in needs you" await shows '#935 +(arena )?Both'
 print -r -- '{"tickets":[],"needs_you":[]}' | addplan
-gone '── to try'
+gone '#935 +(arena )?Both'
 # a check to look at the diff: o opens meatcheck on the landed range; its comments come back as the ✗, none as ✓
 looking() {
   print -r -- '{"tickets":[],"needs_you":[{"id":"try:932","kind":"try","ticket":932,"repo":"arena","text":"#932 arena  Doors","since":"2026-11-24T10:00:00Z","machine":"gate ✓","steps":['\
@@ -224,8 +225,8 @@ looking() {
 '"actions":[]}]}' | addplan
 }
 looking
-see 'o open'
 menu p f
+see '#932 +(arena )?Doors'
 : >$tmp/babylon
 key o
 see 'meatcheck-stub open'
@@ -238,8 +239,9 @@ print -r -- $'comments[2]{end_line,id,path,"side,omitempty",start_line,text}:\n 
 : >$tmp/babylon
 key b
 key b
-see 'o open'
 menu p f
+see '#932 +(arena )?Doors'
+key Enter
 key o
 see 'meatcheck-stub open'
 touch $tmp/meatcheck-go
@@ -256,29 +258,23 @@ running() {
 running
 key b
 key b
-see 'r run'
 menu p f
+see '#933 +(arena )?Echo'
+key Enter
 key r
 check "r shows the command first, with ⏎ run · esc cancel" see 'run check 1\?'
 check "and nothing has run before ⏎" eval '[[ ! -e $tmp/run/babylon/check-933-1 ]]'
 key Escape
 check "esc puts it away" gone 'run check 1\?'
-menu p f
-key r
-see 'run check 1\?'
-key Tab
-key Escape
-menu p f
-check "esc with the drawer open puts it away too, as it closes the drawer" gone 'run check 1\?'
+key Enter
 key r
 see 'run check 1\?'
 sessions_before=$(inner list-sessions -F '#{session_id}')
 key Enter
-check "⏎ runs it in the middle column: the strip gets no window of its own" await shows 'check 1: exit 0'
+check "⏎ runs it in a pane of its own: the strip gets no window" await shows 'exit 0 · ⏎ closes'
 check "and none named check #933 is made" eval '[[ $(inner list-windows -a -F "#{window_name}") != *"check #933"* ]]'
-check "and the tile says its exit and its last lines" await shows 'check 1: exit 0'
 check "with what the command printed" shows '^.*▌? *hi *│? *$'
-check "and y is still the human's to press" shows 'y ✓'
+key Enter
 for s in $(inner list-sessions -F '#{session_id}'); [[ $sessions_before == *$s* ]] || inner kill-session -t $s
 key M-b
 cp $tmp/board.nolook $tmp/run/babylon/board.json

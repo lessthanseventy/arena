@@ -10,7 +10,6 @@ const model = @import("model.zig");
 const Pane = model.Pane;
 const Window = model.Window;
 const Session = model.Session;
-const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
 const win_decided = @import("win_decided.zig");
 const win_landing = @import("win_landing.zig");
@@ -103,7 +102,6 @@ pub fn homeMouse(app: *App, m: keys.Mouse) !bool {
         if (m.leftPress() and try win_foot.click(app, m)) return true;
         if (m.leftPress()) if (app.grab.refAt(.{ .x = m.x, .y = m.y })) |ref| if (try plan_ctl.goToRef(app, ref)) return true;
         if (try win_top.mouse(app, m)) return true;
-        if (m.leftPress() and try win_feed.click(app, m)) return true;
 
         if (app.sideShown() and (app.sideFocused() or m.wheel())) return false;
         if (m.leftPress()) {

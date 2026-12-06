@@ -373,9 +373,6 @@ pub const HomeView = struct {
     help: bool = false,
     /// What the head's marks and the plan's odd words mean, boxed as the keys are.
     legend: bool = false,
-    /// The feed's pick, by its place: Your move's items, then next's and auto's line, then
-    /// landing's tickets, then building's.
-    pick: usize = 0,
     /// The plan's pick among its rows that can be picked: Needs you's items, then the rail's.
     plan_pick: usize = 0,
     /// The tab of the plan shown, and each tab's pick among its rail's rows, kept for when it is

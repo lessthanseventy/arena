@@ -267,13 +267,7 @@ pub fn setBoard(app: *App, text: ?[]const u8) !void {
         };
     }
     try app.frameSync();
-    // the feed's height may change, and the orchestrator's window with it
     app.want_list = true;
-    // the pick stays at its place: the item after one that left takes its place, or the last
-    var shown: feed.Feed = undefined;
-    if (app.home != null and app.feedOf(&shown) and shown.itemCount() > 0) {
-        app.home.?.pick = @min(app.home.?.pick, shown.itemCount() - 1);
-    }
     if (was_on_need and held.need() != null and app.board != null and !cardOnNeed(app)) try afterSettle(app);
     if (app.home) |*view| if (view.answering) |sent| {
         const on_it = view.detail != null and view.detail.? == view.answering_ticket;
@@ -1257,7 +1251,7 @@ pub fn planDo(app: *App, key: []const u8) !void {
     if (is(key, &.{"o"})) return app.openDrawer();
     if (is(key, &.{"O"})) return app.openOverview();
     if (is(key, &.{","})) return openSettings(app);
-    if (is(key, &.{ "]", "[" })) return app.toFeed(key, null);
+    if (is(key, &.{ "]", "[" })) return app.toMove();
     if (is(key, &.{ "l", "\x1b[C", "\x1bOC" }) and app.sided()) {
         view.focus = .orchestrator;
         if (app.sideDue()) app.normal = true;
@@ -1372,7 +1366,7 @@ fn planMenu(app: *App, name: []const u8) !void {
     if (is(name, &.{"landing"})) return win_landing.open(app);
     if (is(name, &.{"orchestrator"})) return app.openDrawer();
     if (is(name, &.{"settings"})) return openSettings(app);
-    if (is(name, &.{"feed"})) return app.toFeed("feed", null);
+    if (is(name, &.{"feed"})) return app.toMove();
     return error.UnknownMenuPress;
 }
 

@@ -15,7 +15,6 @@ const tabs = @import("tabs.zig");
 const draw_tabs = @import("draw_tabs.zig");
 const win_foot = @import("win_foot.zig");
 const win_top = @import("win_top.zig");
-const win_feed = @import("win_feed.zig");
 const app_mod = @import("app.zig");
 const model = @import("model.zig");
 const making_mod = @import("making.zig");
@@ -195,7 +194,7 @@ test "a frame of the board with an orchestrator column draws at every width from
     }
 }
 
-test "the report's answer is drawn under the picked feed line" {
+test "the report's answer is drawn on the last row of the view" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[],"needs_you":[
         \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: Blue?",
@@ -206,51 +205,12 @@ test "the report's answer is drawn under the picked feed line" {
     defer app.grab.deinit(std.testing.allocator);
     app.report_said = try std.testing.allocator.dupe(u8, "filed #9");
     defer std.testing.allocator.free(app.report_said.?);
-    app.top_tab = .move;
-    var f: feed.Feed = undefined;
-    try std.testing.expect(app.feedOf(&f));
-    const pick = app.feedPick(&f).?;
     var buf: [65536]u8 = undefined;
     var out: Writer = .fixed(&buf);
     try frame(&app, &out, .all);
     var want: [48]u8 = undefined;
-    const under = try std.fmt.bufPrint(&want, "\x1b[{d};{d}Hfiled #9", .{ pick.line + win_top.feed_y + 2, app.term_w - app.view_w + 3 });
-    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), under) != null);
-}
-
-test "the feed draws at every width and with every item picked, with a long next and every line present" {
-    var b = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[
-        \\{"id":338,"repo":"arena","title":"a","status":"doing","stage":"failed","claimed_by":"%3","claimed_at":"2026-11-21T11:23:00Z"},
-        \\{"id":757,"repo":"arena","title":"a","status":"doing","claimed_by":"%3","claimed_at":"2026-11-21T11:48:00Z"},
-        \\{"id":759,"repo":"arena","title":"b","status":"doing","claimed_by":"%4","claimed_at":"2026-11-21T11:54:00Z"},
-        \\{"id":760,"repo":"arena","title":"c","status":"doing","claimed_by":"%5","claimed_at":"2026-11-21T11:59:00Z"},
-        \\{"id":619,"repo":"arena","title":"e","status":"review","stage":"queued","submitted_at":"2026-11-21T11:30:00Z"}],
-        \\"needs_you":[],"hold":false,
-        \\"auto":{"on":true,"cap":6,"working":4,"repo_caps":{"arena":3,"babylon":2,"tlon":0}},
-        \\"plan":{"next":[
-        \\{"ticket":346,"repo":"arena","title":"Board 13: / finds cards by number, title or repo, live","why":"the board's / finds cards by number, title or repo"},
-        \\{"ticket":758,"repo":"arena","title":"The board is laggy: measure where a frame's time goes and fix it","why":"the board is laggy; measure where each frame goes and fix it"},
-        \\{"ticket":459,"repo":"arena","title":"Normal mode 7: the gate's modal, a run's stages with times, the failing check's output and the review's verdict","why":"normal mode step 7: the gate's modal, a run's stages with times and the failing check; after #338"}]}}
-    );
-    defer b.deinit();
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    var buf: [4096]u8 = undefined;
-    for (8..120) |width| {
-        var f: feed.Feed = undefined;
-        feed.build(&f, &b, &.{}, width, 80, 1795262400);
-        for (0..f.itemCount() + 1) |pick| {
-            app.home = .{ .focus = .orchestrator, .pick = pick };
-            app.top_tab = .move;
-            for (0..f.count() + 1) |row| {
-                for (2..140) |inner| {
-                    var out: Writer = .fixed(&buf);
-                    var pen: Pen = .{};
-                    try win_feed.feedRow(&app, &out, &pen, &f, row, @intCast(inner));
-                }
-            }
-        }
-    }
+    const last = try std.fmt.bufPrint(&want, "\x1b[{d};{d}Hfiled #9", .{ app.view_h, app.term_w - app.view_w + 1 });
+    try std.testing.expect(std.mem.indexOf(u8, out.buffered(), last) != null);
 }
 
 /// A board the size of the one the human called laggy: five repos, 23 to do, 7 doing, 2 in
@@ -735,66 +695,6 @@ test "a seven-question interview's card shows question 1 whole at 110 wide, its 
     try std.testing.expect(!first);
 }
 
-test "the orchestrator's column in Workbench: Your move's three items are tiles led by their kind's chip, each with its buttons raised" {
-    var board = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"orchestrator":{"on":true,"running":true},
-        \\"needs_you":[
-        \\{"id":"ask-52","kind":"ask","ticket":760,"repo":"arena","text":"Which visual direction should the board and Home take?",
-        \\ "actions":[{"key":"1","label":"Phosphor"},{"key":"2","label":"Workbench"},{"key":"c","label":"in words","needs":"words"}]},
-        \\{"id":"back-338","kind":"sent_back","ticket":338,"repo":"arena","text":"sent back, free: the review asked for the action row",
-        \\ "actions":[{"key":"G","label":"give"},{"key":"⏎","label":"start"},{"key":"x","label":"close"}]},
-        \\{"id":"prop-41","kind":"proposal","ticket":612,"repo":"tlon","text":"start #612 next: high, two days old",
-        \\ "actions":[{"key":"⏎","label":"go"},{"key":"x","label":"no"}]}]}
-    );
-    defer board.deinit();
-    var app = homeApp(&board);
-    defer app.grab.deinit(std.testing.allocator);
-    app.term_w = 80;
-    app.view_w = 80;
-    app.view_h = 23;
-    app.top_tab = .move;
-    app.roles = bench.roles();
-    const r = bench.roles();
-    var f: feed.Feed = undefined;
-    try std.testing.expect(app.feedOf(&f));
-    var buf: [262144]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    try sideEmpty(&app, &out);
-    const frame_out = out.buffered();
-
-    const head = try bench.probe(frame_out, 2, win_top.feed_y);
-    try std.testing.expectEqual(@as(u21, '▲'), head.cp);
-    try std.testing.expectEqual(r.you, head.fg);
-    try std.testing.expectEqual(r.panel, head.bg);
-
-    // each item's row: the pick on the first, its chip filled in its kind's colour
-    const kinds = [_]theme.RGB{ r.you, r.failed, r.accent };
-    var seen: usize = 0;
-    for (0..f.count()) |i| {
-        if (f.line(i).kind != .item) continue;
-        const y = i + win_top.feed_y;
-        const lit = seen == 0;
-        const bg = if (lit) r.raised else r.tile;
-        const lead = try bench.probe(frame_out, 2, y);
-        try std.testing.expectEqual(@as(u21, if (lit) '▌' else ' '), lead.cp);
-        try std.testing.expectEqual(bg, lead.bg);
-        const chip_cell = try bench.probe(frame_out, 4, y);
-        try std.testing.expectEqual(@as(u21, '▎'), chip_cell.cp);
-        try std.testing.expectEqual(kinds[seen], chip_cell.fg);
-        try std.testing.expectEqual(kinds[seen], chip_cell.bg);
-        // its buttons on the row under: raised with the key in amber, a proposal's ⏎ the filled primary
-        const button = try bench.probe(frame_out, 5, y + 1);
-        try std.testing.expectEqual(if (seen == 2) r.accent else r.raised, button.bg);
-        try std.testing.expectEqual(if (seen == 2) r.on_accent else r.accent, button.fg);
-        seen += 1;
-    }
-    try std.testing.expectEqual(@as(usize, 3), seen);
-
-    // the foot is a well
-    const foot = try bench.probe(frame_out, 5, app.view_h - 1);
-    try std.testing.expectEqual(r.well, foot.bg);
-}
-
 test "a title too long for its slot is cut at a word boundary and ends in …, and one that fits is whole" {
     var buf: [64]u8 = undefined;
     try std.testing.expectEqualStrings("only your move", clipMark(&buf, "only your move", 14));
@@ -1136,80 +1036,6 @@ test "a card to try wears ▲ try it in the you colour, filled" {
     const asks = benchState(&app, &app.board.?.cards()[2], r, &buf).?;
     try std.testing.expectEqualStrings("▲ asks you", asks.label);
     try std.testing.expect(!std.mem.eql(u8, state.label, asks.label));
-}
-
-test "a Your move row too long for its width ends at a whole word with …" {
-    var b = try tickets.Board.parse(std.testing.allocator, feed.try_sample);
-    defer b.deinit();
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    app.roles = @import("parts.zig").roles();
-    var f: feed.Feed = undefined;
-    feed.buildPicked(&f, &b, &.{}, &.{}, &.{}, true, 20, 80, 1795262400, 2);
-    var buf: [2048]u8 = undefined;
-    var out: Writer = .fixed(&buf);
-    var pen: Pen = .{};
-    try win_feed.feedRow(&app, &out, &pen, &f, 4, 20);
-    const drawn = out.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "gate…") != null);
-    try std.testing.expect(std.mem.indexOf(u8, drawn, "review") == null);
-}
-
-test "a to-try tile is drawn: its chip, its age in the you colour at a week, the machine's line, a check's rows and the picked check's buttons, with no close untried" {
-    var b = try tickets.Board.parse(std.testing.allocator, feed.try_sample);
-    defer b.deinit();
-    var app: App = .{ .gpa = std.testing.allocator, .io = undefined, .tmux_in = undefined };
-    app.roles = @import("parts.zig").roles();
-    const r = app.roles.?;
-    var f: feed.Feed = undefined;
-    feed.buildPicked(&f, &b, &.{}, &.{}, &.{}, true, 56, 80, 1795262400, 2);
-    var buf: [2048]u8 = undefined;
-    var want: [64]u8 = undefined;
-    const Rows = struct {
-        fn at(app_: *const App, f_: *const feed.Feed, out_: []u8, row: usize) ![]const u8 {
-            var out: Writer = .fixed(out_);
-            var pen: Pen = .{};
-            try win_feed.feedRow(app_, &out, &pen, f_, row, 56);
-            return out.buffered();
-        }
-        fn has(drawn: []const u8, text: []const u8) bool {
-            return std.mem.indexOf(u8, drawn, text) != null;
-        }
-    };
-
-    const head = try Rows.at(&app, &f, &buf, 2);
-    try std.testing.expect(Rows.has(head, "── to try 2 ─"));
-
-    const title = try Rows.at(&app, &f, &buf, 3);
-    try std.testing.expect(Rows.has(title, "try"));
-    try std.testing.expect(Rows.has(title, "#825 tlon  house soak day"));
-    try std.testing.expect(Rows.has(title, try sgr(&want, paintStyle(r.dim, r.tile, false))));
-    try std.testing.expect(!Rows.has(title, try sgr(&want, paintStyle(r.you, r.tile, true))));
-
-    const machine = try Rows.at(&app, &f, &buf, 4);
-    try std.testing.expect(Rows.has(machine, "soak day ✓  gate ✓  review ✓"));
-    try std.testing.expect(!Rows.has(machine, "close untried"));
-
-    const first = try Rows.at(&app, &f, &buf, 5);
-    try std.testing.expect(Rows.has(first, "1 remind me in two minutes"));
-    const settled = try Rows.at(&app, &f, &buf, 7);
-    try std.testing.expect(Rows.has(settled, "2 how much have I spent this week"));
-    try std.testing.expect(Rows.has(settled, "✓"));
-    try std.testing.expect(!Rows.has(first, "✓"));
-
-    var at: usize = 0;
-    while (f.line(at).kind != .try_buttons) at += 1;
-    const buttons = try Rows.at(&app, &f, &buf, at);
-    try std.testing.expect(Rows.has(buttons, "y"));
-    try std.testing.expect(Rows.has(buttons, "✓"));
-    try std.testing.expect(Rows.has(buttons, "✗"));
-
-    var week: usize = 0;
-    while (!(f.line(week).kind == .try_title and f.line(week).old)) week += 1;
-    const old = try Rows.at(&app, &f, &buf, week);
-    try std.testing.expect(Rows.has(old, try sgr(&want, paintStyle(r.you, r.tile, true))));
-    try std.testing.expect(Rows.has(old, "11d"));
-    const other = try Rows.at(&app, &f, &buf, week + 1);
-    try std.testing.expect(!Rows.has(other, "close untried"));
 }
 
 /// The `y`th row of `frame` drawn on a terminal `cols` wide, without its trailing spaces.
@@ -2269,7 +2095,7 @@ test "the top pane draws the strip and the slot's six rows newest first" {
     var out: Writer = .fixed(&buf);
     try pulseFrame(eight_events, &out);
     const got = out.buffered();
-    try std.testing.expect(std.mem.indexOf(u8, got, "pulse") != null and std.mem.indexOf(u8, got, "move") != null);
+    try std.testing.expect(std.mem.indexOf(u8, got, "pulse") != null);
     var last: usize = 0;
     for ([_][]const u8{ "19:08", "19:07", "19:06", "19:05", "19:04", "19:03" }) |time| {
         const at = std.mem.indexOf(u8, got, time) orelse return error.RowMissing;
@@ -2542,6 +2368,34 @@ test "a decision's pane says the option recommended and the risks above its opti
         if (std.mem.endsWith(u8, line.text, "split it · recommended")) at[3] = i;
     }
     try std.testing.expect(at[0].? < at[1].? and at[1].? < at[2].? and at[2].? < at[3].?);
+}
+
+test "a to-try item's card pane marks a settled check ✓ or ✗ and leaves an open one bare" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":82,"repo":"arena","title":"Lights","kind":"ticket","status":"done"}],"plan":{"now":[{"ticket":82,"repo":"arena","title":"Lights","state":"building","since":"2026-11-23T07:05:00Z"}]},
+        \\"needs_you":[{"id":"try:82","kind":"try","ticket":82,"repo":"arena","text":"#82 arena  Lights","machine":"gate ✓","steps":[
+        \\{"n":1,"text":"it is told","result":"ok","actions":[]},
+        \\{"n":2,"text":"it fails","result":"no","actions":[]},
+        \\{"n":3,"text":"it has buttons","result":null,"actions":[]}],"actions":[]}]}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    defer app.grab.deinit(std.testing.allocator);
+    defer app.side.deinit(std.testing.allocator);
+    app.term_w = 120;
+    app.view_w = 120;
+    app.view_h = 38;
+    app.roles = bench.roles();
+    app.home = inNeeds();
+    app.side_folded = true;
+    var buf: [262144]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try planView(&app, &out, app.home.?);
+    const grid = try bench.Grid.init(out.buffered());
+    try std.testing.expect(anyRow(&grid, "✓ it is told") != null);
+    try std.testing.expect(anyRow(&grid, "✗ it fails") != null);
+    try std.testing.expect(anyRow(&grid, "✓ it has buttons") == null and anyRow(&grid, "✗ it has buttons") == null);
+    try std.testing.expect(anyRow(&grid, "it has buttons") != null);
 }
 
 test "a ticket's open comments are counted on its row in Making's pane, and a to-try item says the reviewer's advice" {
@@ -3232,7 +3086,6 @@ test "a goal ref is drawn bold and a ref under the pointer underlined, the rest 
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
     app.term_w = 140;
-    app.top_tab = .pulse;
     try frame(&app, &out, .all);
     const left = app.term_w - app.view_w;
     app.pointer = .{ .x = left + 2 + 6, .y = win_top.feed_y };
@@ -3255,7 +3108,7 @@ test "a goal ref is drawn bold and a ref under the pointer underlined, the rest 
     try std.testing.expect(std.mem.indexOf(u8, out.buffered(), "◆ #12\x1b[0m") == null);
 }
 
-test "a #N in the pulse's lines and in the feed's items is recorded where it is drawn, a target on the column" {
+test "a #N in the pulse's lines is recorded where it is drawn, a target on the column" {
     var buf: [65536]u8 = undefined;
     var out: Writer = .fixed(&buf);
     var board = try tickets.Board.parse(std.testing.allocator,
@@ -3266,31 +3119,11 @@ test "a #N in the pulse's lines and in the feed's items is recorded where it is 
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
     app.term_w = 140;
-    app.top_tab = .pulse;
     try frame(&app, &out, .all);
     const left = app.term_w - app.view_w;
     const at = app.grab.refAt(.{ .x = left + 2 + 6, .y = win_top.feed_y }) orelse return error.NoRef;
     try std.testing.expectEqual(@as(u32, 9), at.id);
     try std.testing.expect(app.grab.refAt(.{ .x = left + 2, .y = win_top.feed_y }) == null);
-
-    var asks = try tickets.Board.parse(std.testing.allocator,
-        \\{"tickets":[],"needs_you":[
-        \\{"id":"ask:3","kind":"ask","ticket":16,"repo":"arena","text":"#16 arena  asks: after #17?",
-        \\ "actions":[{"key":"1","label":"Blue","argv":["babylon","answer","3","1"]}]}]}
-    );
-    defer asks.deinit();
-    var other = homeApp(&asks);
-    defer other.grab.deinit(std.testing.allocator);
-    other.top_tab = .move;
-    out = .fixed(&buf);
-    try frame(&other, &out, .all);
-    var all: [8]@import("grab.zig").Ref = undefined;
-    const n = other.grab.refs(&all);
-    try std.testing.expectEqual(@as(usize, 1), n);
-    try std.testing.expectEqual(@as(u32, 17), all[0].id);
-    // the span textStart works out is where feedRow drew the #17
-    const drawn = try bench.Grid.init(out.buffered());
-    try std.testing.expectEqual(@as(?usize, all[0].x), drawn.find(all[0].y, 0, 120, "#17"));
 }
 
 test "Making's reviewed list draws each repo's own next gate, with only that repo's tickets under it" {
@@ -3423,7 +3256,6 @@ test "a ref's cue keeps the ground the frame drew it on, and the inverse of a pi
     var app = homeApp(&board);
     defer app.grab.deinit(std.testing.allocator);
     app.term_w = 140;
-    app.top_tab = .pulse;
     try frame(&app, &out, .all);
     const drawn = out.buffered();
     for ([_][]const u8{ "◆ #12", "◆ #13" }) |text| {

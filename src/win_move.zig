@@ -7,9 +7,9 @@ const sheets = @import("plan.zig");
 const feed = @import("feed.zig");
 const draw = @import("draw.zig");
 const draw_test = @import("draw_test.zig");
-const win_feed = @import("win_feed.zig");
 const plan_ctl = @import("plan_ctl.zig");
 const modal_ctl = @import("modal_ctl.zig");
+const anyKey = app_mod.anyKey;
 const App = app_mod.App;
 const Writer = std.Io.Writer;
 const clip = draw.clip;
@@ -116,7 +116,7 @@ fn isSendBack(need: tickets.Need) bool {
 
 /// The item of Your move that `need` (the `at`th of babylon's) is, for the feed's actions.
 pub fn itemOf(need: tickets.Need, at: usize, step: ?usize) feed.Item {
-    return .{ .line = 0, .ticket = need.ticket, .need = at, .step = step };
+    return .{ .ticket = need.ticket, .need = at, .step = step };
 }
 
 /// A key on a Your move row: an action babylon gives the item, as on the feed, before the
@@ -128,7 +128,7 @@ pub fn answer(app: *App, row: *const sheets.Row, pressed: []const u8) !bool {
         unsettled = i;
         break;
     };
-    return win_feed.act(app, itemOf(need, row.item, unsettled), pressed);
+    return act(app, itemOf(need, row.item, unsettled), pressed);
 }
 
 /// Space, ⏎ or a click on a Your move row: its ticket's card opens in the middle column, with
@@ -138,14 +138,14 @@ pub fn answer(app: *App, row: *const sheets.Row, pressed: []const u8) !bool {
 pub fn go(app: *App, row: *const sheets.Row) !bool {
     const need = app.board.?.needsYou()[row.item];
     if (!std.mem.eql(u8, need.kind, "pane") and !std.mem.eql(u8, need.kind, "stuck")) return false;
-    return win_feed.act(app, itemOf(need, row.item, null), "\r");
+    return act(app, itemOf(need, row.item, null), "\r");
 }
 
 pub fn open(app: *App, row: *const sheets.Row) !void {
     const need = app.board.?.needsYou()[row.item];
     if (isDrive(need)) return plan_ctl.openMaking(app);
     if (std.mem.eql(u8, need.kind, "draft")) {
-        _ = try win_feed.act(app, itemOf(need, row.item, null), " ");
+        _ = try act(app, itemOf(need, row.item, null), " ");
         return;
     }
     const ticket = row.ticket orelse return app.openItem(row.item);
@@ -168,7 +168,128 @@ pub fn press(app: *App, i: u8) !void {
     const at = needOf(app, id) orelse return;
     const need = app.board.?.needsYou()[at];
     if (i >= need.actions.len) return;
-    _ = try win_feed.act(app, itemOf(need, at, null), need.actions[i].key);
+    _ = try act(app, itemOf(need, at, null), need.actions[i].key);
+}
+
+pub fn act(app: *App, item: feed.Item, key: []const u8) !bool {
+    const b = if (app.board) |*b| b else return false;
+    const named: []const u8 = if (std.mem.eql(u8, key, "\r")) "⏎" else key;
+
+    if (app.check_ask) |ask| {
+        var same = false;
+        if (item.need) |at| if (item.step) |s| {
+            const need = b.needsYou()[at];
+            same = s < need.steps.len and need.ticket == ask.ticket and need.steps[s].n == ask.n;
+        };
+        if (same and std.mem.eql(u8, named, "⏎")) {
+            try app.checkStart();
+            return true;
+        }
+        app.checkCancel();
+        if (anyKey(key, &.{"\x1b"})) return true;
+    }
+    const at = item.need orelse {
+        if (!std.mem.eql(u8, named, "⏎")) return false;
+        const id = item.ticket orelse return true;
+        for (b.cards()) |card| if (card.id == id) if (card.holder()) |pane| try app.openClaude(pane);
+        return true;
+    };
+    const need = b.needsYou()[at];
+    if (std.mem.eql(u8, need.kind, "pane")) {
+        if (!std.mem.eql(u8, named, "⏎")) return false;
+        const win = std.fmt.parseInt(u32, need.id["pane:".len..], 10) catch return true;
+        for (app.sessions.items) |s| for (s.wins.items) |w| if (w.id == win) try app.openClaude(w.agent_pane);
+        return true;
+    }
+    if (std.mem.eql(u8, need.kind, "stuck")) {
+        if (!std.mem.eql(u8, named, "⏎")) return false;
+        const given = b.plan() orelse return true;
+        for (given.now) |row| if (row.ticket == need.ticket) {
+            try plan_ctl.goNow(app, row);
+            break;
+        };
+        return true;
+    }
+    if (std.mem.eql(u8, need.kind, "draft") and anyKey(key, &.{" "})) {
+        plan_ctl.openDraft(app, need.ticket orelse return true);
+        return true;
+    }
+    if (item.step) |s| if (s < need.steps.len) {
+        if (anyKey(key, &.{"o"})) {
+            const step = need.steps[s];
+            if (step.doc) |doc| {
+                var of_step = need;
+                of_step.doc = doc;
+                return app.openDoc(of_step);
+            }
+            if (feed.isLook(step)) return app.lookAtDiff(need, step);
+        }
+        if (anyKey(key, &.{"d"}) and feed.isLook(need.steps[s])) return app.lookAtDiff(need, need.steps[s]);
+        if (need.ticket) |ticket| {
+            const step = need.steps[s];
+            if (anyKey(key, &.{"r"}) and try app.checkOffer(ticket, step.n, step.text)) return true;
+            if (std.mem.eql(u8, named, "⏎")) if (app.checkRunOf(ticket, step.n)) |run| if (run.pane) |pane| {
+                try app.openClaude(pane);
+                return true;
+            };
+        }
+    };
+    if (item.step) |s| if (s < need.steps.len) for (need.steps[s].actions) |action| {
+        if (!std.mem.eql(u8, action.key, named)) continue;
+        if (action.needs) |needs| if (std.mem.eql(u8, needs, "words")) {
+            var id: [32]u8 = undefined;
+            return app.openWords(std.fmt.bufPrint(&id, "{s}#{d}", .{ need.id, need.steps[s].n }) catch return true);
+        };
+        if (action.argv) |argv| return app.runNeed(need.id, argv);
+        return true;
+    };
+    const found = for (need.actions) |action| {
+        if (std.mem.eql(u8, action.key, named)) break action;
+    } else if (std.mem.eql(u8, named, "⏎")) for (need.actions) |action| { // babylon's keyless action is ⏎'s
+        if (action.key.len == 0) break action;
+    } else null else null;
+    if (std.mem.eql(u8, need.kind, "drive") and found == null and std.mem.eql(u8, named, "⏎")) {
+        plan_ctl.openMaking(app);
+        return true;
+    }
+    // an action on a key is babylon's: opening the doc only has the keys it leaves
+    if (need.doc != null and found == null and anyKey(key, &.{ "o", "\r" })) return app.openDoc(need);
+    const action = found orelse return app.answerBox(need, key);
+    if (action.needs) |needs| if (std.mem.eql(u8, needs, "words")) return app.openWords(need.id);
+    if (action.argv) |argv| {
+        // only babylon answers: a popup or a pager it opens holds nothing
+        if (argv.len > 0 and std.mem.eql(u8, argv[0], "babylon") and !app.takeOff(need.id, need.ticket, action.label)) return true;
+        return app.runNeed(need.id, argv);
+    }
+    const ticket = need.ticket orelse return goPane(app, need);
+    const needs = action.needs orelse return goPane(app, need);
+    if (std.mem.eql(u8, needs, "surface")) {
+        if (!app.takeOff(need.id, need.ticket, action.label)) return true;
+        var id_buf: [12]u8 = undefined;
+        return app.runNeed(need.id, &.{ "babylon", "start", std.fmt.bufPrint(&id_buf, "{d}", .{ticket}) catch return true });
+    }
+    if (std.mem.eql(u8, needs, "pick")) {
+        app.pickPlan(ticket);
+        try app.openGive(ticket);
+    }
+    return true;
+}
+
+/// An action with no command goes to its item's pane, the one holding its ticket, opened as a
+/// session row opens it; with none to go to, the plan's foot says so. Always true: the key is spent.
+fn goPane(app: *App, need: tickets.Need) !bool {
+    if (need.ticket) |id| {
+        if (app.ticketCard(id)) |card| if (card.holder()) |pane| if (app.paneWindow(pane) != null) {
+            try app.openClaude(pane);
+            return true;
+        };
+        if (app.board.?.plan()) |given| for (given.now) |row| if (row.ticket == id) if (row.holder()) |pane| if (app.paneWindow(pane) != null) {
+            try app.openClaude(pane);
+            return true;
+        };
+    }
+    try app.sentRefused("this item has no command and no pane to go to");
+    return true;
 }
 
 test "an item that needs the human draws its ▲ mark and its text in the needs-you window" {

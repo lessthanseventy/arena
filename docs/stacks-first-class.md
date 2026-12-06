@@ -491,12 +491,12 @@ Each fact is drawn in one place. The top bar keeps a few short pointers across t
 
 | Fact | Where it shows today | Its one home |
 |---|---|---|
-| What blocks work in flight (a builder's ask, a held landing, a try that holds a landing, a restart) | top bar `▲ N`; the strip's foot `▲ N`; the swarm head; the drawer's "your move" feed; the needs line over the tabs (#2899 removes it); Making's `needs you` line (#2899) | Making's **needs you** box. `▲ N` in the top bar and the strip's foot point there |
+| What blocks work in flight (a builder's ask, a held landing, a try that holds a landing, a restart) | top bar `▲ N`; the strip's foot `▲ N`; the swarm head; the needs line over the tabs (#2899 removes it); Making's `needs you` line (#2899) | Making's **needs you** box. `▲ N` in the top bar and the strip's foot point there |
 | What waits on him to plan (an ask, look or interview on an epic, a backlog or `plan` ticket) | the same needs-you places as above | Want's **plans with you**; Want's tab label carries its count |
 | The orchestrator's moves | Lately; the drawer's pulse (`win_top.zig`) | the drawer's **pulse** |
 | A ticket's own events (passed review, sent back, told) | Lately | its card, as **history** |
 | Landings, and the checks he passed | Lately; `✓ N today`; Made's `landed · today` | **Made** (its `landed` and `verdicts` boxes); `✓ N today` points there |
-| What landed and waits for his try | the needs line; Made's head `N to try`; Made's `not tried yet` and `not tried, by goal`; the drawer feed's `to try N` | Made's **not tried yet**. A try that holds a landing is also a blocker, and shows in Making's needs you |
+| What landed and waits for his try | the needs line; Made's head `N to try`; Made's `not tried yet` and `not tried, by goal` | Made's **not tried yet**. A try that holds a landing is also a blocker, and shows in Making's needs you |
 | Work in flight, and how much | top bar `N in flight`; Making's head `auto started · N in flight`; the `N working` ticker (#2899 removes it); Making's head `running 1 gate · 1 review · 5 Claudes` | Making's **where it is** |
 | Goal progress | Making's head strip; "for what"; the card's `goal` line | **for what**. The card's line is a goal ref |
 | Auto, its slots and each repo's | top bar chip; Making's head `auto started`, `repo w/cap` | the **top bar** chip |
@@ -508,10 +508,10 @@ Each fact is drawn in one place. The top bar keeps a few short pointers across t
 
 Lately goes (ask 301, question 1). `babylon history` keeps every event.
 
-**Duplicates for #3008 (step `try`) to take out by name:** the drawer's "your move" feed
-(`feed.zig`), which repeats Making's needs you and Made's to-try; the swarm head's `▲ N needs you`
+**Duplicates for #3008 (step `try`) to take out by name:** the drawer's "your move" feed, which
+repeated Making's needs you and Made's to-try; the swarm head's `▲ N needs you`
 (`draw_swarm.zig`); Made's head `N to try`, which repeats `not tried yet`; the top bar's
-`N in flight`. #3008 took out all but the feed; the feed goes with #3409.
+`N in flight`. #3008 took out all but the feed; #3409 took out the feed.
 
 ## 7. Planning lives in Want
 

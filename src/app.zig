@@ -31,7 +31,6 @@ const mode_flags = model.mode_flags;
 const mode_sets = model.mode_sets;
 const draw = @import("draw.zig");
 const draw_plan = @import("draw_plan.zig");
-const win_feed = @import("win_feed.zig");
 const win_repos = @import("win_repos.zig");
 const win_session = @import("win_session.zig");
 const win_into = @import("win_into.zig");
@@ -223,7 +222,6 @@ pub const App = struct {
     side_folded: bool = false,
     /// The drawer's top pane: the tab shown, the pulse's pick and its first row shown (0 is the
     /// newest), and the human's offset from UTC in seconds, for the pulse's clock.
-    top_tab: win_top.Tab = .pulse,
     pulse_pick: usize = 0,
     pulse_top: usize = 0,
     utc_offset: i64 = 0,
@@ -279,8 +277,6 @@ pub const App = struct {
     follow_active: bool = false,
     palette: color.Palette = .{},
     theme: ?Theme = null,
-    /// The ticket the plan and the feed light dim for each other, set by `settleLit` each frame.
-    lit_ticket: ?u32 = null,
     /// Workbench's roles from the same palette; none draws the board's header in the terminal's own colours.
     roles: ?Roles = null,
     /// Off under ARENA_REDUCED_MOTION: the border stands still and strips jump.
@@ -1293,7 +1289,6 @@ pub const App = struct {
         };
         if (y == 0 and plan_ctl.planShown(app) and draw_plan.planHeadHit(app, x) == .machine) return .machine;
         if (app.grab.refAt(.{ .x = x, .y = y })) |ref| if (app.refLook(ref)) |look| return look;
-        if (app.feedUnder(x, y)) |look| return look;
         if (plan_ctl.planShown(app)) {
             var sheet: sheets.Sheet = undefined;
             if (!plan_ctl.planSheet(app, &sheet)) return null;
@@ -1301,29 +1296,6 @@ pub const App = struct {
             return if (plan_ctl.opensInPlace(&row)) .{ .ticket = row.ticket.? } else null;
         }
         return null;
-    }
-
-    /// The ticket of the feed item at (`x`, `y`), where the orchestrator's column is beside the
-    /// board; its buttons are not part of it.
-    fn feedUnder(app: *const App, x: u16, y: u16) ?Look {
-        if (!app.sided() or y < 1) return null;
-        const left = app.term_w - app.view_w;
-        if (x < left + 2 or x + 2 > app.term_w) return null;
-        var f: feed.Feed = undefined;
-        if (!app.feedOf(&f)) return null;
-        const line = win_top.feedLine(app, y) orelse return null;
-        if (line >= f.shown or f.line(line).kind == .buttons) return null;
-        if (isTryRow(f.line(line).kind)) {
-            const need = (app.board orelse return null).needsYou()[f.line(line).need orelse return null];
-            return if (need.ticket) |id| .{ .ticket = id } else null;
-        }
-        var held: ?feed.Item = null;
-        for (0..f.itemCount()) |i| {
-            const item = f.item(i).?;
-            if (item.line <= line) held = item;
-        }
-        const item = held orelse return null;
-        return if (item.ticket) |id| .{ .ticket = id } else null;
     }
 
     /// The pointer moved with no button held: what it rests on starts its pause, and leaving
@@ -1609,46 +1581,10 @@ pub const App = struct {
         return if (state.on) .restarting else .off;
     }
 
-    /// The feed atop the orchestrator's column, while its tab is the one shown.
-    pub fn feedOf(app: *const App, f: *feed.Feed) bool {
-        if (win_top.current(app) != .move) return false;
-        return app.feedBuilt(f);
-    }
-
-    /// Your move's feed from babylon's board, whichever tab is shown: none without one.
-    pub fn feedBuilt(app: *const App, f: *feed.Feed) bool {
-        const b = if (app.board) |*b| b else return false;
-        const pick = if (app.home) |view| view.pick else std.math.maxInt(usize);
-        var asks: [box_max]Asked = undefined;
-        var boxes: [box_max]feed.Box = undefined;
-        const n = app.questionBoxes(&asks, &boxes);
-        feed.buildPicked(f, b, app.refusals.items, app.flights[0..app.flights_n], boxes[0..n], app.takers() > 0, app.view_w -| 4, app.view_h -| 2, app.epoch, pick);
-        return true;
-    }
-
-    pub const box_max = 4;
-
     /// babylon's refusal of what was asked of Your move item `id`, when it has one.
     pub fn refusalOf(app: *const App, id: []const u8) ?[]const u8 {
         for (app.refusals.items) |r| if (std.mem.eql(u8, r.id, id)) return r.text;
         return null;
-    }
-
-    /// The tickets of Your move whose holder's pane shows Claude Code's own question box, with the
-    /// options read off it.
-    pub fn questionBoxes(app: *const App, asks: *[box_max]Asked, boxes: *[box_max]feed.Box) usize {
-        const b = if (app.board) |*b| b else return 0;
-        var n: usize = 0;
-        for (b.needsYou()) |need| {
-            if (n == box_max) break;
-            const id = need.ticket orelse continue;
-            const pane = app.paneById((app.ticketCard(id) orelse continue).holder() orelse continue) orelse continue;
-            asks[n] = .{};
-            if (!screenAsk(pane, &asks[n]) or !asks[n].boxed) continue;
-            boxes[n] = .{ .ticket = id, .options = asks[n].options[0..asks[n].n] };
-            n += 1;
-        }
-        return n;
     }
 
     /// Sends option `key` of the question box on the pane of Your move item `need`'s ticket to it:
@@ -1663,70 +1599,21 @@ pub const App = struct {
         return true;
     }
 
-    /// Whether the feed has the keys: the column has them, in normal mode while its window is in it.
-    pub fn feedFocused(app: *const App) bool {
+    /// Whether the column has the keys: in normal mode while its window is in it.
+    pub fn columnKeys(app: *const App) bool {
         return app.columnFocused() and (app.normal or !app.sideShown());
     }
 
-    pub const FeedLit = enum { none, focused, dim };
-
-    /// How the feed's pick is lit: bright while the feed has the keys, dim while the plan has them.
-    pub fn feedLit(app: *const App) FeedLit {
-        if (app.feedFocused()) return .focused;
-        return if (plan_ctl.planShown(app) and !app.columnFocused()) .dim else .none;
-    }
-
-    /// The ticket the side that does not have the keys lights dim: the plan's picked row's while
-    /// the plan has them, the feed's picked item's while the feed has them. Worked out each frame
-    /// from the picks, so it cannot go stale.
-    pub fn settleLit(app: *App) void {
-        app.lit_ticket = null;
-        if (!plan_ctl.planShown(app)) return;
-        if (app.columnFocused()) {
-            var f: feed.Feed = undefined;
-            if (app.feedOf(&f)) if (app.feedPick(&f)) |on| {
-                app.lit_ticket = on.ticket;
-            };
-            return;
-        }
-        var sheet: sheets.Sheet = undefined;
-        if (!plan_ctl.planSheet(app, &sheet)) return;
-        if (sheet.picked(app.home.?.plan_pick)) |row| app.lit_ticket = row.ticket;
-    }
-
-    /// The feed's item that is lit: its pick while the feed has the keys, else the one of the
-    /// plan's picked ticket.
-    pub fn feedLitItem(app: *const App, f: *const feed.Feed) ?feed.Item {
-        switch (app.feedLit()) {
-            .none => return null,
-            .focused => return app.feedPick(f),
-            .dim => {
-                const id = app.lit_ticket orelse return null;
-                for (0..f.itemCount()) |i| if (f.item(i).?.ticket == id) return f.item(i);
-                return null;
-            },
-        }
-    }
-
-    /// Whether the plan's `row` is lit: the pick's while the plan has the keys, else the row of
-    /// the feed's picked ticket, dim.
+    /// Whether the plan's `row` is lit: the pick's, while the plan has the keys.
     pub fn planRowLit(app: *const App, row: sheets.Row) bool {
         const view = app.home orelse return false;
-        if (!app.columnFocused()) return if (row.pick) |p| p == view.plan_pick else false;
-        const id = app.lit_ticket orelse return false;
-        return row.ticket == id and (row.kind == .now or row.kind == .next or row.kind == .need);
+        if (app.columnFocused()) return false;
+        return if (row.pick) |p| p == view.plan_pick else false;
     }
 
     /// The plan's pick put on the row of ticket `id`, in whichever tab holds it.
     pub fn pickPlan(app: *App, id: u32) void {
         _ = plan_ctl.pickPlanTicket(app, id);
-    }
-
-    /// The feed's pick, kept to what the feed has now: none while it has nothing to pick.
-    pub fn feedPick(app: *const App, f: *const feed.Feed) ?feed.Item {
-        const view = app.home orelse return null;
-        const n = f.itemCount();
-        return if (n == 0) null else f.item(@min(view.pick, n - 1));
     }
 
     /// Whether `prompt` is the words of a to-try check that failed.
@@ -1860,13 +1747,6 @@ pub const App = struct {
             break;
         }
         return .{ .title = title, .quote = quote, .send = "send" };
-    }
-
-    pub fn isTryRow(kind: feed.Kind) bool {
-        return switch (kind) {
-            .try_title, .try_machine, .try_step, .try_buttons => true,
-            else => false,
-        };
     }
 
     /// A line opened at the column's foot for the human's words on Your move item `id`: Enter
@@ -3234,7 +3114,7 @@ pub const App = struct {
         };
         const need = app.board.?.needsYou()[at];
         if (i >= need.actions.len) return;
-        _ = try win_feed.act(app, win_move.itemOf(need, at, null), need.actions[i].key);
+        _ = try win_move.act(app, win_move.itemOf(need, at, null), need.actions[i].key);
     }
 
     /// A key in the open item's card: `j` `k` scroll, `q` closes, and an action's own key runs it.
@@ -3609,37 +3489,12 @@ pub const App = struct {
             return app.tellBabylon("babylon orchestrator", .{});
         }
         if (try win_top.press(app, key)) return;
-        if (try win_feed.press(app, key)) return;
         if (try win_foot.press(app, key)) return;
         if (anyKey(key, &.{"o"}) and app.drawerOpen()) return app.closeDrawer();
     }
 
-    /// `]` or `[` from the board: on the plan, the pick goes to Making's `needs you` line; else the
-    /// column's feed takes the keys, in normal mode, with the pick on its first item (`]`) or its
-    /// last (`[`), or on the one of `ticket` when it has one.
-    pub fn toFeed(app: *App, key: []const u8, ticket: ?u32) !void {
-        const view = &app.home.?;
-        if (plan_ctl.planShown(app) and app.workbench()) return app.toMove();
-        if (ticket == null and !app.sided()) try app.openDrawer();
-        if (!app.sided()) return;
-        app.top_tab = .move;
-        view.focus = .orchestrator;
-        if (app.sideDue()) app.normal = true;
-        app.dirty = true;
-        var f: feed.Feed = undefined;
-        if (!app.feedOf(&f) or f.items_shown == 0) return;
-        view.pick = if (anyKey(key, &.{"["})) f.items_shown - 1 else 0;
-        if (ticket) |id| for (0..f.items_shown) |i| if (f.item(i).?.ticket == id) {
-            view.pick = i;
-            break;
-        };
-        if (f.item(view.pick).?.ticket) |id| {
-            app.pickPlan(id);
-        }
-    }
-
     /// `]` or `[` on the plan: Making's `needs you` line picked; the plan has the keys.
-    fn toMove(app: *App) void {
+    pub fn toMove(app: *App) void {
         app.home.?.focus = .plan;
         plan_ctl.openNeeds(app);
     }
@@ -4555,7 +4410,6 @@ pub const App = struct {
                     continue;
                 }
                 if (app.sideFocused() and try win_top.press(app, key)) continue;
-                if (app.sideFocused() and try win_feed.press(app, key)) continue;
                 if (app.sideFocused() and try win_foot.press(app, key)) continue;
                 if (app.sideFocused() and app.drawerOpen() and anyKey(key, &.{"o"})) {
                     try app.closeDrawer();
@@ -4769,10 +4623,9 @@ pub const App = struct {
         if (s.focused()) |win| try w.print(", window {s}", .{win.name});
     }
 
-    /// What is picked: the plan's card, the column's feed item or the focused window.
+    /// What is picked: the plan's card or the focused window.
     fn writePicked(app: *const App, w: *Writer) !void {
-        if (app.home) |view| {
-            if (view.focus == .orchestrator and app.sided()) return w.print("the orchestrator column's feed item {d}", .{view.pick});
+        if (app.home != null) {
             if (plan_ctl.pickedCard(app)) |c| return w.print("card #{d} {s}", .{ c.id, c.title });
             return w.writeAll("no card");
         }

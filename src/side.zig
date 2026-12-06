@@ -270,7 +270,10 @@ pub fn fill(app: *const App, row_in: sheets.Row, ww: usize, lines: *sheets.Lines
                 lines.add(.{});
                 lines.wrap(need.machine, @max(ww -| 2, 8), 0);
             }
-            for (need.steps) |step| lines.field(0, "try", "{s}", .{step.text});
+            for (need.steps) |step| {
+                const mark: []const u8 = if (step.result) |r| (if (std.mem.eql(u8, r, "ok")) "✓ " else "✗ ") else "";
+                lines.field(0, "try", "{s}{s}", .{ mark, step.text });
+            }
             if (need.doc) |doc| lines.field(0, "doc", "{s}", .{doc});
         },
         else => {},
