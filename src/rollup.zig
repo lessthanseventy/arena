@@ -5,6 +5,7 @@
 //! take the same ones.
 const std = @import("std");
 const theme = @import("theme.zig");
+const color = @import("color.zig");
 const bench = @import("parts.zig");
 const draw = @import("draw.zig");
 const tickets = @import("board.zig");
@@ -302,6 +303,95 @@ fn paintRow(app: *App, w: *Writer, r: theme.Roles, row: Row, x: u16, ly: u16, wi
     return 2;
 }
 
+/// The cells a row keeps at its right for a session's tag: a gap, `C` and up to four digits.
+pub const chip_w = 6;
+
+/// A session's tag: `C` and the last four digits of its pane's number, so it fits its slot.
+fn tagOf(buf: []u8, number: u32) []const u8 {
+    return std.fmt.bufPrint(buf, "C{d}", .{number % 10000}) catch "C";
+}
+
+fn hueOf(r: theme.Roles, number: u32) color.RGB {
+    return r.repo[number % r.repo.len];
+}
+
+fn lastWorker(card: *const tickets.Card) ?tickets.Worker {
+    return if (card.workers.len > 0) card.workers[card.workers.len - 1] else null;
+}
+
+/// The tag of the last session that held ticket `id`, in its slot of `chip_w` cells at (`x`, `y`):
+/// bright while that session holds it, dim once it let go; the slot is cleared when there is none.
+pub fn chip(app: *const App, w: *Writer, r: theme.Roles, id: ?u32, x: usize, y: u16, lit: bool) !void {
+    const bg = try bench.pickRow(w, r, x, y, chip_w, if (!lit) .none else if (app.columnFocused()) .resting else .focused);
+    const worker = lastWorker(app.cardById(id orelse return) orelse return) orelse return;
+    const number = worker.number() orelse return;
+    var buf: [8]u8 = undefined;
+    const hue = hueOf(r, number);
+    const holds = worker.to == null;
+    try bench.say(w, x + 1, y, tagOf(&buf, number), if (holds) hue else color.dimFg(hue, bg), bg, holds);
+}
+
+/// The Claude line of `card`: its last session's tag and the path it took, `C4 · built #3043 → now
+/// #3044 · next #3046`; after a handoff `C2 → C4, handoff` leads. Null when no session held it.
+pub fn claudeLine(b: *const tickets.Board, card: *const tickets.Card, buf: []u8) ?[]const u8 {
+    const last = lastWorker(card) orelse return null;
+    const pane = last.number() orelse return null;
+    var w: Writer = .fixed(buf);
+    var tag: [8]u8 = undefined;
+    var before: ?tickets.Worker = null;
+    var at = card.workers.len - 1;
+    while (at > 0) : (at -= 1) {
+        const earlier = card.workers[at - 1];
+        if (earlier.number() != null and earlier.number().? != pane) {
+            before = earlier;
+            break;
+        }
+    }
+    if (before) |earlier| {
+        w.print("{s} \u{2192} ", .{tagOf(&tag, earlier.number().?)}) catch {};
+    }
+    w.writeAll(tagOf(&tag, pane)) catch {};
+    if (before) |earlier| if (std.mem.eql(u8, earlier.why_ended orelse "", "handoff")) w.writeAll(", handoff") catch {};
+
+    // every ticket this session held, in the order it took them
+    var held: [16]struct { id: u32, from: []const u8, open: bool } = undefined;
+    var n: usize = 0;
+    for ([_][]const tickets.Card{ b.cards(), b.backlog() }) |list| for (list) |other| for (other.workers) |worker| {
+        if (worker.number() != pane or n == held.len) continue;
+        held[n] = .{ .id = other.id, .from = worker.from orelse "", .open = worker.to == null };
+        n += 1;
+    };
+    std.mem.sort(@TypeOf(held[0]), held[0..n], {}, struct {
+        fn less(_: void, a: @TypeOf(held[0]), c: @TypeOf(held[0])) bool {
+            return std.mem.order(u8, a.from, c.from) == .lt;
+        }
+    }.less);
+    var built: usize = 0;
+    for (held[0..n]) |h| if (!h.open) {
+        w.print("{s}#{d}", .{ if (built == 0) " \u{b7} built " else ", ", h.id }) catch {};
+        built += 1;
+    };
+    var now: ?u32 = null;
+    for (held[0..n]) |h| if (h.open) {
+        w.print(" {s} now #{d}", .{ if (built == 0) "\u{b7}" else "\u{2192}", h.id }) catch {};
+        now = h.id;
+    };
+    if (now) |id| if (nextStep(b, id)) |step| w.print(" \u{b7} next #{d}", .{step}) catch {};
+    return w.buffered();
+}
+
+/// The step after `id` in its goal that has not landed or closed.
+fn nextStep(b: *const tickets.Board, id: u32) ?u32 {
+    const given = b.plan() orelse return null;
+    for (given.goals) |goal| for (goal.steps, 0..) |step, i| if (step.ticket == id) {
+        for (goal.steps[i + 1 ..]) |after| {
+            if (!std.mem.eql(u8, after.state, "landed") and !std.mem.eql(u8, after.state, "closed")) return after.ticket;
+        }
+        return null;
+    };
+    return null;
+}
+
 /// The rollup of `card` in the `rw` cells from column `rx` and the `body` rows from `top`.
 pub fn paint(app: *App, w: *Writer, r: theme.Roles, card: *const tickets.Card, rx: u16, top: u16, rw: usize, body: usize) !void {
     builder_at = null;
@@ -319,6 +409,8 @@ pub fn paint(app: *App, w: *Writer, r: theme.Roles, card: *const tickets.Card, r
         var pips: [96]u8 = undefined;
         try draw.sayCut(w, x, top + @as(u16, @intCast(y)), draw_tabs.stagesSaid(now_item, &pips), width, r.dim, r.panel, false);
     }
+    var claude: [160]u8 = undefined;
+    if (claudeLine(&app.board.?, card, &claude)) |said_line| try draw.sayCut(w, x, top + 2, said_line, width, r.text, r.panel, false);
     y += 2;
 
     for (rs.items[0..rs.n]) |row| {

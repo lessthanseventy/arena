@@ -758,7 +758,7 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                 row.landed = found.items[i].landed;
                 row.elsewhere = found.items[i].elsewhere;
                 row.headed = !found.flat and found.items[i].goal != making.no_goal;
-                try draw_tabs.rowLineWith(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w);
+                try ticketRow(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w, flight.on);
                 if (found.starts and found.items[i].at != std.math.maxInt(u32)) {
                     var place_buf: [8]u8 = undefined;
                     const place = if (found.items[i].at < 99) std.fmt.bufPrint(&place_buf, "{d: >2}", .{found.items[i].at + 1}) catch "" else "99";
@@ -809,6 +809,13 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
             try draw_tabs.cardPane(app, w, r, &shown, card.x, card.y + 1, card.w -| 1, card.h -| 2);
         }
     }
+}
+
+/// A ticket's row of a list; with `chips`, the tag of the Claude that held it sits in a slot at its right.
+pub fn ticketRow(app: *App, w: *Writer, r: theme.Roles, row: sheets.Row, x: usize, y: u16, width: usize, lit: bool, repo_w: usize, chips: bool) !void {
+    if (!chips) return draw_tabs.rowLineWith(app, w, r, row, x, y, width, lit, repo_w);
+    try draw_tabs.rowLineWith(app, w, r, row, x, y, width -| flight.chip_w, lit, repo_w);
+    try flight.chip(app, w, r, row.ticket, x + width -| flight.chip_w, y, lit);
 }
 
 fn reviewInk(r: theme.Roles, ink: review_mod.Ink) Ink {

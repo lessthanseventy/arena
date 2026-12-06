@@ -5356,3 +5356,49 @@ test "Making's installing list draws a goal once when its child goal sorts befor
     };
     try std.testing.expectEqual(@as(usize, 1), tops);
 }
+
+test "one session that built #3043 and now holds #3044 has its tag bright on #3044 and dim on #3043, and the card reads its path; a handoff reads C2 → C7" {
+    var board = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":3043,"repo":"arena","title":"A","short":"first","status":"done","stage":"landed","epic_id":9,
+        \\ "workers":[{"pane":"%4","from":"2026-12-05T10:00:00Z","to":"2026-12-05T10:30:00Z","why_ended":"landed"}]},
+        \\{"id":3044,"repo":"arena","title":"B","short":"second","status":"doing","phase":"building","claimed_by":"%4","claimed_at":"2026-12-05T10:30:00Z","epic_id":9,
+        \\ "workers":[{"pane":"%4","from":"2026-12-05T10:30:00Z"}]},
+        \\{"id":3046,"repo":"arena","title":"C","short":"third","status":"todo","phase":"up_next","epic_id":9},
+        \\{"id":3047,"repo":"arena","title":"D","short":"fourth","status":"doing","phase":"building","claimed_by":"%7","claimed_at":"2026-12-05T10:40:00Z",
+        \\ "workers":[{"pane":"%2","from":"2026-12-05T10:00:00Z","to":"2026-12-05T10:40:00Z","why_ended":"handoff"},{"pane":"%7","from":"2026-12-05T10:40:00Z"}]}],
+        \\"plan":{"now":[{"ticket":3044,"repo":"arena","state":"building","since":"2026-12-05T10:30:00Z"},{"ticket":3047,"repo":"arena","state":"building","since":"2026-12-05T10:40:00Z"}],"next":[],"ideas":[],
+        \\"goals":[{"epic":9,"title":"Stack","short":"the stack","stack":"one_session","land":"together","total":3,"landed":1,
+        \\"steps":[{"state":"landed","ticket":3043,"short":"first"},{"state":"building","ticket":3044,"short":"second"},{"state":"waiting","ticket":3046,"short":"third"}]}]}}
+    );
+    defer board.deinit();
+    var app = homeApp(&board);
+    app.epoch = tickets.epochOf("2026-12-05T10:45:00Z").?;
+    app.roles = bench.roles();
+    const r = app.roles.?;
+    const making_draw = @import("draw_making.zig");
+    const given = board.plan().?;
+    var buf: [16384]u8 = undefined;
+    var out: Writer = .fixed(&buf);
+    try making_draw.ticketRow(&app, &out, r, tabs.listRow(given, .goals, 3043, null), 0, 0, 60, false, 0, true);
+    try making_draw.ticketRow(&app, &out, r, tabs.listRow(given, .goals, 3044, null), 0, 1, 60, false, 0, true);
+    const cells = out.buffered();
+    const g = try bench.Grid.init(cells);
+    try std.testing.expectEqual(@as(?usize, 55), g.find(0, 0, 60, "C4"));
+    try std.testing.expectEqual(@as(?usize, 55), g.find(1, 0, 60, "C4"));
+    const color = @import("color.zig");
+    const hue = r.repo[4];
+    try std.testing.expect(!std.meta.eql(hue, color.dimFg(hue, r.panel)));
+    try bench.expectCell(cells, 55, 1, 'C', hue, r.panel);
+    try bench.expectCell(cells, 55, 0, 'C', color.dimFg(hue, r.panel), r.panel);
+
+    var card_buf: [16384]u8 = undefined;
+    var card_out: Writer = .fixed(&card_buf);
+    const rollup = @import("rollup.zig");
+    try rollup.paint(&app, &card_out, r, app.cardById(3044).?, 0, 0, 80, 14);
+    try rollup.paint(&app, &card_out, r, app.cardById(3047).?, 0, 20, 80, 14);
+    const cg = try bench.Grid.init(card_out.buffered());
+    var line: [128]u8 = undefined;
+    try std.testing.expectEqualStrings("C4 · built #3043 → now #3044 · next #3046", std.mem.trimEnd(u8, cg.line(&line, 2, 1, 80), " "));
+    try std.testing.expectEqualStrings("C2 → C7, handoff · now #3047", std.mem.trimEnd(u8, cg.line(&line, 22, 1, 80), " "));
+}
