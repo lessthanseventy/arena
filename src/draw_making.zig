@@ -881,13 +881,17 @@ fn rollup(app: *App, w: *Writer, r: theme.Roles, card: Rect, goal: usize) !void 
     const b = &app.board.?;
     const given = b.plan() orelse return;
     const g = given.goals[goal];
-    var foot: [2][64]u8 = undefined;
-    var lines: [2][]const u8 = undefined;
+    var foot: [3][64]u8 = undefined;
+    var lines: [3][]const u8 = undefined;
     var extra: u16 = 0;
     if (g.stack) |mode| {
         const count = tickets_mod.stackCount(given, g);
         lines[extra] = std.fmt.bufPrint(&foot[extra], "stack \u{b7} {d} of {d} built \u{b7} {s}", .{ count.landed, g.steps.len, if (std.mem.eql(u8, mode, "one_session")) "together" else "each" }) catch "stack";
         extra += 1;
+        if (making.rideLine(b, g, &foot[extra])) |said| {
+            lines[extra] = said;
+            extra += 1;
+        }
     }
     var asks: usize = 0;
     for (b.needsYou()) |need| if (need.ticket) |id| for (g.steps) |step| if (step.ticket == id) {

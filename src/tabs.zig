@@ -677,7 +677,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
         .line => return .{ .mark = .group, .name = row.text, .count = row.count },
         .entry => {
             const id = row.ticket orelse 0;
-            if (cardOf(b, id)) |card| if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = card.repo, .name = card.name(), .state = flag.text };
+            if (cardOf(b, id)) |card| if (making.flagIn(b, card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = card.repo, .name = card.name(), .state = flag.text };
             if (cardOf(b, id)) |card| if (card.waiting_on) |on| return .{ .mark = .waiting, .repo = card.repo, .name = card.name(), .state = on.say(&words.state) };
             for (given.next, 0..) |item, at| if (item.ticket == id) return describe(b, .{ .kind = .next, .item = at, .ticket = id }, epoch, words);
             for (given.goals, 0..) |goal, gi| for (goal.steps, 0..) |step, si| if (step.ticket == id) {
@@ -711,7 +711,7 @@ fn describeRow(b: *const tickets.Board, row: sheets.Row, epoch: i64, words: *Wor
         .now => {
             const item = given.now[row.item];
             const stage = item.stage orelse "";
-            if (cardOf(b, item.ticket)) |card| if (making.flagOf(card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = item.repo, .name = item.name(), .state = flag.text, .time = sheets.ago(&words.time, item.since, epoch) };
+            if (cardOf(b, item.ticket)) |card| if (making.flagIn(b, card, &words.state)) |flag| return .{ .mark = if (flag.red) .not_right else .held, .repo = item.repo, .name = item.name(), .state = flag.text, .time = sheets.ago(&words.time, item.since, epoch) };
             var gating = false;
             const state: []const u8 = if (item.paused)
                 "paused"

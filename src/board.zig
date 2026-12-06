@@ -1130,8 +1130,26 @@ pub const Project = struct {
 /// neither the list nor the dropped fields.
 pub const version = 4;
 
+/// One check on a stack's PR: `step` null is the whole stack's, as the whole-stack review is.
+const PrCheck = struct {
+    name: []const u8 = "",
+    step: ?u32 = null,
+    status: []const u8 = "",
+};
+
+/// A stack's PR, as babylon's `prs` sends it: what arena reads of the whole-stack review.
+const Pr = struct {
+    epic_id: ?u32 = null,
+    state: []const u8 = "",
+    checks: []PrCheck = &.{},
+};
+
+/// Where a stack's whole-stack ("ride") review stands.
+pub const RideState = enum { waiting, reviewing, changes, approved };
+
 const File = struct {
     v: u32 = 1,
+    prs: []Pr = &.{},
     tickets: []Card,
     projects: []Project = &.{},
     backlog: []Card = &.{},
@@ -1845,6 +1863,23 @@ pub const Board = struct {
     }
 
     /// What babylon says the plan is, when its file says one.
+    /// The state of the whole-stack review of the stack of epic `epic`: its PR's check named
+    /// `review` with no step (none yet: waiting; pending: reviewing; green: approved; red, or the PR
+    /// asking for changes: changes). A stack with no PR is waiting.
+    pub fn ride(b: *const Board, epic: u32) RideState {
+        for (b.parsed.value.prs) |pr| {
+            if (pr.epic_id != epic) continue;
+            if (std.mem.eql(u8, pr.state, "changes_requested")) return .changes;
+            for (pr.checks) |c| {
+                if (c.step != null or !std.mem.eql(u8, c.name, "review")) continue;
+                if (std.mem.eql(u8, c.status, "green")) return .approved;
+                if (std.mem.eql(u8, c.status, "red")) return .changes;
+                return .reviewing;
+            }
+        }
+        return .waiting;
+    }
+
     pub fn plan(b: *const Board) ?*const Plan {
         return if (b.parsed.value.plan) |*p| p else null;
     }

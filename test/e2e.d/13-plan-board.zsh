@@ -464,6 +464,7 @@ key Enter
 check "⏎ on the stack's row opens its steps under its two rows, the metadata row kept" await shows '▾ ▣ #600'
 see '#704 Wire.*step 2 of 3'
 see '1 building · 1 waiting on #701'
+check "a together-stack's rollup says its whole-stack review has not run" see 'whole-stack review waits'
 key Escape
 cp $tmp/board.tabs $tmp/run/babylon/board.json
 

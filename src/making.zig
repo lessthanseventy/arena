@@ -374,6 +374,58 @@ fn stageOf(card: *const tickets.Card) ?usize {
     return if (row == where_waiting) where_up_next else row;
 }
 
+/// `rowOf`, but a step of a together-stack whose whole-stack review has not approved stays on the
+/// reviewing line, as does one that review sent back to its builder: `reviewed` is only what is
+/// ready to gate.
+fn rowIn(b: *const tickets.Board, card: *const tickets.Card) ?usize {
+    const row = rowOf(card) orelse return null;
+    const given = b.plan() orelse return row;
+    const gi = togetherOf(given, card) orelse return row;
+    const ride = b.ride(given.goals[gi].epic);
+    if (ride == .approved) return row;
+    if (row == where_reviewed) return where_up_next + 2;
+    if (ride == .changes and sentBack(card)) return where_up_next + 2;
+    return row;
+}
+
+/// `stageOf`, with `rowIn`'s rule for a together-stack's steps.
+fn stageIn(b: *const tickets.Board, card: *const tickets.Card) ?usize {
+    const row = rowIn(b, card) orelse return null;
+    return if (row == where_waiting) where_up_next else row;
+}
+
+/// Where a together-stack's whole-stack review stands, in words for its row; none for a stack
+/// that lands each, which has no such review.
+pub fn rideLine(b: *const tickets.Board, goal: tickets.Goal, buf: []u8) ?[]const u8 {
+    const given = b.plan() orelse return null;
+    const land = goal.land orelse return null;
+    if (goal.stack == null or !std.mem.eql(u8, land, "together")) return null;
+    var w: std.Io.Writer = .fixed(buf);
+    switch (b.ride(goal.epic)) {
+        .waiting => w.print("{d}/{d} reviewed \u{b7} whole-stack review waits", .{ tickets.stackCount(given, goal).submitted, goal.steps.len }) catch {},
+        .reviewing => w.writeAll("whole-stack review running") catch {},
+        .approved => w.writeAll("whole-stack review approved") catch {},
+        .changes => {
+            w.writeAll("back to builders:") catch {};
+            var first = true;
+            for (goal.steps) |step| {
+                const card = cardOf(b, step.ticket) orelse continue;
+                if (!sentBack(card)) continue;
+                w.print("{s} #{d}", .{ if (first) "" else ",", step.ticket }) catch {};
+                first = false;
+            }
+        },
+    }
+    return w.buffered();
+}
+
+/// Whether the whole-stack review sent `card` back to its builder: it is fixing with must-fix comments open.
+fn sentBack(card: *const tickets.Card) bool {
+    const phase = card.phase orelse return false;
+    const open = card.open_comments orelse return false;
+    return std.mem.eql(u8, phase, "fixing") and open.must() > 0;
+}
+
 /// Whether something is working on `ticket` now, from babylon's own facts: its Claude building it
 /// with nothing awaited, stalled or paused, or the pipeline running a stage of it. Queued, held,
 /// sent back, awaited and parked are not.
@@ -418,13 +470,22 @@ pub fn flagOf(card: *const tickets.Card, buf: []u8) ?Flag {
     return null;
 }
 
+/// `flagOf`, but a step the whole-stack review sent back says so with its comment count, in `buf`.
+pub fn flagIn(b: *const tickets.Board, card: *const tickets.Card, buf: []u8) ?Flag {
+    if (sentBack(card) and rowIn(b, card) == where_up_next + 2) {
+        const text = std.fmt.bufPrint(buf, "\u{25d0} fixing review: {d}", .{card.open_comments.?.must()}) catch return flagOf(card, buf);
+        return .{ .red = true, .text = text };
+    }
+    return flagOf(card, buf);
+}
+
 /// The line of where it is a stack stands on: that of its least-advanced open step, a step not
 /// started counting as up next; none when it has no open step in the process.
 pub fn stackLine(b: *const tickets.Board, goal: tickets.Goal) ?usize {
     var line: ?usize = null;
     for (goal.steps) |step| {
         if (!stepOpen(step)) continue;
-        const row = if (cardOf(b, step.ticket)) |card| stageOf(card) orelse where_up_next else where_up_next;
+        const row = if (cardOf(b, step.ticket)) |card| stageIn(b, card) orelse where_up_next else where_up_next;
         if (row == where_installed) continue;
         line = @min(line orelse row, row);
     }
@@ -437,7 +498,7 @@ fn stackEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scop
     var counted = false;
     for (goal.steps) |step| {
         const card = cardOf(b, step.ticket) orelse continue;
-        const row = stageOf(card) orelse continue;
+        const row = stageIn(b, card) orelse continue;
         if (row == where_installed or (row != line and row <= where_up_next) or !scope.has(card.repo)) continue;
         const total = out.total;
         const at = out.n;
@@ -452,7 +513,7 @@ fn stackEntries(b: *const tickets.Board, given: *const tickets.Plan, scope: Scop
 /// closed, `waiting` when it is up next but a ticket holds it, else the line's own word.
 pub fn stepWord(b: *const tickets.Board, step: tickets.Step) []const u8 {
     if (!stepOpen(step)) return step.state;
-    const row = if (cardOf(b, step.ticket)) |card| stageOf(card) orelse where_up_next else where_up_next;
+    const row = if (cardOf(b, step.ticket)) |card| stageIn(b, card) orelse where_up_next else where_up_next;
     if (row == where_up_next and tickets.Wait.first(step.waits_on) != null) return "waiting";
     return if (row < where_labels.len) where_labels[row] else "landed";
 }
@@ -498,7 +559,7 @@ fn hasRow(found: *const Found, g: usize) bool {
 pub fn stackPips(b: *const tickets.Board, goal: tickets.Goal, buf: []u8) []const u8 {
     var n: usize = 0;
     for (goal.steps) |step| {
-        const pip: []const u8 = if (!stepOpen(step)) "\u{25cf}" else if (cardOf(b, step.ticket)) |card| switch (stageOf(card) orelse where_up_next) {
+        const pip: []const u8 = if (!stepOpen(step)) "\u{25cf}" else if (cardOf(b, step.ticket)) |card| switch (stageIn(b, card) orelse where_up_next) {
             where_up_next => "\u{25cb}",
             where_up_next + 1 => "\u{25d0}",
             else => "\u{25d2}",
@@ -1052,7 +1113,7 @@ fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
     for (given.next) |item| if (item.ticket == e.ticket) {
         e.rank = 9;
     };
-    if (cardOf(b, e.ticket)) |card| if (rowOf(card)) |row| {
+    if (cardOf(b, e.ticket)) |card| if (rowIn(b, card)) |row| {
         e.rank = if (row == where_up_next or row == where_waiting) 9 else @intCast(row);
     };
     if (e.goal != no_goal and given.goals[e.goal].stack != null) e.rank = 0;
@@ -1072,7 +1133,7 @@ fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, 
                 stackEntries(b, given, scope, out, given.goals[gi], line, epoch);
                 continue;
             }
-            const row = rowOf(card) orelse continue;
+            const row = rowIn(b, card) orelse continue;
             if (row != line or row == where_installed) continue;
             cardEntry(b, out, card, epoch, if (line == where_up_next) nextPlace(given, card.id) else std.math.maxInt(u32), std.fmt.count("{d}", .{given.next.len}));
         },
@@ -1218,7 +1279,7 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
     const eql = std.mem.eql;
     var flag_buf: [96]u8 = undefined;
     var blocker: [32]u8 = undefined;
-    if (flagOf(card, &flag_buf)) |flag| {
+    if (flagIn(b, card, &flag_buf)) |flag| {
         w.writeAll(flag.text) catch {};
     } else if (eql(u8, phase, "held_ticket")) {
         if (detail.ticket) |t| w.print("on #{d}", .{t}) catch {} else w.writeAll("on a ticket") catch {};
@@ -2099,7 +2160,8 @@ test "the reviewed list gives a together stack one gate place, its first step's,
         \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":4,"batch":1}},
         \\{"id":4,"repo":"arena","title":"D","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":5,"batch":1}}
         \\],"plan":{"now":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}],"next":[],"ideas":[],
-        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":2,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}]}]}}
+        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":2,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"}]}]},
+        \\"prs":[{"id":5,"epic_id":20,"state":"checks_running","checks":[{"name":"review","step":null,"status":"green"}]}]}
     ;
     var b = try tickets.Board.parse(std.testing.allocator, json);
     defer b.deinit();
@@ -2121,6 +2183,68 @@ test "the reviewed list gives a together stack one gate place, its first step's,
     collect(&mixed, .{}, 0, .where, where_up_next + 1, &found);
     try std.testing.expectEqual(@as(usize, 3), found.n);
     for (found.items[1..3]) |e| try std.testing.expect(std.mem.indexOf(u8, e.why, "batch 1") != null);
+}
+
+fn rideBoard(comptime prs: []const u8, comptime step2: []const u8) []const u8 {
+    return
+    \\{"tickets":[
+    \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    ++ step2 ++
+        \\{"id":3,"repo":"arena","title":"C","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":3,"batch":1}}
+        \\],"plan":{"now":[],"next":[],"ideas":[],
+        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":3,"landed":0,"steps":[{"ticket":1,"state":"landing"},{"ticket":2,"state":"landing"},{"ticket":3,"state":"landing"}]}]},
+        \\"prs":[
+    ++ prs ++
+        \\]}
+    ;
+}
+
+const step_reviewed =
+    \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":2,"batch":1}},
+;
+
+test "a together-stack whose steps all passed review but whose whole-stack review has not run is on reviewing, not reviewed" {
+    var b = try tickets.Board.parse(std.testing.allocator, rideBoard("", step_reviewed));
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_up_next + 2, &found);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
+    found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqual(@as(usize, 0), found.n);
+}
+
+test "a together-stack whose whole-stack review approved is on reviewed" {
+    var b = try tickets.Board.parse(std.testing.allocator, rideBoard(
+        \\{"id":5,"epic_id":20,"state":"checks_running","checks":[{"name":"review","step":null,"status":"green"}]}
+    , step_reviewed));
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_reviewed, &found);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
+    found = .{};
+    collect(&b, .{}, 0, .where, where_up_next + 2, &found);
+    try std.testing.expectEqual(@as(usize, 0), found.n);
+}
+
+test "a step the whole-stack review sent back stays on reviewing as fixing review, not on building" {
+    var b = try tickets.Board.parse(std.testing.allocator, rideBoard(
+        \\{"id":5,"epic_id":20,"state":"changes_requested","checks":[{"name":"review","step":null,"status":"red"}]}
+    ,
+        \\{"id":2,"repo":"arena","title":"B","status":"doing","claimed_by":"%1","phase":"fixing","epic_id":20,"open_comments":{"must_change":2}},
+    ));
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_up_next + 1, &found);
+    for (found.items[0..found.n]) |e| try std.testing.expect(e.ticket != 2);
+    found = .{};
+    collect(&b, .{}, 0, .where, where_up_next + 2, &found);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
+    var saw = false;
+    for (found.items[0..found.n]) |e| {
+        if (e.ticket == 2) saw = std.mem.indexOf(u8, e.why, "fixing review: 2") != null;
+    }
+    try std.testing.expect(saw);
 }
 
 test "a stack is listed once on its line whatever order its cards come in, a landed step's card last" {

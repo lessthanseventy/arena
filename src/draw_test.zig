@@ -5234,3 +5234,63 @@ test "one session that built #3043 and now holds #3044 has its tag bright on #30
     try std.testing.expectEqualStrings("C4 · built #3043 → now #3044 · next #3046", std.mem.trimEnd(u8, cg.line(&line, 2, 1, 80), " "));
     try std.testing.expectEqualStrings("C2 → C7, handoff · now #3047", std.mem.trimEnd(u8, cg.line(&line, 22, 1, 80), " "));
 }
+
+fn rideBoard(comptime prs: []const u8, comptime step_two: []const u8) []const u8 {
+    return
+    \\{"tickets":[
+    \\{"id":31,"repo":"arena","title":"step one","short":"step one","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    ++ step_two ++
+        \\{"id":33,"repo":"arena","title":"step three","short":"step three","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":3,"batch":1}}],
+        \\"plan":{"now":[],"next":[],"goals":[{"epic":20,"title":"The stack","short":"the stack","stack":"one_session","land":"together","total":3,"landed":0,
+        \\"steps":[{"ticket":31,"state":"landing"},{"ticket":32,"state":"landing"},{"ticket":33,"state":"landing"}]}],"ideas":[],"made":[]},
+        \\"prs":[
+    ++ prs ++
+        \\]}
+    ;
+}
+
+const ride_step_two =
+    \\{"id":32,"repo":"arena","title":"step two","short":"step two","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":2,"batch":1}},
+;
+
+fn rideLine(board: *tickets.Board, line: usize) !Shot {
+    return planGridInto(board, 120, .making, .where, line);
+}
+
+test "a together-stack whose steps all passed review but whose whole-stack review has not run sits in reviewing, not reviewed" {
+    var board = try tickets.Board.parse(std.testing.allocator, rideBoard("", ride_step_two));
+    defer board.deinit();
+    var reviewing = try rideLine(&board, making_mod.where_up_next + 2);
+    defer reviewing.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(rowWith(&reviewing.grid, .{ .x = 0, .y = 2, .w = 120, .h = 36 }, "step two") != null);
+    var reviewed = try rideLine(&board, making_mod.where_reviewed);
+    defer reviewed.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(rowWith(&reviewed.grid, .{ .x = 0, .y = 2, .w = 120, .h = 36 }, "step two") == null);
+}
+
+test "a together-stack whose whole-stack review approved sits in reviewed" {
+    var board = try tickets.Board.parse(std.testing.allocator, rideBoard(
+        \\{"id":5,"epic_id":20,"state":"checks_running","checks":[{"name":"review","step":null,"status":"green"}]}
+    , ride_step_two));
+    defer board.deinit();
+    var reviewed = try rideLine(&board, making_mod.where_reviewed);
+    defer reviewed.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(rowWith(&reviewed.grid, .{ .x = 0, .y = 2, .w = 120, .h = 36 }, "step two") != null);
+}
+
+test "a step the whole-stack review sent back reads fixing review in reviewing, and building has no row for it" {
+    var board = try tickets.Board.parse(std.testing.allocator, rideBoard(
+        \\{"id":5,"epic_id":20,"state":"changes_requested","checks":[{"name":"review","step":null,"status":"red"}]}
+    ,
+        \\{"id":32,"repo":"arena","title":"step two","short":"step two","status":"doing","claimed_by":"%1","phase":"fixing","epic_id":20,"open_comments":{"must_change":2}},
+    ));
+    defer board.deinit();
+    var reviewing = try rideLine(&board, making_mod.where_up_next + 2);
+    defer reviewing.app.grab.deinit(std.testing.allocator);
+    const row = rowWith(&reviewing.grid, .{ .x = 0, .y = 2, .w = 120, .h = 36 }, "step two").?;
+
+    try std.testing.expect(reviewing.grid.find(row, 0, 120, "fixing review: 2") != null);
+    var building = try rideLine(&board, making_mod.where_up_next + 1);
+    defer building.app.grab.deinit(std.testing.allocator);
+    try std.testing.expect(rowWith(&building.grid, .{ .x = 0, .y = 2, .w = 120, .h = 36 }, "step two") == null);
+}
