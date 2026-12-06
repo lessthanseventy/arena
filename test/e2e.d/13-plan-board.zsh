@@ -155,7 +155,7 @@ key Escape
 jq -c '.tickets += [{"id":901,"repo":"arena","title":"Chain head","status":"todo","blocked_by":[999]},{"id":902,"repo":"arena","title":"Chain tail","status":"todo","blocked_by":[901]}]' $tmp/board.want | board_json
 click ${(z)$(spot 'todo, waiting')}
 key Enter
-check "in a waits-on line a chain is a tree: the head first, its dependent indented under it" see '└ waits on #901'
+check "in a waits-on line a chain is a tree: the head first, its dependent indented under it, naming where the chain ends" see '└ waits on #999'
 key Escape
 click ${(z)$(spot 'idea  ')}
 cp $tmp/board.want $tmp/run/babylon/board.json
