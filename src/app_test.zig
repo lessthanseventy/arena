@@ -3477,16 +3477,6 @@ test "the wheel over Making's card scrolls the card with the pick on a panel, no
     try std.testing.expectEqual(pick, view.plan_pick);
 }
 
-test "only a needs_you item new since the last board is a notice, and none at the first board" {
-    const a: tickets.Need = .{ .id = "ask:1" };
-    const b: tickets.Need = .{ .id = "restart:2", .kind = "human" };
-    const s: tickets.Need = .{ .id = "pause", .status = true };
-    try std.testing.expect(!App.isNewNeed(null, a));
-    try std.testing.expect(!App.isNewNeed(&.{ a, b }, a));
-    try std.testing.expect(App.isNewNeed(&.{a}, b));
-    try std.testing.expect(!App.isNewNeed(&.{a}, s));
-}
-
 test "⏎ on a subagent row in a card's modal shows that subagent, as a click on its row did" {
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();

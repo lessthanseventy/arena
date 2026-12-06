@@ -2069,31 +2069,6 @@ pub const App = struct {
         }
     }
 
-    /// Whether `need` is a notice: an item that waits on the human and was not in the board
-    /// before. Arena's first board, with `before` null, notices nothing.
-    pub fn isNewNeed(before: ?[]const tickets.Need, need: tickets.Need) bool {
-        const was = before orelse return false;
-        if (need.status) return false;
-        for (was) |w| if (std.mem.eql(u8, w.id, need.id)) return false;
-        return true;
-    }
-
-    /// One desktop notice, from notify-send where there is one, for each item of the board just read
-    /// that `before` lacked. Its words are cut to what the shell takes as they are.
-    pub fn announceNeeds(app: *App, before: ?[]const tickets.Need) !void {
-        const b = if (app.board) |*b| b else return;
-        for (b.needsYou()) |need| {
-            if (!isNewNeed(before, need)) continue;
-            var words: [80]u8 = undefined;
-            const n = @min(words.len, need.text.len);
-            for (need.text[0..n], words[0..n]) |c, *out| out.* = if (std.ascii.isAlphanumeric(c) or c == ' ' or c == '.' or c == ',') c else '_';
-            var kind: [24]u8 = undefined;
-            const k = @min(kind.len, need.kind.len);
-            for (need.kind[0..k], kind[0..k]) |c, *out| out.* = if (std.ascii.isAlphanumeric(c)) c else '_';
-            try app.send(.ignore, "run-shell -b \"(command -v notify-send && notify-send -a arena -- 'needs you: {s}' '{s}') >/dev/null 2>&1; :\"", .{ kind[0..k], words[0..n] });
-        }
-    }
-
     /// A new board was read: the actions babylon took whose item it shows otherwise than at the
     /// press end. A board built before babylon took one shows it as it was, and keeps it.
     pub fn boardRead(app: *App) void {
