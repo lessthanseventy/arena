@@ -167,6 +167,7 @@ pub const Found = struct {
     buf: [16 * 1024]u8 = undefined,
     used: usize = 0,
     find: []const u8 = "",
+    repos: []const []const u8 = &.{},
     /// The list is in an order of its own, not grouped by goal: the gate line's.
     flat: bool = false,
     /// A where-it-is list after up next (building to installed): its goals and stacks are always
@@ -545,6 +546,8 @@ pub fn waitingApart(b: *const tickets.Board, found: *const Found, at: u16) usize
         if (!stepOpen(step)) continue;
         const card = cardOf(b, step.ticket) orelse continue;
         if (!isBlocked(card)) continue;
+        if (!(Scope{ .repos = found.repos }).has(card.repo)) continue;
+        if (found.find.len > 0 and !tickets.holds(found.find, card.id, card.name(), card.repo orelse "")) continue;
         for (given.goals, 0..) |child, ci| if (ci != at and below(given, ci, goal.epic) and hasRow(found, ci)) for (child.steps) |s| if (s.ticket == step.ticket) continue :steps;
         for (found.slice()) |e| if (e.goal == at and e.ticket == step.ticket) continue :steps;
         n += 1;
@@ -996,6 +999,7 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
             }
             continue;
         }
+        if (line == where_verifying and e.elsewhere) continue;
         if (line == where_verifying) {
             var key = e.ticket;
             var n: usize = 1;
@@ -1138,6 +1142,7 @@ fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
 fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, line: usize, out: *Found) void {
     const given = b.plan() orelse return;
     out.find = scope.find;
+    out.repos = scope.repos;
     out.boxes_stacks = panel == .where and line == where_reviewed;
     switch (panel) {
         .where => if (line == where_needs) needEntries(b, given, scope, out) else for (b.cards()) |*card| {
@@ -1449,7 +1454,7 @@ fn whyEntry(b: *const tickets.Board, given: *const tickets.Plan, out: *Found, it
         },
         1 => {
             const on: ?u32 = if (item.held) |held| held.by orelse waitTicket(item) else waitTicket(item);
-            if (on) |t| out.add(item.ticket, item.repo, item.name(), "waits on #{d}", .{t}) else out.add(item.ticket, item.repo, item.name(), "waits on a ticket", .{});
+            if (waitCount(item) > 1) out.add(item.ticket, item.repo, item.name(), "waits on {d}", .{waitCount(item)}) else if (on) |t| out.add(item.ticket, item.repo, item.name(), "waits on #{d}", .{t}) else out.add(item.ticket, item.repo, item.name(), "waits on a ticket", .{});
         },
         2 => if (item.held) |held| if (held.by) |t| out.add(item.ticket, item.repo, item.name(), "same files as #{d}", .{t}) else out.add(item.ticket, item.repo, item.name(), "same files", .{}) else out.add(item.ticket, item.repo, item.name(), "same files", .{}),
         3 => out.add(item.ticket, item.repo, item.name(), "{s}", .{item.held.?.why}),
@@ -1476,8 +1481,15 @@ pub fn startsWords(given: *const tickets.Plan, buf: []u8) []const u8 {
     const first = given.next[0];
     w.print("nothing can start \u{b7} #{d} ", .{first.ticket}) catch {};
     var held: [64]u8 = undefined;
-    if (waitTicket(first)) |on| w.print("waits on #{d}", .{on}) catch {} else if (first.held) |h| w.writeAll(h.word(&held)) catch {};
+    if (waitCount(first) > 1) w.print("waits on {d}", .{waitCount(first)}) catch {} else if (waitTicket(first)) |on| w.print("waits on #{d}", .{on}) catch {} else if (first.held) |h| w.writeAll(h.word(&held)) catch {};
     return w.buffered();
+}
+
+/// How many tickets `item` waits on; with several, none is the first.
+fn waitCount(item: tickets.Next) usize {
+    var n: usize = 0;
+    for (item.waits_on) |wait| n += @intFromBool(wait.ticket != null);
+    return n;
 }
 
 fn waitTicket(item: tickets.Next) ?u32 {
@@ -2435,6 +2447,58 @@ test "a waiting row names the deepest open blocker of a chain, or counts several
     try std.testing.expectEqualStrings("waits on #1", found.items[0].why);
     try std.testing.expectEqualStrings("waits on #1", found.items[1].why);
     try std.testing.expectEqualStrings("waits on 3", found.items[2].why);
+}
+
+test "a stack's step past the gate, listed on verifying under its stack, has no gate-run head" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"A","status":"review","phase":"verifying","epic_id":20,"gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300}}},
+        \\{"id":2,"repo":"arena","title":"B","status":"review","phase":"installing","epic_id":20}
+        \\],"plan":{"now":[],"next":[],"ideas":[],
+        \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"each","total":2,"landed":0,"steps":[{"ticket":1,"state":"landing"},{"ticket":2,"state":"landing"}]}]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_verifying, &found);
+    try std.testing.expectEqual(@as(usize, 2), found.n);
+    for (found.slice()) |e| {
+        if (e.ticket == 1) try std.testing.expectEqualStrings("gate run \u{b7} 1 ticket \u{b7} 5m", e.head);
+        if (e.ticket == 2) {
+            try std.testing.expect(e.elsewhere);
+            try std.testing.expectEqualStrings("", e.head);
+        }
+    }
+}
+
+test "a goal's waiting-apart count follows the scope's repo and search" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[
+        \\{"id":1,"repo":"arena","title":"Free","status":"todo","phase":"up_next","blocked_by":[]},
+        \\{"id":2,"repo":"arena","title":"Held here","status":"todo","phase":"up_next","blocked_by":[1]},
+        \\{"id":3,"repo":"babylon","title":"Held there","status":"todo","phase":"up_next","blocked_by":[1]}
+        \\],"plan":{"now":[],"next":[{"ticket":1,"repo":"arena","title":"Free","why":"","waits_on":[]}],"ideas":[],
+        \\"goals":[{"epic":50,"title":"G","total":3,"landed":0,"steps":[{"ticket":1,"state":"todo"},{"ticket":2,"state":"waiting","waits_on":[{"ticket":1}]},{"ticket":3,"state":"waiting","waits_on":[{"ticket":1}]}]}]}}
+    );
+    defer b.deinit();
+    var found: Found = .{};
+    collect(&b, .{}, 0, .where, where_up_next, &found);
+    try std.testing.expectEqual(@as(usize, 2), waitingApart(&b, &found, 0));
+    found = .{};
+    collect(&b, .{ .repos = &.{"arena"} }, 0, .where, where_up_next, &found);
+    try std.testing.expectEqual(@as(usize, 1), waitingApart(&b, &found, 0));
+    found = .{};
+    collect(&b, .{ .find = "there" }, 0, .where, where_up_next, &found);
+    try std.testing.expectEqual(@as(usize, 1), waitingApart(&b, &found, 0));
+}
+
+test "the nothing-can-start head says how many tickets the first waits on when there are several" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[],"plan":{"now":[],"next":[
+        \\{"ticket":7,"repo":"arena","title":"A","why":"","waits_on":[{"ticket":3},{"ticket":4}]}],"ideas":[],"goals":[]}}
+    );
+    defer b.deinit();
+    var buf: [120]u8 = undefined;
+    try std.testing.expectEqualStrings("nothing can start \u{b7} #7 waits on 2", startsWords(b.plan().?, &buf));
 }
 
 test "a verifying row counts its age from the gate's own start, not the stage's" {
