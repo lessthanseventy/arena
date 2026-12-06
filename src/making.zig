@@ -183,6 +183,8 @@ pub const Found = struct {
     /// A where-it-is list from building to installing that groups by goal: the stage word of its
     /// line, which its goal rows lead with.
     stage: []const u8 = "",
+    /// The reviewed list: a together stack's box says its gate place, so its steps' rows do not.
+    boxes_stacks: bool = false,
 
     pub fn add(f: *Found, ticket: u32, repo: ?[]const u8, name: []const u8, comptime fmt: []const u8, args: anytype) void {
         if (f.find.len > 0 and !tickets.holds(f.find, ticket, name, repo orelse "")) return;
@@ -1059,6 +1061,7 @@ fn settle(b: *const tickets.Board, given: *const tickets.Plan, e: *Entry) void {
 fn collectLine(b: *const tickets.Board, scope: Scope, epoch: i64, panel: Panel, line: usize, out: *Found) void {
     const given = b.plan() orelse return;
     out.find = scope.find;
+    out.boxes_stacks = panel == .where and line == where_reviewed;
     switch (panel) {
         .where => if (line == where_needs) needEntries(b, given, scope, out) else for (b.cards()) |*card| {
             if (card.isEpic() or !scope.has(card.repo) or !inGoal(scope, given, card.id)) continue;
@@ -1227,7 +1230,7 @@ fn cardEntry(b: *const tickets.Board, out: *Found, card: *const tickets.Card, ep
         w.print("waits on its stack \u{b7} {d} of {d} in", .{ count.submitted, count.open }) catch {};
     } else if (eql(u8, phase, "gate_queue") and card.blocked_by.len > 0) {
         w.writeAll(blockWords(b, card, &blocker)) catch {};
-    } else if (eql(u8, phase, "gate_queue") and one_gate_place and if (b.plan()) |given| togetherOf(given, card) != null else false) {
+    } else if (eql(u8, phase, "gate_queue") and one_gate_place and out.boxes_stacks and if (b.plan()) |given| togetherOf(given, card) != null else false) {
         // the stack's box says the one place
     } else if (eql(u8, phase, "gate_queue")) {
         if (detail.place) |p| w.print("{d}", .{p}) catch {};
@@ -2111,6 +2114,13 @@ test "the reviewed list gives a together stack one gate place, its first step's,
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 0 of 0 in \u{b7} gate 4 \u{b7} whole-stack review, then gate", found.items[0].head);
     for (found.items[0..found.n]) |e| try std.testing.expect(std.mem.indexOfAny(u8, e.why, "45") == null and std.mem.indexOf(u8, e.why, "batch") == null);
+    // on building no box is drawn, so the stack's queued steps keep their own place there
+    var building = try tickets.Board.parse(std.testing.allocator, stack_board);
+    defer building.deinit();
+    found = .{};
+    collect(&building, .{}, 0, .where, where_up_next + 1, &found);
+    try std.testing.expectEqual(@as(usize, 3), found.n);
+    for (found.items[1..3]) |e| try std.testing.expect(std.mem.indexOf(u8, e.why, "batch 1") != null);
 }
 
 test "a stack is listed once on its line whatever order its cards come in, a landed step's card last" {
