@@ -2115,10 +2115,10 @@ test "the reviewed list gives a together stack one gate place, its first step's,
     try std.testing.expectEqualStrings("arena \u{b7} stack #20 \u{b7} 0 of 0 in \u{b7} gate 4 \u{b7} whole-stack review, then gate", found.items[0].head);
     for (found.items[0..found.n]) |e| try std.testing.expect(std.mem.indexOfAny(u8, e.why, "45") == null and std.mem.indexOf(u8, e.why, "batch") == null);
     // on building no box is drawn, so the stack's queued steps keep their own place there
-    var building = try tickets.Board.parse(std.testing.allocator, stack_board);
-    defer building.deinit();
+    var mixed = try tickets.Board.parse(std.testing.allocator, stack_board);
+    defer mixed.deinit();
     found = .{};
-    collect(&building, .{}, 0, .where, where_up_next + 1, &found);
+    collect(&mixed, .{}, 0, .where, where_up_next + 1, &found);
     try std.testing.expectEqual(@as(usize, 3), found.n);
     for (found.items[1..3]) |e| try std.testing.expect(std.mem.indexOf(u8, e.why, "batch 1") != null);
 }
