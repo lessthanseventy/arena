@@ -353,13 +353,28 @@ pub fn claudeLine(b: *const tickets.Board, card: *const tickets.Card, buf: []u8)
     w.writeAll(tagOf(&tag, pane)) catch {};
     if (before) |earlier| if (std.mem.eql(u8, earlier.why_ended orelse "", "handoff")) w.writeAll(", handoff") catch {};
 
-    // every ticket this session held, in the order it took them
+    // every ticket this session held, once each, in the order it took them; a ticket it holds again
+    // (after a send-back) is now, not built; past the slots the latest kept, so the one it holds stays
     var held: [16]struct { id: u32, from: []const u8, open: bool } = undefined;
     var n: usize = 0;
     for ([_][]const tickets.Card{ b.cards(), b.backlog() }) |list| for (list) |other| for (other.workers) |worker| {
-        if (worker.number() != pane or n == held.len) continue;
-        held[n] = .{ .id = other.id, .from = worker.from orelse "", .open = worker.to == null };
-        n += 1;
+        if (worker.number() != pane) continue;
+        const hold: @TypeOf(held[0]) = .{ .id = other.id, .from = worker.from orelse "", .open = worker.to == null };
+        const again = for (held[0..n]) |*h| {
+            if (h.id == hold.id) break h;
+        } else null;
+        if (again) |h| {
+            h.open = h.open or hold.open;
+        } else if (n < held.len) {
+            held[n] = hold;
+            n += 1;
+        } else {
+            var oldest: usize = 0;
+            for (held, 0..) |h, i| if (std.mem.order(u8, h.from, held[oldest].from) == .lt) {
+                oldest = i;
+            };
+            if (hold.open or std.mem.order(u8, hold.from, held[oldest].from) == .gt) held[oldest] = hold;
+        }
     };
     std.mem.sort(@TypeOf(held[0]), held[0..n], {}, struct {
         fn less(_: void, a: @TypeOf(held[0]), c: @TypeOf(held[0])) bool {
@@ -614,6 +629,17 @@ fn boardOf(comptime ticket: []const u8, comptime now: []const u8) !tickets.Board
 
 fn epochAt(at: []const u8) i64 {
     return tickets.epochOf(at).?;
+}
+
+test "a session that holds a ticket again after a send-back says it once, as now" {
+    var b = try tickets.Board.parse(std.testing.allocator,
+        \\{"tickets":[{"id":5,"repo":"arena","title":"A","status":"doing","phase":"building","claimed_by":"%4","workers":[
+        \\{"pane":"%4","model":null,"from":"2026-12-05T10:00:00Z","to":"2026-12-05T10:30:00Z","why_ended":"released"},
+        \\{"pane":"%4","model":null,"from":"2026-12-05T10:40:00Z","to":null,"why_ended":null}]}]}
+    );
+    defer b.deinit();
+    var buf: [160]u8 = undefined;
+    try std.testing.expectEqualStrings("C4 \u{b7} now #5", claudeLine(&b, &b.cards()[0], &buf).?);
 }
 
 test "a ticket being built has the builder running with its live line, and every later worker not reached" {
