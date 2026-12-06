@@ -13,7 +13,7 @@ that go in each place".
 
 - **babylon:** tickets, asks, proposals, the pipeline, auto and hold, `board.json`, the CLI, the
   MCP server and its messages to sessions.
-- **arena:** the TUI. Home, the board, the orchestrator's column and its feed, the rail, normal
+- **arena:** the TUI. Home, the board, the orchestrator's column (its feed went in #3409: needs you is Making's), the rail, normal
   mode and modals. `arena show`, `board`, `inbox` and `gate` are its commands.
 - **arena's Claude Code plugin** (`hooks/`, `.claude-plugin/`): what each Claude session runs.
   Its hooks mark the panes, hand babylon's messages in, and guard tmux. It points every session
@@ -53,16 +53,16 @@ These are the rules #587 started from, as tested against the code.
    calls, the shell draws them without knowing what they mean, and an alert drops off by itself
    once its cause is resolved (ficciones `lib/alerts.ts`). Work should take the same shape:
    babylon's `board.json` carries a `needs_you` list, and each item has its text and its actions as
-   babylon argv. arena's feed, the bar and the notices draw that list. None of them derives it.
+   babylon argv. Making's needs you, the bar and the notices draw that list (the drawer's feed did too until #3409). None of them derives it.
    This keeps the house and work on one vocabulary without sharing a channel.
 
 ## Who owns what
 
 | concern | does it now | should own it | duplicates and gaps |
 | --- | --- | --- | --- |
-| **see what needs you** | babylon `Proposals.noticed` (asks + proposals); arena's mod `hooks/board-feed.tsx` (proposals + asks + free send-backs); ficciones `orchestrator-core.ts` (the same three); arena's header counts proposals only (`proposedCount`) | **babylon** computes `needs_you` in `board.json`. arena's feed draws it whole, and the bar draws its length | Four copies of one rule. The notice's N already leaves out free send-backs, so it can differ from the bar's |
-| **settle a go/no** | `babylon go`/`no`; the board's card buttons (#494); the feed mod's buttons; #343 in the feed | **babylon** (`answer_proposal`). arena's feed and cards, and a notice's buttons, run its argv | None once the actions come with the item |
-| **answer an ask** | `babylon answer`; the board; the orchestrator (`via`) | **babylon**. A choice can be answered from the feed or a notice. An answer in words only in arena's feed (`c`) | The ficciones office rail's ask row is gone (#533) |
+| **see what needs you** | babylon `Proposals.noticed` (asks + proposals); arena's mod `hooks/board-feed.tsx` (proposals + asks + free send-backs); ficciones `orchestrator-core.ts` (the same three); arena's header counts proposals only (`proposedCount`) | **babylon** computes `needs_you` in `board.json`. arena's Making needs you draws it whole (the feed did until #3409), and the bar draws its length | Four copies of one rule. The notice's N already leaves out free send-backs, so it can differ from the bar's |
+| **settle a go/no** | `babylon go`/`no`; the board's card buttons (#494); the feed mod's buttons; #343 in the feed | **babylon** (`answer_proposal`). arena's needs-you cards (the feed until #3409), and a notice's buttons, run its argv | None once the actions come with the item |
+| **answer an ask** | `babylon answer`; the board; the orchestrator (`via`) | **babylon**. A choice can be answered from a needs-you card or a notice. An answer in words only on arena's card (`c`) | The ficciones office rail's ask row is gone (#533) |
 | **look at a doc** | arena #342 (glow in a tmux window, unbuilt); ficciones `DocReader` (tlon's alerts only) | **arena** for work docs. A look's notice opens arena on it | Two readers, kept apart on purpose by #14 |
 | **talk to the orchestrator** | its pane in arena's column; `babylon tell` (#529) from `Super+U` (#532) | **babylon** owns `tell` (the verb), **arena** the pane (the conversation), **ficciones** the one-line entry | None. This seam is already right |
 | **be notified, and have a notice taken back** | babylon runs `notify-send` for asks (with the question) and proposals (`▲ N need you · …`); ficciones' sessions code runs `notify-send` for arena-go failures | **ficciones** raises a notice when a new id enters `needs_you`, closes it when the id leaves, and raises none while arena home is in front. **babylon** stops running a notifier | babylon cannot take a notice back or see what is in front. The ask notice still carries the question, against #349 |
@@ -78,7 +78,7 @@ These are the rules #587 started from, as tested against the code.
 The question was whether the human's inbox belongs in ficciones, as a popup or as notices with
 go/no.
 
-**Recommendation:** no inbox popup in ficciones. The list lives in one place, arena's feed. Its
+**Recommendation:** no inbox popup in ficciones. The list lives in one place, arena's Making needs you (the drawer feed it named went in #3409). Its
 door is `arena inbox`, which the bar and every notice already use. Each notice is one item and
 carries that item's quick actions, drawn from its `needs_you` entry:
 
@@ -99,7 +99,7 @@ decision banners already do this. The human approved the reversal on 2026-11-23.
 
 | ticket | change |
 | --- | --- |
-| **#588** (babylon) | `board.json` carries `needs_you`: each item's id, kind, ticket, repo, first row and actions (`label`, `argv`), in the order the feed shows them, with #480's free send-back rule. `Proposals.noticed`'s count goes |
+| **#588** (babylon) | `board.json` carries `needs_you`: each item's id, kind, ticket, repo, first row and actions (`label`, `argv`), in the order needs you shows them, with #480's free send-back rule. `Proposals.noticed`'s count goes |
 | **#592** (babylon) | Remove the notifier (`Notice.desktop`, `:notify`). Asks and proposals still tell the orchestrator. After #349 |
 | **#589** (babylon) | `babylon start N`: what `Auto.start` does, as a CLI verb, never a Claude's |
 | **#590** (babylon) | A repo's install names what must restart. babylon turns that into a `needs_you` item |

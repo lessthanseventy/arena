@@ -62,6 +62,8 @@ its status is `try`, not `done`. With no checks it goes to `done` as today.
 
 ## In Your move
 
+> History (#3409): the drawer's Your move feed is gone. A to-try ticket is a row of Made's **not tried yet**; its checks, `y` `n` and `o` `d` are on its card, and a settled check draws `✓` or `✗` in the needs-you item's pane. The tile below is the design as drawn.
+
 To try is its own section in the feed, under the decisions (proposals, asks, looks) and over
 send-backs. Each to-try ticket is one tile: its title, what the machine already did in one dim line,
 then its checks, one row each.
@@ -193,14 +195,14 @@ babylon, in order:
    landing again. After 1.
 3. **The words sessions read (#840).** The claim and submit answers, the reviewer adding missing
    checks, and the orchestrator writing them when it triages. After 1.
-4. **To try in Your move and the digest (#841).** needs_you's `try` kind with its steps and the
+4. **To try in Your move (now Made's not tried yet, #3409) and the digest (#841).** needs_you's `try` kind with its steps and the
    machine's line, and the digest's to-try section with ages. After 2.
 
 arena, one stack:
 
 5. **On the board (#842).** `.try`, the `▲ try it` chip, the top of the done column, and the
    checks in the card's modal. After 2.
-6. **Your move's to try (#843).** The tile, its step rows, `y`, `n` with its line, `x` and
+6. **Your move's to try (#843; its tile went with the feed, #3409).** The tile, its step rows, `y`, `n` with its line, `x` and
    `space`. After 4 and 5.
 7. **On Plan (#844).** `▲ N to try` beside a goal's bar and `▲ to try` in the epic's modal.
    After 5.

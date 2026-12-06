@@ -114,7 +114,7 @@ Without a board, none of these are drawn. Nothing is greyed out or left as a dea
 | Plan, its windows, `+ goal`, `d` drive | the alone home |
 | the board, `B`, its tabs | gone (it is going anyway, #907) |
 | the orchestrator column, `o` from home, Alt+l focus, `orch` on the rail | the picked Claude's pane. `o` is the overview |
-| the feed: next, landing, building, today | Your move, from the marks |
+| the feed: next, landing, building, today (gone since #3409; needs you is Making's) | Your move, from the marks |
 | the head's auto, landing, `✓ today`; `A` and its modal | gone |
 | `g`, the gate's modal | gone |
 | `n` the inbox | home, with the pick on Your move's first |

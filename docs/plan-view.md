@@ -104,6 +104,8 @@ orchestrator would set it.
 When the plan is taller than the screen, it scrolls as one list under the head, and the pick keeps
 itself in view.
 
+> History (#3409): the feed is gone, so nothing here lights a feed item; picking a needs-you item in Making is the picking that points at a ticket now.
+
 **The plan points at the column, and the column at the plan.** Picking a row whose ticket has a
 Your move item lights that item dim in the feed. Picking a feed item lights its ticket's row dim
 in the plan, as the feed does with the board today.
@@ -146,7 +148,7 @@ Under about 60 cells the rail folds away, and the head keeps `▲ N`, `o` and `B
 ## Keys and the pick
 
 At home, normal mode, the plan focused. `j` `k` move the pick through every row: now, next, goals,
-landed, not planned. `]` `[` still go to Your move, `l` to the orchestrator's column and `h` back.
+landed, not planned. `]` `[` still go to Your move (since #3409, Making's needs you), `l` to the orchestrator's column and `h` back.
 `space` opens, and `⏎` goes, as [principle 4](~/projects/ficciones/docs/principles.md) has it.
 
 | on a row in | `⏎` | `space` | other keys |
@@ -250,7 +252,7 @@ move it. Board 2–15 against that:
 | #338 Board 5, the picked card's box | keep | it is where edit, move and give live |
 | #339 Board 6, the key bar | keep | [principle 1](~/projects/ficciones/docs/principles.md) |
 | #340 Board 7, recent with ages | **close** | landed today on the plan says it; `⏎` there opens the recent column as it is |
-| #341, #342, #343, Board 8–10 | unchanged here | already the feed's, as rescoped by #500 and the seams. Move them under #525 |
+| #341, #342, #343, Board 8–10 | unchanged here | were the feed's, as rescoped by #500 and the seams; now needs you's (#3409). Move them under #525 |
 | #344 Board 11, now and next at half width | **close** | the plan at half width is now and next |
 | #345 Board 12, the rail narrow beside the board | **close** | home's narrow rail is #528's, and the board is no longer home |
 | #346 Board 13, find with `/` | keep, and first | finding is what the board is now for |
@@ -286,7 +288,7 @@ arena, one stack:
    `babylon next`.
 8. **The plan at half width (#527, rescoped)**, swapped with the orchestrator by `p` and `o`. It rescopes #527 from
    board-or-column to plan-or-column.
-9. **The plan and the feed point at each other (#620)**, with the dim pick.
+9. **The plan and the feed point at each other (#620)**, with the dim pick (the feed went in #3409).
 10. **Drag onto next (#621)**, with #347.
 
 #526 (Home, landed) stays, and step 6 builds on it.

@@ -117,7 +117,7 @@ Plan doesn't resize or move when it opens or closes (principles 5 and 10). Plan'
 orchestrator's state (`◆ orch working 12s`), and a click on it opens the drawer.
 
 - **#940** (in review) stands as written. Its auto-only-in-Plan's-head holds, and the feed's tabs
-  and lists it removes stay removed. The column it trims to "your move over the chat" becomes the
+  and lists it removes stay removed (the feed itself went in #3409). The column it trims to "your move over the chat" becomes the
   drawer, holding only the chat, because Your move moves to Plan.
 - **#989** moves to Plan. Its rules (one line per item, the picked item opens, a cap that
   scrolls) become Your move's window on Plan, below. The "a third of the column" cap becomes the
@@ -127,6 +127,8 @@ orchestrator's state (`◆ orch working 12s`), and a click on it opens the drawe
   ride in the drawer under the chat as they do in the column.
 
 ## Your move on Plan
+
+> History (#3409): this window and the drawer feed are not there now. Your move's items are Making's **needs you** and Made's **not tried yet**; `]` goes to needs you.
 
 Plan's top window, full width, above driving towards. Each item is one line
 (`▲ #1029 arena  approve docs/no-rail.md  2m`), short first per #990. The picked item opens to its
@@ -139,7 +141,7 @@ A slot that grew with its items would push every window under it down each time 
 That is the jumping #887 rules out, so Your move gets principle 10's "same fixed size and scroll"
 from the start.
 
-`]` goes to Your move's first item from anywhere, as it went to the feed's.
+`]` goes to Your move's first item from anywhere, as it went to the feed's (now to Making's needs you, #3409).
 
 ## Home at 1920 px (220 × 51)
 
@@ -282,7 +284,7 @@ before the new one is in.
 
 1. **Your move on Plan** (rescopes #989): the top window, full width, a fixed slot of five rows
    (three at half width) that scrolls, one line per item, the picked item opening to its card.
-   It is read from the same `needs_you` the feed reads. After #940.
+   It is read from the same `needs_you` the feed read (the feed and this window are Making's needs you now, #3409). After #940.
 2. **Claudes that wait in their pane join Your move:** arena adds an item per pane whose
    `@arena_claude` is `waiting`, `⏎` going there. With step 1.
 3. **Other Claudes in in flight:** a group at its foot, one line per Claude with no ticket,

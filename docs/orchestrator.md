@@ -95,6 +95,8 @@ there.
 
 ## The orchestrator's column
 
+> **Since #3409 the drawer has no Your move feed.** Its needs are Making's **needs you** and its tries Made's **not tried yet**; `]` `[` and leader `f` go to needs you; the drawer's strip keeps only the pulse. What follows is how the feed was designed, kept as history.
+
 From the top down, its parts are:
 
 1. **Its head:** the orchestrator's state mark, the state in words (`working 12s`,
@@ -134,6 +136,8 @@ off or restarting.
 
 ### Keys
 
+> History (#3409): the feed rows (`j` `k` through the feed, `]` `[`, and the item keys) are the needs-you list's now; `]` `[` go to needs you, and a click on a picked row opens its card.
+
 In insert, every key goes to the orchestrator's prompt, as with any pane. In normal mode, with the
 column focused:
 
@@ -159,6 +163,8 @@ A click on the feed picks an item, and a click on one of its buttons does what t
 click on the pane is insert into it.
 
 ## The feed, settled in place
+
+> History (#3409): the feed is gone. Each item kind below is now a row of Making's **needs you** (or Made's **not tried yet**), with its actions on the item's card; `▲ N` counts needs you.
 
 Every Your move item is one or two rows: what it is, then its buttons, written as the keys that do
 them. Settling an item takes it out of the feed in the same frame. It does not leave behind a
@@ -351,16 +357,16 @@ arena:
    `◌ restarting`, the board stays open, and the human stays where they were (#252's bug). The
    board's `orch` button goes. e2e: `tmux kill-session -t =orchestrator` with home open leaves home
    open and the column back on the new orchestrator.
-2. **The feed at the column's top (#479, rescoped):** arena draws Your move, landing, building and
+2. **The feed at the column's top (#479, rescoped; taken out by #3409, now Making's needs you):** arena draws Your move, landing, building and
    landed today from board.json above the orchestrator's pane, with #480's rule for which
    send-backs are free. The mod's Pane goes. e2e: the feed's `▲ your move` sits above the pane's
    first transcript line.
 3. **#480 closes into step 2:** its `rows()` test moves to arena's feed.
-4. **Asks and send-backs settled in place (#341, rescoped):** `1`…`9`, `c`, `G`, `⏎ start`,
+4. **Asks and send-backs settled in place (#341, rescoped; now on the needs-you cards, #3409):** `1`…`9`, `c`, `G`, `⏎ start`,
    `x close`, and `▲ N` in the board header, the rail and on cards moving focus to the feed. No
    inbox view in the board's place.
-5. **Looks (#342, rescoped):** `o` and `y` on an ask that names a doc, in the feed.
-6. **Proposals (#343, rescoped):** `⏎ go` and `x no` in the feed, the same call as #494's card
+5. **Looks (#342, rescoped; now on the needs-you cards, #3409):** `o` and `y` on an ask that names a doc, in the feed.
+6. **Proposals (#343, rescoped; now on the needs-you cards, #3409):** `⏎ go` and `x no` in the feed, the same call as #494's card
    buttons.
 7. **Home at half width (#527):** one of the column and the plan at a time, with `p` and `o`, and `B`
    the board from either.
