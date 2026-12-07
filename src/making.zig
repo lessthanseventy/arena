@@ -2309,14 +2309,14 @@ test "reviewed counts a stack's queued step, not its step already in a gate run"
 
 const queued_stack_board =
     \\{"tickets":[
-    \\{"id":1,"repo":"arena","title":"s1","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":2,"repo":"arena","title":"s2","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":3,"repo":"arena","title":"s3","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":4,"repo":"arena","title":"s4","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":5,"repo":"arena","title":"s5","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":6,"repo":"arena","title":"s6","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":7,"repo":"arena","title":"s7","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
-    \\{"id":8,"repo":"arena","title":"s8","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":1,"repo":"arena","title":"s1","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":2,"repo":"arena","title":"s2","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":3,"repo":"arena","title":"s3","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":4,"repo":"arena","title":"s4","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":5,"repo":"arena","title":"s5","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":6,"repo":"arena","title":"s6","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":7,"repo":"arena","title":"s7","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":8,"repo":"arena","title":"s8","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":20,"phase_detail":{"place":1,"batch":1}},
     \\{"id":9,"repo":"arena","title":"B1","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":2,"batch":2}},
     \\{"id":10,"repo":"arena","title":"B2","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":3,"batch":2}},
     \\{"id":11,"repo":"arena","title":"R1","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[12]}},
