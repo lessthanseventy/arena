@@ -591,7 +591,7 @@ fn listWords(b: *const tickets.Board, found: *const making.Found, goal: u16, buf
 /// What a stage's list shows of goal `goal` and the rest of what it is doing: "2 installing · 7 waiting on #2995".
 fn stageWords(given: *const @import("board.zig").Plan, found: *const making.Found, goal: u16, buf: []u8) []const u8 {
     var listed: usize = 0;
-    for (found.slice()) |e| listed += @intFromBool(e.goal == goal and !e.elsewhere);
+    for (found.slice()) |e| listed += @intFromBool(e.goal == goal);
     var w: Writer = .fixed(buf);
     w.print("{d} {s}", .{ listed, found.stage }) catch {};
     var rest: [160]u8 = undefined;
@@ -756,7 +756,7 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
                 var row = tabs.listRow(given, line_at.panel, found.items[i].ticket, null);
                 row.depth = found.items[i].depth;
                 row.landed = found.items[i].landed;
-                row.elsewhere = found.items[i].elsewhere;
+
                 row.headed = !found.flat and found.items[i].goal != making.no_goal;
                 try ticketRow(app, w, r, row, pane.x + 3, y, pane.w -| 4, deep and at_row.pick == pick_at, repo_w, flight.on);
                 if (found.starts and found.items[i].at != std.math.maxInt(u32)) {

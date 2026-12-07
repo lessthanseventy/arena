@@ -136,8 +136,7 @@ pub const Entry = struct {
     began: i64 = no_start,
     /// It landed today: a row of the goals lists babylon keeps sending until midnight, drawn dim.
     landed: bool = false,
-    /// A step of a stack shown under it in a list its own stage is not: drawn dim, saying its stage.
-    elsewhere: bool = false,
+
     /// Of a row of Made: the second it landed, 0 when babylon sent none.
     landed_at: i64 = 0,
     /// Of a row of the needs-you line: its place in babylon's `needs_you`; `ticket` is 0 when it has none.
@@ -844,8 +843,6 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
 fn unitsOf(line: usize, found: *const Found) usize {
     var units: usize = found.total -| found.n;
     for (found.items[0..found.n], 0..) |e, i| {
-        // a stack's step listed under its stack from a later stage is in no batch or run of this line
-        if ((line == where_reviewed or line == where_verifying) and e.elsewhere and e.group == 0) continue;
         var first = true;
         for (found.items[0..i]) |o| {
             const same = if (line == where_reviewed or line == where_verifying)
@@ -967,7 +964,7 @@ fn groupEntries(b: *const tickets.Board, given: *const tickets.Plan, out: *Found
             }
             continue;
         }
-        if (line == where_verifying and e.elsewhere) continue;
+
         if (line == where_verifying) {
             var key = e.ticket;
             var n: usize = 1;
@@ -2133,7 +2130,7 @@ test "a stack's steps are each on the line they stand on: one building, two in r
     try std.testing.expectEqual(@as(usize, 1), found.total);
     try std.testing.expectEqual(@as(usize, 1), found.n);
     try std.testing.expect(found.open);
-    try std.testing.expect(!found.items[0].elsewhere);
+
     found = .{};
     collect(&b, .{}, 0, .where, where_reviewed, &found);
     try std.testing.expectEqual(@as(usize, 0), found.n);

@@ -166,8 +166,6 @@ pub const Row = struct {
     depth: u8 = 0,
     /// A ticket that landed today, kept in Making's goal lists: drawn dim, with its total time.
     landed: bool = false,
-    /// A step of a stack listed under it in a list its own stage is not: drawn dim.
-    elsewhere: bool = false,
 };
 
 /// The place (from 1) in next of ticket `id`; none when it is not in next.
