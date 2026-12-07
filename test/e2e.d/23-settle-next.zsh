@@ -15,7 +15,7 @@ settle_board() {
 BOARD
 }
 settle_board 934+935
-board_read
+board_drawn
 plan_home
 check "Making is shown, its needs-you line picked by default" await shows "▌ needs you"
 key j
@@ -26,15 +26,15 @@ key j
 key Enter
 check "⏎ on a need opens its card" await shows '╭─ #935 '
 settle_board 934
-board_read
+board_drawn
 check "settling it opens the next need's card" await shows '╭─ #934 '
 check "and not the settled ticket's" gone '╭─ #935 '
 settle_board none
-board_read
+board_drawn
 check "settling the last closes the card" await gone '╭─ #934 '
 check "and the plan stays on the needs-you line it went to, with no card open" await shows "▌ needs you"
 settle_board 934+935
-board_read
+board_drawn
 click ${(z)$(spot "Making")}
 check "Tab shows Making" await shows 'where it is'
 key l
@@ -45,9 +45,9 @@ key Enter
 click ${(z)$(spot "#934  First")}
 check "a second click on a need in Making's needs-you list opens its card" await shows '╭─ #934 '
 settle_board 935
-board_read
+board_drawn
 check "settling it opens the next need's card" await shows '╭─ #935 '
 settle_board none
-board_read
+board_drawn
 check "settling the last closes the card" await gone '╭─ #935 '
 check "and Making stays on the needs-you line it went to" await shows "▌ needs you"

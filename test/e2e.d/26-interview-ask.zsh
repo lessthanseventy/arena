@@ -15,7 +15,7 @@ board_json <<BOARD
 "needs_you":[$(interview 934 9 'Three things'),$(interview 935 10 'Other things')],
 "plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
-board_read
+board_drawn
 plan_home
 menu p n
 key Enter

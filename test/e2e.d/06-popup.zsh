@@ -35,7 +35,7 @@ board_json <<BOARD
 BOARD
 inner set -p -t beta:solo @arena_claude_branch t324-lights
 claude beta:solo prompt
-board_read
+board_drawn
 key -l j
 await at beta:solo
 key -l ' '

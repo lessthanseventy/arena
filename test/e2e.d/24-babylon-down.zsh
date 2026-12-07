@@ -6,7 +6,7 @@ inner new-session -d -s orchestrator -n orch sh
 board_json <<BOARD
 {"tickets":[],"plan":{"now":[],"next":[],"goals":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
-board_read
+board_drawn
 plan_home
 check "babylon answering: the head says the orchestrator's state" await shows '◆ orch idle'
 check "and not that babylon restarts" gone 'babylon restarting'

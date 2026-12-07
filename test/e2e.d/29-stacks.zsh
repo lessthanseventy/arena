@@ -22,7 +22,7 @@ interview_ask='{"id":"ask:9","kind":"ask","ticket":6,"repo":"arena","text":"#4 a
 "actions":[{"key":"y","label":"take every recommended","argv":["babylon","call","answer_ask","{\"id\":9,\"choices\":[1,2,2]}"]}]}'
 planning_idea='{"epic":4,"title":"Garden idea","state":"planning","plan_ticket":6,"pane":"%2","asks":1}'
 stacks_board '' '' ''
-board_read
+board_drawn
 plan_home
 check "the tabs are Want, Making and Made: Lately is gone" await shows '─ Making ─ Made ─'
 gone 'Lately'

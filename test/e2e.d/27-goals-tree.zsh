@@ -16,7 +16,7 @@ board_json <<'BOARD'
 {"epic":812,"title":"Lanes in babylon","goal":810,"children":[],"repo":"babylon","total":1,"landed":0,"steps":[{"ticket":822,"state":"next"}]}],
 "ideas":[],"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}}}}
 BOARD
-board_read
+board_drawn
 plan_home
 see 'for what'
 check "a parent goal's line has its child goals under it, indented" see '▾ Lanes .*0/2 (tickets )?landed'

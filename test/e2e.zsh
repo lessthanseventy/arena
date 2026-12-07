@@ -242,9 +242,6 @@ drained() { outer display -p -t o x >/dev/null; ! queued }
 # arena steps between windows no oftener than its nav_gap_ms (150): events nearer than that are one
 # gesture, so a test of gestures leaves this long between them
 nav_gap() { zselect -t 30 }
-# arena rereads the board once a second (theme_check_ms), and misses one rewritten within that
-# second of the last: a test that rewrites it lets that check pass first
-board_read() { zselect -t 200 }
 # What arena forwarded to a pane before this is in it by the time a marker typed after it shows:
 # the pane is read in the order tmux wrote it
 marked() {

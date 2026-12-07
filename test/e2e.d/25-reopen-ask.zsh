@@ -14,7 +14,7 @@ reopen_board() {
 BOARD
 }
 reopen_board
-board_read
+board_drawn
 plan_home
 menu p n
 key Enter

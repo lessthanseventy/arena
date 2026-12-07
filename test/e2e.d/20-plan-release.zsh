@@ -40,7 +40,7 @@ board_json <<BOARD
 "release":{"name":"R7","tried":27,"to_try":4,"in_line":7,"building":0,"to_do":0,"total":44,"done":false},
 $planless}
 BOARD
-board_read
+board_drawn
 menu p n
 check "the ask is counted on Making's needs-you line" await shows 'needs you +1'
 key Enter

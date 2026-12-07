@@ -12,7 +12,7 @@ board_json <<'BOARD'
 {"goal":30,"short":"beta","title":"beta","place":2,"landed":0,"total":1,"fix":[],"items":[
 {"ticket":911,"repo":"arena","short":"other card","role":"build"}]}]}}
 BOARD
-board_read
+board_drawn
 plan_home
 key BTab
 see 'first card'
@@ -51,6 +51,6 @@ board_json <<'BOARD'
 "plan":{"now":[],"next":[],"goals":[],"ideas":[],"made":[],"landed_today":{"count":0,"newest":[]},"not_planned":{"count":0,"follow_ups":0,"by_repo":{}},
 "lanes":[{"goal":1,"short":"fixes","title":"Fixes","fixes":true,"landed":0,"total":0,"items":[],"fix":[]}]}}
 BOARD
-board_read
+board_drawn
 check "Want on lanes lists the planning ask over the board" await shows '◇ #4 Garden idea · ask'
 check "and the lanes board is still drawn" see 'on lanes'
