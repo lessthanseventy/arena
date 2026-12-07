@@ -311,7 +311,8 @@ fn isDone(state: []const u8) bool {
 }
 
 /// Why a goal whose steps auto will not start reads paused: every open step of it is out of next
-/// (or held in it) and one of them is parked. The parked why that says most.
+/// (or held in it) and one of them is parked. The parked why that says most; babylon's default
+/// "not in next" is no why unless the board says the goal is paused.
 pub fn pausedWhy(given: *const tickets.Plan, b: *const tickets.Board, goal: tickets.Goal) ?[]const u8 {
     var why: ?[]const u8 = null;
     for (goal.steps) |step| {
@@ -323,6 +324,7 @@ pub fn pausedWhy(given: *const tickets.Plan, b: *const tickets.Board, goal: tick
         }
         const card = cardOf(b, step.ticket) orelse continue;
         const parked = card.parked orelse continue;
+        if (!goal.paused and std.mem.eql(u8, parked.why, "not in next")) continue;
         if (why == null or std.mem.eql(u8, why.?, "not in next")) why = parked.why;
     }
     return why;
@@ -1067,14 +1069,18 @@ test "a goal's card sorts steps by what holds them: held next rows wait with why
         \\{"id":4,"repo":"arena","title":"D","status":"todo"},
         \\{"id":5,"repo":"arena","title":"E","status":"todo","parked":{"why":"paused until pipeline"}},
         \\{"id":6,"repo":"arena","title":"F","status":"todo"},
-        \\{"id":7,"repo":"arena","title":"G","status":"todo","parked":{"why":"paused until pipeline"}}],
+        \\{"id":7,"repo":"arena","title":"G","status":"todo","parked":{"why":"paused until pipeline"}},
+        \\{"id":8,"repo":"arena","title":"H","status":"todo","parked":{"why":"not in next"}},
+        \\{"id":9,"repo":"arena","title":"I","status":"todo","parked":{"why":"not in next"}}],
         \\"plan":{"now":[{"ticket":1,"repo":"babylon","title":"A","state":"landing"}],
         \\"next":[{"ticket":3,"repo":"babylon","title":"C","held":{"why":"overlap","by":1,"detail":""}},
         \\{"ticket":4,"repo":"arena","title":"D","held":{"why":"repo cap","by":8,"detail":"held by #8, #9"}},
         \\{"ticket":6,"repo":"arena","title":"F"}],
         \\"goals":[{"epic":10,"title":"landing queue","total":1,"landed":0,"steps":[{"ticket":1,"state":"landing"}]},
         \\{"epic":20,"title":"loose ends","total":3,"landed":0,"steps":[{"ticket":3,"state":"next"},{"ticket":4,"state":"next"},{"ticket":5,"state":"next"},{"ticket":6,"state":"next"}]},
-        \\{"epic":30,"title":"asleep","total":1,"landed":0,"steps":[{"ticket":7,"state":"next"}]}],
+        \\{"epic":30,"title":"asleep","total":1,"landed":0,"steps":[{"ticket":7,"state":"next"}]},
+        \\{"epic":40,"title":"never started","total":1,"landed":0,"steps":[{"ticket":8,"state":"next"}]},
+        \\{"epic":50,"title":"stopped","total":1,"landed":0,"paused":true,"steps":[{"ticket":9,"state":"next"}]}],
         \\"landed_today":{"count":0,"newest":[]}}}
     );
     defer b.deinit();
@@ -1109,6 +1115,8 @@ test "a goal's card sorts steps by what holds them: held next rows wait with why
 
     try std.testing.expectEqual(@as(?[]const u8, null), pausedWhy(given, &b, given.goals[1]));
     try std.testing.expectEqualStrings("paused until pipeline", pausedWhy(given, &b, given.goals[2]).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), pausedWhy(given, &b, given.goals[3]));
+    try std.testing.expectEqualStrings("not in next", pausedWhy(given, &b, given.goals[4]).?);
 }
 
 test "a row of Making's list is tagged with its own goal and stack step, not the goal it waits behind" {
