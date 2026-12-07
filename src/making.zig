@@ -2908,9 +2908,9 @@ test "where it is counts the steps of a stack under a picked goal, at any depth"
         \\{"id":3,"repo":"arena","title":"Q","status":"review","phase":"gate_queue","gate_batch":1,"epic_id":11,"phase_detail":{"place":1,"batch":1}},
         \\{"id":4,"repo":"arena","title":"R","status":"review","phase":"gate_queue","gate_batch":2,"epic_id":11,"phase_detail":{"place":2,"batch":2}},
         \\{"id":5,"repo":"arena","title":"B","status":"doing","phase":"building","claimed_by":"%1","epic_id":11},
-        \\{"id":6,"repo":"arena","title":"W","status":"todo","phase":"up_next","epic_id":11,"blocked_by":[5]}
+        \\{"id":6,"repo":"arena","title":"W","status":"todo","phase":"up_next","epic_id":11}
         \\],"plan":{"now":[{"ticket":3,"repo":"arena","title":"Q","state":"landing","stage":"queued"},{"ticket":4,"repo":"arena","title":"R","state":"landing","stage":"queued"},{"ticket":5,"repo":"arena","title":"B","state":"building"}],
-        \\"next":[{"ticket":6,"repo":"arena","title":"W","why":"","waits_on":[5]}],"ideas":[],
+        \\"next":[{"ticket":6,"repo":"arena","title":"W","why":"","waits_on":[{"ticket":5}]}],"ideas":[],
         \\"goals":[{"epic":10,"title":"Top","children":[11],"total":4,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"},{"ticket":5,"state":"building"},{"ticket":6,"state":"waiting"}]},
         \\{"epic":11,"title":"Stack","goal":10,"stack":"team","land":"each","children":[],"total":4,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"},{"ticket":5,"state":"building"},{"ticket":6,"state":"waiting"}]}]}}
     );
