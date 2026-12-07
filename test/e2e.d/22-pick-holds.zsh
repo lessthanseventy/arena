@@ -13,8 +13,15 @@ BOARD
 # The row's age ticks (1h05 each minute, 9d each day, since the board's `since` is real time ago);
 # only the layout is compared.
 still() { settled | sed -E 's/\b[0-9]+(h[0-9]+|d)\b//g' }
+# the board drawn is the same screen as the one held; what moved is said before the FAIL's screen
+same() {
+  local now=$(still)
+  [[ $now == "$1" ]] && return 0
+  diff <(print -r -- "$1") <(print -r -- "$now") | sed 's/^/      ~ /'
+  return 1
+}
 pick_board queued 700 1
-zselect -t 200
+board_drawn
 plan_at 696
 key ' '
 check "a picked ticket's card opens with its foot" await shows 'withdraw.*bump'
@@ -24,25 +31,26 @@ refreshed() {
   local n
   for n in 2 3 4; do
     pick_board queued $((700 + n)) 1
-    board_read
-    [[ $(still) == "$card" ]] || return 1
+    board_drawn || return 1
+    same "$card" || return 1
   done
 }
 check "the open card holds still across three board refreshes with no key" refreshed
 pick_board gate 700 1
-board_read
+board_drawn
 check "and when the ticket's stage moves under it" await shows 'gate'
 check "the card is still open" shows 'withdraw'
 key Escape
+gone 'withdraw.*bump'
 pick_board queued 700 1
-board_read
+board_drawn
 summary=$(still)
 refreshed_summary() {
   local n
   for n in 2 3 4; do
     pick_board queued $((700 + n)) 1
-    board_read
-    [[ $(still) == "$summary" ]] || return 1
+    board_drawn || return 1
+    same "$summary" || return 1
   done
 }
 check "a pick with no card open draws the same screen across three refreshes" refreshed_summary

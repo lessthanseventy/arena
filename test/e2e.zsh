@@ -330,8 +330,15 @@ look() {
   for name in AMBER VIOLET AMBERDIM EMBERDIM INK DIM GREY SURFACE0 SURFACE2 SURFACE3 SURFACE4 BG CYAN MOSS PINK RED; do print -r -- "PALETTE_$name=#808080"; done >$tmp/.config/ficciones/theme/palette.sh
 }
 plain() { mkdir -p $tmp/.config/ficciones/theme; print -r -- '' >$tmp/.config/ficciones/theme/palette.sh }
-# the board babylon answers: its JSON on stdin
-board_json() { mkdir -p $tmp/run/babylon; cat >$tmp/run/babylon/board.json }
+# the board babylon answers: its JSON on stdin, given a rev of its own as babylon gives each write
+board_rev=0
+board_json() {
+  board_rev=$((board_rev + 1))
+  mkdir -p $tmp/run/babylon
+  sed -E '1s/^\{("rev":[0-9]+,)?/{"rev":'$board_rev',/' >$tmp/run/babylon/board.json
+}
+# arena has drawn the board last written: it writes the rev of each board it draws to drawn
+board_drawn() { await eval '[[ $(cat $tmp/run/babylon/drawn 2>/dev/null) == $board_rev ]]' }
 base_board() {
   one=$(inner display -p -t alpha:one '#{pane_id}')
   board_json <<BOARD
