@@ -4,14 +4,14 @@
  │ building 2 (2 busy) · running 1 review · idle 3 · arena 3/3 · babylon 0/3 · gate #1139 verifying now                      6 in flight │
  │  all ·  arena ▆▃█▇▅█  32 ·  babylon ▁▃▂▄▃▂   9                                                                               [ ] repo │
  │╭─ for what ───────────────────────────────────────────────────────────────────╮╭─ where it is ───────────────────────────────────────╮│
- ││  everything                                                      2/24 landed ││  needs you · 1 in Want                            2 ││
- ││  fixes  clean                                                              0 ││  up next                                          1 ││
- ││  The orchestrator's…        ◐ building #2873 · ◔ preparing…       1/3 landed ││  building                                         1 ││
- ││  Doing and Planning: Plan…  ◒ in review #2840                    5/10 landed ││  reviewing                                        1 ││
- ││  stacks first-class                                    1 building 0/3 landed ││  reviewed                                         0 ││
- ││  whole ride                                            1 building 1/4 landed ││  verifying                                        0 ││
+ ││  everything · 22 open · 2 landed today                                       ││  needs you · 1 in Want                            2 ││
+ ││  fixes  clean                                                              0 ││  up next · 1 waiting                              0 ││
+ ││  The orchestrator's…        ◐ building #2873 · ◔ preparing…       1/3 landed ││  building                                         2 ││
+ ││  Doing and Planning: Plan…  ◒ in review #2840                    5/10 landed ││  reviewing                                        3 ││
+ ││  stacks first-class                                    1 building 0/3 landed ││  reviewed                                         1 ││
+ ││  whole ride                                                       1/4 landed ││  verifying                                        0 ││
  ││  arena loose ends                                                            ││  installing                                       0 ││
- ││  babylon loose ends                                                          ││  waiting                                          0 ││
+ ││  babylon loose ends                                                          ││  waiting                                          1 ││
  │╰──────────────────────────────────────────────────────────────────────────────╯╰─────────────────────────────────────────────────────╯│
  │╭─ needs you · 2 ───────────────────────────────────────────────────────────────╮╭────────────────────────────────────────────────────╮│
  ││▌ ✗ #1138 arena  sent back, free: the gate failed                  Ficciones   ││#1138 arena  sent back, free: the gate failed       ││

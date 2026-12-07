@@ -941,7 +941,8 @@ test "golden board: Making's rail is the lines of its panels, a line for each op
     const s = railOf(&b, .making, null, .{});
     try std.testing.expectEqual(sheets.Kind.line, s.rows[0].kind);
     try std.testing.expectEqual(making.Panel.goals, lineRow(s.rows[0]).panel);
-    try std.testing.expectEqualStrings("everything", s.rows[0].text);
+    try std.testing.expect(std.mem.startsWith(u8, s.rows[0].text, "everything \u{b7} "));
+    try std.testing.expect(std.mem.endsWith(u8, s.rows[0].text, " landed today"));
     try std.testing.expectEqual(making.Panel.where, lineRow(s.rows[s.n - 1]).panel);
     const goal = for (s.rows[0..s.n]) |row| {
         if (row.under == @as(?u32, 1)) break row;

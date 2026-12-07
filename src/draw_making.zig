@@ -697,7 +697,7 @@ fn paintBody(app: *App, w: *Writer, r: theme.Roles, lay: Layout, sheet: *const s
     var title_buf: [160]u8 = undefined;
     var tw: Writer = .fixed(&title_buf);
     if (lay.folded) tw.print(" {s} \u{203a}", .{line_at.panel.title()}) catch {};
-    tw.print(" {s} \u{b7} {d}", .{ line.label, found.total }) catch {};
+    if (line_at.panel == .goals and line.epic == null) tw.print(" {s}", .{line.label}) catch {} else tw.print(" {s} \u{b7} {d}", .{ line.label, found.total }) catch {};
     // narrowed to a goal, the list says of how many and to what, so a small count is not read as all
     if (scope.goal != null and line_at.panel != .goals) {
         if (wideCount(b, scope, line_at.panel, line)) |of| {
@@ -974,7 +974,7 @@ pub fn box(app: *App, w: *Writer, r: theme.Roles, rect: Rect, panel: making.Pane
                 try bench.say(w, inner_x + inner_w -| (right_w + cellCount(now) + 1), y, now, r.building, bg, false);
                 right_w += cellCount(now) + 1;
             };
-        } else if (panel != .plans and !(panel == .goals and line.loose)) {
+        } else if (panel != .plans and !(panel == .goals and (line.loose or line.epic == null))) {
             try bench.say(w, inner_x + inner_w -| (cellCount(count) + 1), y, count, count_ink, bg, false);
             right_w = cellCount(count) + 1;
         }

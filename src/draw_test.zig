@@ -4596,10 +4596,10 @@ test "a goal's row in Making's for-what panel reads landed of total in words, an
     var shot = try planGridInto(&board, 120, .making, .goals, 0);
     defer shot.app.grab.deinit(std.testing.allocator);
     const alpha = anyRow(&shot.grid, "Alpha goal").?;
-    try std.testing.expect(shot.grid.find(alpha, 0, 62, "1 building 0/2 landed") != null);
+    try std.testing.expect(shot.grid.find(alpha, 0, 70, "1 building 0/2 landed") != null);
     const beta = anyRow(&shot.grid, "Beta goal").?;
-    try std.testing.expect(shot.grid.find(beta, 0, 62, "0/1 landed") != null);
-    try std.testing.expect(shot.grid.find(beta, 0, 62, "building") == null);
+    try std.testing.expect(shot.grid.find(beta, 0, 70, "0/1 landed") != null);
+    try std.testing.expect(shot.grid.find(beta, 0, 70, "building") == null);
 }
 
 const stack_goals =
@@ -4663,7 +4663,7 @@ test "a stack is one row in everything: ▣, its number and name, a pip a step, 
     }
 }
 
-test "a stack in the building list is two rows and its steps in flight under them, always open, ⏎ changing no row" {
+test "a stack in the building list is two rows and its building steps under them, always open, ⏎ changing no row" {
     var board = try tickets.Board.parse(std.testing.allocator, stack_goals);
     defer board.deinit();
     const home: model.HomeView = .{ .alone = false, .focus = .plan, .tab = .making, .deep = true, .deep_kind = .line, .deep_item = tabs.lineItem(.where, making_mod.where_up_next + 1) };
@@ -4673,8 +4673,8 @@ test "a stack in the building list is two rows and its steps in flight under the
     try std.testing.expect(shot.grid.find(head, 0, 120, "\u{25b8}") == null and shot.grid.find(head, 0, 120, "\u{25be}") == null);
     try std.testing.expect(shot.grid.find(head + 1, 0, 120, "1 building \u{b7} 2 reviewed") != null);
     try std.testing.expect(shot.grid.find(head + 2, 0, 80, "step two") != null);
-    try std.testing.expect(shot.grid.find(head + 3, 0, 80, "step three") != null);
-    try std.testing.expect(shot.grid.find(head + 4, 0, 80, "step four") != null);
+    try std.testing.expect(shot.grid.find(head + 3, 0, 80, "step three") == null);
+    try std.testing.expect(shot.grid.find(head + 3, 0, 80, "step four") == null);
     var shut = try planGridHome(&board, 120, home);
     defer shut.app.grab.deinit(std.testing.allocator);
     shut.app.folds.set(making_mod.foldKey(&.{}, null, .where, making_mod.where_up_next + 1), 20, false);
@@ -4683,7 +4683,7 @@ test "a stack in the building list is two rows and its steps in flight under the
     try planView(&shut.app, &out, shut.app.home.?);
     const again = try bench.Grid.init(out.buffered());
     try std.testing.expectEqual(head, anyRow(&again, "\u{25a3} #20 the stack").?);
-    try std.testing.expect(again.find(head + 4, 0, 80, "step four") != null);
+    try std.testing.expect(again.find(head + 2, 0, 80, "step two") != null);
 }
 
 test "a goal's metadata row stays on the row under its head, folded or open" {
