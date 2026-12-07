@@ -335,7 +335,7 @@ board_rev=0
 board_json() {
   board_rev=$((board_rev + 1))
   mkdir -p $tmp/run/babylon
-  sed -E '1s/^\{("rev":[0-9]+,)?/{"rev":'$board_rev',/' >$tmp/run/babylon/board.json
+  sed -E 's/,"rev":[0-9]+//g; $s/\}[[:space:]]*$/,"rev":'$board_rev'}/' >$tmp/run/babylon/board.json
 }
 # arena has drawn the board last written: it writes the rev of each board it draws to drawn
 board_drawn() { await eval '[[ $(cat $tmp/run/babylon/drawn 2>/dev/null) == $board_rev ]]' }
