@@ -834,29 +834,7 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
     found.total = 0;
     found.used = 0;
     collect(b, scope, 0, panel, line, found);
-    if (panel == .where and line >= where_up_next + 1 and line <= where_verifying) return unitsOf(line, found);
     return found.total;
-}
-
-/// What a stage line counts: the gate runs and batches of the gate lines, and on building and
-/// reviewing each ticket, a stack's steps each on its own (ask 489).
-fn unitsOf(line: usize, found: *const Found) usize {
-    var units: usize = found.total -| found.n;
-    for (found.items[0..found.n], 0..) |e, i| {
-        var first = true;
-        for (found.items[0..i]) |o| {
-            const same = if (line == where_reviewed or line == where_verifying)
-                (if (e.group != 0) o.group == e.group else false)
-            else
-                false;
-            if (same) {
-                first = false;
-                break;
-            }
-        }
-        units += @intFromBool(first);
-    }
-    return units;
 }
 
 /// The tickets line `line` of `panel` counts, `epoch` the second their ages are counted from, by
@@ -2004,8 +1982,8 @@ test "tickets of one batch or one gate run share a box head; every gate run and 
     var queued: Found = .{};
     var ls: Lines = .{};
     lines(&b, .{}, .where, &ls);
-    try std.testing.expectEqual(@as(usize, 2), ls.items[where_verifying].count);
-    try std.testing.expectEqual(@as(usize, 2), ls.items[where_reviewed].count);
+    try std.testing.expectEqual(@as(usize, 3), ls.items[where_verifying].count);
+    try std.testing.expectEqual(@as(usize, 3), ls.items[where_reviewed].count);
     collect(&b, .{}, 0, .where, where_reviewed, &queued);
     try std.testing.expectEqualStrings("arena \u{b7} next gate \u{b7} 2 tickets", queued.items[0].head);
     try std.testing.expectEqual(queued.items[0].group, queued.items[1].group);
@@ -2327,6 +2305,39 @@ test "reviewed counts a stack's queued step, not its step already in a gate run"
     var ls: Lines = .{};
     lines(&b, .{}, .where, &ls);
     try std.testing.expectEqual(@as(usize, 1), ls.items[where_reviewed].count);
+}
+
+const queued_stack_board =
+    \\{"tickets":[
+    \\{"id":1,"repo":"arena","title":"s1","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":2,"repo":"arena","title":"s2","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":3,"repo":"arena","title":"s3","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":4,"repo":"arena","title":"s4","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":5,"repo":"arena","title":"s5","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":6,"repo":"arena","title":"s6","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":7,"repo":"arena","title":"s7","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":8,"repo":"arena","title":"s8","status":"review","phase":"gate_queue","epic_id":20,"phase_detail":{"place":1,"batch":1}},
+    \\{"id":9,"repo":"arena","title":"B1","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":2,"batch":2}},
+    \\{"id":10,"repo":"arena","title":"B2","status":"review","phase":"gate_queue","gate_batch":2,"phase_detail":{"place":3,"batch":2}},
+    \\{"id":11,"repo":"arena","title":"R1","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[12]}},
+    \\{"id":12,"repo":"arena","title":"R2","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[11]}}
+    \\],"plan":{"now":[],"next":[],"ideas":[],
+    \\"goals":[{"epic":20,"title":"S","stack":"one_session","land":"together","total":8,"landed":0,"steps":[{"ticket":1,"state":"landing"},{"ticket":2,"state":"landing"},{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"},{"ticket":5,"state":"landing"},{"ticket":6,"state":"landing"},{"ticket":7,"state":"landing"},{"ticket":8,"state":"landing"}]}]},
+    \\"prs":[{"epic_id":20,"state":"open","checks":[{"name":"review","status":"green"}]}]}
+;
+
+test "a together stack of eight steps all queued reads reviewed 8, and every where-it-is line is as many as its list holds" {
+    var b = try tickets.Board.parse(std.testing.allocator, queued_stack_board);
+    defer b.deinit();
+    var ls: Lines = undefined;
+    lines(&b, .{}, .where, &ls);
+    try std.testing.expectEqual(@as(usize, 10), ls.items[where_reviewed].count);
+    try std.testing.expectEqual(@as(usize, 2), ls.items[where_verifying].count);
+    for (ls.slice(), 0..) |line, i| {
+        var found: Found = .{};
+        collect(&b, .{}, 0, .where, i, &found);
+        try std.testing.expectEqual(found.total, line.count);
+    }
 }
 
 const active_board =

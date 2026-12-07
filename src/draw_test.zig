@@ -4722,7 +4722,7 @@ test "the verifying list heads a together stack with one gate run, its steps und
     for ([_][]const u8{ "s one", "s two", "s three" }, 1..) |name, i| try std.testing.expect(shot.grid.find(head + i, 0, 68, name) != null);
 }
 
-test "where it is counts gate runs, not the tickets in them, and the heads count the rows under them" {
+test "where it is counts each ticket of a gate run, as many as the list under it, and the heads count the rows under them" {
     var board = try tickets.Board.parse(std.testing.allocator,
         \\{"tickets":[
         \\{"id":51,"repo":"arena","title":"r one","short":"r one","status":"review","phase":"verifying","gate_run":{"stage":"check","elapsed_s":{"stage":60,"run":300},"train":[52]}},
@@ -4741,7 +4741,7 @@ test "where it is counts gate runs, not the tickets in them, and the heads count
     try std.testing.expect(at != 0);
     var said: [1024]u8 = undefined;
     const text = std.mem.trimEnd(u8, shot.grid.line(&said, at, 64, 120), " \xe2\x94\x82");
-    try std.testing.expectEqualStrings("2", text[text.len - 1 ..]);
+    try std.testing.expectEqualStrings("4", text[text.len - 1 ..]);
     var heads: usize = 0;
     for (2..38) |y| heads += @intFromBool(shot.grid.find(y, 0, 68, "gate run \u{b7} 2 tickets") != null);
     try std.testing.expectEqual(@as(usize, 2), heads);
