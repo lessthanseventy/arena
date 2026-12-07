@@ -809,7 +809,7 @@ pub fn lines(b: *const tickets.Board, scope: Scope, panel: Panel, out: *Lines) v
             for (which[0..n], 0..) |gi, i| {
                 const goal = given.goals[gi];
                 var moving: usize = 0;
-                for (goal.steps) |step| for (given.now) |item| if (item.ticket == step.ticket and std.mem.eql(u8, nowWord(item), "building")) {
+                for (goal.steps) |step| for (given.now) |item| if (item.ticket == step.ticket and std.mem.eql(u8, item.state, "building")) {
                     moving += 1;
                 };
                 const parent = shownChild(b, given, scope, goal);
@@ -839,8 +839,8 @@ fn countOf(b: *const tickets.Board, scope: Scope, panel: Panel, line: usize, fou
     return found.total;
 }
 
-/// What a stage line counts: the gate runs and batches of the gate lines, the stacks and lone
-/// tickets of building and reviewing, a stack once however many of its steps are in.
+/// What a stage line counts: the gate runs and batches of the gate lines, and on building and
+/// reviewing each ticket, a stack's steps each on its own (ask 489).
 fn unitsOf(line: usize, found: *const Found) usize {
     var units: usize = found.total -| found.n;
     for (found.items[0..found.n], 0..) |e, i| {
@@ -2909,7 +2909,8 @@ test "where it is counts the steps of a stack under a picked goal, at any depth"
         \\{"id":4,"repo":"arena","title":"R","status":"review","phase":"gate_queue","gate_batch":2,"epic_id":11,"phase_detail":{"place":2,"batch":2}},
         \\{"id":5,"repo":"arena","title":"B","status":"doing","phase":"building","claimed_by":"%1","epic_id":11},
         \\{"id":6,"repo":"arena","title":"W","status":"todo","phase":"up_next","epic_id":11,"blocked_by":[5]}
-        \\],"plan":{"now":[{"ticket":5,"state":"building"}],"next":[],"ideas":[],
+        \\],"plan":{"now":[{"ticket":3,"repo":"arena","title":"Q","state":"landing","stage":"queued"},{"ticket":4,"repo":"arena","title":"R","state":"landing","stage":"queued"},{"ticket":5,"repo":"arena","title":"B","state":"building"}],
+        \\"next":[{"ticket":6,"repo":"arena","title":"W","why":"","waits_on":[5]}],"ideas":[],
         \\"goals":[{"epic":10,"title":"Top","children":[11],"total":4,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"},{"ticket":5,"state":"building"},{"ticket":6,"state":"waiting"}]},
         \\{"epic":11,"title":"Stack","goal":10,"stack":"team","land":"each","children":[],"total":4,"landed":0,"steps":[{"ticket":3,"state":"landing"},{"ticket":4,"state":"landing"},{"ticket":5,"state":"building"},{"ticket":6,"state":"waiting"}]}]}}
     );
@@ -2918,6 +2919,9 @@ test "where it is counts the steps of a stack under a picked goal, at any depth"
     for ([_]u16{ 0, 1 }) |g| {
         lines(&b, .{ .goal = g }, .where, &ls);
         try std.testing.expectEqual(@as(usize, 1), ls.items[where_up_next + 1].count);
-        try std.testing.expect(ls.items[where_reviewed].count > 0);
+        // the two queued steps ride gate batches 1 and 2 of arena's line: two units, none hidden
+        try std.testing.expectEqual(@as(usize, 2), ls.items[where_reviewed].count);
     }
+    lines(&b, .{}, .goals, &ls);
+    for (ls.slice()[1..]) |line| try std.testing.expectEqual(@as(usize, 1), line.moving.?);
 }
